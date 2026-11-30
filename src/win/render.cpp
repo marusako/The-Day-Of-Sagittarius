@@ -289,27 +289,30 @@ void drawCondition(HDC dc, const App& app, const Layout& lay) {
         RECT r = conditionRowRect(lay, row, total);
         ++row;
         if (r.right <= r.left) continue;
-        if (r.right - r.left > 150) {
-            // 1 列: 矢印マーク ＋ 艦隊名 ＋ 隻数（右寄せ）
-            HPEN pen = CreatePen(PS_SOLID, 1, kBlue);
-            HBRUSH brush = CreateSolidBrush(kBlue);
-            HGDIOBJ oldPen = SelectObject(dc, pen);
-            HGDIOBJ oldBrush = SelectObject(dc, brush);
-            POINT arrow[3] = {{r.left + 3, r.top + 3}, {r.left + 3, r.bottom - 3}, {r.left + 11, (r.top + r.bottom) / 2}};
-            Polygon(dc, arrow, 3);
-            SelectObject(dc, oldBrush);
-            SelectObject(dc, oldPen);
-            DeleteObject(pen);
-            DeleteObject(brush);
-            text(dc, r.left + 16, r.top, widen(displayFleetName(f, app.settings.fleetName)), kWhite);
-            std::wstring n = std::to_wstring(f.ships) + L"/" + std::to_wstring(kFleetShips);
-            SetTextColor(dc, kWhite);
-            RECT nr = r;
-            nr.right -= 2;
-            DrawTextW(dc, n.c_str(), static_cast<int>(n.size()), &nr, DT_RIGHT | DT_SINGLELINE | DT_NOCLIP);
-        } else {
-            text(dc, r.left + 2, r.top, widen(conditionRow(f)), kWhite);
-        }
+        // 矢印マーク ＋ 艦隊名（入りきらなければ「…」で省略）＋ 隻数（右寄せ）。2 列のときは隻数だけ短くする
+        bool wide = r.right - r.left > 150;
+        HPEN pen = CreatePen(PS_SOLID, 1, kBlue);
+        HBRUSH brush = CreateSolidBrush(kBlue);
+        HGDIOBJ oldPen = SelectObject(dc, pen);
+        HGDIOBJ oldBrush = SelectObject(dc, brush);
+        POINT arrow[3] = {{r.left + 3, r.top + 3}, {r.left + 3, r.bottom - 3}, {r.left + 11, (r.top + r.bottom) / 2}};
+        Polygon(dc, arrow, 3);
+        SelectObject(dc, oldBrush);
+        SelectObject(dc, oldPen);
+        DeleteObject(pen);
+        DeleteObject(brush);
+        std::wstring n = std::to_wstring(f.ships);
+        if (wide) n += L"/" + std::to_wstring(kFleetShips);
+        int numW = wide ? 70 : 42;
+        SetTextColor(dc, kWhite);
+        RECT nr = r;
+        nr.right -= 2;
+        DrawTextW(dc, n.c_str(), static_cast<int>(n.size()), &nr, DT_RIGHT | DT_SINGLELINE | DT_NOCLIP);
+        std::wstring name = widen(displayFleetName(f, app.settings.fleetName));
+        RECT tr = r;
+        tr.left += 14;
+        tr.right -= numW;
+        DrawTextW(dc, name.c_str(), static_cast<int>(name.size()), &tr, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
         if (f.id == app.selected) frameRect(dc, r, kYellow, 1);
     }
 }
