@@ -185,6 +185,24 @@ TEST(ai_runAi_fires_one_missile_per_fleet_when_in_range) {
     CHECK_EQ(F(b, 1).missiles, 30);  // 敵は撃っていない
 }
 
+TEST(ai_runAi_respects_missile_cooldown) {
+    // 段階 16: runAi の発射も fireMissile を使うので、発射間隔（クールダウン）に従う。
+    BattleConfig c = fastConfig();
+    c.missileIntervalTicks = 60;
+    Battle b(c);
+    CHECK(b.splitSquadron(0, kSquadronUnit, kAiScoutCount));
+    approachEnemy(b);
+    int before = F(b, 0).missiles;
+    runAi(b, 0, 1);
+    CHECK_EQ(F(b, 0).missiles, before - 1);
+    runAi(b, 0, 1);
+    runAi(b, 0, 1);
+    CHECK_EQ(F(b, 0).missiles, before - 1);  // クールダウン中は撃たない
+    for (int i = 0; i < 60; ++i) b.tick();
+    runAi(b, 0, 1);
+    CHECK_EQ(F(b, 0).missiles, before - 2);
+}
+
 TEST(ai_runAi_cheating_enemy_sees_far_but_cannot_fire_out_of_range) {
     BattleConfig c = fastConfig();
     c.enemyCheat = true;

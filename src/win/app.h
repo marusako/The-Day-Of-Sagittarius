@@ -35,6 +35,7 @@ constexpr int kMenuTitle = 103;
 constexpr int kMenuExit = 101;
 constexpr int kMenuSettings = 104;  // 設定ダイアログ（上帯の直接コマンド）
 constexpr int kMenuDisplay = 108;   // 「ウィンドウ」ダイアログ（上帯の直接コマンド）
+constexpr int kMenuRestart = 107;  // 対戦中のみ有効
 constexpr int kMenuSave = 109;
 constexpr int kMenuLoad = 110;
 constexpr int kMenuAbout = 111;

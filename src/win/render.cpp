@@ -64,13 +64,11 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool en
     int y = roundi(s.y);
     COLORREF col = enemy ? kRed : (human ? kBlue : kAllyAi);
 
-    // 索敵円（点線の同心円 3 本）
+    // 索敵円（選択中の艦隊の外側の 1 本だけ。点線）
     HPEN dot = CreatePen(PS_DOT, 1, enemy ? RGB(150, 60, 60) : RGB(70, 100, 170));
     HGDIOBJ oldPen = SelectObject(dc, dot);
     HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-    if (!enemy) {
-        for (int i = 1; i <= 3; ++i) circle(dc, x, y, roundi(searchRadiusFor(f.speedLevel) * cam.zoom * i / 3.0));
-    }
+    if (!enemy && selected) circle(dc, x, y, roundi(searchRadiusFor(f.speedLevel) * cam.zoom));
     // 移動先
     if (human && f.hasDest) {
         Vec2 d = worldToScreen(cam, f.dest);
@@ -155,6 +153,18 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         FillRect(dc, &dot, b);
         DeleteObject(b);
     }
+
+    // 砲撃の弾（短い黄色の線分）
+    HPEN shellPen = CreatePen(PS_SOLID, 2, kYellow);
+    HGDIOBJ oldShellPen = SelectObject(dc, shellPen);
+    for (const Shell& sh : app.battle.shells()) {
+        Vec2 tail = worldToScreen(app.cam, sh.pos);
+        Vec2 head = worldToScreen(app.cam, Vec2{sh.pos.x + sh.dir.x * 12.0, sh.pos.y + sh.dir.y * 12.0});
+        MoveToEx(dc, roundi(tail.x), roundi(tail.y), nullptr);
+        LineTo(dc, roundi(head.x), roundi(head.y));
+    }
+    SelectObject(dc, oldShellPen);
+    DeleteObject(shellPen);
 
     // 左上の情報 4 行
     if (app.selected >= 0) {

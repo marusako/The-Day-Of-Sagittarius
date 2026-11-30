@@ -15,14 +15,26 @@ Vec2 screenToWorld(const Camera& cam, Vec2 s) {
                 (s.y - cam.viewH / 2.0) / cam.zoom + cam.center.y};
 }
 
+// 画面がマップ内に収まる範囲へ center を寄せる。収まらない軸はマップ中央に固定。
+static Vec2 clampCenter(const Camera& cam, double zoom, Vec2 c) {
+    auto axis = [](double v, double view, double zoom, double mapSize) {
+        double lo = view / 2.0 / zoom;
+        double hi = mapSize - lo;
+        if (lo > hi) return mapSize / 2.0;
+        return std::min(std::max(v, lo), hi);
+    };
+    return Vec2{axis(c.x, cam.viewW, zoom, kMapWidth), axis(c.y, cam.viewH, zoom, kMapHeight)};
+}
+
 static Vec2 clampToMap(Vec2 p) {
     return Vec2{std::min(std::max(p.x, 0.0), kMapWidth), std::min(std::max(p.y, 0.0), kMapHeight)};
 }
 
-void centerCamera(Camera& cam, Vec2 target) { cam.center = clampToMap(target); }
+void centerCamera(Camera& cam, Vec2 target) { cam.center = clampCenter(cam, cam.zoom, target); }
 
 void panCamera(Camera& cam, double dxPixels, double dyPixels) {
-    cam.center = clampToMap(Vec2{cam.center.x + dxPixels / cam.zoom, cam.center.y + dyPixels / cam.zoom});
+    cam.center = clampCenter(cam, cam.zoom,
+                             Vec2{cam.center.x + dxPixels / cam.zoom, cam.center.y + dyPixels / cam.zoom});
 }
 
 void zoomCamera(Camera& cam, int steps, Vec2 anchorScreen) {
@@ -33,8 +45,8 @@ void zoomCamera(Camera& cam, int steps, Vec2 anchorScreen) {
     if (newZoom == cam.zoom) return;
     Vec2 w = screenToWorld(cam, anchorScreen);
     cam.zoom = newZoom;
-    cam.center = clampToMap(Vec2{w.x - (anchorScreen.x - cam.viewW / 2.0) / newZoom,
-                                 w.y - (anchorScreen.y - cam.viewH / 2.0) / newZoom});
+    cam.center = clampCenter(cam, newZoom, Vec2{w.x - (anchorScreen.x - cam.viewW / 2.0) / newZoom,
+                                                w.y - (anchorScreen.y - cam.viewH / 2.0) / newZoom});
 }
 
 static int pickFleetImpl(const Battle& b, int team, int player, const Camera& cam, Vec2 screenPos,
@@ -100,6 +112,32 @@ int pickEnemyFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos,
 bool orderTorpidAt(Battle& b, int fleetId, int targetId) {
     if (targetId >= 0 && b.fireMissile(fleetId, targetId)) return true;
     return orderTorpid(b, fleetId);
+}
+
+bool orderCannon(Battle& b, int fleetId, int targetId) {
+    if (b.fireCannon(fleetId, targetId)) return true;
+    const std::vector<Fleet>& fs = b.fleets();
+    if (fleetId < 0 || fleetId >= static_cast<int>(fs.size()) || !fs[static_cast<size_t>(fleetId)].alive) return false;
+    const Fleet& me = fs[static_cast<size_t>(fleetId)];
+    int best = -1;
+    double bestDist = 0.0;
+    for (const Fleet& e : fs) {
+        if (!e.alive || e.team == me.team || !b.isVisible(me.team, e.id)) continue;
+        double d = std::hypot(me.pos.x - e.pos.x, me.pos.y - e.pos.y);
+        if (d > kShellRange) continue;
+        if (best == -1 || d < bestDist) {
+            best = e.id;
+            bestDist = d;
+        }
+    }
+    return best >= 0 && b.fireCannon(fleetId, best);
+}
+
+int newestSquadronId(const Battle& b, int team, int player) {
+    int best = -1;
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.team == team && f.player == player && f.index != 1 && f.id > best) best = f.id;
+    return best;
 }
 
 int nextFleetId(const Battle& b, int team, int currentId) {

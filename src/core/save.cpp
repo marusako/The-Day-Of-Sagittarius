@@ -140,7 +140,8 @@ int count(Reader& r, const char* name) {
 
 SaveData readAll(const std::string& text) {
     Reader r(text);
-    if (r.current() != "TDOS-SAVE 1") Reader::fail("セーブデータではないか、版数が違います");
+    if (r.current() == "TDOS-SAVE 1") Reader::fail("旧形式のセーブデータです（この版では読めません）");
+    if (r.current() != "TDOS-SAVE 2") Reader::fail("セーブデータではないか、版数が違います");
     r.advance();
 
     SaveData d;
@@ -161,6 +162,7 @@ SaveData readAll(const std::string& text) {
     BattleSnapshot& b = d.battle;
     b.config.playersPerTeam = toInt(r.line("config.playersPerTeam", 1)[0]);
     b.config.enemyCheat = toBool(r.line("config.enemyCheat", 1)[0]);
+    b.config.missileIntervalTicks = toInt(r.line("config.missileIntervalTicks", 1)[0]);
     b.config.allocation[0] = toAlloc(r.line("config.allocation0", 3), 0);
     b.config.allocation[1] = toAlloc(r.line("config.allocation1", 3), 0);
     b.tickCount = toInt(r.line("tickCount", 1)[0]);
@@ -169,7 +171,7 @@ SaveData readAll(const std::string& text) {
     int nf = count(r, "fleets");
     b.fleets.reserve(static_cast<size_t>(nf));
     for (int i = 0; i < nf; ++i) {
-        auto t = r.line("fleet", 13);
+        auto t = r.line("fleet", 15);
         Fleet f{};
         f.id = toInt(t[0]);
         f.team = toInt(t[1]);
@@ -182,6 +184,8 @@ SaveData readAll(const std::string& text) {
         f.speedLevel = toInt(t[10]);
         f.missiles = toInt(t[11]);
         f.alive = toBool(t[12]);
+        f.missileCooldown = toInt(t[13]);
+        f.cannonCooldown = toInt(t[14]);
         b.fleets.push_back(f);
     }
     int nm = count(r, "missiles");
@@ -195,6 +199,18 @@ SaveData readAll(const std::string& text) {
         m.alive = toBool(t[4]);
         b.missiles.push_back(m);
     }
+    int ns = count(r, "shells");
+    b.shells.reserve(static_cast<size_t>(ns));
+    for (int i = 0; i < ns; ++i) {
+        auto t = r.line("shell", 7);
+        Shell sh{};
+        sh.team = toInt(t[0]);
+        sh.pos = Vec2{toReal(t[1]), toReal(t[2])};
+        sh.dir = Vec2{toReal(t[3]), toReal(t[4])};
+        sh.travelled = toReal(t[5]);
+        sh.alive = toBool(t[6]);
+        b.shells.push_back(sh);
+    }
     if (r.current() != "END") Reader::fail("終端の END がありません");
     r.advance();
     if (!r.restIsBlank()) Reader::fail("END の後ろに余分な内容があります");
@@ -207,7 +223,7 @@ SaveData readAll(const std::string& text) {
 }  // namespace
 
 std::string serializeSave(const SaveData& d) {
-    std::string s = "TDOS-SAVE 1\n";
+    std::string s = "TDOS-SAVE 2\n";
     Line(s, "setup.playersChoice").i(d.setup.playersChoice).end();
     Line(s, "setup.nagatoMode").i(d.setup.nagatoMode ? 1 : 0).end();
     Line(s, "setup.allyAi").i(d.setup.allyAi).end();
@@ -220,6 +236,7 @@ std::string serializeSave(const SaveData& d) {
     const BattleSnapshot& b = d.battle;
     Line(s, "config.playersPerTeam").i(b.config.playersPerTeam).end();
     Line(s, "config.enemyCheat").i(b.config.enemyCheat ? 1 : 0).end();
+    Line(s, "config.missileIntervalTicks").i(b.config.missileIntervalTicks).end();
     Line(s, "config.allocation0").a(b.config.allocation[0]).end();
     Line(s, "config.allocation1").a(b.config.allocation[1]).end();
     Line(s, "tickCount").i(b.tickCount).end();
@@ -230,11 +247,15 @@ std::string serializeSave(const SaveData& d) {
             .i(f.id).i(f.team).i(f.player).i(f.index).i(f.ships)
             .r(f.pos.x).r(f.pos.y).r(f.dest.x).r(f.dest.y)
             .i(f.hasDest ? 1 : 0).i(f.speedLevel).i(f.missiles).i(f.alive ? 1 : 0)
+            .i(f.missileCooldown).i(f.cannonCooldown)
             .end();
     }
     Line(s, "missiles").i(static_cast<long long>(b.missiles.size())).end();
     for (const Missile& m : b.missiles)
         Line(s, "missile").i(m.team).r(m.pos.x).r(m.pos.y).i(m.targetFleetId).i(m.alive ? 1 : 0).end();
+    Line(s, "shells").i(static_cast<long long>(b.shells.size())).end();
+    for (const Shell& sh : b.shells)
+        Line(s, "shell").i(sh.team).r(sh.pos.x).r(sh.pos.y).r(sh.dir.x).r(sh.dir.y).r(sh.travelled).i(sh.alive ? 1 : 0).end();
     s += "END\n";
     return s;
 }

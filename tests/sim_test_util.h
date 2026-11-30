@@ -24,6 +24,9 @@ inline BattleConfig makeConfig(int n, StatusAllocation a0, StatusAllocation a1) 
     c.playersPerTeam = n;
     c.allocation[0] = a0;
     c.allocation[1] = a1;
+    // 段階 16: 既定の発射間隔（60 tick）だと連射する既存テストの意味が変わるので、ここでは間隔なしにする。
+    // 間隔を確かめるテストは missileIntervalTicks を自分で設定する。
+    c.missileIntervalTicks = 0;
     return c;
 }
 

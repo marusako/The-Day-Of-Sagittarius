@@ -23,6 +23,10 @@ int missileDamage(int attackStat, int defenseStat) {
     return std::max(1, kMissileBaseDamage * (50 + attackStat) / (50 + defenseStat));
 }
 
+int shellDamage(int attackStat, int defenseStat) {
+    return std::max(1, kShellBaseDamage * (50 + attackStat) / (50 + defenseStat));
+}
+
 int initialMissiles(int ships) {
     if (ships <= 0) return 0;
     return std::max(1, ships * kMissilesPerFullFleet / kFleetShips);
@@ -60,6 +64,7 @@ BattleSnapshot Battle::snapshot() const {
     s.config = config_;
     s.fleets = fleets_;
     s.missiles = missiles_;
+    s.shells = shells_;
     s.tickCount = tickCount_;
     s.winner = winner_;
     return s;
@@ -79,6 +84,7 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
         if (f.ships < 0 || f.ships > kFleetShips) return false;
         if (f.speedLevel < kMinSpeed || f.speedLevel > kMaxSpeed || f.missiles < 0) return false;
         if (f.alive && f.ships == 0) return false;
+        if (f.missileCooldown < 0 || f.cannonCooldown < 0) return false;
         if (!std::isfinite(f.pos.x) || !std::isfinite(f.pos.y) || !std::isfinite(f.dest.x) ||
             !std::isfinite(f.dest.y))
             return false;
@@ -88,9 +94,16 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
         if (m.targetFleetId < 0 || m.targetFleetId >= count) return false;
         if (!std::isfinite(m.pos.x) || !std::isfinite(m.pos.y)) return false;
     }
+    for (const Shell& sh : s.shells) {
+        if (sh.team != 0 && sh.team != 1) return false;
+        if (!std::isfinite(sh.pos.x) || !std::isfinite(sh.pos.y) || !std::isfinite(sh.dir.x) ||
+            !std::isfinite(sh.dir.y) || !std::isfinite(sh.travelled) || sh.travelled < 0.0)
+            return false;
+    }
     out.config_ = s.config;
     out.fleets_ = s.fleets;
     out.missiles_ = s.missiles;
+    out.shells_ = s.shells;
     out.tickCount_ = s.tickCount;
     out.winner_ = s.winner;
     return true;
@@ -99,8 +112,14 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
 void Battle::tick() {
     if (winner_ != -1) return;
     ++tickCount_;
+    for (Fleet& f : fleets_) {
+        if (!f.alive) continue;
+        f.missileCooldown = std::max(0, f.missileCooldown - 1);
+        f.cannonCooldown = std::max(0, f.cannonCooldown - 1);
+    }
     moveFleets();
     moveMissiles();
+    moveShells();
     judge();
 }
 
@@ -143,6 +162,41 @@ void Battle::moveMissiles() {
             m.pos.y += (t.pos.y - m.pos.y) / d * step;
         }
     }
+}
+
+void Battle::moveShells() {
+    const double step = kShellSpeed / kTicksPerSec;
+    for (Shell& sh : shells_) {
+        sh.pos.x += sh.dir.x * step;
+        sh.pos.y += sh.dir.y * step;
+        sh.travelled += step;
+        if (sh.pos.x < 0.0 || sh.pos.x > kMapWidth || sh.pos.y < 0.0 || sh.pos.y > kMapHeight) {
+            sh.alive = false;
+            continue;
+        }
+        Fleet* hit = nullptr;
+        double hitDist = 0.0;
+        for (Fleet& f : fleets_) {
+            if (!f.alive || f.team == sh.team) continue;
+            double d = distance(sh.pos, f.pos);
+            if (d <= kShellHitRadius && (hit == nullptr || d < hitDist)) {
+                hit = &f;
+                hitDist = d;
+            }
+        }
+        if (hit != nullptr) {
+            sh.alive = false;
+            hit->ships -= shellDamage(config_.allocation[sh.team].attack, config_.allocation[hit->team].defense);
+            if (hit->ships <= 0) {
+                hit->ships = 0;
+                hit->alive = false;
+            }
+        } else if (sh.travelled >= kShellRange) {
+            sh.alive = false;
+        }
+    }
+    shells_.erase(std::remove_if(shells_.begin(), shells_.end(), [](const Shell& s) { return !s.alive; }),
+                  shells_.end());
 }
 
 void Battle::judge() {
@@ -208,10 +262,24 @@ bool Battle::fireMissile(int fleetId, int targetFleetId) {
     if (!aliveId(fleetId) || !aliveId(targetFleetId)) return false;
     Fleet& me = fleets_[static_cast<size_t>(fleetId)];
     const Fleet& t = fleets_[static_cast<size_t>(targetFleetId)];
-    if (me.missiles <= 0 || t.team == me.team) return false;
+    if (me.missiles <= 0 || me.missileCooldown > 0 || t.team == me.team) return false;
     if (!isVisible(me.team, targetFleetId) || distance(me.pos, t.pos) > kMissileRange) return false;
     --me.missiles;
+    me.missileCooldown = std::max(0, config_.missileIntervalTicks);
     missiles_.push_back(Missile{me.team, me.pos, targetFleetId, true});
+    return true;
+}
+
+bool Battle::fireCannon(int fleetId, int targetFleetId) {
+    if (!aliveId(fleetId) || !aliveId(targetFleetId)) return false;
+    Fleet& me = fleets_[static_cast<size_t>(fleetId)];
+    const Fleet& t = fleets_[static_cast<size_t>(targetFleetId)];
+    if (t.team == me.team || me.cannonCooldown > 0) return false;
+    const double d = distance(me.pos, t.pos);
+    if (!isVisible(me.team, targetFleetId) || d > kShellRange) return false;
+    Vec2 dir = d > 0.0 ? Vec2{(t.pos.x - me.pos.x) / d, (t.pos.y - me.pos.y) / d} : Vec2{0.0, -1.0};
+    me.cannonCooldown = kCannonIntervalTicks;
+    shells_.push_back(Shell{me.team, me.pos, dir, 0.0, true});
     return true;
 }
 

@@ -16,7 +16,35 @@ std::vector<int> aliveIds(const Battle& b, int team, int player) {
     return ids;
 }
 
+// 射程内に見えている敵がいれば発射する。大将（敵 player 1 の旗艦）を最優先、次に旗艦、なければ最も近い敵。
+// 旗艦は弾を温存し、敵の旗艦だけを狙う。
+void tryFireMissile(Battle& b, int id, int team) {
+    const Fleet& me = b.fleets()[static_cast<size_t>(id)];
+    if (me.missiles <= 0) return;
+    const bool squadron = me.index >= 2;
+    int target = -1;
+    int bestRank = 3;
+    double targetDist = 0.0;
+    for (const Fleet& e : b.fleets()) {
+        if (!e.alive || e.team == team || !b.isVisible(team, e.id)) continue;
+        double d = distance(me.pos, e.pos);
+        if (d > kMissileRange) continue;
+        int rank = (e.index == 1 && e.player == 1) ? 0 : (e.index == 1 ? 1 : 2);
+        if (!squadron && rank == 2) continue;
+        if (target == -1 || rank < bestRank || (rank == bestRank && d < targetDist)) {
+            target = e.id;
+            bestRank = rank;
+            targetDist = d;
+        }
+    }
+    if (target >= 0) b.fireMissile(id, target);
+}
+
 }  // namespace
+
+void runAutoFire(Battle& b, int team, int player) {
+    for (int id : aliveIds(b, team, player)) tryFireMissile(b, id, team);
+}
 
 void runAi(Battle& b, int team, int player) {
     std::vector<int> ids = aliveIds(b, team, player);
@@ -38,25 +66,7 @@ void runAi(Battle& b, int team, int player) {
 
         b.setSpeed(id, squadron ? 4 : 2);
 
-        if (me.missiles > 0) {
-            // 射程内に見えている敵がいれば発射する。大将（敵 player 1 の旗艦）を最優先、次に旗艦、なければ最も近い敵
-            int target = -1;
-            int bestRank = 3;
-            double targetDist = 0.0;
-            for (const Fleet& e : b.fleets()) {
-                if (!e.alive || e.team == team || !b.isVisible(team, e.id)) continue;
-                double d = distance(myPos, e.pos);
-                if (d > kMissileRange) continue;
-                int rank = (e.index == 1 && e.player == 1) ? 0 : (e.index == 1 ? 1 : 2);
-                if (!squadron && rank == 2) continue;  // 旗艦は弾を温存し、敵の旗艦だけを狙う
-                if (target == -1 || rank < bestRank || (rank == bestRank && d < targetDist)) {
-                    target = e.id;
-                    bestRank = rank;
-                    targetDist = d;
-                }
-            }
-            if (target >= 0) b.fireMissile(id, target);
-        }
+        tryFireMissile(b, id, team);
 
         int best = -1;
         double bestDist = 0.0;

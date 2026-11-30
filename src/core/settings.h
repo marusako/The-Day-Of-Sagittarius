@@ -18,9 +18,10 @@ enum class Action {
     SwitchMain,
     LockMain,
     Torpid,
-    NextFleet
+    NextFleet,
+    Cannon
 };
-constexpr int kActionCount = 15;
+constexpr int kActionCount = 16;
 
 // 設定画面に出す日本語名（UTF-8）。
 const char* actionLabel(Action a);
@@ -32,6 +33,7 @@ struct Settings {
     int seVolume;
     std::string fleetName;  // UTF-8
     bool fullscreen;        // true ならフルスクリーンで起動
+    int missileInterval;    // ミサイルの攻撃間隔（10 分の 1 秒単位、5..100）
 };
 
 Settings defaultSettings();

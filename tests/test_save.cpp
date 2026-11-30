@@ -25,7 +25,8 @@ bool fleetEq(const Fleet& a, const Fleet& b) {
     return a.id == b.id && a.team == b.team && a.player == b.player && a.index == b.index &&
            a.ships == b.ships && a.pos.x == b.pos.x && a.pos.y == b.pos.y && a.dest.x == b.dest.x &&
            a.dest.y == b.dest.y && a.hasDest == b.hasDest && a.speedLevel == b.speedLevel &&
-           a.missiles == b.missiles && a.alive == b.alive;
+           a.missiles == b.missiles && a.alive == b.alive && a.missileCooldown == b.missileCooldown &&
+           a.cannonCooldown == b.cannonCooldown;
 }
 
 bool missileEq(const Missile& a, const Missile& b) {
@@ -33,8 +34,15 @@ bool missileEq(const Missile& a, const Missile& b) {
            a.targetFleetId == b.targetFleetId && a.alive == b.alive;
 }
 
+bool shellEq(const Shell& a, const Shell& b) {
+    return a.team == b.team && a.pos.x == b.pos.x && a.pos.y == b.pos.y && a.dir.x == b.dir.x &&
+           a.dir.y == b.dir.y && a.travelled == b.travelled && a.alive == b.alive;
+}
+
 bool configEq(const BattleConfig& a, const BattleConfig& b) {
-    if (a.playersPerTeam != b.playersPerTeam || a.enemyCheat != b.enemyCheat) return false;
+    if (a.playersPerTeam != b.playersPerTeam || a.enemyCheat != b.enemyCheat ||
+        a.missileIntervalTicks != b.missileIntervalTicks)
+        return false;
     for (int t = 0; t < 2; ++t) {
         if (a.allocation[t].speed != b.allocation[t].speed || a.allocation[t].defense != b.allocation[t].defense ||
             a.allocation[t].attack != b.allocation[t].attack)
@@ -45,22 +53,30 @@ bool configEq(const BattleConfig& a, const BattleConfig& b) {
 
 bool snapEq(const BattleSnapshot& a, const BattleSnapshot& b) {
     if (!configEq(a.config, b.config) || a.tickCount != b.tickCount || a.winner != b.winner) return false;
-    if (a.fleets.size() != b.fleets.size() || a.missiles.size() != b.missiles.size()) return false;
+    if (a.fleets.size() != b.fleets.size() || a.missiles.size() != b.missiles.size() ||
+        a.shells.size() != b.shells.size())
+        return false;
     for (size_t i = 0; i < a.fleets.size(); ++i)
         if (!fleetEq(a.fleets[i], b.fleets[i])) return false;
     for (size_t i = 0; i < a.missiles.size(); ++i)
         if (!missileEq(a.missiles[i], b.missiles[i])) return false;
+    for (size_t i = 0; i < a.shells.size(); ++i)
+        if (!shellEq(a.shells[i], b.shells[i])) return false;
     return true;
 }
 
 // 公開のアクセサ（fleets/missiles/tickCount/winner）だけで比べる。snapshot() を経由しない。
 bool battleEq(const Battle& a, const Battle& b) {
     if (a.tickCount() != b.tickCount() || a.winner() != b.winner()) return false;
-    if (a.fleets().size() != b.fleets().size() || a.missiles().size() != b.missiles().size()) return false;
+    if (a.fleets().size() != b.fleets().size() || a.missiles().size() != b.missiles().size() ||
+        a.shells().size() != b.shells().size())
+        return false;
     for (size_t i = 0; i < a.fleets().size(); ++i)
         if (!fleetEq(a.fleets()[i], b.fleets()[i])) return false;
     for (size_t i = 0; i < a.missiles().size(); ++i)
         if (!missileEq(a.missiles()[i], b.missiles()[i])) return false;
+    for (size_t i = 0; i < a.shells().size(); ++i)
+        if (!shellEq(a.shells()[i], b.shells()[i])) return false;
     return true;
 }
 
@@ -93,7 +109,10 @@ SaveData mkSave(const BattleSnapshot& snap) {
 }
 
 BattleConfig bloodyConfig() {
-    return makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{0, 0, 100});
+    // 毎 tick 撃ち合う状況づくりのため、発射間隔なし（段階 16 の既定は 60 tick）。
+    BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{0, 0, 100});
+    c.missileIntervalTicks = 0;
+    return c;
 }
 
 // ---- 状況づくり（公開 API だけ） ----
@@ -194,6 +213,21 @@ Battle makeFinished() {
     CHECK(b.winner() != -1);
     return b;
 }
+// 弾（Shell）が飛んでいて、ミサイルと砲撃のクールダウンが残っている状態。
+Battle makeWithShells() {
+    BattleConfig c = fastConfig();
+    c.missileIntervalTicks = 45;
+    Battle b(c);
+    CHECK(b.warpFleet(0, Vec2{1000.0, 600.0}));  // 敵 (1000,400) まで 200
+    CHECK(b.fireMissile(0, 1));
+    CHECK(b.fireCannon(0, 1));
+    b.tick();
+    b.tick();
+    CHECK(b.shells().size() >= 1u);
+    CHECK(F(b, 0).missileCooldown > 0);
+    CHECK(F(b, 0).cannonCooldown > 0);
+    return b;
+}
 Battle makeCheat() {
     BattleConfig c = fastConfig();
     c.enemyCheat = true;
@@ -269,6 +303,16 @@ TEST(save_snapshot_roundtrip_after_winner_decided) {
     CHECK(Battle::fromSnapshot(s, b));
     CHECK_EQ(b.winner(), a.winner());
     expectSameFuture(a, b, 200);
+}
+
+TEST(save_snapshot_roundtrip_with_shells_and_cooldowns) {
+    Battle a = makeWithShells();
+    BattleSnapshot s = a.snapshot();
+    CHECK(!s.shells.empty());
+    CHECK_EQ(s.config.missileIntervalTicks, 45);
+    CHECK_EQ(s.fleets[0].missileCooldown, F(a, 0).missileCooldown);
+    CHECK_EQ(s.fleets[0].cannonCooldown, F(a, 0).cannonCooldown);
+    expectRoundTrip(a);
 }
 
 TEST(save_snapshot_roundtrip_cheat_on) {
@@ -361,6 +405,23 @@ TEST(save_fromSnapshot_rejects_invalid_and_leaves_out_untouched) {
     expectRejected("missile の位置が NaN", [](BattleSnapshot& s) {
         s.missiles.push_back(Missile{0, Vec2{std::numeric_limits<double>::quiet_NaN(), 1}, 1, true});
     });
+    expectRejected("missileCooldown が負", [](BattleSnapshot& s) { s.fleets[0].missileCooldown = -1; });
+    expectRejected("cannonCooldown が負", [](BattleSnapshot& s) { s.fleets[1].cannonCooldown = -1; });
+    expectRejected("Shell の pos が NaN", [](BattleSnapshot& s) {
+        s.shells.push_back(Shell{0, Vec2{std::numeric_limits<double>::quiet_NaN(), 1}, Vec2{0, -1}, 0.0, true});
+    });
+    expectRejected("Shell の pos が無限大", [](BattleSnapshot& s) {
+        s.shells.push_back(Shell{0, Vec2{1, std::numeric_limits<double>::infinity()}, Vec2{0, -1}, 0.0, true});
+    });
+    expectRejected("Shell の dir が NaN", [](BattleSnapshot& s) {
+        s.shells.push_back(Shell{0, Vec2{1, 1}, Vec2{std::numeric_limits<double>::quiet_NaN(), 0}, 0.0, true});
+    });
+    expectRejected("Shell の dir が無限大", [](BattleSnapshot& s) {
+        s.shells.push_back(Shell{0, Vec2{1, 1}, Vec2{0, -std::numeric_limits<double>::infinity()}, 0.0, true});
+    });
+    expectRejected("Shell の travelled が負", [](BattleSnapshot& s) {
+        s.shells.push_back(Shell{0, Vec2{1, 1}, Vec2{0, -1}, -0.5, true});
+    });
     expectRejected("winner が 2", [](BattleSnapshot& s) { s.winner = 2; });
     expectRejected("winner が -2", [](BattleSnapshot& s) { s.winner = -2; });
     expectRejected("tickCount が負", [](BattleSnapshot& s) { s.tickCount = -1; });
@@ -374,6 +435,17 @@ TEST(save_fromSnapshot_rejects_invalid_and_leaves_out_untouched) {
     expectRejected("配分に負の値", [](BattleSnapshot& s) {
         s.config.allocation[1] = StatusAllocation{-10, 60, 50};
     });
+}
+
+TEST(save_fromSnapshot_accepts_valid_shells_and_zero_cooldowns) {
+    Battle src = makeFought();
+    BattleSnapshot s = src.snapshot();
+    s.shells.push_back(Shell{0, Vec2{500, 500}, Vec2{0, -1}, 0.0, true});
+    s.fleets[0].missileCooldown = 0;
+    s.fleets[0].cannonCooldown = 0;
+    Battle out(BattleConfig{});
+    CHECK(Battle::fromSnapshot(s, out));
+    CHECK_EQ(out.shells().size(), 1u);
 }
 
 TEST(save_fromSnapshot_accepts_the_valid_snapshot_used_for_rejection_tests) {
@@ -392,6 +464,7 @@ TEST(save_text_roundtrip_exact_for_various_states) {
     Battle s4 = makeFinished();
     Battle s5 = makeCheat();
     Battle s6 = make5v5();
+    Battle s7 = makeWithShells();
     expectSaveRoundTrip(s0);
     expectSaveRoundTrip(s1);
     expectSaveRoundTrip(s2);
@@ -399,6 +472,7 @@ TEST(save_text_roundtrip_exact_for_various_states) {
     expectSaveRoundTrip(s4, 100);
     expectSaveRoundTrip(s5);
     expectSaveRoundTrip(s6);
+    expectSaveRoundTrip(s7);
 }
 
 TEST(save_text_is_deterministic_and_stable) {
@@ -530,7 +604,7 @@ TEST(save_parse_rejects_wrong_first_line) {
     expectParseFails("先頭行が空", restAfterFirstLine(f.text));
     expectParseFails("先頭行を削った", restAfterFirstLine(f.text).substr(1));
     expectParseFails("設定ファイルの内容", "format=2\nvolume.master=5\n");
-    CHECK(firstLine(f.text) == "TDOS-SAVE 1" || firstLine(f.text) == "TDOS-SAVE 1\r");
+    CHECK(firstLine(f.text) == "TDOS-SAVE 2" || firstLine(f.text) == "TDOS-SAVE 2\r");
 }
 
 TEST(save_parse_rejects_other_version) {
@@ -614,6 +688,10 @@ TEST(save_parse_rejects_contradictory_content) {
     bad("missile の目標が存在しない", [](BattleSnapshot& s) {
         s.missiles.push_back(Missile{0, Vec2{1, 1}, 4242, true});
     });
+    bad("missileCooldown が負", [](BattleSnapshot& s) { s.fleets[0].missileCooldown = -1; });
+    bad("Shell の travelled が負", [](BattleSnapshot& s) {
+        s.shells.push_back(Shell{0, Vec2{1, 1}, Vec2{0, -1}, -1.0, true});
+    });
     bad("winner が範囲外", [](BattleSnapshot& s) { s.winner = 5; });
     bad("tickCount が負", [](BattleSnapshot& s) { s.tickCount = -3; });
     bad("playersPerTeam が 2", [](BattleSnapshot& s) { s.config.playersPerTeam = 2; });
@@ -688,4 +766,54 @@ TEST(save_parse_failure_then_success_overwrites_out) {
     std::string err;
     CHECK(parseSave(serializeSave(d), out, &err));
     CHECK(saveEq(d, out));
+}
+
+// ---- 段階 16: 版 2 ----
+
+TEST(save_first_line_is_version_2) {
+    Battle a = makeFought();
+    std::string t = serializeSave(mkSave(a.snapshot()));
+    CHECK(t.rfind("TDOS-SAVE 2\n", 0) == 0);
+}
+
+TEST(save_version1_is_rejected_with_old_format_message) {
+    ParseFixture f;
+    std::string text = "TDOS-SAVE 1" + restAfterFirstLine(f.text);
+    std::string err;
+    CHECK(!parseSave(text, f.out, &err));
+    CHECK(err.find("旧形式") != std::string::npos);
+    CHECK(saveEq(f.before, f.out));
+    // 先頭行だけでも同じ
+    std::string err2;
+    CHECK(!parseSave("TDOS-SAVE 1\n", f.out, &err2));
+    CHECK(err2.find("旧形式") != std::string::npos);
+    CHECK(saveEq(f.before, f.out));
+}
+
+TEST(save_text_roundtrip_with_shells_cooldowns_and_interval_is_identical_string) {
+    Battle a = makeWithShells();
+    SaveData d = mkSave(a.snapshot());
+    std::string t1 = serializeSave(d);
+    SaveData p;
+    std::string err;
+    CHECK(parseSave(t1, p, &err));
+    CHECK(saveEq(d, p));
+    CHECK(!p.battle.shells.empty());
+    CHECK_EQ(p.battle.config.missileIntervalTicks, 45);
+    CHECK_EQ(serializeSave(p), t1);
+}
+
+TEST(save_text_shell_doubles_roundtrip_exactly) {
+    Battle a = makeFought();
+    BattleSnapshot s = a.snapshot();
+    s.shells.push_back(Shell{1, Vec2{0.1, 1.0 / 3.0}, Vec2{0.6, -0.8}, 123.456789012345, true});
+    s.fleets[0].missileCooldown = 17;
+    s.fleets[0].cannonCooldown = 9;
+    SaveData d = mkSave(s);
+    SaveData p;
+    std::string err;
+    CHECK(parseSave(serializeSave(d), p, &err));
+    CHECK(saveEq(d, p));
+    CHECK(p.battle.shells.back().pos.y == 1.0 / 3.0);
+    CHECK(p.battle.shells.back().travelled == 123.456789012345);
 }

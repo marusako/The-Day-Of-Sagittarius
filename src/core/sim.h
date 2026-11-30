@@ -23,6 +23,8 @@ struct Fleet {
     int speedLevel;
     int missiles;
     bool alive;
+    int missileCooldown;  // 次にミサイルを撃てるまでの tick 数
+    int cannonCooldown;   // 次に砲撃できるまでの tick 数
 };
 
 struct Missile {
@@ -32,16 +34,28 @@ struct Missile {
     bool alive;
 };
 
+// 砲撃の弾。誘導せず、dir（単位ベクトル）へ直進する。
+struct Shell {
+    int team;
+    Vec2 pos;
+    Vec2 dir;
+    double travelled;
+    bool alive;
+};
+
 struct BattleConfig {
     int playersPerTeam = 1;
     StatusAllocation allocation[2] = {{34, 33, 33}, {34, 33, 33}};
     bool enemyCheat = false;  // 長門モードの「敵のズル」
+    int missileIntervalTicks = kDefaultMissileIntervalTicks;  // 0 以下は間隔なし
 };
 
 // 1 秒あたりの移動距離。
 double fleetSpeed(int speedLevel, int speedStat);
 // 1 発で減る隻数（常に 1 以上）。
 int missileDamage(int attackStat, int defenseStat);
+// 砲撃 1 発で減る隻数（常に 1 以上）。
+int shellDamage(int attackStat, int defenseStat);
 int initialMissiles(int ships);
 // 速度レベル（0..4 に丸める）ごとの索敵半径。遅いほど広い。
 double searchRadiusFor(int speedLevel);
@@ -51,6 +65,7 @@ struct BattleSnapshot {
     BattleConfig config;
     std::vector<Fleet> fleets;
     std::vector<Missile> missiles;
+    std::vector<Shell> shells;
     int tickCount = 0;
     int winner = -1;
 };
@@ -63,6 +78,7 @@ public:
 
     const std::vector<Fleet>& fleets() const { return fleets_; }
     const std::vector<Missile>& missiles() const { return missiles_; }
+    const std::vector<Shell>& shells() const { return shells_; }
     int tickCount() const { return tickCount_; }
     int elapsedSeconds() const { return tickCount_ / kTicksPerSec; }
 
@@ -71,6 +87,8 @@ public:
     bool isVisible(int viewerTeam, int fleetId) const;
     int nearestVisibleEnemy(int fleetId) const;
     bool fireMissile(int fleetId, int targetFleetId);
+    // 見えている射程内（kShellRange）の敵へ直進する弾を撃つ。ミサイルの弾数は使わない。
+    bool fireCannon(int fleetId, int targetFleetId);
     bool splitSquadron(int fleetId, int shipsEach, int count);
     // 生きている艦隊を pos（マップ内にクランプ）へ瞬間移動し、移動中の命令も取り消す。
     bool warpFleet(int fleetId, Vec2 pos);
@@ -89,11 +107,13 @@ private:
     bool aliveId(int id) const { return validId(id) && fleets_[static_cast<size_t>(id)].alive; }
     void moveFleets();
     void moveMissiles();
+    void moveShells();
     void judge();
 
     BattleConfig config_;
     std::vector<Fleet> fleets_;
     std::vector<Missile> missiles_;
+    std::vector<Shell> shells_;
     int tickCount_ = 0;
     int winner_ = -1;
 };

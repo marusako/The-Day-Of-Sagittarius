@@ -22,7 +22,7 @@ const wchar_t kClassName[] = L"TdosMainWindow";
 const wchar_t kTitle[] = L"The Day of Sagittarius";
 constexpr UINT_PTR kTimerId = 1;
 constexpr UINT kTimerMs = 33;
-constexpr double kPanPixelsPerTick = 14.0;  // 視点移動の速さ（等速）
+constexpr double kPanPixelsPerTick = 20.0;  // 視点移動の速さ（等速）
 constexpr int kNoticeTicks = 90;
 
 HMENU createMainMenu() {
@@ -31,6 +31,7 @@ HMENU createMainMenu() {
     HMENU save = CreatePopupMenu();
     HMENU help = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, kMenuTitle, L"タイトル(&T)");
+    AppendMenuW(menu, MF_STRING | MF_GRAYED, kMenuRestart, L"リスタート(&R)");  // 対戦中だけ有効
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kMenuExit, L"終了(&X)");
     AppendMenuW(save, MF_STRING, kMenuSave, L"セーブ(&S)");
@@ -150,6 +151,10 @@ void torpid(App& app) {
     }
 }
 
+void cannon(App& app) {
+    if (app.selected >= 0) orderCannon(app.battle, app.selected, app.targetId);
+}
+
 void showNotice(App& app, const std::wstring& text) {
     app.notice = text;
     app.noticeTicks = kNoticeTicks;
@@ -178,7 +183,8 @@ void squadronLaunch(App& app) {
         showNotice(app, widen(why));
         return;
     }
-    app.battle.splitSquadron(app.selected, app.squadronShips, app.squadronCount);
+    if (app.battle.splitSquadron(app.selected, app.squadronShips, app.squadronCount))
+        app.lastSquadronId = newestSquadronId(app.battle, kHumanTeam, kHumanPlayer);  // 選択は動かさない
 }
 
 // 選択中の艦隊（または Ctrl で全艦隊）の移動先を決める。
@@ -325,6 +331,7 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
         case Action::Speed3: setSpeed(app, 3); break;
         case Action::Speed4: setSpeed(app, 4); break;
         case Action::Torpid: torpid(app); break;
+        case Action::Cannon: cannon(app); break;
         case Action::NextFleet: {
             int n = nextPlayerFleetId(app.battle, kHumanTeam, kHumanPlayer, app.selected);
             if (n >= 0) selectFleet(app, n);
@@ -379,6 +386,7 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     app.targetId = -1;
     app.scan = false;
     app.cheatBuf.clear();
+    if (app.mainMenu) EnableMenuItem(app.mainMenu, kMenuRestart, MF_BYCOMMAND | (next == Screen::Battle ? MF_ENABLED : MF_GRAYED));
     if (next == Screen::Title) createTitleControls(hwnd, app);
     if (next == Screen::Setup) createSetupControls(hwnd, app);
     if (next == Screen::Battle) SetFocus(hwnd);
@@ -390,6 +398,7 @@ void showScreen(HWND hwnd, App& app, Screen next) {
 
 void startBattle(HWND hwnd, App& app) {
     app.config = toBattleConfig(app.setup);
+    app.config.missileIntervalTicks = app.settings.missileInterval * kTicksPerSec / 10;
     app.battle = Battle(app.config);
     app.ai = std::make_unique<AiRunner>(app.setup);
     app.lastSquadronId = -1;
@@ -478,6 +487,11 @@ void onCommand(HWND hwnd, App& app, WPARAM wp, LPARAM lp) {
             }
             if (app.screen != Screen::Title) showScreen(hwnd, app, Screen::Title);
             return;
+        case kMenuRestart:
+            if (app.screen == Screen::Battle &&
+                MessageBoxW(hwnd, L"最初からやり直しますか？", kTitle, MB_YESNO | MB_ICONQUESTION) == IDYES)
+                startBattle(hwnd, app);
+            return;
         case kMenuSettings:
             showSettingsDialog(hwnd, app.settings);
             return;
@@ -562,7 +576,11 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (app && wp == kTimerId && app->screen == Screen::Battle) {
                 if (!app->paused && !app->cheatOpen) {
                     if (app->dragMove) dragMoveToCursor(hwnd, *app);
-                    if (app->ai && app->battle.winner() == -1) app->ai->update(app->battle);
+                    if (app->battle.winner() == -1) {
+                        if (app->battle.tickCount() % kAiIntervalTicks == 0)
+                            runAutoFire(app->battle, kHumanTeam, kHumanPlayer);  // 人間側のミサイルは自動
+                        if (app->ai) app->ai->update(app->battle);
+                    }
                     app->battle.tick();
                     fixSelection(*app);
                     fixTarget(*app);
@@ -726,6 +744,7 @@ int runApp(HINSTANCE inst, int showCmd) {
 
     App app{BattleConfig()};
     app.settings = loadSettings();
+    app.settings.fullscreen = false;  // 起動時は常に標準ウィンドウ（保存済みの設定は無視する）
 
     WNDCLASSEXW wc = {};
     wc.cbSize = sizeof(wc);
@@ -742,10 +761,6 @@ int runApp(HINSTANCE inst, int showCmd) {
     if (!hwnd) return 1;
     placeWindowed(hwnd);  // クライアント 800x600 にして画面の中央へ
     app.topbar = createTopbar(inst, hwnd, app.mainMenu);
-    if (app.settings.fullscreen && !setFullscreen(hwnd, app, true)) {
-        app.settings.fullscreen = false;
-        saveSettings(app.settings);
-    }
     ShowWindow(hwnd, showCmd);
     UpdateWindow(hwnd);
     cleanupUpdateLeftovers();

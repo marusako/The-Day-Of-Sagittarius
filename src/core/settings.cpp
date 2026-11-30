@@ -10,6 +10,10 @@ const char* const kDefaultFleetName = "第1艦隊";
 constexpr size_t kMaxNameChars = 16;
 const char kWideSpace[] = "\xE3\x80\x80";  // U+3000
 
+constexpr int kDefaultMissileInterval = 20;
+constexpr int kMinMissileInterval = 5;
+constexpr int kMaxMissileInterval = 100;
+
 int clampInt(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 bool isSpaceAt(const std::string& s, size_t i) { return s[i] == ' '; }
@@ -87,6 +91,7 @@ const char* actionLabel(Action a) {
         case Action::LockMain: return "視点を主艦隊に固定";
         case Action::Torpid: return "TORPID 誘導";
         case Action::NextFleet: return "次の艦隊";
+        case Action::Cannon: return "砲撃";
     }
     return "";
 }
@@ -94,13 +99,14 @@ const char* actionLabel(Action a) {
 Settings defaultSettings() {
     Settings s;
     const int k[kActionCount] = {0x57, 0x53, 0x41, 0x44, 0x31, 0x32, 0x33, 0x34,
-                                 0x35, 0x46, 0x52, 0x51, 0x43, 0x45, 0x09};
+                                 0x35, 0x46, 0x52, 0x09, 0x43, 0x45, 0x51, 0x47};
     for (int i = 0; i < kActionCount; ++i) s.keys[i] = k[i];
     s.masterVolume = 10;
     s.bgmVolume = 7;
     s.seVolume = 8;
     s.fleetName = kDefaultFleetName;
     s.fullscreen = false;
+    s.missileInterval = kDefaultMissileInterval;
     return s;
 }
 
@@ -154,7 +160,7 @@ std::string clampFleetName(const std::string& utf8) {
 }
 
 std::string serializeSettings(const Settings& s) {
-    std::string t = "format=3\n";
+    std::string t = "format=4\n";
     for (int i = 0; i < kActionCount; ++i)
         t += "key." + std::to_string(i) + "=" + std::to_string(s.keys[i]) + "\n";
     t += "volume.master=" + std::to_string(s.masterVolume) + "\n";
@@ -162,13 +168,14 @@ std::string serializeSettings(const Settings& s) {
     t += "volume.se=" + std::to_string(s.seVolume) + "\n";
     t += "fleetName=" + clampFleetName(s.fleetName) + "\n";
     t += std::string("display.fullscreen=") + (s.fullscreen ? "1" : "0") + "\n";
+    t += "combat.missileInterval=" + std::to_string(clampInt(s.missileInterval, kMinMissileInterval, kMaxMissileInterval)) + "\n";
     return t;
 }
 
 Settings parseSettings(const std::string& text) {
     Settings r = defaultSettings();
     Settings fileKeys = defaultSettings();
-    bool format3 = false;
+    bool format4 = false;
     size_t pos = 0;
     while (pos <= text.size()) {
         size_t nl = text.find('\n', pos);
@@ -183,7 +190,7 @@ Settings parseSettings(const std::string& text) {
         std::string value = line.substr(eq + 1);
         int v = 0;
         if (name == "format") {
-            if (parseInt(value, v) && v == 3) format3 = true;
+            if (parseInt(value, v) && v == 4) format4 = true;
         } else if (name.compare(0, 4, "key.") == 0) {
             int idx = 0;
             std::string num = name.substr(4);
@@ -200,11 +207,13 @@ Settings parseSettings(const std::string& text) {
         } else if (name == "display.fullscreen") {
             if (value == "0") r.fullscreen = false;
             if (value == "1") r.fullscreen = true;
+        } else if (name == "combat.missileInterval") {
+            if (parseInt(value, v)) r.missileInterval = clampInt(v, kMinMissileInterval, kMaxMissileInterval);
         } else if (name == "fleetName") {
             r.fleetName = clampFleetName(value);
         }
     }
-    if (format3 && keysUnique(fileKeys)) {
+    if (format4 && keysUnique(fileKeys)) {
         for (int i = 0; i < kActionCount; ++i) r.keys[i] = fileKeys.keys[i];
     }
     return r;

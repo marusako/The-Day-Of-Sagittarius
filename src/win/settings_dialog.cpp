@@ -18,6 +18,7 @@ constexpr int kIdReset = 412;
 constexpr int kIdVolume0 = 420;  // 420..422 が マスター / BGM / SE
 constexpr int kIdName = 430;
 constexpr int kIdUpdate = 431;
+constexpr int kIdInterval = 432;
 constexpr int kPageCount = 4;
 
 struct DlgState {
@@ -31,6 +32,8 @@ struct DlgState {
     HWND valueLabel[3] = {nullptr, nullptr, nullptr};
     HWND effectiveLabel = nullptr;
     HWND nameEdit = nullptr;
+    HWND intervalTrack = nullptr;  // ミサイルの攻撃間隔（0.5 秒刻み、位置 1..20 が 0.5..10.0 秒）
+    HWND intervalLabel = nullptr;
     HWND mouseNote = nullptr;  // キー配置ページの灰色の説明行
     std::vector<HWND> pages[kPageCount];
 };
@@ -213,6 +216,15 @@ void refreshVolume(DlgState& st) {
     SetWindowTextW(st.effectiveLabel, t.c_str());
 }
 
+// missileInterval は 10 分の 1 秒単位（5..100）。スライダーの位置は 0.5 秒単位（1..20）。
+void refreshInterval(DlgState& st) {
+    const int pos = std::max(1, std::min(20, (st.work.missileInterval + 2) / 5));
+    if (static_cast<int>(SendMessageW(st.intervalTrack, TBM_GETPOS, 0, 0)) != pos)
+        SendMessageW(st.intervalTrack, TBM_SETPOS, TRUE, pos);
+    std::wstring t = std::to_wstring(pos / 2) + L"." + (pos % 2 ? L"5" : L"0") + L" 秒";
+    SetWindowTextW(st.intervalLabel, t.c_str());
+}
+
 void changeSelectedKey(HWND dlg, DlgState& st) {
     int sel = static_cast<int>(SendMessageW(st.list, LB_GETCURSEL, 0, 0));
     if (sel < 0 || sel >= kActionCount) {
@@ -300,11 +312,17 @@ void buildDialog(HWND dlg, DlgState& st) {
                      kIdName);
     SendMessageW(st.nameEdit, EM_LIMITTEXT, 32, 0);
     mk(dlg, st, 2, L"STATIC", L"（16 文字まで）", SS_LEFT, px + 295, py + 24, 120, 20, 0);
+    mk(dlg, st, 2, L"STATIC", L"ミサイルの攻撃間隔", SS_LEFT, px + 10, py + 62, 130, 20, 0);
+    st.intervalTrack = mk(dlg, st, 2, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, px + 145, py + 54,
+                          pw - 145 - 80, 32, kIdInterval);
+    SendMessageW(st.intervalTrack, TBM_SETRANGE, TRUE, MAKELONG(1, 20));
+    SendMessageW(st.intervalTrack, TBM_SETTICFREQ, 2, 0);
+    st.intervalLabel = mk(dlg, st, 2, L"STATIC", L"", SS_LEFT, px + pw - 70, py + 62, 60, 20, 0);
     mk(dlg, st, 2, L"STATIC",
        L"ゲームの説明\n"
        L"艦隊を動かして敵の艦隊を全滅させれば勝ちです。艦隊を左クリックで選び、空いている場所を左クリックして目的地を指定します。"
-       L"速度は 0〜4 の 5 段階、TORPID でミサイルを発射します。分隊の設定で艦隊を分けられます。",
-       SS_LEFT, px + 10, py + 70, pw - 20, ph - 150, 0);
+       L"速度は 0〜4 の 5 段階です。ミサイルは自動で発射され、砲撃は専用のキーで撃ちます。分隊の設定で艦隊を分けられます。",
+       SS_LEFT, px + 10, py + 100, pw - 20, ph - 180, 0);
     mk(dlg, st, 2, L"STATIC", (L"バージョンアップデート  現在の版数: " + widen(kVersionString)).c_str(), SS_LEFT,
        px + 10, py + ph - 66, pw - 20, 20, 0);
     mk(dlg, st, 2, L"BUTTON", L"更新を確認", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + ph - 38, 120, 28, kIdUpdate);
@@ -326,6 +344,7 @@ void buildDialog(HWND dlg, DlgState& st) {
     SetWindowTextW(st.nameEdit, widen(st.work.fleetName).c_str());
     refreshKeyList(st);
     refreshVolume(st);
+    refreshInterval(st);
     const int tab = std::max(0, std::min(kPageCount - 1, st.initialTab));
     TabCtrl_SetCurSel(st.tab, tab);
     showPage(st, tab);
@@ -356,6 +375,11 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_HSCROLL: {
             if (!st) return FALSE;
             HWND src = reinterpret_cast<HWND>(lp);
+            if (src == st->intervalTrack) {
+                int pos = static_cast<int>(SendMessageW(src, TBM_GETPOS, 0, 0));
+                st->work.missileInterval = std::max(1, std::min(20, pos)) * 5;
+                refreshInterval(*st);
+            }
             for (int i = 0; i < 3; ++i) {
                 if (src == st->trackbar[i]) {
                     int pos = static_cast<int>(SendMessageW(src, TBM_GETPOS, 0, 0));

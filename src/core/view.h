@@ -14,9 +14,9 @@ struct Camera {
 
 Vec2 worldToScreen(const Camera& cam, Vec2 w);
 Vec2 screenToWorld(const Camera& cam, Vec2 s);
-// center をマップ内（0..kMapWidth, 0..kMapHeight）にクランプして設定する。
+// center を「画面がマップ内に収まる範囲」にクランプして設定する（収まらない軸はマップ中央）。
 void centerCamera(Camera& cam, Vec2 target);
-// 画面上で (dx, dy) ピクセル分ずらす。結果はマップ内にクランプ。
+// 画面上で (dx, dy) ピクセル分ずらす。結果は centerCamera と同じ範囲にクランプ。
 void panCamera(Camera& cam, double dxPixels, double dyPixels);
 
 // ホイール steps ノッチ分ズームを変える（kZoomStep 刻み、kZoomMin..kZoomMax）。anchorScreen の下のワールド座標が動かないよう center を補正する。
@@ -40,6 +40,10 @@ Vec2 minimapToWorld(Vec2 m, int mmW, int mmH);
 bool orderTorpid(Battle& b, int fleetId);
 // targetId を撃てればそれを、撃てなければ（未指定 -1 も含む）最寄りの見える敵を撃つ。
 bool orderTorpidAt(Battle& b, int fleetId, int targetId);
+// 射撃は fireCannon。targetId が撃てなければ（-1 も含む）射程内で最も近い見える敵を撃つ。
+bool orderCannon(Battle& b, int fleetId, int targetId);
+// (team, player) の生きている分艦隊（旗艦以外）のうち id が最大のもの。なければ -1。
+int newestSquadronId(const Battle& b, int team, int player);
 int nextFleetId(const Battle& b, int team, int currentId);
 // nextFleetId と同じだが (team, player) の生きている艦隊だけを巡回する。いなければ -1。
 int nextPlayerFleetId(const Battle& b, int team, int player, int currentId);

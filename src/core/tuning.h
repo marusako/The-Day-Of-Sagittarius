@@ -17,6 +17,12 @@ constexpr double kDefaultZoom = 0.5;
 constexpr double kZoomMin = 0.1;
 constexpr double kZoomMax = 1.0;
 constexpr double kZoomStep = 0.1;
+constexpr double kShellSpeed = 400.0;  // 砲撃の弾の速さ（/秒）。ミサイルより速い
+constexpr double kShellRange = 350.0;
+constexpr double kShellHitRadius = 10.0;
+constexpr int kShellBaseDamage = 200;
+constexpr int kCannonIntervalTicks = 15;
+constexpr int kDefaultMissileIntervalTicks = 60;
 constexpr int kAiIntervalTicks = 10;
 constexpr int kAiScoutCount = 3;
 
