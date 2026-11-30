@@ -20,7 +20,7 @@ double fleetSpeed(int speedLevel, int speedStat) {
 }
 
 int missileDamage(int attackStat, int defenseStat) {
-    return std::max(1, 300 * (50 + attackStat) / (50 + defenseStat));
+    return std::max(1, kMissileBaseDamage * (50 + attackStat) / (50 + defenseStat));
 }
 
 int initialMissiles(int ships) {

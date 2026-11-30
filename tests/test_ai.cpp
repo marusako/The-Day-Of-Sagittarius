@@ -122,18 +122,23 @@ TEST(ai_runAi_team1_scouts_head_to_enemy_base_spread_in_x) {
     }
 }
 
-TEST(ai_runAi_flagship_destination_unchanged_when_no_enemy_visible) {
+TEST(ai_runAi_flagship_advances_straight_to_enemy_base_when_no_enemy_visible) {
+    // 見えている敵がいなければ、旗艦も自分の x のまま敵の本拠 y へ前進する（膠着の防止）
     Battle b(BattleConfig{});
     runAi(b, 0, 1);
-    CHECK(!F(b, 0).hasDest);
-    // 先に目的地を与えておけば、それが保たれる
+    CHECK(F(b, 0).hasDest);
+    CHECK(near(F(b, 0).dest.x, F(b, 0).pos.x));
+    CHECK(near(F(b, 0).dest.y, 400.0));
+    CHECK_EQ(F(b, 0).speedLevel, 2);
     Battle c(BattleConfig{});
-    CHECK(c.setDestination(0, Vec2{300.0, 2000.0}));
-    runAi(c, 0, 1);
-    CHECK(c.fleets()[0].hasDest);
-    CHECK(near(c.fleets()[0].dest.x, 300.0));
-    CHECK(near(c.fleets()[0].dest.y, 2000.0));
-    CHECK_EQ(c.fleets()[0].speedLevel, 2);
+    runAi(c, 1, 1);
+    int flag = idOf(c, 1, 1, 1);
+    CHECK(flag >= 0);
+    if (flag >= 0) {
+        CHECK(F(c, flag).hasDest);
+        CHECK(near(F(c, flag).dest.x, F(c, flag).pos.x));
+        CHECK(near(F(c, flag).dest.y, 3600.0));
+    }
 }
 
 TEST(ai_runAi_issues_no_missiles_when_nothing_visible) {
@@ -346,3 +351,23 @@ void aiVsAi(bool cheat) {
 
 TEST(ai_vs_ai_1v1_300s_someone_loses_ships) { aiVsAi(false); }
 TEST(ai_vs_ai_1v1_300s_with_enemy_cheat_someone_loses_ships) { aiVsAi(true); }
+
+namespace tdos_ai_regression {
+using namespace tdos;
+// 膠着の回帰防止: 旧型 AI 同士の対戦は、1v1・3v3・5v5 のどれでも 5 分以内に決着する
+TEST(ai_vs_ai_always_reaches_a_winner_within_5_minutes) {
+    for (int choice = 0; choice <= 2; ++choice) {
+        SetupConfig sc;
+        sc.playersChoice = choice;
+        Battle b(toBattleConfig(sc));
+        AiRunner runner(sc);
+        const int limit = 300 * kTicksPerSec;
+        while (b.tickCount() < limit && b.winner() < 0) {
+            runner.update(b);
+            if (b.tickCount() % kAiIntervalTicks == 0) runAi(b, 0, 1);
+            b.tick();
+        }
+        CHECK(b.winner() >= 0);
+    }
+}
+}  // namespace tdos_ai_regression

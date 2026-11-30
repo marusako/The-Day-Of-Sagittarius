@@ -39,11 +39,11 @@ TEST(fleetSpeed_level_is_clamped) {
 }
 
 TEST(missileDamage_values) {
-    CHECK_EQ(missileDamage(0, 0), 300);
-    CHECK_EQ(missileDamage(50, 0), 600);
-    CHECK_EQ(missileDamage(34, 33), 300 * 84 / 83);  // 整数計算
-    CHECK_EQ(missileDamage(100, 0), 900);
-    CHECK_EQ(missileDamage(0, 100), 100);
+    CHECK_EQ(missileDamage(0, 0), kMissileBaseDamage);
+    CHECK_EQ(missileDamage(50, 0), kMissileBaseDamage * 2);
+    CHECK_EQ(missileDamage(34, 33), kMissileBaseDamage * 84 / 83);  // 整数計算
+    CHECK_EQ(missileDamage(100, 0), kMissileBaseDamage * 3);
+    CHECK_EQ(missileDamage(0, 100), kMissileBaseDamage * 50 / 150);
 }
 
 TEST(missileDamage_monotone_and_at_least_one) {

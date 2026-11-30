@@ -11,6 +11,7 @@ constexpr double kMissileRange = 500.0;
 constexpr double kMissileSpeed = 200.0;
 constexpr double kMissileHitRadius = 6.0;
 constexpr int kMissilesPerFullFleet = 30;
+constexpr int kMissileBaseDamage = 1000;  // 1 発の基準ダメージ（隻数）。全弾で旗艦 15000 隻を落とせる火力にする
 constexpr double kDefaultZoom = 0.5;
 constexpr int kAiIntervalTicks = 10;
 constexpr int kAiScoutCount = 3;

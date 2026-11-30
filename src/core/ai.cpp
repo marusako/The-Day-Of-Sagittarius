@@ -39,7 +39,22 @@ void runAi(Battle& b, int team, int player) {
         b.setSpeed(id, squadron ? 4 : 2);
 
         if (me.missiles > 0) {
-            int target = b.nearestVisibleEnemy(id);
+            // 射程内に見えている敵がいれば発射する。大将（敵 player 1 の旗艦）を最優先、次に旗艦、なければ最も近い敵
+            int target = -1;
+            int bestRank = 3;
+            double targetDist = 0.0;
+            for (const Fleet& e : b.fleets()) {
+                if (!e.alive || e.team == team || !b.isVisible(team, e.id)) continue;
+                double d = distance(myPos, e.pos);
+                if (d > kMissileRange) continue;
+                int rank = (e.index == 1 && e.player == 1) ? 0 : (e.index == 1 ? 1 : 2);
+                if (!squadron && rank == 2) continue;  // 旗艦は弾を温存し、敵の旗艦だけを狙う
+                if (target == -1 || rank < bestRank || (rank == bestRank && d < targetDist)) {
+                    target = e.id;
+                    bestRank = rank;
+                    targetDist = d;
+                }
+            }
             if (target >= 0) b.fireMissile(id, target);
         }
 
@@ -58,6 +73,9 @@ void runAi(Battle& b, int team, int player) {
         } else if (squadron) {
             int k = ((index - 2) % kAiScoutCount) + 1;
             b.setDestination(id, Vec2{kMapWidth * k / (kAiScoutCount + 1), team == 0 ? 400.0 : 3600.0});
+        } else {
+            // 見えている敵がいなければ、旗艦も自分の x のまま敵の本拠へ前進する（膠着の防止）
+            b.setDestination(id, Vec2{myPos.x, team == 0 ? 400.0 : 3600.0});
         }
     }
 }
