@@ -23,13 +23,6 @@ HWND makeChild(HWND parent, App& app, const wchar_t* cls, const wchar_t* text, D
     return c;
 }
 
-void clientSizeOf(HWND hwnd, int& w, int& h) {
-    RECT rc;
-    GetClientRect(hwnd, &rc);
-    w = static_cast<int>(rc.right - rc.left);
-    h = static_cast<int>(rc.bottom - rc.top);
-}
-
 int allocValue(const StatusAllocation& a, int i) { return i == 0 ? a.speed : (i == 1 ? a.defense : a.attack); }
 
 void refreshAllocation(App& app) {
@@ -59,14 +52,14 @@ void destroyScreenControls(App& app) {
 }
 
 void createTitleControls(HWND hwnd, App& app) {
-    int w = 0;
-    int h = 0;
-    clientSizeOf(hwnd, w, h);
+    const Viewport vp = viewportOf(hwnd);
+    const int w = vp.w;
+    const int h = vp.h;
     const int bw = 260;
     const int bh = 48;
     const int gap = 14;
-    int x = (w - bw) / 2;
-    int y = std::max(h / 6 + 110, 120);
+    int x = vp.x + (w - bw) / 2;
+    int y = vp.y + std::max(h / 6 + 110, 120);
     const wchar_t* labels[3] = {L"OFFLINE", L"ONLINE", L"EXIT"};
     const int ids[3] = {kIdOffline, kIdOnline, kIdExit};
     for (int i = 0; i < 3; ++i) {
@@ -76,11 +69,10 @@ void createTitleControls(HWND hwnd, App& app) {
 }
 
 void createSetupControls(HWND hwnd, App& app) {
-    int w = 0;
-    int h = 0;
-    clientSizeOf(hwnd, w, h);
-    const int ox = std::max(10, (w - kSetupW) / 2);
-    const int oy = std::max(10, (h - kSetupH) / 2);
+    const Viewport vp = viewportOf(hwnd);
+    // 固定の大きさのまま Viewport の中央に置く（小さいときは拡大縮小しない）。
+    const int ox = vp.x + std::max(0, (vp.w - kSetupW) / 2);
+    const int oy = vp.y + std::max(0, (vp.h - kSetupH) / 2);
     HFONT f = app.font;
 
     // グループ枠「出撃準備」

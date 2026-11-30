@@ -439,3 +439,107 @@ TEST(serialize_roundtrip_all_15_keys_rebound) {
     Settings r = parseSettings(serializeSettings(s));
     CHECK(sameKeys(r, s));
 }
+
+// ---- 段階 9: ディスプレイ設定 ----
+
+TEST(display_defaults) {
+    Settings s = defaultSettings();
+    CHECK(!s.lockAspect);
+    CHECK_EQ(s.windowWidth, 1024);
+    CHECK_EQ(s.windowHeight, 768);
+    Settings p = parseSettings("");
+    CHECK(!p.lockAspect);
+    CHECK_EQ(p.windowWidth, 1024);
+    CHECK_EQ(p.windowHeight, 768);
+}
+
+TEST(display_serialize_has_lines) {
+    Settings s = defaultSettings();
+    std::string t = serializeSettings(s);
+    CHECK(t.find("display.lockAspect=0\n") != std::string::npos);
+    CHECK(t.find("display.width=1024\n") != std::string::npos);
+    CHECK(t.find("display.height=768\n") != std::string::npos);
+    s.lockAspect = true;
+    s.windowWidth = 1280;
+    s.windowHeight = 960;
+    t = serializeSettings(s);
+    CHECK(t.find("display.lockAspect=1\n") != std::string::npos);
+    CHECK(t.find("display.width=1280\n") != std::string::npos);
+    CHECK(t.find("display.height=960\n") != std::string::npos);
+}
+
+TEST(display_roundtrip) {
+    Settings s = defaultSettings();
+    s.lockAspect = true;
+    s.windowWidth = 800;
+    s.windowHeight = 600;
+    Settings r = parseSettings(serializeSettings(s));
+    CHECK(r.lockAspect);
+    CHECK_EQ(r.windowWidth, 800);
+    CHECK_EQ(r.windowHeight, 600);
+}
+
+TEST(display_parse_ignores_invalid_values) {
+    Settings r = parseSettings("display.lockAspect=2\ndisplay.width=abc\ndisplay.height=\n");
+    CHECK(!r.lockAspect);
+    CHECK_EQ(r.windowWidth, 1024);
+    CHECK_EQ(r.windowHeight, 768);
+    Settings q = parseSettings("display.lockAspect=yes\ndisplay.width=12x\ndisplay.height=-\n");
+    CHECK(!q.lockAspect);
+    CHECK_EQ(q.windowWidth, 1024);
+    CHECK_EQ(q.windowHeight, 768);
+    Settings n = parseSettings("display.lockAspect=-1\n");
+    CHECK(!n.lockAspect);
+}
+
+TEST(display_parse_invalid_keeps_other_valid_lines) {
+    Settings r = parseSettings("display.lockAspect=1\ndisplay.width=zzz\ndisplay.height=900\n");
+    CHECK(r.lockAspect);
+    CHECK_EQ(r.windowWidth, 1024);
+    CHECK_EQ(r.windowHeight, 900);
+}
+
+TEST(display_parse_clamps_range) {
+    Settings lo = parseSettings("display.width=100\ndisplay.height=10\n");
+    CHECK_EQ(lo.windowWidth, 320);
+    CHECK_EQ(lo.windowHeight, 240);
+    Settings hi = parseSettings("display.width=99999\ndisplay.height=50000\n");
+    CHECK_EQ(hi.windowWidth, 7680);
+    CHECK_EQ(hi.windowHeight, 4320);
+    Settings edge = parseSettings("display.width=320\ndisplay.height=4320\n");
+    CHECK_EQ(edge.windowWidth, 320);
+    CHECK_EQ(edge.windowHeight, 4320);
+    Settings edge2 = parseSettings("display.width=7680\ndisplay.height=240\n");
+    CHECK_EQ(edge2.windowWidth, 7680);
+    CHECK_EQ(edge2.windowHeight, 240);
+    Settings neg = parseSettings("display.width=-500\ndisplay.height=0\n");
+    CHECK_EQ(neg.windowWidth, 320);
+    CHECK_EQ(neg.windowHeight, 240);
+}
+
+TEST(display_read_regardless_of_format) {
+    // format=2 なし（旧形式）でも、format=2 ありでも、display.* は読む
+    Settings a = parseSettings("display.lockAspect=1\ndisplay.width=640\ndisplay.height=480\n");
+    CHECK(a.lockAspect);
+    CHECK_EQ(a.windowWidth, 640);
+    CHECK_EQ(a.windowHeight, 480);
+    Settings b = parseSettings("format=2\ndisplay.lockAspect=1\ndisplay.width=640\ndisplay.height=480\n");
+    CHECK(b.lockAspect);
+    CHECK_EQ(b.windowWidth, 640);
+    CHECK_EQ(b.windowHeight, 480);
+    Settings c = parseSettings("format=1\nkey.0=90\ndisplay.width=1280\n");
+    CHECK_EQ(c.windowWidth, 1280);
+}
+
+TEST(display_does_not_disturb_other_settings) {
+    Settings s = defaultSettings();
+    s.seVolume = 3;
+    s.lockAspect = true;
+    s.windowWidth = 1280;
+    s.windowHeight = 960;
+    CHECK(rebindKey(s, Action::PanUp, 100));
+    Settings r = parseSettings(serializeSettings(s));
+    CHECK_EQ(r.seVolume, 3);
+    CHECK_EQ(r.keys[0], 100);
+    CHECK_EQ(r.windowWidth, 1280);
+}

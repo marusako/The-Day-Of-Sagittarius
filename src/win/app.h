@@ -21,6 +21,7 @@
 #include "core/setup.h"
 #include "core/sim.h"
 #include "core/view.h"
+#include "layout.h"
 
 namespace tdos {
 namespace win {
@@ -29,7 +30,6 @@ namespace win {
 constexpr int kHumanTeam = 0;
 constexpr int kHumanPlayer = 1;
 
-constexpr int kPanelWidth = 320;
 constexpr int kMenuTitle = 103;
 constexpr int kMenuExit = 101;
 constexpr int kMenuKeys = 104;  // 設定: キー配置 / 音量 / その他 / クレジット（設定ダイアログのタブ 0..3）
@@ -52,19 +52,11 @@ constexpr int kIdAllyAi = 315;
 constexpr int kIdEnemyAi = 316;
 constexpr int kIdStart = 324;
 
-enum class Screen { Title, Setup, Battle };
+// ウィンドウのサイズのプリセット（クライアント領域）。
+constexpr int kDisplayPresetCount = 4;
+constexpr int kDisplayPresets[kDisplayPresetCount][2] = {{640, 480}, {800, 600}, {1024, 768}, {1280, 960}};
 
-// ウィンドウのクライアント領域を分割した矩形。
-struct Layout {
-    RECT map;
-    RECT status;
-    RECT condition;
-    RECT command;
-    RECT location;
-    RECT speedButton[5];
-    RECT torpidButton;
-    RECT minimap;
-};
+enum class Screen { Title, Setup, Battle };
 
 struct App {
     explicit App(const BattleConfig& c) : config(c), battle(c) {}
@@ -93,9 +85,6 @@ struct App {
     HWND totalLabel = nullptr;
 };
 
-Layout computeLayout(int clientW, int clientH);
-// CONDITION 枠の i 番目の行の矩形（枠に収まらない行は空の矩形）。
-RECT conditionRowRect(const Layout& lay, int i);
 // 画面の座標 (x, y) が矩形内なら true。
 bool inRect(const RECT& r, int x, int y);
 
@@ -118,6 +107,10 @@ void handleSetupScroll(App& app, HWND src);
 // 設定ダイアログ。OK / 適用のたびに settings へ書き込んでファイルへ保存する。OK で true。
 // initialTab は最初に開くタブ（0:キー配置 1:音量 2:その他 3:クレジット）。
 bool showSettingsDialog(HWND owner, Settings& settings, int initialTab = 0);
+
+// ディスプレイ設定ダイアログ。OK で true。lockAspect と、サイズのプリセット番号
+// （kDisplayPresets の添字。-1 は「変えない」）を入出力する。
+bool showDisplayDialog(HWND owner, bool& lockAspect, int& presetIndex);
 
 // --- settings_io.cpp ---
 // 実行ファイルと同じフォルダの tdos_settings.txt。無い・読めないときは既定値。

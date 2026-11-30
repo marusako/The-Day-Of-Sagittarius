@@ -19,15 +19,6 @@ constexpr UINT kTimerMs = 33;
 constexpr double kPanPixelsPerTick = 14.0;  // 視点移動の速さ（等速）
 constexpr int kNoticeTicks = 90;
 
-RECT makeRect(int l, int t, int r, int b) {
-    RECT rc;
-    rc.left = l;
-    rc.top = t;
-    rc.right = r;
-    rc.bottom = b;
-    return rc;
-}
-
 HMENU createMainMenu() {
     HMENU bar = CreateMenu();
     HMENU menu = CreatePopupMenu();
@@ -64,12 +55,81 @@ void clientSize(HWND hwnd, int& w, int& h) {
 }
 
 void syncCamera(HWND hwnd, App& app) {
-    int w = 0;
-    int h = 0;
-    clientSize(hwnd, w, h);
-    Layout lay = computeLayout(w, h);
+    Viewport vp = viewportOf(hwnd);
+    Layout lay = computeLayout(vp.w, vp.h);
     app.cam.viewW = std::max(1, static_cast<int>(lay.map.right - lay.map.left));
     app.cam.viewH = std::max(1, static_cast<int>(lay.map.bottom - lay.map.top));
+}
+
+// クライアント領域を cw x ch にするウィンドウ全体の大きさ（枠・メニューを含む）。
+void windowSizeForClient(HWND hwnd, int cw, int ch, int& outW, int& outH) {
+    RECT rc = {0, 0, cw, ch};
+    DWORD style = static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_STYLE));
+    DWORD exStyle = static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
+    AdjustWindowRectEx(&rc, style, GetMenu(hwnd) != nullptr, exStyle);
+    outW = static_cast<int>(rc.right - rc.left);
+    outH = static_cast<int>(rc.bottom - rc.top);
+}
+
+int presetIndexFor(int cw, int ch) {
+    for (int i = 0; i < kDisplayPresetCount; ++i)
+        if (kDisplayPresets[i][0] == cw && kDisplayPresets[i][1] == ch) return i;
+    return -1;
+}
+
+// ディスプレイ設定ダイアログ。OK なら固定フラグとサイズを反映して保存する。
+void displaySettings(HWND hwnd, App& app) {
+    int cw = 0;
+    int ch = 0;
+    clientSize(hwnd, cw, ch);
+    bool lock = app.settings.lockAspect;
+    int preset = presetIndexFor(cw, ch);
+    if (!showDisplayDialog(hwnd, lock, preset)) return;
+    app.settings.lockAspect = lock;
+    int newW = cw;
+    int newH = ch;
+    bool resize = false;
+    if (preset >= 0 && preset < kDisplayPresetCount) {
+        newW = kDisplayPresets[preset][0];
+        newH = kDisplayPresets[preset][1];
+        resize = true;
+    } else if (lock) {
+        newH = heightFor43(cw);  // 固定を入れたら、今の幅で 4:3 にそろえる
+        resize = newH > 0 && newH != ch;
+    }
+    if (resize) {
+        if (IsZoomed(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+        int ww = 0;
+        int wh = 0;
+        windowSizeForClient(hwnd, newW, newH, ww, wh);
+        SetWindowPos(hwnd, nullptr, 0, 0, ww, wh, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+    if (!IsZoomed(hwnd) && !IsIconic(hwnd)) {
+        clientSize(hwnd, cw, ch);
+        app.settings.windowWidth = cw;
+        app.settings.windowHeight = ch;
+    }
+    saveSettings(app.settings);
+}
+
+// lockAspect のとき、ドラッグ中の矩形（ウィンドウ全体）をクライアント領域が 4:3 になるよう直す。
+void keepAspectWhileSizing(HWND hwnd, WPARAM edge, RECT& r) {
+    int extraW = 0;
+    int extraH = 0;
+    windowSizeForClient(hwnd, 0, 0, extraW, extraH);
+    int cw = std::max(0, static_cast<int>(r.right - r.left) - extraW);
+    int ch = std::max(0, static_cast<int>(r.bottom - r.top) - extraH);
+    if (edge == WMSZ_TOP || edge == WMSZ_BOTTOM) {
+        // 高さが主。幅を合わせる（左端は動かさない）。
+        r.right = r.left + widthFor43(ch) + extraW;
+    } else {
+        // 幅が主。高さを合わせる（上の角をつかんでいるときは上端を動かす）。
+        int newH = heightFor43(cw) + extraH;
+        if (edge == WMSZ_TOPLEFT || edge == WMSZ_TOPRIGHT)
+            r.top = r.bottom - newH;
+        else
+            r.bottom = r.top + newH;
+    }
 }
 
 // 艦隊を選ぶ。分艦隊なら SwitchMain の戻り先として覚える。
@@ -306,6 +366,8 @@ void onCommand(HWND hwnd, App& app, WPARAM wp, LPARAM lp) {
             showSettingsDialog(hwnd, app.settings, id - kMenuKeys);
             return;
         case kMenuDisplay:
+            displaySettings(hwnd, app);
+            return;
         case kMenuSave:
         case kMenuLoad:
             MessageBoxW(hwnd, L"準備中です", kTitle, MB_OK | MB_ICONINFORMATION);
@@ -331,21 +393,40 @@ void onCommand(HWND hwnd, App& app, WPARAM wp, LPARAM lp) {
     if (app.screen == Screen::Setup) handleSetupCommand(app, id, code, src);
 }
 
+void fillBlack(HDC dc, int l, int t, int r, int b) {
+    if (r <= l || b <= t) return;
+    RECT rc = {l, t, r, b};
+    FillRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+}
+
 void onPaint(HWND hwnd, App& app) {
     PAINTSTRUCT ps;
     HDC dc = BeginPaint(hwnd, &ps);
     int w = 0;
     int h = 0;
     clientSize(hwnd, w, h);
-    if (app.screen != Screen::Battle) {
-        if (app.screen == Screen::Title) drawTitle(dc, app, w, h);
-    } else if (w > 0 && h > 0) {
-        Layout lay = computeLayout(w, h);
+    Viewport vp = fitViewport(w, h);
+    // Viewport の外（黒帯）。
+    if (vp.w <= 0 || vp.h <= 0) {
+        fillBlack(dc, 0, 0, w, h);
+    } else {
+        fillBlack(dc, 0, 0, vp.x, h);
+        fillBlack(dc, vp.x + vp.w, 0, w, h);
+        fillBlack(dc, vp.x, 0, vp.x + vp.w, vp.y);
+        fillBlack(dc, vp.x, vp.y + vp.h, vp.x + vp.w, h);
+
+        // Viewport と同じ大きさのバッファに描いて、Viewport の位置へ転送する。
         HDC mem = CreateCompatibleDC(dc);
-        HBITMAP bmp = CreateCompatibleBitmap(dc, w, h);
+        HBITMAP bmp = CreateCompatibleBitmap(dc, vp.w, vp.h);
         HGDIOBJ oldBmp = SelectObject(mem, bmp);
-        renderBattle(mem, app, lay, w, h);
-        BitBlt(dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
+        if (app.screen == Screen::Battle) {
+            renderBattle(mem, app, computeLayout(vp.w, vp.h), vp.w, vp.h);
+        } else {
+            RECT all = {0, 0, vp.w, vp.h};
+            FillRect(mem, &all, GetSysColorBrush(COLOR_BTNFACE));
+            if (app.screen == Screen::Title) drawTitle(mem, app, vp.w, vp.h);
+        }
+        BitBlt(dc, vp.x, vp.y, vp.w, vp.h, mem, 0, 0, SRCCOPY);
         SelectObject(mem, oldBmp);
         DeleteObject(bmp);
         DeleteDC(mem);
@@ -376,10 +457,25 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_SIZE:
             if (app) {
                 syncCamera(hwnd, *app);
+                if (wp == SIZE_RESTORED) {  // 最大化・最小化中は保存する大きさを変えない
+                    int cw = 0;
+                    int ch = 0;
+                    clientSize(hwnd, cw, ch);
+                    if (cw > 0 && ch > 0) {
+                        app->settings.windowWidth = cw;
+                        app->settings.windowHeight = ch;
+                    }
+                }
                 if (app->screen != Screen::Battle && static_cast<int>(wp) != SIZE_MINIMIZED) showScreen(hwnd, *app, app->screen);
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;
+        case WM_SIZING:
+            if (app && app->settings.lockAspect) {
+                keepAspectWhileSizing(hwnd, wp, *reinterpret_cast<RECT*>(lp));
+                return TRUE;
+            }
+            break;
         case WM_TIMER:
             if (app && wp == kTimerId && app->screen == Screen::Battle) {
                 if (app->ai && app->battle.winner() == -1) app->ai->update(app->battle);
@@ -398,7 +494,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_BTNFACE));
         }
         case WM_ERASEBKGND:
-            if (app && app->screen == Screen::Battle) return 1;
+            if (app) return 1;  // 全面を WM_PAINT で塗る（Viewport の外は黒）
             break;
         case WM_PAINT:
             if (app) {
@@ -408,15 +504,18 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         case WM_LBUTTONDOWN:
             if (app && app->screen == Screen::Battle) {
-                int w = 0;
-                int h = 0;
-                clientSize(hwnd, w, h);
-                onLeftClick(*app, computeLayout(w, h), GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+                Viewport vp = viewportOf(hwnd);
+                int cx = GET_X_LPARAM(lp);
+                int cy = GET_Y_LPARAM(lp);
+                if (!viewportContains(vp, cx, cy)) return 0;  // 黒帯は無視
+                Vec2 p = clientToViewport(vp, cx, cy);
+                onLeftClick(*app, computeLayout(vp.w, vp.h), static_cast<int>(p.x), static_cast<int>(p.y));
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;
         case WM_RBUTTONDOWN:
             if (app && app->screen == Screen::Setup) {
+                if (!viewportContains(viewportOf(hwnd), GET_X_LPARAM(lp), GET_Y_LPARAM(lp))) return 0;  // 黒帯は無視
                 showScreen(hwnd, *app, Screen::Title);  // 一つ前の画面へ
                 return 0;
             }
@@ -437,6 +536,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_DESTROY:
             KillTimer(hwnd, kTimerId);
             if (app) {
+                saveSettings(app->settings);  // 最後に通常状態だったクライアントサイズを含む
                 if (app->font) DeleteObject(app->font);
                 if (app->midFont) DeleteObject(app->midFont);
                 if (app->bigFont) DeleteObject(app->bigFont);
@@ -474,60 +574,6 @@ std::wstring widen(const std::string& s) {
     return w;
 }
 
-Layout computeLayout(int clientW, int clientH) {
-    Layout lay;
-    int panelW = std::min(kPanelWidth, std::max(0, clientW - 100));
-    int mapRight = clientW - panelW;
-    int px = mapRight;
-    lay.map = makeRect(0, 0, mapRight, clientH);
-
-    const int statusH = 130;
-    const int commandH = 100;
-    int condH = std::max(60, std::min(190, (clientH - statusH - commandH) / 2));
-    int y = 0;
-    lay.status = makeRect(px, y, clientW, y + statusH);
-    y += statusH;
-    lay.condition = makeRect(px, y, clientW, y + condH);
-    y += condH;
-    lay.command = makeRect(px, y, clientW, y + commandH);
-    y += commandH;
-    lay.location = makeRect(px, y, clientW, std::max(y + 40, clientH));
-
-    // COMMAND: 速度ボタン 5 個と TORPID ボタン。
-    int bx = px + 10;
-    int by = lay.command.top + 28;
-    int bw = std::max(10, (panelW - 20 - 4 * 6) / 5);
-    for (int i = 0; i < 5; ++i) {
-        int l = bx + i * (bw + 6);
-        lay.speedButton[i] = makeRect(l, by, l + bw, by + 26);
-    }
-    lay.torpidButton = makeRect(bx, by + 34, px + panelW - 10, by + 60);
-
-    // LOCATION: 縦長（幅 : 高さ = 1 : 2）のミニマップを中央に置く。
-    int availH = std::max(10, static_cast<int>(lay.location.bottom - lay.location.top) - 36);
-    int availW = std::max(10, panelW - 20);
-    int mmH = std::min(availH, availW * 2);
-    int mmW = std::max(5, mmH / 2);
-    int mx = px + (panelW - mmW) / 2;
-    int my = lay.location.top + 28;
-    lay.minimap = makeRect(mx, my, mx + mmW, my + mmH);
-    return lay;
-}
-
-RECT conditionRowRect(const Layout& lay, int i) {
-    const int rowH = 16;
-    const int top = lay.condition.top + 26;
-    int perCol = (lay.condition.bottom - top - 4) / rowH;
-    if (perCol < 1 || i < 0) return makeRect(0, 0, 0, 0);
-    int col = i / perCol;
-    int row = i % perCol;
-    int colW = (lay.condition.right - lay.condition.left - 16) / 2;
-    if (col >= 2) return makeRect(0, 0, 0, 0);
-    int l = lay.condition.left + 8 + col * colW;
-    int t = top + row * rowH;
-    return makeRect(l, t, l + colW - 4, t + rowH);
-}
-
 int runApp(HINSTANCE inst, int showCmd) {
     INITCOMMONCONTROLSEX icc = {};
     icc.dwSize = sizeof(icc);
@@ -546,8 +592,16 @@ int runApp(HINSTANCE inst, int showCmd) {
     wc.lpszClassName = kClassName;
     if (!RegisterClassExW(&wc)) return 1;
 
-    HWND hwnd = CreateWindowExW(0, kClassName, kTitle, WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
-                                1024, 700, nullptr, createMainMenu(), inst, &app);
+    // 設定のクライアントサイズから、枠・メニューを含むウィンドウの大きさを求める。
+    const DWORD style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
+    int cw = app.settings.windowWidth;
+    int ch = app.settings.windowHeight;
+    if (app.settings.lockAspect) ch = heightFor43(cw);
+    RECT wr = {0, 0, cw, ch};
+    AdjustWindowRectEx(&wr, style, TRUE, 0);
+    HWND hwnd = CreateWindowExW(0, kClassName, kTitle, style, CW_USEDEFAULT, CW_USEDEFAULT,
+                                static_cast<int>(wr.right - wr.left), static_cast<int>(wr.bottom - wr.top), nullptr,
+                                createMainMenu(), inst, &app);
     if (!hwnd) return 1;
     ShowWindow(hwnd, showCmd);
     UpdateWindow(hwnd);

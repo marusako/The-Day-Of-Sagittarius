@@ -84,7 +84,80 @@ INT_PTR CALLBACK dialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     }
 }
 
+constexpr int kIdLockAspect = 211;
+constexpr int kIdPreset = 212;
+
+struct DisplayDialogData {
+    bool lockAspect;
+    int presetIndex;
+};
+
+INT_PTR CALLBACK displayDialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+        case WM_INITDIALOG: {
+            SetWindowLongPtrW(dlg, DWLP_USER, lp);
+            const DisplayDialogData* d = reinterpret_cast<const DisplayDialogData*>(lp);
+            CheckDlgButton(dlg, kIdLockAspect, d->lockAspect ? BST_CHECKED : BST_UNCHECKED);
+            for (int i = 0; i < kDisplayPresetCount; ++i) {
+                std::wstring label = std::to_wstring(kDisplayPresets[i][0]) + L" × " +
+                                     std::to_wstring(kDisplayPresets[i][1]);
+                SendDlgItemMessageW(dlg, kIdPreset, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
+            }
+            if (d->presetIndex >= 0 && d->presetIndex < kDisplayPresetCount)
+                SendDlgItemMessageW(dlg, kIdPreset, CB_SETCURSEL, static_cast<WPARAM>(d->presetIndex), 0);
+            return TRUE;
+        }
+        case WM_COMMAND:
+            if (LOWORD(wp) == IDOK) {
+                DisplayDialogData* d = reinterpret_cast<DisplayDialogData*>(GetWindowLongPtrW(dlg, DWLP_USER));
+                d->lockAspect = IsDlgButtonChecked(dlg, kIdLockAspect) == BST_CHECKED;
+                LRESULT sel = SendDlgItemMessageW(dlg, kIdPreset, CB_GETCURSEL, 0, 0);
+                d->presetIndex = (sel == CB_ERR) ? -1 : static_cast<int>(sel);
+                EndDialog(dlg, IDOK);
+                return TRUE;
+            }
+            if (LOWORD(wp) == IDCANCEL) {
+                EndDialog(dlg, IDCANCEL);
+                return TRUE;
+            }
+            return FALSE;
+        default:
+            return FALSE;
+    }
+}
+
 }  // namespace
+
+bool showDisplayDialog(HWND owner, bool& lockAspect, int& presetIndex) {
+    DisplayDialogData data = {lockAspect, presetIndex};
+    TemplateBuilder t;
+    t.dword(DS_MODALFRAME | DS_CENTER | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU);
+    t.dword(0);
+    t.word(6);  // 部品の数
+    t.word(0);
+    t.word(0);
+    t.word(190);
+    t.word(95);
+    t.word(0);  // メニューなし
+    t.word(0);  // 既定のダイアログクラス
+    t.str(L"ディスプレイ設定");
+    t.word(9);  // フォントの大きさ
+    t.str(L"MS Shell Dlg");
+    t.item(BS_AUTOCHECKBOX | WS_TABSTOP, 10, 10, 170, 12, kIdLockAspect, 0x0080,
+           L"ウィンドウの比率を 4:3 に固定");
+    t.item(SS_LEFT, 10, 32, 50, 10, -1, 0x0082, L"サイズ");
+    t.item(CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 65, 30, 100, 80, kIdPreset, 0x0085, L"");
+    t.item(SS_LEFT, 10, 50, 170, 10, -1, 0x0082, L"サイズを選んで OK で適用します");
+    t.item(BS_DEFPUSHBUTTON | WS_TABSTOP, 40, 72, 50, 14, IDOK, 0x0080, L"OK");
+    t.item(BS_PUSHBUTTON | WS_TABSTOP, 100, 72, 50, 14, IDCANCEL, 0x0080, L"キャンセル");
+
+    INT_PTR r = DialogBoxIndirectParamW(GetModuleHandleW(nullptr), t.data(), owner, displayDialogProc,
+                                        reinterpret_cast<LPARAM>(&data));
+    if (r != IDOK) return false;
+    lockAspect = data.lockAspect;
+    presetIndex = data.presetIndex;
+    return true;
+}
 
 bool showSquadronDialog(HWND owner, int& shipsEach, int& count) {
     DialogData data = {shipsEach, count};

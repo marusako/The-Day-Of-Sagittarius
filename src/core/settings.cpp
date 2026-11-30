@@ -100,6 +100,9 @@ Settings defaultSettings() {
     s.bgmVolume = 7;
     s.seVolume = 8;
     s.fleetName = kDefaultFleetName;
+    s.lockAspect = false;
+    s.windowWidth = 1024;
+    s.windowHeight = 768;
     return s;
 }
 
@@ -160,6 +163,9 @@ std::string serializeSettings(const Settings& s) {
     t += "volume.bgm=" + std::to_string(s.bgmVolume) + "\n";
     t += "volume.se=" + std::to_string(s.seVolume) + "\n";
     t += "fleetName=" + clampFleetName(s.fleetName) + "\n";
+    t += std::string("display.lockAspect=") + (s.lockAspect ? "1" : "0") + "\n";
+    t += "display.width=" + std::to_string(s.windowWidth) + "\n";
+    t += "display.height=" + std::to_string(s.windowHeight) + "\n";
     return t;
 }
 
@@ -195,6 +201,13 @@ Settings parseSettings(const std::string& text) {
             if (parseInt(value, v)) r.bgmVolume = clampInt(v, 0, 10);
         } else if (name == "volume.se") {
             if (parseInt(value, v)) r.seVolume = clampInt(v, 0, 10);
+        } else if (name == "display.lockAspect") {
+            if (value == "0") r.lockAspect = false;
+            if (value == "1") r.lockAspect = true;
+        } else if (name == "display.width") {
+            if (parseInt(value, v)) r.windowWidth = clampInt(v, 320, 7680);
+        } else if (name == "display.height") {
+            if (parseInt(value, v)) r.windowHeight = clampInt(v, 240, 4320);
         } else if (name == "fleetName") {
             r.fleetName = clampFleetName(value);
         }

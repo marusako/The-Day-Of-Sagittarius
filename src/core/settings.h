@@ -31,6 +31,9 @@ struct Settings {
     int bgmVolume;
     int seVolume;
     std::string fleetName;  // UTF-8
+    bool lockAspect;        // ウィンドウを 4:3 に固定
+    int windowWidth;        // クライアント領域、320..7680
+    int windowHeight;       // 240..4320
 };
 
 Settings defaultSettings();

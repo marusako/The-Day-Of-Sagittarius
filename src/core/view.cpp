@@ -182,6 +182,26 @@ std::string splitFailureReason(const Battle& b, int fleetId, int shipsEach, int 
     return "";
 }
 
+Viewport fitViewport(int clientW, int clientH) {
+    if (clientW <= 0 || clientH <= 0) return Viewport{0, 0, 0, 0};
+    int k = std::min(clientW / 4, clientH / 3);
+    if (k <= 0) return Viewport{0, 0, 0, 0};
+    int w = 4 * k;
+    int h = 3 * k;
+    return Viewport{(clientW - w) / 2, (clientH - h) / 2, w, h};
+}
+
+int heightFor43(int w) { return w <= 0 ? 0 : w * 3 / 4; }
+
+int widthFor43(int h) { return h <= 0 ? 0 : h * 4 / 3; }
+
+bool viewportContains(const Viewport& v, double px, double py) {
+    if (v.w <= 0 || v.h <= 0) return false;
+    return px >= v.x && px < v.x + v.w && py >= v.y && py < v.y + v.h;
+}
+
+Vec2 clientToViewport(const Viewport& v, double px, double py) { return Vec2{px - v.x, py - v.y}; }
+
 std::string elapsedText(int seconds) {
     if (seconds < 0) seconds = 0;
     int m = seconds / 60;

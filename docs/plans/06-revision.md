@@ -40,5 +40,19 @@
 ### Windows 側（実機確認）
 左クリック=選択/移動（右クリックの戦闘中の移動は廃止）、毎 tick のキー状態による等速の視点移動、F/E/Q/R、索敵円の半径、設定ダイアログのマウス操作の灰色行
 
-## 段階 9 以降
-段階の着手時にここへ追記する。
+## 段階 9: 画面比率（4:3）とディスプレイ設定
+
+### core の外から見える形
+- view.h（または新規 viewport 用ヘッダを view.h から include）:
+  - `struct Viewport { int x; int y; int w; int h; };`
+  - `Viewport fitViewport(int clientW, int clientH)`: クライアント領域に収まる最大の 4:3（w:h = 4:3）の長方形を中央に置く。余りは左右または上下に均等（奇数の余りは左/上が小さい側＝切り捨て）。clientW か clientH が 0 以下なら全 0。w は 4 の倍数、h は 3 の倍数で `w*3 == h*4` を満たす（端数は切り捨て）
+  - `int heightFor43(int w)`（`w * 3 / 4`）、`int widthFor43(int h)`（`h * 4 / 3`）。負は 0
+  - `bool viewportContains(const Viewport&, double px, double py)`: x ≤ px < x+w かつ y ≤ py < y+h（w か h が 0 なら常に false）
+  - `Vec2 clientToViewport(const Viewport&, double px, double py)`: (px - x, py - y)
+- Settings（settings.h）に追加: `bool lockAspect`（既定 false）、`int windowWidth`（既定 1024）、`int windowHeight`（既定 768）。serialize は `display.lockAspect=0/1`、`display.width=`、`display.height=` の行を出す。parse は 0/1 以外・数値でない値は無視（既定のまま）。幅は 320〜7680、高さは 240〜4320 に丸める（範囲外は丸める）。format=2 かどうかに関係なく読む
+- 画面の定数: ウィンドウのサイズのプリセットは Windows 側で 640×480 / 800×600 / 1024×768 / 1280×960
+
+### Windows 側（実機確認）
+- 描画: 全面を黒で塗り、Viewport の中にだけ今の画面（タイトル・出撃前設定・戦闘）を描く。レイアウト計算は新規 `src/win/layout.h/.cpp` に集約（Viewport の幅・高さを基準に右列やミニマップの矩形を返す。右列の幅は Viewport 幅の約 27%）
+- マウス座標は Viewport へ変換。黒帯上のクリックは無視。タイトル・出撃前設定の子コントロールも Viewport 基準で配置し、WM_SIZE で再配置
+- ウィンドウ→ディスプレイ設定: ダイアログ（「ウィンドウの比率を 4:3 に固定」チェック、サイズのプリセット選択）。固定 ON のときは WM_SIZING でウィンドウを 4:3 に保つ。OFF（既定）は自由に変えられ、余りは黒。設定は tdos_settings.txt に保存し起動時に復元

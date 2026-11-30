@@ -657,3 +657,170 @@ TEST(view_splitFailureReason_matches_splitSquadron_near_cap) {
     CHECK(b.splitSquadron(0, 700, 1));   // 生存 20 艦隊（上限）
     checkReasonMatchesSplit(b);
 }
+
+// ---- 段階 9: 画面比率 4:3（Viewport） ----
+
+namespace {
+bool isZeroVp(const Viewport& v) { return v.x == 0 && v.y == 0 && v.w == 0 && v.h == 0; }
+
+// 不変条件: 4:3、4/3 の倍数、クライアントに収まる、左右・上下の余りが均等（奇数は左/上が小さい）。
+void checkFitInvariants(int cw, int ch) {
+    Viewport v = fitViewport(cw, ch);
+    CHECK_EQ(v.w * 3, v.h * 4);
+    CHECK_EQ(v.w % 4, 0);
+    CHECK_EQ(v.h % 3, 0);
+    CHECK(v.x >= 0 && v.y >= 0);
+    CHECK(v.x + v.w <= cw);
+    CHECK(v.y + v.h <= ch);
+    CHECK_EQ(v.x, (cw - v.w) / 2);
+    CHECK_EQ(v.y, (ch - v.h) / 2);
+    // 最大: 1 段階（w+4, h+3）大きくするとはみ出す
+    CHECK(v.x * 2 + v.w == cw || v.x * 2 + v.w == cw - 1);
+    CHECK(v.w + 4 > cw || v.h + 3 > ch);
+}
+}  // namespace
+
+TEST(viewport_exact_4_3_fills_client) {
+    Viewport v = fitViewport(1024, 768);
+    CHECK_EQ(v.x, 0);
+    CHECK_EQ(v.y, 0);
+    CHECK_EQ(v.w, 1024);
+    CHECK_EQ(v.h, 768);
+}
+
+TEST(viewport_wide_client_pillarboxed_centered) {
+    Viewport v = fitViewport(1600, 768);
+    CHECK_EQ(v.w, 1024);
+    CHECK_EQ(v.h, 768);
+    CHECK_EQ(v.x, 288);
+    CHECK_EQ(v.y, 0);
+}
+
+TEST(viewport_tall_client_letterboxed_centered) {
+    Viewport v = fitViewport(1024, 1000);
+    CHECK_EQ(v.w, 1024);
+    CHECK_EQ(v.h, 768);
+    CHECK_EQ(v.x, 0);
+    CHECK_EQ(v.y, 116);
+}
+
+TEST(viewport_odd_margin_rounds_toward_top_left) {
+    // 幅 1025: 余り 1 → 左は 0
+    Viewport a = fitViewport(1025, 768);
+    CHECK_EQ(a.w, 1024);
+    CHECK_EQ(a.x, 0);
+    // 高さ 769: 余り 1 → 上は 0
+    Viewport b = fitViewport(1024, 769);
+    CHECK_EQ(b.h, 768);
+    CHECK_EQ(b.y, 0);
+    // 余り 3（奇数）→ 左 1
+    Viewport c = fitViewport(1027, 768);
+    CHECK_EQ(c.x, 1);
+}
+
+TEST(viewport_truncates_to_multiples) {
+    // 1000x700: k = min(250, 233) = 233 → 932x699、x=34、y=0
+    Viewport v = fitViewport(1000, 700);
+    CHECK_EQ(v.w, 932);
+    CHECK_EQ(v.h, 699);
+    CHECK_EQ(v.x, 34);
+    CHECK_EQ(v.y, 0);
+}
+
+TEST(viewport_nonpositive_client_is_all_zero) {
+    CHECK(isZeroVp(fitViewport(0, 0)));
+    CHECK(isZeroVp(fitViewport(0, 600)));
+    CHECK(isZeroVp(fitViewport(800, 0)));
+    CHECK(isZeroVp(fitViewport(-5, 600)));
+    CHECK(isZeroVp(fitViewport(800, -1)));
+    CHECK(isZeroVp(fitViewport(-10, -10)));
+}
+
+TEST(viewport_tiny_client_has_empty_size) {
+    // 4x3 未満では 4:3 の長方形が作れず、幅・高さは 0。
+    Viewport v = fitViewport(1, 1);
+    CHECK_EQ(v.w, 0);
+    CHECK_EQ(v.h, 0);
+    CHECK(!viewportContains(v, 0.0, 0.0));
+    Viewport u = fitViewport(3, 100);
+    CHECK_EQ(u.w, 0);
+    CHECK_EQ(u.h, 0);
+    Viewport m = fitViewport(4, 3);
+    CHECK_EQ(m.w, 4);
+    CHECK_EQ(m.h, 3);
+    CHECK_EQ(m.x, 0);
+    CHECK_EQ(m.y, 0);
+}
+
+TEST(viewport_invariants_over_many_sizes) {
+    const int sizes[][2] = {{640, 480},  {800, 600},   {1280, 960},  {1920, 1080}, {1366, 768},
+                            {2560, 1440}, {1001, 999}, {17, 13},     {4, 100},     {100, 3},
+                            {7, 7},       {1000, 700}, {5, 3},       {123, 457},   {3840, 2160}};
+    for (const auto& s : sizes) checkFitInvariants(s[0], s[1]);
+}
+
+TEST(viewport_huge_client) {
+    Viewport v = fitViewport(100000, 75000);
+    CHECK_EQ(v.w, 100000);
+    CHECK_EQ(v.h, 75000);
+    checkFitInvariants(100000, 3000);
+    checkFitInvariants(12345, 100000);
+    Viewport w = fitViewport(100000, 3000);
+    CHECK_EQ(w.w, 4000);
+    CHECK_EQ(w.h, 3000);
+    CHECK_EQ(w.x, 48000);
+}
+
+TEST(viewport_heightFor43_widthFor43) {
+    CHECK_EQ(heightFor43(1024), 768);
+    CHECK_EQ(heightFor43(800), 600);
+    CHECK_EQ(heightFor43(1001), 750);  // 1001*3/4 = 750.75 → 750
+    CHECK_EQ(heightFor43(1), 0);
+    CHECK_EQ(heightFor43(0), 0);
+    CHECK_EQ(heightFor43(-100), 0);
+    CHECK_EQ(widthFor43(768), 1024);
+    CHECK_EQ(widthFor43(600), 800);
+    CHECK_EQ(widthFor43(1000), 1333);  // 1333.33 → 1333
+    CHECK_EQ(widthFor43(1), 1);
+    CHECK_EQ(widthFor43(0), 0);
+    CHECK_EQ(widthFor43(-100), 0);
+}
+
+TEST(viewport_contains_half_open) {
+    Viewport v{10, 20, 100, 75};
+    CHECK(viewportContains(v, 10.0, 20.0));
+    CHECK(viewportContains(v, 109.999, 94.999));
+    CHECK(viewportContains(v, 50.5, 50.5));
+    CHECK(!viewportContains(v, 110.0, 50.0));
+    CHECK(!viewportContains(v, 50.0, 95.0));
+    CHECK(!viewportContains(v, 9.999, 50.0));
+    CHECK(!viewportContains(v, 50.0, 19.999));
+    CHECK(!viewportContains(v, -1.0, -1.0));
+}
+
+TEST(viewport_contains_empty_is_always_false) {
+    Viewport a{0, 0, 0, 0};
+    Viewport b{5, 5, 0, 10};
+    Viewport c{5, 5, 10, 0};
+    CHECK(!viewportContains(a, 0.0, 0.0));
+    CHECK(!viewportContains(b, 5.0, 6.0));
+    CHECK(!viewportContains(c, 6.0, 5.0));
+}
+
+TEST(viewport_clientToViewport_subtracts_origin) {
+    Viewport v{288, 0, 1024, 768};
+    Vec2 p = clientToViewport(v, 300.5, 10.25);
+    CHECK(nearV(p, Vec2{12.5, 10.25}));
+    Vec2 q = clientToViewport(v, 100.0, 50.0);  // 黒帯上は負になりうる（変換だけ行う）
+    CHECK(nearV(q, Vec2{-188.0, 50.0}));
+    Viewport w{0, 116, 1024, 768};
+    CHECK(nearV(clientToViewport(w, 5.0, 116.0), Vec2{5.0, 0.0}));
+}
+
+TEST(viewport_fit_then_contains_corners) {
+    Viewport v = fitViewport(1600, 900);
+    CHECK(viewportContains(v, v.x, v.y));
+    CHECK(viewportContains(v, v.x + v.w - 0.5, v.y + v.h - 0.5));
+    CHECK(!viewportContains(v, v.x + v.w, v.y));
+    CHECK(!viewportContains(v, v.x - 1, v.y));
+}

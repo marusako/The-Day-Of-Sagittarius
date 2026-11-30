@@ -50,6 +50,22 @@ void followFlagship(Camera& cam, const Battle& b, int team, int player);
 // splitSquadron が成功する条件なら空文字、失敗するなら理由（日本語）。
 std::string splitFailureReason(const Battle& b, int fleetId, int shipsEach, int count);
 
+// 4:3 の表示領域（クライアント座標）。
+struct Viewport {
+    int x;
+    int y;
+    int w;
+    int h;
+};
+
+// クライアント領域に収まる最大の 4:3 を中央に置く。W/H が 0 以下なら全 0。
+Viewport fitViewport(int clientW, int clientH);
+int heightFor43(int w);
+int widthFor43(int h);
+// x <= px < x+w かつ y <= py < y+h。w か h が 0 なら false。
+bool viewportContains(const Viewport& v, double px, double py);
+Vec2 clientToViewport(const Viewport& v, double px, double py);
+
 // 文字列はすべて UTF-8。
 std::string elapsedText(int seconds);
 std::string fleetName(const Fleet& f);
