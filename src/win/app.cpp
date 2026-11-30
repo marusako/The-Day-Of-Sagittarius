@@ -3,6 +3,7 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <memory>
 
 namespace tdos {
 namespace win {
@@ -63,7 +64,7 @@ void fixSelection(App& app) {
     int s = app.selected;
     bool ok = s >= 0 && s < static_cast<int>(app.battle.fleets().size()) &&
               app.battle.fleets()[static_cast<size_t>(s)].alive;
-    if (!ok) app.selected = nextFleetId(app.battle, 0, -1);
+    if (!ok) app.selected = nextPlayerFleetId(app.battle, kHumanTeam, kHumanPlayer, -1);
 }
 
 void centerOnSelected(App& app) {
@@ -71,8 +72,25 @@ void centerOnSelected(App& app) {
     centerCamera(app.cam, app.battle.fleets()[static_cast<size_t>(app.selected)].pos);
 }
 
+// 長門モードで Ctrl を押しているときは、全艦隊への一括命令にする。
+bool nagatoCtrl(const App& app) {
+    return app.setup.nagatoMode && (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+}
+
 void setSpeed(App& app, int level) {
-    if (app.selected >= 0) app.battle.setSpeed(app.selected, level);
+    if (nagatoCtrl(app)) {
+        orderAllSpeed(app.battle, kHumanTeam, kHumanPlayer, level);
+    } else if (app.selected >= 0) {
+        app.battle.setSpeed(app.selected, level);
+    }
+}
+
+void torpid(App& app) {
+    if (nagatoCtrl(app)) {
+        orderAllTorpid(app.battle, kHumanTeam, kHumanPlayer);
+    } else if (app.selected >= 0) {
+        orderTorpid(app.battle, app.selected);
+    }
 }
 
 void splitCommand(HWND hwnd, App& app) {
@@ -97,7 +115,7 @@ void splitCommand(HWND hwnd, App& app) {
 void onLeftClick(App& app, const Layout& lay, int x, int y) {
     if (inRect(lay.map, x, y)) {
         Vec2 p{static_cast<double>(x - lay.map.left), static_cast<double>(y - lay.map.top)};
-        int id = pickFleet(app.battle, 0, app.cam, p);
+        int id = pickPlayerFleet(app.battle, kHumanTeam, kHumanPlayer, app.cam, p);
         if (id >= 0) app.selected = id;
         return;
     }
@@ -115,12 +133,12 @@ void onLeftClick(App& app, const Layout& lay, int x, int y) {
         }
     }
     if (inRect(lay.torpidButton, x, y)) {
-        if (app.selected >= 0) orderTorpid(app.battle, app.selected);
+        torpid(app);
         return;
     }
     int row = 0;
     for (const Fleet& f : app.battle.fleets()) {
-        if (!f.alive || f.team != 0) continue;
+        if (!f.alive || f.team != kHumanTeam || f.player != kHumanPlayer) continue;
         if (inRect(conditionRowRect(lay, row), x, y)) {
             app.selected = f.id;
             return;
@@ -159,11 +177,9 @@ void onKey(HWND hwnd, App& app, WPARAM key) {
         case Action::Speed2: setSpeed(app, 2); break;
         case Action::Speed3: setSpeed(app, 3); break;
         case Action::Speed4: setSpeed(app, 4); break;
-        case Action::Torpid:
-            if (app.selected >= 0) orderTorpid(app.battle, app.selected);
-            break;
+        case Action::Torpid: torpid(app); break;
         case Action::NextFleet: {
-            int n = nextFleetId(app.battle, 0, app.selected);
+            int n = nextPlayerFleetId(app.battle, kHumanTeam, kHumanPlayer, app.selected);
             if (n >= 0) app.selected = n;
             break;
         }
@@ -186,7 +202,8 @@ void showScreen(HWND hwnd, App& app, Screen next) {
 void startBattle(HWND hwnd, App& app) {
     app.config = toBattleConfig(app.setup);
     app.battle = Battle(app.config);
-    app.selected = nextFleetId(app.battle, 0, -1);
+    app.ai = std::make_unique<AiRunner>(app.setup);
+    app.selected = nextPlayerFleetId(app.battle, kHumanTeam, kHumanPlayer, -1);
     app.cam.center = Vec2{kMapWidth / 2.0, kMapHeight / 2.0};
     app.cam.zoom = kDefaultZoom;
     showScreen(hwnd, app, Screen::Battle);
@@ -282,6 +299,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_TIMER:
             if (app && wp == kTimerId && app->screen == Screen::Battle) {
+                if (app->ai && app->battle.winner() == -1) app->ai->update(app->battle);
                 app->battle.tick();
                 fixSelection(*app);
                 InvalidateRect(hwnd, nullptr, FALSE);
@@ -322,7 +340,12 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 int y = GET_Y_LPARAM(lp);
                 if (inRect(lay.map, x, y)) {
                     Vec2 p{static_cast<double>(x - lay.map.left), static_cast<double>(y - lay.map.top)};
-                    app->battle.setDestination(app->selected, screenToWorld(app->cam, p));
+                    Vec2 dest = screenToWorld(app->cam, p);
+                    if (nagatoCtrl(*app)) {
+                        orderAllDestination(app->battle, kHumanTeam, kHumanPlayer, dest);
+                    } else {
+                        app->battle.setDestination(app->selected, dest);
+                    }
                     InvalidateRect(hwnd, nullptr, FALSE);
                 }
             }

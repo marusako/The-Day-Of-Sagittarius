@@ -17,6 +17,7 @@ BattleConfig toBattleConfig(const SetupConfig& c) {
     b.playersPerTeam = playersFromChoice(c.playersChoice);
     b.allocation[0] = isValidAllocation(c.allocation) ? c.allocation : StatusAllocation{34, 33, 33};
     b.allocation[1] = StatusAllocation{34, 33, 33};
+    b.enemyCheat = c.nagatoMode;
     return b;
 }
 

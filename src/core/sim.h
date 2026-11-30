@@ -35,6 +35,7 @@ struct Missile {
 struct BattleConfig {
     int playersPerTeam = 1;
     StatusAllocation allocation[2] = {{34, 33, 33}, {34, 33, 33}};
+    bool enemyCheat = false;  // 長門モードの「敵のズル」
 };
 
 // 1 秒あたりの移動距離。

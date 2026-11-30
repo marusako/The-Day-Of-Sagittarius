@@ -12,9 +12,11 @@
 
 #include <commctrl.h>
 
+#include <memory>
 #include <string>
 #include <vector>
 
+#include "core/ai.h"
 #include "core/settings.h"
 #include "core/setup.h"
 #include "core/sim.h"
@@ -22,6 +24,10 @@
 
 namespace tdos {
 namespace win {
+
+// 人間が操作するのは味方（team 0）の player 1 だけ。
+constexpr int kHumanTeam = 0;
+constexpr int kHumanPlayer = 1;
 
 constexpr int kPanelWidth = 320;
 constexpr int kMenuExit = 101;
@@ -59,6 +65,7 @@ struct App {
     BattleConfig config;
     Battle battle;
     Camera cam = {{kMapWidth / 2.0, kMapHeight / 2.0}, kDefaultZoom, 640, 480};
+    std::unique_ptr<AiRunner> ai;  // 出撃中だけ持つ
     int selected = -1;
     HFONT font = nullptr;
     HFONT midFont = nullptr;

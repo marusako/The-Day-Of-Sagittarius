@@ -22,6 +22,10 @@ void panCamera(Camera& cam, double dxPixels, double dyPixels);
 // team の生きている艦隊のうち screenPos に最も近く radiusPx 以内のものの id。なければ -1。
 int pickFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos, double radiusPx = 16.0);
 
+// pickFleet と同じだが (team, player) の艦隊だけが対象。
+int pickPlayerFleet(const Battle& b, int team, int player, const Camera& cam, Vec2 screenPos,
+                    double radiusPx = 16.0);
+
 // マップ全体を (0..mmW, 0..mmH) に線形対応させる。上が y=0。
 Vec2 worldToMinimap(Vec2 w, int mmW, int mmH);
 // 範囲外の入力はミニマップ内にクランプする。
@@ -29,6 +33,13 @@ Vec2 minimapToWorld(Vec2 m, int mmW, int mmH);
 
 bool orderTorpid(Battle& b, int fleetId);
 int nextFleetId(const Battle& b, int team, int currentId);
+// nextFleetId と同じだが (team, player) の生きている艦隊だけを巡回する。いなければ -1。
+int nextPlayerFleetId(const Battle& b, int team, int player, int currentId);
+
+// 長門モードの一括命令。戻り値は成功した艦隊の数。
+int orderAllDestination(Battle& b, int team, int player, Vec2 dest);
+int orderAllSpeed(Battle& b, int team, int player, int level);
+int orderAllTorpid(Battle& b, int team, int player);
 
 // 文字列はすべて UTF-8。
 std::string elapsedText(int seconds);

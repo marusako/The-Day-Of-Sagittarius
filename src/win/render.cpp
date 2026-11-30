@@ -11,6 +11,7 @@ namespace {
 const COLORREF kNavy = RGB(10, 20, 60);
 const COLORREF kWhite = RGB(255, 255, 255);
 const COLORREF kBlue = RGB(80, 140, 255);
+const COLORREF kAllyAi = RGB(110, 150, 190);  // 味方 AI の艦隊（薄い青）
 const COLORREF kRed = RGB(255, 70, 70);
 const COLORREF kYellow = RGB(255, 230, 0);
 const COLORREF kGray = RGB(90, 90, 110);
@@ -57,11 +58,11 @@ void frameRect(HDC dc, const RECT& r, COLORREF color, int width) {
     DeleteObject(pen);
 }
 
-void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool enemy) {
+void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool enemy, bool human) {
     Vec2 s = worldToScreen(cam, f.pos);
     int x = roundi(s.x);
     int y = roundi(s.y);
-    COLORREF col = enemy ? kRed : kBlue;
+    COLORREF col = enemy ? kRed : (human ? kBlue : kAllyAi);
 
     // 索敵円（点線の同心円 3 本）
     HPEN dot = CreatePen(PS_DOT, 1, enemy ? RGB(150, 60, 60) : RGB(70, 100, 170));
@@ -71,7 +72,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool en
         for (int i = 1; i <= 3; ++i) circle(dc, x, y, roundi(kSearchRadius * cam.zoom * i / 3.0));
     }
     // 移動先
-    if (!enemy && f.hasDest) {
+    if (human && f.hasDest) {
         Vec2 d = worldToScreen(cam, f.dest);
         MoveToEx(dc, x, y, nullptr);
         LineTo(dc, roundi(d.x), roundi(d.y));
@@ -123,9 +124,9 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive) continue;
         if (f.team == 0) {
-            drawFleet(dc, app.cam, f, f.id == app.selected, false);
+            drawFleet(dc, app.cam, f, f.id == app.selected, false, f.player == kHumanPlayer);
         } else if (app.battle.isVisible(0, f.id)) {
-            drawFleet(dc, app.cam, f, false, true);
+            drawFleet(dc, app.cam, f, false, true, false);
         }
     }
     for (const Missile& ms : app.battle.missiles()) {
@@ -152,13 +153,14 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         }
         int alive = 0;
         for (const Fleet& f : app.battle.fleets()) {
-            if (f.alive && f.team == 0) ++alive;
+            if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer) ++alive;
         }
         text(dc, 8, 6, widen(statusLine(sel)), kWhite);
         text(dc, 8, 24, L"分隊 " + std::to_wstring(kSquadronUnit) + L" 隻 × " + std::to_wstring(squadrons), kWhite);
         text(dc, 8, 42, L"艦隊 " + std::to_wstring(alive) + L" / " + std::to_wstring(kMaxFleets), kWhite);
         text(dc, 8, 60, L"経過 " + widen(elapsedText(app.battle.elapsedSeconds())), kWhite);
     }
+    if (app.setup.nagatoMode) text(dc, 8, 78, L"長門モード", kYellow);
 
     // 勝敗
     int w = app.battle.winner();
@@ -191,7 +193,7 @@ void drawCondition(HDC dc, const App& app, const Layout& lay) {
     drawPanel(dc, lay.condition, L"CONDITION OF YOUR SIDE");
     int row = 0;
     for (const Fleet& f : app.battle.fleets()) {
-        if (!f.alive || f.team != 0) continue;
+        if (!f.alive || f.team != kHumanTeam || f.player != kHumanPlayer) continue;
         RECT r = conditionRowRect(lay, row);
         ++row;
         if (r.right <= r.left) continue;
@@ -235,7 +237,7 @@ void drawLocation(HDC dc, const App& app, const Layout& lay) {
         Vec2 p = worldToMinimap(f.pos, mw, mh);
         int x = m.left + roundi(p.x);
         int y = m.top + roundi(p.y);
-        HBRUSH b = CreateSolidBrush(f.team == 0 ? kBlue : kRed);
+        HBRUSH b = CreateSolidBrush(f.team == 0 ? (f.player == kHumanPlayer ? kBlue : kAllyAi) : kRed);
         RECT dot;
         dot.left = x - 2;
         dot.top = y - 2;

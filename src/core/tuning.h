@@ -12,5 +12,7 @@ constexpr double kMissileSpeed = 200.0;
 constexpr double kMissileHitRadius = 6.0;
 constexpr int kMissilesPerFullFleet = 30;
 constexpr double kDefaultZoom = 0.5;
+constexpr int kAiIntervalTicks = 10;
+constexpr int kAiScoutCount = 3;
 
 }  // namespace tdos

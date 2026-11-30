@@ -43,7 +43,7 @@ Battle::Battle(const BattleConfig& config) : config_(config) {
             f.dest = f.pos;
             f.hasDest = false;
             f.speedLevel = kMaxSpeed;
-            f.missiles = initialMissiles(kFleetShips);
+            f.missiles = initialMissiles(kFleetShips) * (team == 1 && config_.enemyCheat ? 2 : 1);
             f.alive = true;
             fleets_.push_back(f);
         }
@@ -134,6 +134,7 @@ bool Battle::isVisible(int viewerTeam, int fleetId) const {
     if (!aliveId(fleetId)) return false;
     const Fleet& target = fleets_[static_cast<size_t>(fleetId)];
     if (target.team == viewerTeam) return true;
+    if (config_.enemyCheat && viewerTeam == 1 && target.team == 0) return true;
     for (const Fleet& f : fleets_) {
         if (f.alive && f.team == viewerTeam && distance(f.pos, target.pos) <= kSearchRadius) return true;
     }

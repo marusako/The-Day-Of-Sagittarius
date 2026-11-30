@@ -25,11 +25,13 @@ void panCamera(Camera& cam, double dxPixels, double dyPixels) {
     cam.center = clampToMap(Vec2{cam.center.x + dxPixels / cam.zoom, cam.center.y + dyPixels / cam.zoom});
 }
 
-int pickFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos, double radiusPx) {
+static int pickFleetImpl(const Battle& b, int team, int player, const Camera& cam, Vec2 screenPos,
+                         double radiusPx) {
     int best = -1;
     double bestDist = 0.0;
     for (const Fleet& f : b.fleets()) {
         if (!f.alive || f.team != team) continue;
+        if (player > 0 && f.player != player) continue;
         Vec2 s = worldToScreen(cam, f.pos);
         double dx = s.x - screenPos.x;
         double dy = s.y - screenPos.y;
@@ -41,6 +43,15 @@ int pickFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos, doub
         }
     }
     return best;
+}
+
+int pickFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos, double radiusPx) {
+    return pickFleetImpl(b, team, 0, cam, screenPos, radiusPx);
+}
+
+int pickPlayerFleet(const Battle& b, int team, int player, const Camera& cam, Vec2 screenPos,
+                    double radiusPx) {
+    return pickFleetImpl(b, team, player, cam, screenPos, radiusPx);
 }
 
 Vec2 worldToMinimap(Vec2 w, int mmW, int mmH) {
@@ -72,6 +83,48 @@ int nextFleetId(const Battle& b, int team, int currentId) {
     if (first == -1) return -1;
     if (!currentValid) return first;
     return next == -1 ? first : next;
+}
+
+int nextPlayerFleetId(const Battle& b, int team, int player, int currentId) {
+    int first = -1;
+    int next = -1;
+    bool currentValid = false;
+    for (const Fleet& f : b.fleets()) {
+        if (!f.alive || f.team != team || f.player != player) continue;
+        if (first == -1) first = f.id;
+        if (f.id == currentId) currentValid = true;
+        if (next == -1 && f.id > currentId) next = f.id;
+    }
+    if (first == -1) return -1;
+    if (!currentValid) return first;
+    return next == -1 ? first : next;
+}
+
+int orderAllDestination(Battle& b, int team, int player, Vec2 dest) {
+    int n = 0;
+    for (size_t i = 0; i < b.fleets().size(); ++i) {
+        const Fleet& f = b.fleets()[i];
+        if (f.alive && f.team == team && f.player == player && b.setDestination(f.id, dest)) ++n;
+    }
+    return n;
+}
+
+int orderAllSpeed(Battle& b, int team, int player, int level) {
+    int n = 0;
+    for (size_t i = 0; i < b.fleets().size(); ++i) {
+        const Fleet& f = b.fleets()[i];
+        if (f.alive && f.team == team && f.player == player && b.setSpeed(f.id, level)) ++n;
+    }
+    return n;
+}
+
+int orderAllTorpid(Battle& b, int team, int player) {
+    int n = 0;
+    for (size_t i = 0; i < b.fleets().size(); ++i) {
+        const Fleet& f = b.fleets()[i];
+        if (f.alive && f.team == team && f.player == player && orderTorpid(b, f.id)) ++n;
+    }
+    return n;
 }
 
 std::string elapsedText(int seconds) {
