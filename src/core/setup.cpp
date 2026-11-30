@@ -2,7 +2,7 @@
 
 namespace tdos {
 
-const char* aiName(int) { return "旧型 AI"; }
+const char* aiName(int) { return "CPU"; }
 
 int playersFromChoice(int choice) {
     switch (choice) {
@@ -24,7 +24,7 @@ BattleConfig toBattleConfig(const SetupConfig& c) {
 std::string setupTitle(const SetupConfig& c) {
     int n = playersFromChoice(c.playersChoice);
     std::string t = std::to_string(n) + "v" + std::to_string(n);
-    if (c.nagatoMode) t += " 長門モード";
+    if (c.nagatoMode) t += " チート";
     return t;
 }
 

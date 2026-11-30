@@ -1,6 +1,10 @@
 #include "app.h"
 
+#include <shellapi.h>
+
 #include <algorithm>
+
+#include "core/version.h"
 
 namespace tdos {
 namespace win {
@@ -14,11 +18,13 @@ constexpr int kIdChange = 411;
 constexpr int kIdReset = 412;
 constexpr int kIdVolume0 = 420;  // 420..422 が マスター / BGM / SE
 constexpr int kIdName = 430;
+constexpr int kIdUpdate = 431;
 constexpr int kPageCount = 4;
 
 struct DlgState {
     Settings* target = nullptr;
     Settings work;
+    int initialTab = 0;
     HFONT font = nullptr;
     HWND tab = nullptr;
     HWND list = nullptr;
@@ -296,7 +302,10 @@ void buildDialog(HWND dlg, DlgState& st) {
        L"ゲームの説明\n"
        L"艦隊を動かして敵の艦隊を全滅させれば勝ちです。艦隊を選んで、右クリックで目的地を指定します。"
        L"速度は 0〜4 の 5 段階、TORPID でミサイルを発射します。分隊の設定で艦隊を分けられます。",
-       SS_LEFT, px + 10, py + 70, pw - 20, ph - 80, 0);
+       SS_LEFT, px + 10, py + 70, pw - 20, ph - 150, 0);
+    mk(dlg, st, 2, L"STATIC", (L"バージョンアップデート  現在の版数: " + widen(kVersionString)).c_str(), SS_LEFT,
+       px + 10, py + ph - 66, pw - 20, 20, 0);
+    mk(dlg, st, 2, L"BUTTON", L"更新を確認", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + ph - 38, 120, 28, kIdUpdate);
 
     // ページ 3: クレジット
     mk(dlg, st, 3, L"STATIC",
@@ -315,7 +324,9 @@ void buildDialog(HWND dlg, DlgState& st) {
     SetWindowTextW(st.nameEdit, widen(st.work.fleetName).c_str());
     refreshKeyList(st);
     refreshVolume(st);
-    showPage(st, 0);
+    const int tab = std::max(0, std::min(kPageCount - 1, st.initialTab));
+    TabCtrl_SetCurSel(st.tab, tab);
+    showPage(st, tab);
 }
 
 INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
@@ -355,6 +366,8 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                 EndDialog(dlg, IDCANCEL);
             } else if (id == kIdApply) {
                 applySettings(dlg, *st);
+            } else if (id == kIdUpdate) {
+                ShellExecuteW(dlg, L"open", widen(kReleasesUrl).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
             } else if (id == kIdChange) {
                 changeSelectedKey(dlg, *st);
             } else if (id == kIdList && code == LBN_DBLCLK) {
@@ -406,8 +419,9 @@ std::vector<DWORD> makeTemplate() {
 
 }  // namespace
 
-bool showSettingsDialog(HWND owner, Settings& settings) {
+bool showSettingsDialog(HWND owner, Settings& settings, int initialTab) {
     DlgState st;
+    st.initialTab = initialTab;
     st.target = &settings;
     st.work = settings;
     std::vector<DWORD> tmpl = makeTemplate();

@@ -30,18 +30,24 @@ constexpr int kHumanTeam = 0;
 constexpr int kHumanPlayer = 1;
 
 constexpr int kPanelWidth = 320;
-constexpr int kMenuExit = 101;
-constexpr int kMenuSquadron = 102;
 constexpr int kMenuTitle = 103;
-constexpr int kMenuSettings = 104;
+constexpr int kMenuExit = 101;
+constexpr int kMenuKeys = 104;  // 設定: キー配置 / 音量 / その他 / クレジット（設定ダイアログのタブ 0..3）
+constexpr int kMenuVolume = 105;
+constexpr int kMenuOther = 106;
+constexpr int kMenuCredits = 107;
+constexpr int kMenuDisplay = 108;
+constexpr int kMenuSave = 109;
+constexpr int kMenuLoad = 110;
+constexpr int kMenuAbout = 111;
 
 // タイトル・出撃準備の部品の ID。
 constexpr int kIdOffline = 301;
 constexpr int kIdOnline = 302;
-constexpr int kIdSetting = 303;
 constexpr int kIdExit = 304;
 constexpr int kIdPlayers0 = 311;  // 311..313 が 1v1 / 3v3 / 5v5
-constexpr int kIdNagato = 314;
+constexpr int kIdCheatOn = 314;
+constexpr int kIdCheatOff = 320;
 constexpr int kIdAllyAi = 315;
 constexpr int kIdEnemyAi = 316;
 constexpr int kIdStart = 324;
@@ -104,7 +110,8 @@ void handleSetupScroll(App& app, HWND src);
 
 // --- settings_dialog.cpp ---
 // 設定ダイアログ。OK / 適用のたびに settings へ書き込んでファイルへ保存する。OK で true。
-bool showSettingsDialog(HWND owner, Settings& settings);
+// initialTab は最初に開くタブ（0:キー配置 1:音量 2:その他 3:クレジット）。
+bool showSettingsDialog(HWND owner, Settings& settings, int initialTab = 0);
 
 // --- settings_io.cpp ---
 // 実行ファイルと同じフォルダの tdos_settings.txt。無い・読めないときは既定値。

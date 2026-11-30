@@ -160,7 +160,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         text(dc, 8, 42, L"艦隊 " + std::to_wstring(alive) + L" / " + std::to_wstring(kMaxFleets), kWhite);
         text(dc, 8, 60, L"経過 " + widen(elapsedText(app.battle.elapsedSeconds())), kWhite);
     }
-    if (app.setup.nagatoMode) text(dc, 8, 78, L"長門モード", kYellow);
+    if (app.setup.nagatoMode) text(dc, 8, 78, L"チート", kYellow);
 
     // 勝敗
     int w = app.battle.winner();

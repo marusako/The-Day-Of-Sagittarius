@@ -16,10 +16,10 @@ bool eq(const StatusAllocation& a, int s, int d, int at) {
 
 TEST(setup_ai_names) {
     CHECK_EQ(kAiCount, 1);
-    CHECK_EQ(S(aiName(0)), S("旧型 AI"));
-    CHECK_EQ(S(aiName(-1)), S("旧型 AI"));
-    CHECK_EQ(S(aiName(1)), S("旧型 AI"));
-    CHECK_EQ(S(aiName(999)), S("旧型 AI"));
+    CHECK_EQ(S(aiName(0)), S("CPU"));
+    CHECK_EQ(S(aiName(-1)), S("CPU"));
+    CHECK_EQ(S(aiName(1)), S("CPU"));
+    CHECK_EQ(S(aiName(999)), S("CPU"));
 }
 
 TEST(setup_config_defaults) {
@@ -110,9 +110,9 @@ TEST(setup_title) {
     c.playersChoice = 2;
     CHECK_EQ(setupTitle(c), S("5v5"));
     c.nagatoMode = true;
-    CHECK_EQ(setupTitle(c), S("5v5 長門モード"));
+    CHECK_EQ(setupTitle(c), S("5v5 チート"));
     c.playersChoice = 0;
-    CHECK_EQ(setupTitle(c), S("1v1 長門モード"));
+    CHECK_EQ(setupTitle(c), S("1v1 チート"));
 }
 
 TEST(setup_title_invalid_choice_matches_players) {

@@ -7,7 +7,7 @@
 namespace tdos {
 
 constexpr int kAiCount = 1;
-// 範囲外は "旧型 AI"。
+// 範囲外は "CPU"。
 const char* aiName(int index);
 
 struct SetupConfig {

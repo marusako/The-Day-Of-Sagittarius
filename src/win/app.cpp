@@ -5,13 +5,15 @@
 #include <algorithm>
 #include <memory>
 
+#include "core/version.h"
+
 namespace tdos {
 namespace win {
 
 namespace {
 
 const wchar_t kClassName[] = L"TdosMainWindow";
-const wchar_t kTitle[] = L"The Day Of Sagittarius";
+const wchar_t kTitle[] = L"The Day of Sagittarius";
 constexpr UINT_PTR kTimerId = 1;
 constexpr UINT kTimerMs = 33;
 constexpr double kPanStep = 40.0;
@@ -27,16 +29,26 @@ RECT makeRect(int l, int t, int r, int b) {
 
 HMENU createMainMenu() {
     HMENU bar = CreateMenu();
-    HMENU game = CreatePopupMenu();
-    HMENU operation = CreatePopupMenu();
+    HMENU menu = CreatePopupMenu();
+    HMENU settings = CreatePopupMenu();
+    HMENU window = CreatePopupMenu();
+    HMENU save = CreatePopupMenu();
     HMENU help = CreatePopupMenu();
-    AppendMenuW(game, MF_STRING, kMenuTitle, L"タイトルへ戻る(&T)");
-    AppendMenuW(game, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(game, MF_STRING, kMenuExit, L"終了(&X)");
-    AppendMenuW(operation, MF_STRING, kMenuSquadron, L"分隊の設定(&S)...");
-    AppendMenuW(operation, MF_STRING, kMenuSettings, L"設定(&E)...");
-    AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(game), L"ゲーム(&G)");
-    AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(operation), L"操作(&O)");
+    AppendMenuW(menu, MF_STRING, kMenuTitle, L"タイトル(&T)");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, kMenuExit, L"終了(&X)");
+    AppendMenuW(settings, MF_STRING, kMenuKeys, L"キー配置(&K)...");
+    AppendMenuW(settings, MF_STRING, kMenuVolume, L"音量(&V)...");
+    AppendMenuW(settings, MF_STRING, kMenuOther, L"その他(&O)...");
+    AppendMenuW(settings, MF_STRING, kMenuCredits, L"クレジット(&C)...");
+    AppendMenuW(window, MF_STRING, kMenuDisplay, L"ディスプレイ設定(&D)...");
+    AppendMenuW(save, MF_STRING, kMenuSave, L"セーブ(&S)");
+    AppendMenuW(save, MF_STRING, kMenuLoad, L"ロード(&L)");
+    AppendMenuW(help, MF_STRING, kMenuAbout, L"バージョン情報(&A)...");
+    AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(menu), L"メニュー(&M)");
+    AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(settings), L"設定(&E)");
+    AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(window), L"ウィンドウ(&W)");
+    AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(save), L"保存(&S)");
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(help), L"ヘルプ(&H)");
     return bar;
 }
@@ -72,7 +84,7 @@ void centerOnSelected(App& app) {
     centerCamera(app.cam, app.battle.fleets()[static_cast<size_t>(app.selected)].pos);
 }
 
-// 長門モードで Ctrl を押しているときは、全艦隊への一括命令にする。
+// チート ON で Ctrl を押しているときは、全艦隊への一括命令にする。
 bool nagatoCtrl(const App& app) {
     return app.setup.nagatoMode && (GetKeyState(VK_CONTROL) & 0x8000) != 0;
 }
@@ -221,18 +233,30 @@ void onCommand(HWND hwnd, App& app, WPARAM wp, LPARAM lp) {
             DestroyWindow(hwnd);
             return;
         case kMenuTitle:
-            if (app.screen == Screen::Battle) showScreen(hwnd, app, Screen::Title);
-            return;
-        case kMenuSettings:
-        case kIdSetting:
-            showSettingsDialog(hwnd, app.settings);
-            return;
-        case kMenuSquadron:
             if (app.screen == Screen::Battle) {
-                splitCommand(hwnd, app);
-                InvalidateRect(hwnd, nullptr, FALSE);
+                int r = MessageBoxW(hwnd, L"対戦を中断してタイトルへ戻りますか？", kTitle,
+                                    MB_OKCANCEL | MB_ICONQUESTION);
+                if (r != IDOK) return;
             }
+            if (app.screen != Screen::Title) showScreen(hwnd, app, Screen::Title);
             return;
+        case kMenuKeys:
+        case kMenuVolume:
+        case kMenuOther:
+        case kMenuCredits:
+            showSettingsDialog(hwnd, app.settings, id - kMenuKeys);
+            return;
+        case kMenuDisplay:
+        case kMenuSave:
+        case kMenuLoad:
+            MessageBoxW(hwnd, L"準備中です", kTitle, MB_OK | MB_ICONINFORMATION);
+            return;
+        case kMenuAbout: {
+            std::wstring t = widen(kGameTitle) + L"\nバージョン " + widen(kVersionString) +
+                             L"\n\n非公式のファンメイド作品です";
+            MessageBoxW(hwnd, t.c_str(), kTitle, MB_OK | MB_ICONINFORMATION);
+            return;
+        }
         case kIdOffline:
             if (app.screen == Screen::Title) showScreen(hwnd, app, Screen::Setup);
             return;
@@ -331,6 +355,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_RBUTTONDOWN:
+            if (app && app->screen == Screen::Setup) {
+                showScreen(hwnd, *app, Screen::Title);  // 一つ前の画面へ
+                return 0;
+            }
             if (app && app->screen == Screen::Battle && app->selected >= 0) {
                 int w = 0;
                 int h = 0;
