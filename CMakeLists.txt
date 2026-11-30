@@ -1,0 +1,27 @@
+cmake_minimum_required(VERSION 3.16)
+project(TDOS CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+add_library(tdos_core STATIC src/core/rules.cpp)
+target_include_directories(tdos_core PUBLIC src)
+
+enable_testing()
+file(GLOB TDOS_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tests/*.cpp)
+add_executable(tdos_tests ${TDOS_TEST_SOURCES})
+target_include_directories(tdos_tests PRIVATE src)
+target_link_libraries(tdos_tests PRIVATE tdos_core)
+add_test(NAME tdos_tests COMMAND tdos_tests)
+
+if(WIN32)
+  add_executable(tdos WIN32 src/win/main.cpp)
+  target_compile_definitions(tdos PRIVATE UNICODE _UNICODE)
+  target_link_libraries(tdos PRIVATE tdos_core)
+  if(MSVC)
+    target_link_options(tdos PRIVATE /ENTRY:wWinMainCRTStartup)
+  else()
+    target_link_options(tdos PRIVATE -municode)
+  endif()
+endif()

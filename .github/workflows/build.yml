@@ -1,0 +1,48 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path build -Recurse -Filter tdos.exe | Select-Object -First 1
+          if (-not $exe) { throw "tdos.exe not found" }
+          Compress-Archive -Path $exe.FullName -DestinationPath win.zip -Force
+          $hash = (Get-FileHash win.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  win.zip" | Out-File -FilePath win.zip.sha256 -Encoding ascii
+
+      - name: Publish dev pre-release
+        shell: pwsh
+        run: |
+          gh release view dev *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create dev win.zip win.zip.sha256 --prerelease --target $env:GITHUB_SHA --title "dev" --notes "Latest build from main"
+          } else {
+            git tag -f dev $env:GITHUB_SHA
+            git push -f origin refs/tags/dev
+            gh release upload dev win.zip win.zip.sha256 --clobber
+            gh release edit dev --prerelease
+          }
