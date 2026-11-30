@@ -1,0 +1,39 @@
+#pragma once
+#include <string>
+
+#include "core/sim.h"
+
+namespace tdos {
+
+struct Camera {
+    Vec2 center;
+    double zoom;
+    int viewW;
+    int viewH;
+};
+
+Vec2 worldToScreen(const Camera& cam, Vec2 w);
+Vec2 screenToWorld(const Camera& cam, Vec2 s);
+// center をマップ内（0..kMapWidth, 0..kMapHeight）にクランプして設定する。
+void centerCamera(Camera& cam, Vec2 target);
+// 画面上で (dx, dy) ピクセル分ずらす。結果はマップ内にクランプ。
+void panCamera(Camera& cam, double dxPixels, double dyPixels);
+
+// team の生きている艦隊のうち screenPos に最も近く radiusPx 以内のものの id。なければ -1。
+int pickFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos, double radiusPx = 16.0);
+
+// マップ全体を (0..mmW, 0..mmH) に線形対応させる。上が y=0。
+Vec2 worldToMinimap(Vec2 w, int mmW, int mmH);
+// 範囲外の入力はミニマップ内にクランプする。
+Vec2 minimapToWorld(Vec2 m, int mmW, int mmH);
+
+bool orderTorpid(Battle& b, int fleetId);
+int nextFleetId(const Battle& b, int team, int currentId);
+
+// 文字列はすべて UTF-8。
+std::string elapsedText(int seconds);
+std::string fleetName(const Fleet& f);
+std::string statusLine(const Fleet& f);
+std::string conditionRow(const Fleet& f);
+
+}  // namespace tdos

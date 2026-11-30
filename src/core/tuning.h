@@ -11,5 +11,6 @@ constexpr double kMissileRange = 500.0;
 constexpr double kMissileSpeed = 200.0;
 constexpr double kMissileHitRadius = 6.0;
 constexpr int kMissilesPerFullFleet = 30;
+constexpr double kDefaultZoom = 0.5;
 
 }  // namespace tdos
