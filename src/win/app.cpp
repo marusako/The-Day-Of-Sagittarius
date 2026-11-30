@@ -16,7 +16,8 @@ const wchar_t kClassName[] = L"TdosMainWindow";
 const wchar_t kTitle[] = L"The Day of Sagittarius";
 constexpr UINT_PTR kTimerId = 1;
 constexpr UINT kTimerMs = 33;
-constexpr double kPanStep = 40.0;
+constexpr double kPanPixelsPerTick = 14.0;  // 視点移動の速さ（等速）
+constexpr int kNoticeTicks = 90;
 
 RECT makeRect(int l, int t, int r, int b) {
     RECT rc;
@@ -71,12 +72,20 @@ void syncCamera(HWND hwnd, App& app) {
     app.cam.viewH = std::max(1, static_cast<int>(lay.map.bottom - lay.map.top));
 }
 
+// 艦隊を選ぶ。分艦隊なら SwitchMain の戻り先として覚える。
+void selectFleet(App& app, int id) {
+    app.selected = id;
+    if (id >= 0 && id < static_cast<int>(app.battle.fleets().size()) &&
+        !isFlagship(app.battle.fleets()[static_cast<size_t>(id)].index))
+        app.lastSquadronId = id;
+}
+
 // 選択中の艦隊が死んでいたら次の艦隊へ。
 void fixSelection(App& app) {
     int s = app.selected;
     bool ok = s >= 0 && s < static_cast<int>(app.battle.fleets().size()) &&
               app.battle.fleets()[static_cast<size_t>(s)].alive;
-    if (!ok) app.selected = nextPlayerFleetId(app.battle, kHumanTeam, kHumanPlayer, -1);
+    if (!ok) selectFleet(app, nextPlayerFleetId(app.battle, kHumanTeam, kHumanPlayer, -1));
 }
 
 void centerOnSelected(App& app) {
@@ -105,22 +114,37 @@ void torpid(App& app) {
     }
 }
 
-void splitCommand(HWND hwnd, App& app) {
-    if (app.screen != Screen::Battle || app.selected < 0) return;
-    int each = kSquadronUnit;
-    int count = 1;
+void showNotice(App& app, const std::wstring& text) {
+    app.notice = text;
+    app.noticeTicks = kNoticeTicks;
+}
+
+// 分隊設定ダイアログ。決めた隻数・数を覚える。
+void squadronSettings(HWND hwnd, App& app) {
+    int each = app.squadronShips;
+    int count = app.squadronCount;
     if (!showSquadronDialog(hwnd, each, count)) return;
-    if (!app.battle.splitSquadron(app.selected, each, count)) {
-        std::wstring why;
-        if (each <= 0 || each % kSquadronUnit != 0) {
-            why = L"隻数は " + std::to_wstring(kSquadronUnit) + L" の倍数で指定してください。";
-        } else if (count < 1) {
-            why = L"数は 1 以上にしてください。";
-        } else {
-            why = L"分隊を作れませんでした。残る隻数が足りないか、艦隊の数が上限（" +
-                  std::to_wstring(kMaxFleets) + L"）を超えています。";
-        }
-        MessageBoxW(hwnd, why.c_str(), kTitle, MB_OK | MB_ICONWARNING);
+    app.squadronShips = each;
+    app.squadronCount = count;
+}
+
+// 覚えた隻数・数で、選択中の艦隊から分隊を出す。
+void squadronLaunch(App& app) {
+    if (app.selected < 0) return;
+    std::string why = splitFailureReason(app.battle, app.selected, app.squadronShips, app.squadronCount);
+    if (!why.empty()) {
+        showNotice(app, widen(why));
+        return;
+    }
+    app.battle.splitSquadron(app.selected, app.squadronShips, app.squadronCount);
+}
+
+// 選択中の艦隊（または Ctrl で全艦隊）の移動先を決める。
+void orderMove(App& app, Vec2 dest) {
+    if (nagatoCtrl(app)) {
+        orderAllDestination(app.battle, kHumanTeam, kHumanPlayer, dest);
+    } else if (app.selected >= 0) {
+        app.battle.setDestination(app.selected, dest);
     }
 }
 
@@ -128,14 +152,18 @@ void onLeftClick(App& app, const Layout& lay, int x, int y) {
     if (inRect(lay.map, x, y)) {
         Vec2 p{static_cast<double>(x - lay.map.left), static_cast<double>(y - lay.map.top)};
         int id = pickPlayerFleet(app.battle, kHumanTeam, kHumanPlayer, app.cam, p);
-        if (id >= 0) app.selected = id;
+        if (id >= 0) {
+            selectFleet(app, id);
+        } else {
+            orderMove(app, screenToWorld(app.cam, p));
+        }
         return;
     }
     if (inRect(lay.minimap, x, y)) {
         int mw = static_cast<int>(lay.minimap.right - lay.minimap.left);
         int mh = static_cast<int>(lay.minimap.bottom - lay.minimap.top);
         Vec2 m{static_cast<double>(x - lay.minimap.left), static_cast<double>(y - lay.minimap.top)};
-        centerCamera(app.cam, minimapToWorld(m, mw, mh));
+        orderMove(app, minimapToWorld(m, mw, mh));
         return;
     }
     for (int i = 0; i < 5; ++i) {
@@ -152,38 +180,34 @@ void onLeftClick(App& app, const Layout& lay, int x, int y) {
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive || f.team != kHumanTeam || f.player != kHumanPlayer) continue;
         if (inRect(conditionRowRect(lay, row), x, y)) {
-            app.selected = f.id;
+            selectFleet(app, f.id);
             return;
         }
         ++row;
     }
 }
 
-// 設定の割り当てに無いキーのための固定の別名（矢印キー・テンキー）。
+// 設定の割り当てに無いキーのための固定の別名（テンキー）。
 bool fallbackAction(WPARAM key, Action& out) {
     if (key >= VK_NUMPAD0 && key <= VK_NUMPAD4) {
         out = static_cast<Action>(static_cast<int>(Action::Speed0) + static_cast<int>(key - VK_NUMPAD0));
         return true;
     }
-    switch (key) {
-        case VK_UP: out = Action::PanUp; return true;
-        case VK_DOWN: out = Action::PanDown; return true;
-        case VK_LEFT: out = Action::PanLeft; return true;
-        case VK_RIGHT: out = Action::PanRight; return true;
-        default: return false;
-    }
+    return false;
 }
 
-void onKey(HWND hwnd, App& app, WPARAM key) {
+void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
     Action a = Action::PanUp;
     bool found = false;
     a = actionForKey(app.settings, static_cast<int>(key), &found);
     if (!found && !fallbackAction(key, a)) return;
+    const bool repeat = (lp & (1 << 30)) != 0;  // 押しっぱなしの繰り返し
     switch (a) {
-        case Action::PanUp: panCamera(app.cam, 0.0, -kPanStep); break;
-        case Action::PanDown: panCamera(app.cam, 0.0, kPanStep); break;
-        case Action::PanLeft: panCamera(app.cam, -kPanStep, 0.0); break;
-        case Action::PanRight: panCamera(app.cam, kPanStep, 0.0); break;
+        case Action::PanUp:
+        case Action::PanDown:
+        case Action::PanLeft:
+        case Action::PanRight:
+            break;  // 視点移動は毎 tick のキー状態で行う（panByKeys）
         case Action::Speed0: setSpeed(app, 0); break;
         case Action::Speed1: setSpeed(app, 1); break;
         case Action::Speed2: setSpeed(app, 2); break;
@@ -192,13 +216,44 @@ void onKey(HWND hwnd, App& app, WPARAM key) {
         case Action::Torpid: torpid(app); break;
         case Action::NextFleet: {
             int n = nextPlayerFleetId(app.battle, kHumanTeam, kHumanPlayer, app.selected);
-            if (n >= 0) app.selected = n;
+            if (n >= 0) selectFleet(app, n);
             break;
         }
-        case Action::CenterFleet: centerOnSelected(app); break;
-        case Action::SplitDialog: splitCommand(hwnd, app); break;
+        case Action::SquadronSettings:
+            if (!repeat) squadronSettings(hwnd, app);
+            break;
+        case Action::SquadronLaunch:
+            if (!repeat) squadronLaunch(app);
+            break;
+        case Action::SwitchMain:
+            if (!repeat) {
+                int n = toggleMainSquadron(app.battle, kHumanTeam, kHumanPlayer, app.selected, app.lastSquadronId);
+                if (n >= 0) selectFleet(app, n);
+            }
+            break;
+        case Action::LockMain:
+            if (!repeat) app.lockMain = !app.lockMain;
+            break;
     }
     InvalidateRect(hwnd, nullptr, FALSE);
+}
+
+bool keyDown(int vk) { return vk > 0 && (GetAsyncKeyState(vk) & 0x8000) != 0; }
+
+// 毎 tick、視点移動のキー（設定のキーと矢印キー）の状態を見て等速で動かす。
+void panByKeys(HWND hwnd, App& app) {
+    if (app.lockMain) {
+        followFlagship(app.cam, app.battle, kHumanTeam, kHumanPlayer);
+        return;
+    }
+    if (GetForegroundWindow() != hwnd || !IsWindowEnabled(hwnd)) return;  // 非アクティブ・ダイアログ中
+    const int* k = app.settings.keys;
+    bool up = keyDown(k[static_cast<int>(Action::PanUp)]) || keyDown(VK_UP);
+    bool down = keyDown(k[static_cast<int>(Action::PanDown)]) || keyDown(VK_DOWN);
+    bool left = keyDown(k[static_cast<int>(Action::PanLeft)]) || keyDown(VK_LEFT);
+    bool right = keyDown(k[static_cast<int>(Action::PanRight)]) || keyDown(VK_RIGHT);
+    Vec2 d = panDirection(up, down, left, right);
+    if (d.x != 0.0 || d.y != 0.0) panCamera(app.cam, d.x * kPanPixelsPerTick, d.y * kPanPixelsPerTick);
 }
 
 // 画面を切り替える（部品を作り直す）。
@@ -215,7 +270,11 @@ void startBattle(HWND hwnd, App& app) {
     app.config = toBattleConfig(app.setup);
     app.battle = Battle(app.config);
     app.ai = std::make_unique<AiRunner>(app.setup);
-    app.selected = nextPlayerFleetId(app.battle, kHumanTeam, kHumanPlayer, -1);
+    app.lastSquadronId = -1;
+    app.lockMain = false;
+    app.notice.clear();
+    app.noticeTicks = 0;
+    selectFleet(app, nextPlayerFleetId(app.battle, kHumanTeam, kHumanPlayer, -1));
     app.cam.center = Vec2{kMapWidth / 2.0, kMapHeight / 2.0};
     app.cam.zoom = kDefaultZoom;
     showScreen(hwnd, app, Screen::Battle);
@@ -326,6 +385,8 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (app->ai && app->battle.winner() == -1) app->ai->update(app->battle);
                 app->battle.tick();
                 fixSelection(*app);
+                if (app->noticeTicks > 0 && --app->noticeTicks == 0) app->notice.clear();
+                panByKeys(hwnd, *app);
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;
@@ -359,27 +420,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 showScreen(hwnd, *app, Screen::Title);  // 一つ前の画面へ
                 return 0;
             }
-            if (app && app->screen == Screen::Battle && app->selected >= 0) {
-                int w = 0;
-                int h = 0;
-                clientSize(hwnd, w, h);
-                Layout lay = computeLayout(w, h);
-                int x = GET_X_LPARAM(lp);
-                int y = GET_Y_LPARAM(lp);
-                if (inRect(lay.map, x, y)) {
-                    Vec2 p{static_cast<double>(x - lay.map.left), static_cast<double>(y - lay.map.top)};
-                    Vec2 dest = screenToWorld(app->cam, p);
-                    if (nagatoCtrl(*app)) {
-                        orderAllDestination(app->battle, kHumanTeam, kHumanPlayer, dest);
-                    } else {
-                        app->battle.setDestination(app->selected, dest);
-                    }
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                }
-            }
+            // 戦闘中の右クリックは何もしない（移動は左クリック）。
             return 0;
         case WM_KEYDOWN:
-            if (app && app->screen == Screen::Battle) onKey(hwnd, *app, wp);
+            if (app && app->screen == Screen::Battle) onKey(hwnd, *app, wp, lp);
             return 0;
         case WM_COMMAND:
             if (app) {

@@ -28,6 +28,11 @@ int initialMissiles(int ships) {
     return std::max(1, ships * kMissilesPerFullFleet / kFleetShips);
 }
 
+double searchRadiusFor(int speedLevel) {
+    int level = std::max(0, std::min(4, speedLevel));
+    return kSearchRadius * (1.0 + kSearchSlowBonusPerLevel * (4 - level));
+}
+
 Battle::Battle(const BattleConfig& config) : config_(config) {
     config_.playersPerTeam = std::max(1, std::min(5, config_.playersPerTeam));
     const int n = config_.playersPerTeam;
@@ -136,7 +141,7 @@ bool Battle::isVisible(int viewerTeam, int fleetId) const {
     if (target.team == viewerTeam) return true;
     if (config_.enemyCheat && viewerTeam == 1 && target.team == 0) return true;
     for (const Fleet& f : fleets_) {
-        if (f.alive && f.team == viewerTeam && distance(f.pos, target.pos) <= kSearchRadius) return true;
+        if (f.alive && f.team == viewerTeam && distance(f.pos, target.pos) <= searchRadiusFor(f.speedLevel)) return true;
     }
     return false;
 }

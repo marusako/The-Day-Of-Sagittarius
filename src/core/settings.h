@@ -13,12 +13,14 @@ enum class Action {
     Speed2,
     Speed3,
     Speed4,
+    SquadronLaunch,
+    SquadronSettings,
+    SwitchMain,
+    LockMain,
     Torpid,
-    NextFleet,
-    CenterFleet,
-    SplitDialog
+    NextFleet
 };
-constexpr int kActionCount = 13;
+constexpr int kActionCount = 15;
 
 // 設定画面に出す日本語名（UTF-8）。
 const char* actionLabel(Action a);

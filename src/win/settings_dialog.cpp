@@ -32,6 +32,7 @@ struct DlgState {
     HWND valueLabel[3] = {nullptr, nullptr, nullptr};
     HWND effectiveLabel = nullptr;
     HWND nameEdit = nullptr;
+    HWND mouseNote = nullptr;  // キー配置ページの灰色の説明行
     std::vector<HWND> pages[kPageCount];
 };
 
@@ -272,9 +273,11 @@ void buildDialog(HWND dlg, DlgState& st) {
        py + 8, pw - 16, 34, 0);
     st.list = mk(dlg, st, 0, L"LISTBOX", L"",
                  WS_BORDER | WS_VSCROLL | LBS_NOTIFY | LBS_USETABSTOPS | LBS_NOINTEGRALHEIGHT | WS_TABSTOP,
-                 px + 8, py + 46, pw - 16, ph - 46 - 44, kIdList);
+                 px + 8, py + 46, pw - 16, ph - 46 - 44 - 22, kIdList);
     int tabStop = 110;  // ダイアログ単位
     SendMessageW(st.list, LB_SETTABSTOPS, 1, reinterpret_cast<LPARAM>(&tabStop));
+    st.mouseNote = mk(dlg, st, 0, L"STATIC", L"マウス: 左クリック=移動・選択 / 右クリック=戻る（変更不可）", SS_LEFT,
+                      px + 8, py + ph - 40 - 18, pw - 16, 18, 0);
     mk(dlg, st, 0, L"BUTTON", L"変更", BS_PUSHBUTTON | WS_TABSTOP, px + 8, py + ph - 36, 100, 26, kIdChange);
     mk(dlg, st, 0, L"BUTTON", L"初期設定に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 118, py + ph - 36, 140, 26,
        kIdReset);
@@ -300,7 +303,7 @@ void buildDialog(HWND dlg, DlgState& st) {
     mk(dlg, st, 2, L"STATIC", L"（16 文字まで）", SS_LEFT, px + 295, py + 24, 120, 20, 0);
     mk(dlg, st, 2, L"STATIC",
        L"ゲームの説明\n"
-       L"艦隊を動かして敵の艦隊を全滅させれば勝ちです。艦隊を選んで、右クリックで目的地を指定します。"
+       L"艦隊を動かして敵の艦隊を全滅させれば勝ちです。艦隊を左クリックで選び、空いている場所を左クリックして目的地を指定します。"
        L"速度は 0〜4 の 5 段階、TORPID でミサイルを発射します。分隊の設定で艦隊を分けられます。",
        SS_LEFT, px + 10, py + 70, pw - 20, ph - 150, 0);
     mk(dlg, st, 2, L"STATIC", (L"バージョンアップデート  現在の版数: " + widen(kVersionString)).c_str(), SS_LEFT,
@@ -336,6 +339,14 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             SetWindowLongPtrW(dlg, DWLP_USER, lp);
             buildDialog(dlg, *reinterpret_cast<DlgState*>(lp));
             return TRUE;
+        case WM_CTLCOLORSTATIC:
+            if (st && reinterpret_cast<HWND>(lp) == st->mouseNote) {
+                HDC cdc = reinterpret_cast<HDC>(wp);
+                SetTextColor(cdc, RGB(110, 110, 110));
+                SetBkMode(cdc, TRANSPARENT);
+                return reinterpret_cast<INT_PTR>(GetSysColorBrush(COLOR_BTNFACE));
+            }
+            return FALSE;
         case WM_NOTIFY: {
             const NMHDR* h = reinterpret_cast<const NMHDR*>(lp);
             if (st && h->idFrom == static_cast<UINT_PTR>(kIdTab) && h->code == TCN_SELCHANGE) {

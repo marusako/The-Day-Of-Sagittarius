@@ -40,6 +40,103 @@ TEST(isVisible_search_radius_boundary_inclusive) {
     CHECK(!c.isVisible(1, 0));
 }
 
+// ---- 索敵半径は速度で変わる（遅いほど広い）----
+
+TEST(searchRadiusFor_by_speed_level) {
+    CHECK(near(searchRadiusFor(4), 300.0));
+    CHECK(near(searchRadiusFor(3), 330.0));
+    CHECK(near(searchRadiusFor(2), 360.0));
+    CHECK(near(searchRadiusFor(1), 390.0));
+    CHECK(near(searchRadiusFor(0), 420.0));
+    CHECK(near(searchRadiusFor(4), kSearchRadius));
+    CHECK(near(kSearchSlowBonusPerLevel, 0.1));
+}
+
+TEST(searchRadiusFor_clamps_level_to_0_to_4) {
+    CHECK(near(searchRadiusFor(9), 300.0));
+    CHECK(near(searchRadiusFor(5), 300.0));
+    CHECK(near(searchRadiusFor(-1), 420.0));
+    CHECK(near(searchRadiusFor(-100), 420.0));
+}
+
+TEST(isVisible_speed0_sees_420_but_speed4_does_not) {
+    Battle b(fastConfig());
+    approach(b, 420.0);
+    CHECK_EQ(F(b, 0).speedLevel, 4);
+    CHECK(!b.isVisible(0, 1));  // 速度 4 は半径 300
+    CHECK(b.setSpeed(0, 0));
+    CHECK(b.isVisible(0, 1));   // 速度 0 は半径 420（境界は含む）
+    CHECK(b.setSpeed(0, 4));
+    CHECK(!b.isVisible(0, 1));  // 速度を戻せば見えなくなる
+}
+
+TEST(isVisible_speed0_boundary_420_inclusive_421_hidden) {
+    Battle b(fastConfig());
+    approach(b, 421.0);
+    CHECK(b.setSpeed(0, 0));
+    CHECK(!b.isVisible(0, 1));
+    Battle c(fastConfig());
+    approach(c, 420.0);
+    CHECK(c.setSpeed(0, 0));
+    CHECK(c.isVisible(0, 1));
+}
+
+TEST(isVisible_boundary_for_each_speed_level) {
+    for (int level = 0; level <= 4; ++level) {
+        double r = searchRadiusFor(level);
+        Battle in(fastConfig());
+        approach(in, r);
+        CHECK(in.setSpeed(0, level));
+        CHECK(in.isVisible(0, 1));
+        Battle out(fastConfig());
+        approach(out, r + 1.0);
+        CHECK(out.setSpeed(0, level));
+        CHECK(!out.isVisible(0, 1));
+    }
+}
+
+TEST(isVisible_speed4_unchanged_300_boundary) {
+    Battle b(fastConfig());
+    approach(b, 300.0);
+    CHECK(b.isVisible(0, 1));
+    Battle c(fastConfig());
+    approach(c, 301.0);
+    CHECK(!c.isVisible(0, 1));
+}
+
+TEST(isVisible_enemy_side_speed_widens_enemy_view_only) {
+    Battle b(fastConfig());
+    approach(b, 400.0);
+    CHECK(!b.isVisible(0, 1));
+    CHECK(!b.isVisible(1, 0));
+    CHECK(b.setSpeed(1, 0));        // 敵艦隊 id 1 を速度 0 に
+    CHECK(b.isVisible(1, 0));       // 敵からは見える
+    CHECK(!b.isVisible(0, 1));      // 味方（速度 4）からはまだ見えない
+}
+
+TEST(isVisible_each_fleet_uses_its_own_speed) {
+    Battle b(fastConfig());
+    CHECK(b.splitSquadron(0, 700, 1));  // id 2（速度 4）
+    CHECK(moveTo(b, 2, Vec2{1000.0, 800.0}));  // 敵まで 400
+    CHECK(!b.isVisible(0, 1));
+    CHECK(b.setSpeed(0, 0));  // 遠い親を遅くしても、親は 3200 離れていて見えない
+    CHECK(!b.isVisible(0, 1));
+    CHECK(b.setSpeed(2, 0));  // 近い分隊が遅くなると見える
+    CHECK(b.isVisible(0, 1));
+    CHECK(b.setSpeed(2, 3));  // 半径 330 < 400
+    CHECK(!b.isVisible(0, 1));
+}
+
+TEST(fireMissile_follows_speed_dependent_visibility) {
+    Battle b(fastConfig());
+    approach(b, 420.0);  // 射程 500 内
+    CHECK(!b.fireMissile(0, 1));
+    CHECK_EQ(F(b, 0).missiles, 30);
+    CHECK(b.setSpeed(0, 0));
+    CHECK(b.fireMissile(0, 1));
+    CHECK_EQ(F(b, 0).missiles, 29);
+}
+
 TEST(isVisible_seen_by_any_fleet_of_the_team) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 700, 1));  // id 2

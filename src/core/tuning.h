@@ -7,6 +7,7 @@ constexpr int kTicksPerSec = 30;
 constexpr double kMapWidth = 2000.0;
 constexpr double kMapHeight = 4000.0;
 constexpr double kSearchRadius = 300.0;
+constexpr double kSearchSlowBonusPerLevel = 0.1;
 constexpr double kMissileRange = 500.0;
 constexpr double kMissileSpeed = 200.0;
 constexpr double kMissileHitRadius = 6.0;

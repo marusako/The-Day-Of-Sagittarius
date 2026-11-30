@@ -69,7 +69,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool en
     HGDIOBJ oldPen = SelectObject(dc, dot);
     HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
     if (!enemy) {
-        for (int i = 1; i <= 3; ++i) circle(dc, x, y, roundi(kSearchRadius * cam.zoom * i / 3.0));
+        for (int i = 1; i <= 3; ++i) circle(dc, x, y, roundi(searchRadiusFor(f.speedLevel) * cam.zoom * i / 3.0));
     }
     // 移動先
     if (human && f.hasDest) {
@@ -161,6 +161,8 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         text(dc, 8, 60, L"経過 " + widen(elapsedText(app.battle.elapsedSeconds())), kWhite);
     }
     if (app.setup.nagatoMode) text(dc, 8, 78, L"チート", kYellow);
+    if (app.lockMain) text(dc, all.right - 80, 6, L"視点固定", kYellow);
+    if (!app.notice.empty()) text(dc, 8, all.bottom - 26, app.notice, kYellow);
 
     // 勝敗
     int w = app.battle.winner();

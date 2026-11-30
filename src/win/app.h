@@ -73,6 +73,12 @@ struct App {
     Camera cam = {{kMapWidth / 2.0, kMapHeight / 2.0}, kDefaultZoom, 640, 480};
     std::unique_ptr<AiRunner> ai;  // 出撃中だけ持つ
     int selected = -1;
+    int lastSquadronId = -1;     // 最後に選んだ分艦隊（SwitchMain で戻る先）
+    int squadronShips = 700;     // 分隊設定で決めた 1 分隊の隻数
+    int squadronCount = 1;       // 同じく分隊の数
+    bool lockMain = false;       // 視点を旗艦に固定
+    std::wstring notice;         // 画面に出す短い通知
+    int noticeTicks = 0;         // 通知の残り tick
     HFONT font = nullptr;
     HFONT midFont = nullptr;
     HFONT bigFont = nullptr;

@@ -1,4 +1,5 @@
 // 段階 3: 画面の頭脳（src/core/view.h）。座標変換・選択・命令・文字列を、公開の形だけで確かめる。
+#include <cmath>
 #include <string>
 
 #include "core/sim.h"
@@ -375,4 +376,284 @@ TEST(view_conditionRow_exact_no_flagship_mark) {
     CHECK_EQ(conditionRow(mkFleet(0, 1, 2, 700, 4, 1)), std::string("1-2 700 隻"));
     CHECK_EQ(conditionRow(mkFleet(0, 1, 1, 15000, 4, 30)), std::string("1-1 15000 隻"));  // (旗艦) は付けない
     CHECK_EQ(conditionRow(mkFleet(0, 2, 3, 5, 4, 1)), std::string("2-3 5 隻"));
+}
+
+// ---- 段階 8: 視点移動・主艦隊/分艦隊の切替・旗艦への固定・分隊失敗の理由 ----
+
+namespace {
+// 敵（id 1）が味方の旗艦（id 0）を撃破する。1 対 1 の killConfig 用。撃破できたら true。
+bool killAllyFlagship(Battle& b) {
+    if (!moveTo(b, 0, Vec2{1000.0, 600.0})) return false;
+    for (int i = 0; i < 40 && F(b, 0).alive; ++i) {
+        b.fireMissile(1, 0);
+        runSeconds(b, 3.0);
+    }
+    return !F(b, 0).alive;
+}
+
+// 敵側が 2 人 (2v2)、味方 id 0,1 / 敵 id 2,3 の設定。
+BattleConfig twoPlayerConfig() { return makeConfig(2, StatusAllocation{50, 0, 50}, StatusAllocation{0, 0, 100}); }
+}  // namespace
+
+TEST(view_panDirection_single_keys) {
+    CHECK(nearV(panDirection(true, false, false, false), Vec2{0.0, -1.0}));
+    CHECK(nearV(panDirection(false, true, false, false), Vec2{0.0, 1.0}));
+    CHECK(nearV(panDirection(false, false, true, false), Vec2{-1.0, 0.0}));
+    CHECK(nearV(panDirection(false, false, false, true), Vec2{1.0, 0.0}));
+}
+
+TEST(view_panDirection_nothing_pressed_is_zero) {
+    CHECK(nearV(panDirection(false, false, false, false), Vec2{0.0, 0.0}));
+}
+
+TEST(view_panDirection_opposite_keys_cancel_per_axis) {
+    CHECK(nearV(panDirection(true, true, false, false), Vec2{0.0, 0.0}));
+    CHECK(nearV(panDirection(false, false, true, true), Vec2{0.0, 0.0}));
+    CHECK(nearV(panDirection(true, true, true, true), Vec2{0.0, 0.0}));
+    // 片方の軸だけ打ち消し、もう片方は残る
+    CHECK(nearV(panDirection(true, true, false, true), Vec2{1.0, 0.0}));
+    CHECK(nearV(panDirection(true, true, true, false), Vec2{-1.0, 0.0}));
+    CHECK(nearV(panDirection(true, false, true, true), Vec2{0.0, -1.0}));
+    CHECK(nearV(panDirection(false, true, true, true), Vec2{0.0, 1.0}));
+}
+
+TEST(view_panDirection_diagonals_are_unit_length) {
+    const double h = std::sqrt(0.5);
+    CHECK(nearV(panDirection(true, false, true, false), Vec2{-h, -h}));
+    CHECK(nearV(panDirection(true, false, false, true), Vec2{h, -h}));
+    CHECK(nearV(panDirection(false, true, true, false), Vec2{-h, h}));
+    CHECK(nearV(panDirection(false, true, false, true), Vec2{h, h}));
+    Vec2 d = panDirection(true, false, false, true);
+    CHECK(near(std::hypot(d.x, d.y), 1.0, 1e-9));
+}
+
+TEST(view_toggleMain_from_flagship_goes_to_last_squadron_if_alive) {
+    Battle b(killConfig());
+    CHECK(b.splitSquadron(0, 700, 3));  // 味方 id 0 (旗艦), 2, 3, 4（敵は id 1）
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 3), 3);
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 4), 4);
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 2), 2);
+}
+
+TEST(view_toggleMain_from_flagship_falls_back_to_lowest_index_squadron) {
+    Battle b(killConfig());
+    CHECK(b.splitSquadron(0, 700, 3));
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, -1), 2);   // 未設定
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 99), 2);   // 存在しない id
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 0), 2);    // last が旗艦自身
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 1), 2);    // last が敵の艦隊
+}
+
+TEST(view_toggleMain_from_flagship_skips_dead_last_squadron) {
+    Battle b(killConfig());
+    CHECK(b.splitSquadron(0, 700, 3));  // 2, 3, 4
+    CHECK(killSquadron(b, 3));
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 3), 2);  // 3 は死亡 → 最小 index の生きている分隊
+    CHECK(killSquadron(b, 2));
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 3), 4);  // 2, 3 とも死亡 → 4
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 2), 4);
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 4), 4);
+}
+
+TEST(view_toggleMain_from_flagship_without_squadrons_stays) {
+    Battle b(killConfig());
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, -1), 0);
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 0), 0);
+    CHECK(b.splitSquadron(0, 700, 1));  // id 2
+    CHECK(killSquadron(b, 2));
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 2), 0);  // 分隊は全滅
+}
+
+TEST(view_toggleMain_from_squadron_returns_to_flagship) {
+    Battle b(killConfig());
+    CHECK(b.splitSquadron(0, 700, 2));  // 2, 3
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 2, 2), 0);
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 3, 3), 0);
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 3, -1), 0);
+    // currentId が無効・他 team の艦隊でも、旗艦が生きていれば旗艦
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, -1, -1), 0);
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 99, -1), 0);
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 1, -1), 0);
+}
+
+TEST(view_toggleMain_dead_current_squadron_returns_to_flagship) {
+    Battle b(killConfig());
+    CHECK(b.splitSquadron(0, 700, 2));
+    CHECK(killSquadron(b, 2));
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 2, 3), 0);
+}
+
+TEST(view_toggleMain_dead_flagship_keeps_current) {
+    Battle b(killConfig());
+    CHECK(b.splitSquadron(0, 700, 2));  // 2, 3
+    CHECK(killAllyFlagship(b));
+    CHECK(!F(b, 0).alive);
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 3, 2), 3);   // 旗艦が死んでいれば currentId のまま
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 2, 3), 2);
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, -1, -1), -1);
+}
+
+TEST(view_toggleMain_works_for_enemy_team) {
+    Battle b(killConfig());
+    CHECK(b.splitSquadron(1, 700, 2));  // 敵の分隊 id 2, 3
+    CHECK_EQ(toggleMainSquadron(b, 1, 1, 1, -1), 2);
+    CHECK_EQ(toggleMainSquadron(b, 1, 1, 1, 3), 3);
+    CHECK_EQ(toggleMainSquadron(b, 1, 1, 3, 3), 1);
+}
+
+TEST(view_toggleMain_only_considers_the_given_player) {
+    Battle b(twoPlayerConfig());  // 味方 id 0 (player 1), 1 (player 2)、敵 id 2, 3
+    CHECK(b.splitSquadron(1, 700, 2));  // player 2 の分隊 id 4, 5
+    CHECK(b.splitSquadron(0, 700, 1));  // player 1 の分隊 id 6
+    CHECK_EQ(F(b, 4).player, 2);
+    CHECK_EQ(F(b, 6).player, 1);
+    CHECK_EQ(toggleMainSquadron(b, 0, 2, 1, 5), 5);
+    CHECK_EQ(toggleMainSquadron(b, 0, 2, 1, 6), 4);   // 6 は player 1 の分隊 → 使わず最小 index
+    CHECK_EQ(toggleMainSquadron(b, 0, 2, 1, 0), 4);   // 0 は player 1 の旗艦
+    CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 5), 6);   // player 1 には player 2 の分隊 5 は使えない
+    CHECK_EQ(toggleMainSquadron(b, 0, 2, 0, -1), 1);  // current が他 player の旗艦 → player 2 の旗艦へ
+    CHECK_EQ(toggleMainSquadron(b, 0, 2, 4, -1), 1);
+}
+
+TEST(view_followFlagship_centers_camera_on_alive_flagship) {
+    Battle b(killConfig());
+    CHECK(moveTo(b, 0, Vec2{1200.0, 3000.0}));
+    Camera c = makeCam(Vec2{300.0, 300.0}, 0.75, 640, 480);
+    followFlagship(c, b, 0, 1);
+    CHECK(nearV(c.center, Vec2{1200.0, 3000.0}));
+    CHECK(near(c.zoom, 0.75));
+    CHECK_EQ(c.viewW, 640);
+    CHECK_EQ(c.viewH, 480);
+    // 旗艦の位置が画面中央に来る
+    Vec2 s = worldToScreen(c, F(b, 0).pos);
+    CHECK(nearV(s, Vec2{320.0, 240.0}, 1e-6));
+}
+
+TEST(view_followFlagship_ignores_squadrons_and_follows_movement) {
+    Battle b(killConfig());
+    CHECK(b.splitSquadron(0, 700, 1));  // id 2
+    CHECK(moveTo(b, 2, Vec2{500.0, 2000.0}));
+    Camera c = makeCam(Vec2{999.0, 999.0}, 0.5);
+    followFlagship(c, b, 0, 1);
+    CHECK(nearV(c.center, F(b, 0).pos));
+    CHECK(moveTo(b, 0, Vec2{800.0, 3000.0}));
+    followFlagship(c, b, 0, 1);
+    CHECK(nearV(c.center, Vec2{800.0, 3000.0}));
+}
+
+TEST(view_followFlagship_uses_given_team_and_player) {
+    Battle b(twoPlayerConfig());
+    Camera c = makeCam(Vec2{10.0, 10.0}, 0.5);
+    followFlagship(c, b, 0, 2);
+    CHECK(nearV(c.center, F(b, 1).pos));
+    followFlagship(c, b, 1, 1);
+    CHECK(nearV(c.center, F(b, 2).pos));
+}
+
+TEST(view_followFlagship_does_nothing_when_flagship_is_dead) {
+    Battle b(killConfig());
+    CHECK(killAllyFlagship(b));
+    Camera c = makeCam(Vec2{123.0, 456.0}, 0.6, 700, 500);
+    followFlagship(c, b, 0, 1);
+    CHECK(nearV(c.center, Vec2{123.0, 456.0}));
+    CHECK(near(c.zoom, 0.6));
+    CHECK_EQ(c.viewW, 700);
+    CHECK_EQ(c.viewH, 500);
+}
+
+namespace {
+// splitFailureReason が空 ⇔ splitSquadron が成功、を (id, 隻数, 個数) の総当たりで確かめる。
+void checkReasonMatchesSplit(const Battle& b) {
+    const int ids[] = {-1, 0, 1, 2, 3, 99};
+    const int ships[] = {-700, 0, 1, 699, 700, 701, 1400, 7000, 14000, 14300, 14700, 15000, 15400};
+    const int counts[] = {-1, 0, 1, 2, 3, 19, 20, 21};
+    int mismatches = 0;
+    for (int id : ids)
+        for (int se : ships)
+            for (int cnt : counts) {
+                Battle copy = b;
+                std::string reason = splitFailureReason(b, id, se, cnt);
+                bool ok = copy.splitSquadron(id, se, cnt);
+                if (ok != reason.empty() && mismatches++ < 3) {
+                    std::ostringstream os;
+                    os << "id=" << id << " shipsEach=" << se << " count=" << cnt << " ok=" << ok
+                       << " reason=[" << reason << "]";
+                    ::testing::reportFailure(__FILE__, __LINE__, os.str());
+                }
+            }
+}
+}  // namespace
+
+TEST(view_splitFailureReason_empty_on_success) {
+    Battle b(fastConfig());
+    CHECK(splitFailureReason(b, 0, 700, 1).empty());
+    CHECK(splitFailureReason(b, 0, 14000, 1).empty());
+    CHECK(splitFailureReason(b, 0, 700, 19).empty());
+    CHECK(splitFailureReason(b, 0, 7000, 2).empty());
+    CHECK(splitFailureReason(b, 1, 700, 1).empty());  // 敵側の艦隊でも条件は同じ
+}
+
+TEST(view_splitFailureReason_non_empty_for_each_failure_condition) {
+    Battle b(fastConfig());
+    CHECK(!splitFailureReason(b, 0, 701, 1).empty());     // 700 の倍数でない
+    CHECK(!splitFailureReason(b, 0, 0, 1).empty());       // 隻数 0
+    CHECK(!splitFailureReason(b, 0, -700, 1).empty());    // 隻数が負
+    CHECK(!splitFailureReason(b, 0, 700, 0).empty());     // count 0
+    CHECK(!splitFailureReason(b, 0, 700, -1).empty());
+    CHECK(!splitFailureReason(b, 0, 15000, 1).empty());   // 全隻使い切り（1 隻も残らない）
+    CHECK(!splitFailureReason(b, 0, 15400, 1).empty());   // 親より多い
+    CHECK(!splitFailureReason(b, 0, 7700, 2).empty());    // 合計が親を超える
+    CHECK(!splitFailureReason(b, 0, 700, 20).empty());    // 艦隊数上限（1 + 20 > 20）
+    CHECK(!splitFailureReason(b, -1, 700, 1).empty());    // 存在しない id
+    CHECK(!splitFailureReason(b, 99, 700, 1).empty());
+}
+
+TEST(view_splitFailureReason_fleet_cap_reached) {
+    Battle b(fastConfig());
+    CHECK(b.splitSquadron(0, 700, 19));
+    CHECK(!splitFailureReason(b, 0, 700, 1).empty());
+    CHECK(!splitFailureReason(b, 2, 700, 1).empty());  // 分隊からでも同じ上限
+    CHECK(!b.splitSquadron(0, 700, 1));
+}
+
+TEST(view_splitFailureReason_dead_fleet) {
+    Battle b(killConfig());
+    CHECK(b.splitSquadron(0, 1400, 1));  // id 2
+    CHECK(splitFailureReason(b, 2, 700, 1).empty());
+    CHECK(killSquadron(b, 2));
+    CHECK(!splitFailureReason(b, 2, 700, 1).empty());
+    CHECK(!b.splitSquadron(2, 700, 1));
+}
+
+TEST(view_splitFailureReason_has_no_side_effects) {
+    Battle b(fastConfig());
+    size_t n = b.fleets().size();
+    int ships = F(b, 0).ships;
+    int missiles = F(b, 0).missiles;
+    (void)splitFailureReason(b, 0, 700, 1);
+    (void)splitFailureReason(b, 0, 701, 1);
+    CHECK_EQ(b.fleets().size(), n);
+    CHECK_EQ(F(b, 0).ships, ships);
+    CHECK_EQ(F(b, 0).missiles, missiles);
+}
+
+TEST(view_splitFailureReason_matches_splitSquadron_initial_state) {
+    Battle b(fastConfig());
+    checkReasonMatchesSplit(b);
+}
+
+TEST(view_splitFailureReason_matches_splitSquadron_with_squadrons_and_dead) {
+    Battle b(killConfig());
+    CHECK(b.splitSquadron(0, 700, 2));  // 2, 3
+    CHECK(b.splitSquadron(1, 700, 1));  // 敵の分隊 4
+    CHECK(killSquadron(b, 3));
+    checkReasonMatchesSplit(b);
+}
+
+TEST(view_splitFailureReason_matches_splitSquadron_near_cap) {
+    Battle b(fastConfig());
+    CHECK(b.splitSquadron(0, 700, 18));  // 生存 19 艦隊
+    checkReasonMatchesSplit(b);
+    CHECK(b.splitSquadron(0, 700, 1));   // 生存 20 艦隊（上限）
+    checkReasonMatchesSplit(b);
 }

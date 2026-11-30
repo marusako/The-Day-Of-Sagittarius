@@ -41,6 +41,15 @@ int orderAllDestination(Battle& b, int team, int player, Vec2 dest);
 int orderAllSpeed(Battle& b, int team, int player, int level);
 int orderAllTorpid(Battle& b, int team, int player);
 
+// 画面の向き（上は y が負、左は x が負）。同じ軸の逆向きが同時なら 0、斜めは長さ 1。
+Vec2 panDirection(bool up, bool down, bool left, bool right);
+// 主艦隊（旗艦）と分艦隊の操作対象を切り替えた後の艦隊 id。
+int toggleMainSquadron(const Battle& b, int team, int player, int currentId, int lastSquadronId);
+// 旗艦が生きていればカメラをその位置へ。
+void followFlagship(Camera& cam, const Battle& b, int team, int player);
+// splitSquadron が成功する条件なら空文字、失敗するなら理由（日本語）。
+std::string splitFailureReason(const Battle& b, int fleetId, int shipsEach, int count);
+
 // 文字列はすべて UTF-8。
 std::string elapsedText(int seconds);
 std::string fleetName(const Fleet& f);

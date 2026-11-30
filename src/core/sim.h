@@ -43,6 +43,8 @@ double fleetSpeed(int speedLevel, int speedStat);
 // 1 発で減る隻数（常に 1 以上）。
 int missileDamage(int attackStat, int defenseStat);
 int initialMissiles(int ships);
+// 速度レベル（0..4 に丸める）ごとの索敵半径。遅いほど広い。
+double searchRadiusFor(int speedLevel);
 
 class Battle {
 public:

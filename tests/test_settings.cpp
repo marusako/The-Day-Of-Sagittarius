@@ -35,23 +35,30 @@ std::string repeat(const std::string& s, int n) {
 }  // namespace
 
 TEST(settings_action_count_and_order) {
-    CHECK_EQ(kActionCount, 13);
+    CHECK_EQ(kActionCount, 15);
     CHECK_EQ(I(Action::PanUp), 0);
     CHECK_EQ(I(Action::PanDown), 1);
     CHECK_EQ(I(Action::PanLeft), 2);
     CHECK_EQ(I(Action::PanRight), 3);
     CHECK_EQ(I(Action::Speed0), 4);
     CHECK_EQ(I(Action::Speed4), 8);
-    CHECK_EQ(I(Action::Torpid), 9);
-    CHECK_EQ(I(Action::NextFleet), 10);
-    CHECK_EQ(I(Action::CenterFleet), 11);
-    CHECK_EQ(I(Action::SplitDialog), 12);
+    CHECK_EQ(I(Action::Speed1), 5);
+    CHECK_EQ(I(Action::Speed2), 6);
+    CHECK_EQ(I(Action::Speed3), 7);
+    CHECK_EQ(I(Action::Speed4), 8);
+    CHECK_EQ(I(Action::SquadronLaunch), 9);
+    CHECK_EQ(I(Action::SquadronSettings), 10);
+    CHECK_EQ(I(Action::SwitchMain), 11);
+    CHECK_EQ(I(Action::LockMain), 12);
+    CHECK_EQ(I(Action::Torpid), 13);
+    CHECK_EQ(I(Action::NextFleet), 14);
 }
 
 TEST(settings_action_labels) {
     const char* expect[kActionCount] = {"視点 上", "視点 下", "視点 左", "視点 右", "速度 0",
-                                        "速度 1", "速度 2", "速度 3", "速度 4", "TORPID 誘導",
-                                        "次の艦隊", "艦隊に視点を合わせる", "分隊の設定"};
+                                        "速度 1", "速度 2", "速度 3", "速度 4", "分隊発進",
+                                        "分隊設定", "主艦隊/分艦隊 切替", "視点を主艦隊に固定",
+                                        "TORPID 誘導", "次の艦隊"};
     for (int i = 0; i < kActionCount; ++i) {
         CHECK_EQ(S(actionLabel(static_cast<Action>(i))), S(expect[i]));
     }
@@ -63,15 +70,17 @@ TEST(settings_default_values) {
     CHECK_EQ(s.keys[I(Action::PanDown)], 0x53);
     CHECK_EQ(s.keys[I(Action::PanLeft)], 0x41);
     CHECK_EQ(s.keys[I(Action::PanRight)], 0x44);
-    CHECK_EQ(s.keys[I(Action::Speed0)], 0x30);
-    CHECK_EQ(s.keys[I(Action::Speed1)], 0x31);
-    CHECK_EQ(s.keys[I(Action::Speed2)], 0x32);
-    CHECK_EQ(s.keys[I(Action::Speed3)], 0x33);
-    CHECK_EQ(s.keys[I(Action::Speed4)], 0x34);
+    CHECK_EQ(s.keys[I(Action::Speed0)], 0x31);
+    CHECK_EQ(s.keys[I(Action::Speed1)], 0x32);
+    CHECK_EQ(s.keys[I(Action::Speed2)], 0x33);
+    CHECK_EQ(s.keys[I(Action::Speed3)], 0x34);
+    CHECK_EQ(s.keys[I(Action::Speed4)], 0x35);
+    CHECK_EQ(s.keys[I(Action::SquadronLaunch)], 0x46);
+    CHECK_EQ(s.keys[I(Action::SquadronSettings)], 0x45);
+    CHECK_EQ(s.keys[I(Action::SwitchMain)], 0x51);
+    CHECK_EQ(s.keys[I(Action::LockMain)], 0x52);
     CHECK_EQ(s.keys[I(Action::Torpid)], 0x54);
     CHECK_EQ(s.keys[I(Action::NextFleet)], 0x09);
-    CHECK_EQ(s.keys[I(Action::CenterFleet)], 0x43);
-    CHECK_EQ(s.keys[I(Action::SplitDialog)], 0x56);
     CHECK_EQ(s.masterVolume, 10);
     CHECK_EQ(s.bgmVolume, 7);
     CHECK_EQ(s.seVolume, 8);
@@ -150,7 +159,7 @@ TEST(actionForKey_found_and_not_found) {
     CHECK_EQ(I(actionForKey(s, 'Z', &found)), I(Action::PanUp));
     CHECK(!found);
     // found が null でも落ちない
-    CHECK_EQ(I(actionForKey(s, 0x56, nullptr)), I(Action::SplitDialog));
+    CHECK_EQ(I(actionForKey(s, 0x46, nullptr)), I(Action::SquadronLaunch));
     CHECK_EQ(I(actionForKey(s, 'Z', nullptr)), I(Action::PanUp));
 }
 
@@ -160,9 +169,9 @@ TEST(actionForKey_follows_rebind) {
     bool found = false;
     CHECK_EQ(I(actionForKey(s, 'Z', &found)), I(Action::Speed0));
     CHECK(found);
-    // 元のキー '0' はもうどの操作にも割り当たっていない
+    // 元のキー '1' はもうどの操作にも割り当たっていない
     found = true;
-    actionForKey(s, 0x30, &found);
+    actionForKey(s, 0x31, &found);
     CHECK(!found);
 }
 
@@ -234,9 +243,11 @@ TEST(clampFleetName_trim_then_cut) {
 
 TEST(serialize_contains_expected_lines) {
     std::string t = serializeSettings(defaultSettings());
+    CHECK(t.find("format=2\n") != std::string::npos);
+    CHECK(t.rfind("format=2\n", 0) == 0);                // 先頭行
     CHECK(t.find("key.0=87\n") != std::string::npos);    // PanUp 'W'
-    CHECK(t.find("key.10=9\n") != std::string::npos);    // NextFleet Tab
-    CHECK(t.find("key.12=86\n") != std::string::npos);   // SplitDialog 'V'
+    CHECK(t.find("key.9=70\n") != std::string::npos);    // SquadronLaunch 'F'
+    CHECK(t.find("key.14=9\n") != std::string::npos);    // NextFleet Tab
     CHECK(t.find("volume.master=10\n") != std::string::npos);
     CHECK(t.find("volume.bgm=7\n") != std::string::npos);
     CHECK(t.find("volume.se=8\n") != std::string::npos);
@@ -258,7 +269,7 @@ TEST(serialize_parse_roundtrip_modified) {
     Settings s = defaultSettings();
     rebindKey(s, Action::PanUp, 0x53);  // 入れ替え
     rebindKey(s, Action::Torpid, 'Z');
-    rebindKey(s, Action::SplitDialog, 255);
+    rebindKey(s, Action::SwitchMain, 255);
     s.masterVolume = 3;
     s.bgmVolume = 0;
     s.seVolume = 10;
@@ -289,7 +300,7 @@ TEST(parse_empty_gives_defaults) {
 }
 
 TEST(parse_missing_items_keep_defaults) {
-    Settings r = parseSettings("volume.bgm=2\nkey.0=90\n");
+    Settings r = parseSettings("format=2\nvolume.bgm=2\nkey.0=90\n");
     CHECK_EQ(r.bgmVolume, 2);
     CHECK_EQ(r.masterVolume, 10);
     CHECK_EQ(r.seVolume, 8);
@@ -301,7 +312,7 @@ TEST(parse_missing_items_keep_defaults) {
 
 TEST(parse_non_numeric_values_keep_defaults) {
     Settings d = defaultSettings();
-    Settings r = parseSettings("key.0=abc\nvolume.master=loud\nvolume.se=\nkey.1=9x\n");
+    Settings r = parseSettings("format=2\nkey.0=abc\nvolume.master=loud\nvolume.se=\nkey.1=9x\n");
     CHECK(sameKeys(r, d));
     CHECK_EQ(r.masterVolume, 10);
     CHECK_EQ(r.seVolume, 8);
@@ -309,12 +320,12 @@ TEST(parse_non_numeric_values_keep_defaults) {
 
 TEST(parse_out_of_range_keys_keep_defaults) {
     Settings d = defaultSettings();
-    Settings r = parseSettings("key.0=0\nkey.1=256\nkey.2=-5\nkey.3=99999\nkey.13=65\nkey.-1=65\n");
+    Settings r = parseSettings("format=2\nkey.0=0\nkey.1=256\nkey.2=-5\nkey.3=99999\nkey.15=65\nkey.-1=65\n");
     CHECK(sameKeys(r, d));
 }
 
 TEST(parse_key_boundaries_accepted) {
-    Settings r = parseSettings("key.0=1\nkey.1=255\n");
+    Settings r = parseSettings("format=2\nkey.0=1\nkey.1=255\n");
     CHECK_EQ(r.keys[0], 1);
     CHECK_EQ(r.keys[1], 255);
 }
@@ -329,7 +340,7 @@ TEST(parse_volume_is_clamped) {
 TEST(parse_duplicate_keys_discard_all_key_settings) {
     Settings d = defaultSettings();
     // key.0 と key.1 がどちらも 'Q'(81)。key.2 は有効な別値だが、キー設定全体を捨てる。
-    Settings r = parseSettings("key.0=81\nkey.1=81\nkey.2=90\nvolume.bgm=3\nfleetName=Alpha\n");
+    Settings r = parseSettings("format=2\nkey.0=81\nkey.1=81\nkey.2=90\nvolume.bgm=3\nfleetName=Alpha\n");
     CHECK(sameKeys(r, d));
     // キー以外は生きる
     CHECK_EQ(r.bgmVolume, 3);
@@ -338,7 +349,7 @@ TEST(parse_duplicate_keys_discard_all_key_settings) {
 }
 
 TEST(parse_crlf_lines) {
-    Settings r = parseSettings("key.0=90\r\nvolume.master=4\r\nfleetName=Bravo\r\n");
+    Settings r = parseSettings("format=2\r\nkey.0=90\r\nvolume.master=4\r\nfleetName=Bravo\r\n");
     CHECK_EQ(r.keys[0], 90);
     CHECK_EQ(r.masterVolume, 4);
     CHECK_EQ(r.fleetName, S("Bravo"));  // 末尾に '\r' が残らない
@@ -377,4 +388,54 @@ TEST(parse_fleet_name_goes_through_clamp) {
 TEST(parse_no_trailing_newline) {
     Settings r = parseSettings("volume.se=3");
     CHECK_EQ(r.seVolume, 3);
+}
+
+// ---- format=2 と旧形式 ----
+
+TEST(parse_format2_accepts_index_14_and_ignores_15) {
+    Settings r = parseSettings("format=2\nkey.14=90\nkey.15=91\n");
+    CHECK_EQ(r.keys[14], 90);
+    CHECK(keysUnique(r));
+    Settings d = defaultSettings();
+    for (int i = 0; i < 14; ++i) CHECK_EQ(r.keys[i], d.keys[i]);
+}
+
+TEST(parse_legacy_without_format_ignores_key_lines_but_reads_the_rest) {
+    Settings d = defaultSettings();
+    Settings r = parseSettings("key.0=90\nkey.14=91\nvolume.master=3\nvolume.bgm=2\nvolume.se=1\nfleetName=Delta\n");
+    CHECK(sameKeys(r, d));
+    CHECK_EQ(r.masterVolume, 3);
+    CHECK_EQ(r.bgmVolume, 2);
+    CHECK_EQ(r.seVolume, 1);
+    CHECK_EQ(r.fleetName, S("Delta"));
+}
+
+TEST(parse_legacy_13_key_file_gives_new_default_keys) {
+    // 旧版が書いた 13 個のキー（旧既定: 速度 0 が '0' など）を読んでも、新しい既定のキーになる。
+    std::string old;
+    const int oldKeys[13] = {0x57, 0x53, 0x41, 0x44, 0x30, 0x31, 0x32, 0x33, 0x34, 0x54, 0x09, 0x43, 0x56};
+    for (int i = 0; i < 13; ++i) old += "key." + std::to_string(i) + "=" + std::to_string(oldKeys[i]) + "\n";
+    old += "volume.master=6\n";
+    Settings r = parseSettings(old);
+    CHECK(sameKeys(r, defaultSettings()));
+    CHECK_EQ(r.masterVolume, 6);
+}
+
+TEST(parse_format2_line_may_come_after_key_lines) {
+    // 「format=2 の行が有る」ことが条件。行の位置は問わない（serialize は先頭に出す）。
+    Settings r = parseSettings("key.0=90\nformat=2\n");
+    CHECK_EQ(r.keys[0], 90);
+}
+
+TEST(parse_format2_duplicate_keys_still_discarded) {
+    Settings r = parseSettings("format=2\nkey.13=81\nkey.14=81\nvolume.se=4\n");
+    CHECK(sameKeys(r, defaultSettings()));
+    CHECK_EQ(r.seVolume, 4);
+}
+
+TEST(serialize_roundtrip_all_15_keys_rebound) {
+    Settings s = defaultSettings();
+    for (int i = 0; i < kActionCount; ++i) CHECK(rebindKey(s, static_cast<Action>(i), 100 + i));
+    Settings r = parseSettings(serializeSettings(s));
+    CHECK(sameKeys(r, s));
 }
