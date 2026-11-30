@@ -76,10 +76,10 @@ TEST(settings_default_values) {
     CHECK_EQ(s.keys[I(Action::Speed3)], 0x34);
     CHECK_EQ(s.keys[I(Action::Speed4)], 0x35);
     CHECK_EQ(s.keys[I(Action::SquadronLaunch)], 0x46);
-    CHECK_EQ(s.keys[I(Action::SquadronSettings)], 0x45);
+    CHECK_EQ(s.keys[I(Action::SquadronSettings)], 0x52);  // R
     CHECK_EQ(s.keys[I(Action::SwitchMain)], 0x51);
-    CHECK_EQ(s.keys[I(Action::LockMain)], 0x52);
-    CHECK_EQ(s.keys[I(Action::Torpid)], 0x54);
+    CHECK_EQ(s.keys[I(Action::LockMain)], 0x43);          // C
+    CHECK_EQ(s.keys[I(Action::Torpid)], 0x45);            // E
     CHECK_EQ(s.keys[I(Action::NextFleet)], 0x09);
     CHECK_EQ(s.masterVolume, 10);
     CHECK_EQ(s.bgmVolume, 7);
@@ -110,7 +110,7 @@ TEST(rebindKey_swaps_with_existing_owner) {
 
 TEST(rebindKey_same_key_is_noop_success) {
     Settings s = defaultSettings();
-    CHECK(rebindKey(s, Action::Torpid, 0x54));
+    CHECK(rebindKey(s, Action::Torpid, 0x45));
     CHECK(sameKeys(s, defaultSettings()));
 }
 
@@ -243,11 +243,15 @@ TEST(clampFleetName_trim_then_cut) {
 
 TEST(serialize_contains_expected_lines) {
     std::string t = serializeSettings(defaultSettings());
-    CHECK(t.find("format=2\n") != std::string::npos);
-    CHECK(t.rfind("format=2\n", 0) == 0);                // 先頭行
+    CHECK(t.find("format=3\n") != std::string::npos);
+    CHECK(t.rfind("format=3\n", 0) == 0);                // 先頭行
+    CHECK(t.find("format=2\n") == std::string::npos);
     CHECK(t.find("key.0=87\n") != std::string::npos);    // PanUp 'W'
     CHECK(t.find("key.9=70\n") != std::string::npos);    // SquadronLaunch 'F'
     CHECK(t.find("key.14=9\n") != std::string::npos);    // NextFleet Tab
+    CHECK(t.find("key.10=82\n") != std::string::npos);   // SquadronSettings 'R'
+    CHECK(t.find("key.12=67\n") != std::string::npos);   // LockMain 'C'
+    CHECK(t.find("key.13=69\n") != std::string::npos);   // Torpid 'E'
     CHECK(t.find("volume.master=10\n") != std::string::npos);
     CHECK(t.find("volume.bgm=7\n") != std::string::npos);
     CHECK(t.find("volume.se=8\n") != std::string::npos);
@@ -300,7 +304,7 @@ TEST(parse_empty_gives_defaults) {
 }
 
 TEST(parse_missing_items_keep_defaults) {
-    Settings r = parseSettings("format=2\nvolume.bgm=2\nkey.0=90\n");
+    Settings r = parseSettings("format=3\nvolume.bgm=2\nkey.0=90\n");
     CHECK_EQ(r.bgmVolume, 2);
     CHECK_EQ(r.masterVolume, 10);
     CHECK_EQ(r.seVolume, 8);
@@ -312,7 +316,7 @@ TEST(parse_missing_items_keep_defaults) {
 
 TEST(parse_non_numeric_values_keep_defaults) {
     Settings d = defaultSettings();
-    Settings r = parseSettings("format=2\nkey.0=abc\nvolume.master=loud\nvolume.se=\nkey.1=9x\n");
+    Settings r = parseSettings("format=3\nkey.0=abc\nvolume.master=loud\nvolume.se=\nkey.1=9x\n");
     CHECK(sameKeys(r, d));
     CHECK_EQ(r.masterVolume, 10);
     CHECK_EQ(r.seVolume, 8);
@@ -320,12 +324,12 @@ TEST(parse_non_numeric_values_keep_defaults) {
 
 TEST(parse_out_of_range_keys_keep_defaults) {
     Settings d = defaultSettings();
-    Settings r = parseSettings("format=2\nkey.0=0\nkey.1=256\nkey.2=-5\nkey.3=99999\nkey.15=65\nkey.-1=65\n");
+    Settings r = parseSettings("format=3\nkey.0=0\nkey.1=256\nkey.2=-5\nkey.3=99999\nkey.15=65\nkey.-1=65\n");
     CHECK(sameKeys(r, d));
 }
 
 TEST(parse_key_boundaries_accepted) {
-    Settings r = parseSettings("format=2\nkey.0=1\nkey.1=255\n");
+    Settings r = parseSettings("format=3\nkey.0=1\nkey.1=255\n");
     CHECK_EQ(r.keys[0], 1);
     CHECK_EQ(r.keys[1], 255);
 }
@@ -340,7 +344,7 @@ TEST(parse_volume_is_clamped) {
 TEST(parse_duplicate_keys_discard_all_key_settings) {
     Settings d = defaultSettings();
     // key.0 と key.1 がどちらも 'Q'(81)。key.2 は有効な別値だが、キー設定全体を捨てる。
-    Settings r = parseSettings("format=2\nkey.0=81\nkey.1=81\nkey.2=90\nvolume.bgm=3\nfleetName=Alpha\n");
+    Settings r = parseSettings("format=3\nkey.0=81\nkey.1=81\nkey.2=90\nvolume.bgm=3\nfleetName=Alpha\n");
     CHECK(sameKeys(r, d));
     // キー以外は生きる
     CHECK_EQ(r.bgmVolume, 3);
@@ -349,7 +353,7 @@ TEST(parse_duplicate_keys_discard_all_key_settings) {
 }
 
 TEST(parse_crlf_lines) {
-    Settings r = parseSettings("format=2\r\nkey.0=90\r\nvolume.master=4\r\nfleetName=Bravo\r\n");
+    Settings r = parseSettings("format=3\r\nkey.0=90\r\nvolume.master=4\r\nfleetName=Bravo\r\n");
     CHECK_EQ(r.keys[0], 90);
     CHECK_EQ(r.masterVolume, 4);
     CHECK_EQ(r.fleetName, S("Bravo"));  // 末尾に '\r' が残らない
@@ -390,14 +394,52 @@ TEST(parse_no_trailing_newline) {
     CHECK_EQ(r.seVolume, 3);
 }
 
-// ---- format=2 と旧形式 ----
+// ---- format=3 と旧形式 ----
 
-TEST(parse_format2_accepts_index_14_and_ignores_15) {
-    Settings r = parseSettings("format=2\nkey.14=90\nkey.15=91\n");
+TEST(parse_format3_accepts_index_14_and_ignores_15) {
+    Settings r = parseSettings("format=3\nkey.14=90\nkey.15=91\n");
     CHECK_EQ(r.keys[14], 90);
     CHECK(keysUnique(r));
     Settings d = defaultSettings();
     for (int i = 0; i < 14; ++i) CHECK_EQ(r.keys[i], d.keys[i]);
+}
+
+TEST(parse_format3_reads_new_default_layout_back) {
+    Settings r = parseSettings(serializeSettings(defaultSettings()));
+    CHECK_EQ(r.keys[I(Action::SquadronSettings)], 0x52);
+    CHECK_EQ(r.keys[I(Action::Torpid)], 0x45);
+    CHECK_EQ(r.keys[I(Action::LockMain)], 0x43);
+}
+
+TEST(parse_format3_roundtrip_changed_keys) {
+    Settings s = defaultSettings();
+    CHECK(rebindKey(s, Action::Torpid, 'Z'));
+    CHECK(rebindKey(s, Action::SquadronSettings, 0x45));  // 空いた E を使う
+    Settings r = parseSettings(serializeSettings(s));
+    CHECK(sameKeys(r, s));
+    CHECK_EQ(r.keys[I(Action::Torpid)], 'Z');
+    CHECK_EQ(r.keys[I(Action::SquadronSettings)], 0x45);
+}
+
+TEST(parse_format2_ignores_key_lines_and_gives_new_default_keys) {
+    Settings d = defaultSettings();
+    Settings r = parseSettings("format=2\nkey.0=90\nkey.10=69\nkey.12=82\nkey.13=84\nkey.14=91\n");
+    CHECK(sameKeys(r, d));
+    CHECK_EQ(r.keys[I(Action::SquadronSettings)], 0x52);
+    CHECK_EQ(r.keys[I(Action::Torpid)], 0x45);
+    CHECK_EQ(r.keys[I(Action::LockMain)], 0x43);
+}
+
+TEST(parse_format1_ignores_key_lines_and_gives_new_default_keys) {
+    Settings r = parseSettings("format=1\nkey.0=90\nkey.13=84\n");
+    CHECK(sameKeys(r, defaultSettings()));
+}
+
+TEST(parse_format_other_values_are_legacy) {
+    CHECK(sameKeys(parseSettings("format=4\nkey.0=90\n"), defaultSettings()));
+    CHECK(sameKeys(parseSettings("format=0\nkey.0=90\n"), defaultSettings()));
+    CHECK(sameKeys(parseSettings("format=abc\nkey.0=90\n"), defaultSettings()));
+    CHECK(sameKeys(parseSettings("format=\nkey.0=90\n"), defaultSettings()));
 }
 
 TEST(parse_legacy_without_format_ignores_key_lines_but_reads_the_rest) {
@@ -408,6 +450,21 @@ TEST(parse_legacy_without_format_ignores_key_lines_but_reads_the_rest) {
     CHECK_EQ(r.bgmVolume, 2);
     CHECK_EQ(r.seVolume, 1);
     CHECK_EQ(r.fleetName, S("Delta"));
+}
+
+TEST(parse_old_formats_still_read_volume_name_and_fullscreen) {
+    const char* const fmts[] = {"format=2\n", "format=1\n", ""};
+    for (const char* f : fmts) {
+        Settings r = parseSettings(std::string(f) +
+                                   "key.0=90\nvolume.master=3\nvolume.bgm=2\nvolume.se=1\nfleetName=Echo\n"
+                                   "display.fullscreen=1\n");
+        CHECK(sameKeys(r, defaultSettings()));
+        CHECK_EQ(r.masterVolume, 3);
+        CHECK_EQ(r.bgmVolume, 2);
+        CHECK_EQ(r.seVolume, 1);
+        CHECK_EQ(r.fleetName, S("Echo"));
+        CHECK(r.fullscreen);
+    }
 }
 
 TEST(parse_legacy_13_key_file_gives_new_default_keys) {
@@ -421,16 +478,28 @@ TEST(parse_legacy_13_key_file_gives_new_default_keys) {
     CHECK_EQ(r.masterVolume, 6);
 }
 
-TEST(parse_format2_line_may_come_after_key_lines) {
-    // 「format=2 の行が有る」ことが条件。行の位置は問わない（serialize は先頭に出す）。
-    Settings r = parseSettings("key.0=90\nformat=2\n");
+TEST(parse_format3_line_may_come_after_key_lines) {
+    // 「format=3 の行が有る」ことが条件。行の位置は問わない（serialize は先頭に出す）。
+    Settings r = parseSettings("key.0=90\nformat=3\n");
     CHECK_EQ(r.keys[0], 90);
 }
 
-TEST(parse_format2_duplicate_keys_still_discarded) {
-    Settings r = parseSettings("format=2\nkey.13=81\nkey.14=81\nvolume.se=4\n");
+TEST(parse_format3_duplicate_keys_still_discarded) {
+    Settings r = parseSettings("format=3\nkey.13=81\nkey.14=81\nvolume.se=4\n");
     CHECK(sameKeys(r, defaultSettings()));
     CHECK_EQ(r.seVolume, 4);
+}
+
+TEST(parse_format3_duplicate_with_default_owner_discarded) {
+    // key.0 を R(82) にすると、既定で R を持つ SquadronSettings と重なる（key.10 は未指定のまま）。
+    Settings r = parseSettings("format=3\nkey.0=82\n");
+    CHECK(sameKeys(r, defaultSettings()));
+}
+
+TEST(parse_format3_out_of_range_keys_discarded_to_default) {
+    Settings d = defaultSettings();
+    CHECK(sameKeys(parseSettings("format=3\nkey.0=0\nkey.13=256\n"), d));
+    CHECK(sameKeys(parseSettings("format=3\nkey.10=-1\n"), d));
 }
 
 TEST(serialize_roundtrip_all_15_keys_rebound) {
@@ -481,13 +550,15 @@ TEST(fullscreen_parse_ignores_invalid_values) {
 
 TEST(fullscreen_read_regardless_of_format) {
     CHECK(parseSettings("display.fullscreen=1\n").fullscreen);
+    CHECK(parseSettings("format=3\ndisplay.fullscreen=1\n").fullscreen);
+    CHECK(!parseSettings("format=3\ndisplay.fullscreen=0\n").fullscreen);
+    CHECK(parseSettings("format=1\ndisplay.fullscreen=1\n").fullscreen);
     CHECK(parseSettings("format=2\ndisplay.fullscreen=1\n").fullscreen);
-    CHECK(!parseSettings("format=2\ndisplay.fullscreen=0\n").fullscreen);
 }
 
 TEST(fullscreen_old_display_lines_ignored) {
     Settings r = parseSettings(
-        "format=2\ndisplay.lockAspect=1\ndisplay.width=640\ndisplay.height=480\nvolume.bgm=3\nfleetName=Alpha\n");
+        "format=3\ndisplay.lockAspect=1\ndisplay.width=640\ndisplay.height=480\nvolume.bgm=3\nfleetName=Alpha\n");
     CHECK(!r.fullscreen);
     CHECK_EQ(r.bgmVolume, 3);
     CHECK_EQ(r.fleetName, S("Alpha"));

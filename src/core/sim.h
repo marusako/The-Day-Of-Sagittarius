@@ -72,6 +72,10 @@ public:
     int nearestVisibleEnemy(int fleetId) const;
     bool fireMissile(int fleetId, int targetFleetId);
     bool splitSquadron(int fleetId, int shipsEach, int count);
+    // 生きている艦隊を pos（マップ内にクランプ）へ瞬間移動し、移動中の命令も取り消す。
+    bool warpFleet(int fleetId, Vec2 pos);
+    // 「敵のズル」の切り替え（視界のみ。残弾は変えない）。
+    void setEnemyCheat(bool on) { config_.enemyCheat = on; }
 
     BattleSnapshot snapshot() const;
     // 検証に通れば out を置き換えて true。通らなければ false で out は変えない。

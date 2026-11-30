@@ -58,7 +58,7 @@ void frameRect(HDC dc, const RECT& r, COLORREF color, int width) {
     DeleteObject(pen);
 }
 
-void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool enemy, bool human) {
+void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool enemy, bool human, bool target) {
     Vec2 s = worldToScreen(cam, f.pos);
     int x = roundi(s.x);
     int y = roundi(s.y);
@@ -90,6 +90,18 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool en
     SelectObject(dc, oldPen);
     DeleteObject(pen);
     DeleteObject(brush);
+
+    if (target) {
+        // 攻撃対象に選んだ敵の赤い二重丸
+        HPEN ring = CreatePen(PS_SOLID, 2, RGB(255, 0, 0));
+        oldPen = SelectObject(dc, ring);
+        oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+        circle(dc, x, y, 13);
+        circle(dc, x, y, 18);
+        SelectObject(dc, oldBrush);
+        SelectObject(dc, oldPen);
+        DeleteObject(ring);
+    }
 
     std::string label = fleetLabel(f.player, f.index);
     if (isFlagship(f.index)) label += " (旗艦)";
@@ -124,9 +136,9 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive) continue;
         if (f.team == 0) {
-            drawFleet(dc, app.cam, f, f.id == app.selected, false, f.player == kHumanPlayer);
-        } else if (app.battle.isVisible(0, f.id)) {
-            drawFleet(dc, app.cam, f, false, true, false);
+            drawFleet(dc, app.cam, f, f.id == app.selected, false, f.player == kHumanPlayer, false);
+        } else if (app.scan || app.battle.isVisible(0, f.id)) {
+            drawFleet(dc, app.cam, f, false, true, false, f.id == app.targetId);
         }
     }
     for (const Missile& ms : app.battle.missiles()) {
@@ -160,9 +172,11 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         text(dc, 8, 42, L"艦隊 " + std::to_wstring(alive) + L" / " + std::to_wstring(kMaxFleets), kWhite);
         text(dc, 8, 60, L"経過 " + widen(elapsedText(app.battle.elapsedSeconds())), kWhite);
     }
-    if (app.setup.nagatoMode) text(dc, 8, 78, L"チート", kYellow);
+    if (app.config.enemyCheat) text(dc, 8, 78, L"チート", kYellow);
+    if (app.scan) text(dc, 8, 96, L"SCAN", kYellow);
     if (app.lockMain) text(dc, all.right - 80, 6, L"視点固定", kYellow);
     if (!app.notice.empty()) text(dc, 8, all.bottom - 26, app.notice, kYellow);
+    if (app.warpPending) text(dc, 8, all.bottom - 46, L"ワープ先をクリックしてください（Esc で取消）", kYellow);
 
     // 勝敗
     int w = app.battle.winner();
@@ -170,6 +184,11 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         SelectObject(dc, app.bigFont);
         RECT center = all;
         textCentered(dc, center, w == 0 ? L"勝利" : L"敗北", kYellow);
+        SelectObject(dc, app.font);
+    } else if (app.paused) {
+        SelectObject(dc, app.bigFont);
+        RECT center = all;
+        textCentered(dc, center, L"PAUSE", kYellow);
         SelectObject(dc, app.font);
     }
     RestoreDC(dc, saved);
@@ -235,7 +254,7 @@ void drawLocation(HDC dc, const App& app, const Layout& lay) {
 
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive) continue;
-        if (f.team == 1 && !app.battle.isVisible(0, f.id)) continue;
+        if (f.team == 1 && !app.scan && !app.battle.isVisible(0, f.id)) continue;
         Vec2 p = worldToMinimap(f.pos, mw, mh);
         int x = m.left + roundi(p.x);
         int y = m.top + roundi(p.y);

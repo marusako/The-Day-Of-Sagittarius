@@ -668,3 +668,384 @@ TEST(game_screen_is_800x600) {
 TEST(game_screen_is_4_3) {
     CHECK_EQ(kGameScreenWidth * 3, kGameScreenHeight * 4);
 }
+
+// ---- 段階 14: ズーム ----
+
+TEST(zoom_constants) {
+    CHECK(near(kZoomMin, 0.1));
+    CHECK(near(kZoomMax, 1.0));
+    CHECK(near(kZoomStep, 0.1));
+}
+
+TEST(zoom_steps_change_zoom_by_step) {
+    Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.5);
+    zoomCamera(c, 1, Vec2{400.0, 300.0});
+    CHECK_EQ(c.zoom, 0.6);
+    zoomCamera(c, -2, Vec2{400.0, 300.0});
+    CHECK_EQ(c.zoom, 0.4);
+    zoomCamera(c, 3, Vec2{400.0, 300.0});
+    CHECK_EQ(c.zoom, 0.7);
+}
+
+TEST(zoom_result_is_exact_multiple_of_tenth) {
+    // 0.1 刻みを繰り返しても 0.30000000000000004 のような値にならない。
+    Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.1);
+    zoomCamera(c, 1, Vec2{400.0, 300.0});
+    CHECK_EQ(c.zoom, 0.2);
+    zoomCamera(c, 1, Vec2{400.0, 300.0});
+    CHECK_EQ(c.zoom, 0.3);
+    zoomCamera(c, 1, Vec2{400.0, 300.0});
+    CHECK_EQ(c.zoom, 0.4);
+    zoomCamera(c, 1, Vec2{400.0, 300.0});
+    CHECK_EQ(c.zoom, 0.5);
+    zoomCamera(c, 1, Vec2{400.0, 300.0});
+    CHECK_EQ(c.zoom, 0.6);
+    zoomCamera(c, 1, Vec2{400.0, 300.0});
+    CHECK_EQ(c.zoom, 0.7);
+    zoomCamera(c, 1, Vec2{400.0, 300.0});
+    CHECK_EQ(c.zoom, 0.8);
+    zoomCamera(c, 1, Vec2{400.0, 300.0});
+    CHECK_EQ(c.zoom, 0.9);
+    zoomCamera(c, 1, Vec2{400.0, 300.0});
+    CHECK_EQ(c.zoom, 1.0);
+    for (int i = 0; i < 9; ++i) zoomCamera(c, -1, Vec2{400.0, 300.0});
+    CHECK_EQ(c.zoom, 0.1);
+}
+
+TEST(zoom_rounds_non_multiple_start_to_tenth) {
+    Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.34);
+    zoomCamera(c, 1, Vec2{400.0, 300.0});  // 0.44 -> 0.4
+    CHECK_EQ(c.zoom, 0.4);
+    Camera d = makeCam(Vec2{1000.0, 2000.0}, 0.76);
+    zoomCamera(d, -1, Vec2{400.0, 300.0});  // 0.66 -> 0.7
+    CHECK_EQ(d.zoom, 0.7);
+}
+
+TEST(zoom_clamps_to_max_and_min) {
+    Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.5);
+    zoomCamera(c, 100, Vec2{400.0, 300.0});
+    CHECK_EQ(c.zoom, 1.0);
+    Camera d = makeCam(Vec2{1000.0, 2000.0}, 0.5);
+    zoomCamera(d, -100, Vec2{400.0, 300.0});
+    CHECK_EQ(d.zoom, 0.1);
+    Camera e = makeCam(Vec2{1000.0, 2000.0}, 0.9);
+    zoomCamera(e, 5, Vec2{100.0, 100.0});
+    CHECK_EQ(e.zoom, 1.0);
+}
+
+TEST(zoom_steps_zero_changes_nothing) {
+    Camera c = makeCam(Vec2{1234.0, 2345.0}, 0.37);
+    zoomCamera(c, 0, Vec2{100.0, 500.0});
+    CHECK(near(c.zoom, 0.37, 1e-12));
+    CHECK(nearV(c.center, Vec2{1234.0, 2345.0}, 1e-12));
+}
+
+TEST(zoom_already_at_limit_changes_neither_zoom_nor_center) {
+    Camera c = makeCam(Vec2{1000.0, 2000.0}, 1.0);
+    zoomCamera(c, 1, Vec2{100.0, 50.0});
+    CHECK_EQ(c.zoom, 1.0);
+    CHECK(nearV(c.center, Vec2{1000.0, 2000.0}, 1e-9));
+    zoomCamera(c, 50, Vec2{700.0, 500.0});
+    CHECK_EQ(c.zoom, 1.0);
+    CHECK(nearV(c.center, Vec2{1000.0, 2000.0}, 1e-9));
+    Camera d = makeCam(Vec2{1000.0, 2000.0}, 0.1);
+    zoomCamera(d, -1, Vec2{100.0, 50.0});
+    CHECK_EQ(d.zoom, 0.1);
+    CHECK(nearV(d.center, Vec2{1000.0, 2000.0}, 1e-9));
+    zoomCamera(d, -50, Vec2{700.0, 500.0});
+    CHECK_EQ(d.zoom, 0.1);
+    CHECK(nearV(d.center, Vec2{1000.0, 2000.0}, 1e-9));
+}
+
+TEST(zoom_anchor_world_point_stays_under_cursor) {
+    const Vec2 anchors[] = {{400.0, 300.0}, {100.0, 80.0}, {700.0, 520.0}, {0.0, 0.0}, {799.0, 599.0}};
+    const int steps[] = {1, -1, 3, -3, 2};
+    for (Vec2 a : anchors) {
+        for (int s : steps) {
+            Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.5);
+            Vec2 before = screenToWorld(c, a);
+            double newZoom = std::lround((0.5 + s * kZoomStep) * 10.0) / 10.0;
+            // ズーム後に anchor を動かさないために必要な center
+            Vec2 need{before.x - (a.x - 400.0) / newZoom, before.y - (a.y - 300.0) / newZoom};
+            bool inside = need.x >= 0.0 && need.x <= kMapWidth && need.y >= 0.0 && need.y <= kMapHeight;
+            zoomCamera(c, s, a);
+            if (inside) {
+                Vec2 after = screenToWorld(c, a);
+                CHECK(near(before.x, after.x, 1e-6));
+                CHECK(near(before.y, after.y, 1e-6));
+            } else {
+                // マップ外になる組は、center をマップ内に収めるほうが優先
+                CHECK(c.center.x >= 0.0 && c.center.x <= kMapWidth);
+                CHECK(c.center.y >= 0.0 && c.center.y <= kMapHeight);
+            }
+        }
+    }
+}
+
+TEST(zoom_anchor_stays_when_zoom_is_clamped_partway) {
+    Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.8);
+    Vec2 a{650.0, 120.0};
+    Vec2 before = screenToWorld(c, a);
+    zoomCamera(c, 10, a);  // 1.0 で頭打ち
+    CHECK_EQ(c.zoom, 1.0);
+    Vec2 after = screenToWorld(c, a);
+    CHECK(near(before.x, after.x, 1e-6));
+    CHECK(near(before.y, after.y, 1e-6));
+}
+
+TEST(zoom_anchor_at_screen_center_keeps_center) {
+    Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.5);
+    zoomCamera(c, 2, Vec2{400.0, 300.0});
+    CHECK(nearV(c.center, Vec2{1000.0, 2000.0}, 1e-6));
+    zoomCamera(c, -4, Vec2{400.0, 300.0});
+    CHECK(nearV(c.center, Vec2{1000.0, 2000.0}, 1e-6));
+}
+
+TEST(zoom_anchor_off_center_moves_center_toward_anchor_when_zooming_in) {
+    Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.5);
+    zoomCamera(c, 1, Vec2{700.0, 100.0});  // 右上
+    CHECK(c.center.x > 1000.0);
+    CHECK(c.center.y < 2000.0);
+}
+
+TEST(zoom_center_is_clamped_to_map) {
+    // 左上の端でカーソルが左上にあるまま縮小 → center がマップの外へ出ない。
+    Camera c = makeCam(Vec2{0.0, 0.0}, 0.5);
+    zoomCamera(c, -3, Vec2{0.0, 0.0});
+    CHECK(c.center.x >= 0.0 && c.center.x <= kMapWidth);
+    CHECK(c.center.y >= 0.0 && c.center.y <= kMapHeight);
+    Camera d = makeCam(Vec2{kMapWidth, kMapHeight}, 0.5);
+    zoomCamera(d, -3, Vec2{799.0, 599.0});
+    CHECK(d.center.x >= 0.0 && d.center.x <= kMapWidth);
+    CHECK(d.center.y >= 0.0 && d.center.y <= kMapHeight);
+    Camera e = makeCam(Vec2{0.0, 0.0}, 0.5);
+    zoomCamera(e, 2, Vec2{0.0, 0.0});  // 拡大で補正が負になる → 0 に止まる
+    CHECK(near(e.center.x, 0.0, 1e-9));
+    CHECK(near(e.center.y, 0.0, 1e-9));
+    Camera f = makeCam(Vec2{kMapWidth, kMapHeight}, 0.5);
+    zoomCamera(f, 2, Vec2{799.0, 599.0});  // 右下で正の方へ出る → 端に止まる
+    CHECK(near(f.center.x, kMapWidth, 1e-9));
+    CHECK(near(f.center.y, kMapHeight, 1e-9));
+}
+
+TEST(zoom_keeps_view_size) {
+    Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.5, 640, 480);
+    zoomCamera(c, 2, Vec2{10.0, 10.0});
+    CHECK_EQ(c.viewW, 640);
+    CHECK_EQ(c.viewH, 480);
+}
+
+// ---- 段階 14: 敵のクリック選択 ----
+
+namespace {
+// 味方（team 0）の艦隊 0 を敵 1 の近くへ動かした 1 対 1。敵の艦隊 1 は (1000,400)、味方は (1000,700)。
+Battle visibleDuel() {
+    Battle b(fastConfig());
+    CHECK(moveTo(b, 0, Vec2{1000.0, 700.0}));
+    return b;
+}
+
+Camera camOn(Vec2 world) { return makeCam(world, 0.5); }
+}  // namespace
+
+TEST(pickEnemy_picks_visible_enemy_at_cursor) {
+    Battle b = visibleDuel();
+    CHECK(b.isVisible(0, 1));
+    Camera cam = camOn(Vec2{1000.0, 550.0});
+    Vec2 p = worldToScreen(cam, F(b, 1).pos);
+    CHECK_EQ(pickEnemyFleet(b, 0, cam, p), 1);
+    CHECK_EQ(pickEnemyFleet(b, 0, cam, Vec2{p.x + 10.0, p.y - 5.0}), 1);
+}
+
+TEST(pickEnemy_radius_default_16_and_custom) {
+    Battle b = visibleDuel();
+    Camera cam = camOn(Vec2{1000.0, 550.0});
+    Vec2 p = worldToScreen(cam, F(b, 1).pos);
+    CHECK_EQ(pickEnemyFleet(b, 0, cam, Vec2{p.x + 15.0, p.y}), 1);
+    CHECK_EQ(pickEnemyFleet(b, 0, cam, Vec2{p.x + 20.0, p.y}), -1);
+    CHECK_EQ(pickEnemyFleet(b, 0, cam, Vec2{p.x + 20.0, p.y}, 25.0), 1);
+    CHECK_EQ(pickEnemyFleet(b, 0, cam, Vec2{p.x + 10.0, p.y}, 5.0), -1);
+}
+
+TEST(pickEnemy_excludes_own_team) {
+    Battle b = visibleDuel();
+    Camera cam = camOn(Vec2{1000.0, 550.0});
+    Vec2 mine = worldToScreen(cam, F(b, 0).pos);
+    CHECK_EQ(pickEnemyFleet(b, 0, cam, mine), -1);  // 味方の上をクリックしても対象外
+    // 敵側から見れば、team 0 の艦隊が敵になる
+    CHECK_EQ(pickEnemyFleet(b, 1, cam, mine), 0);
+    Vec2 foe = worldToScreen(cam, F(b, 1).pos);
+    CHECK_EQ(pickEnemyFleet(b, 1, cam, foe), -1);
+}
+
+TEST(pickEnemy_excludes_invisible_enemy) {
+    Battle b(fastConfig());  // 距離 3200、見えない
+    CHECK(!b.isVisible(0, 1));
+    Camera cam = camOn(Vec2{1000.0, 400.0});
+    Vec2 p = worldToScreen(cam, F(b, 1).pos);
+    CHECK_EQ(pickEnemyFleet(b, 0, cam, p), -1);
+}
+
+TEST(pickEnemy_enemy_cheat_makes_player_visible_to_team1) {
+    BattleConfig c = fastConfig();
+    c.enemyCheat = true;
+    Battle b(c);
+    Camera cam = camOn(Vec2{1000.0, 3600.0});
+    Vec2 p = worldToScreen(cam, F(b, 0).pos);
+    CHECK_EQ(pickEnemyFleet(b, 1, cam, p), 0);  // チートで常に見える
+    CHECK_EQ(pickEnemyFleet(b, 0, camOn(Vec2{1000.0, 400.0}), worldToScreen(camOn(Vec2{1000.0, 400.0}), F(b, 1).pos)),
+             -1);  // team 0 の視界は変わらない
+}
+
+TEST(pickEnemy_excludes_dead_enemy) {
+    Battle b(killConfig());
+    CHECK(b.splitSquadron(0, 700, 2));  // 味方 id 2, 3
+    CHECK(killSquadron(b, 3));
+    Camera cam = camOn(F(b, 3).pos);
+    // 敵（team 1）から見て、撃破された味方 id 3 は対象外
+    CHECK_EQ(pickEnemyFleet(b, 1, cam, worldToScreen(cam, F(b, 3).pos)), -1);
+}
+
+TEST(pickEnemy_picks_nearest_of_several) {
+    // 敵（team 1）から見て、味方 id 0 と分隊 id 2 が 40 離れて並ぶ。
+    Battle b(fastConfig());
+    CHECK(moveTo(b, 0, Vec2{1000.0, 600.0}));
+    CHECK(b.splitSquadron(0, 700, 1));  // id 2
+    CHECK(moveTo(b, 2, Vec2{1040.0, 600.0}));
+    CHECK(b.isVisible(1, 0));
+    CHECK(b.isVisible(1, 2));
+    Camera cam = camOn(Vec2{1020.0, 600.0});
+    Vec2 p0 = worldToScreen(cam, F(b, 0).pos);
+    Vec2 p2 = worldToScreen(cam, F(b, 2).pos);
+    CHECK_EQ(pickEnemyFleet(b, 1, cam, p0), 0);
+    CHECK_EQ(pickEnemyFleet(b, 1, cam, p2), 2);
+    // 2 つの半径が重なる中間でも、近いほう
+    CHECK_EQ(pickEnemyFleet(b, 1, cam, Vec2{p0.x + 8.0, p0.y}, 30.0), 0);
+    CHECK_EQ(pickEnemyFleet(b, 1, cam, Vec2{p2.x - 8.0, p2.y}, 30.0), 2);
+}
+
+TEST(pickEnemy_returns_minus1_when_nothing_near) {
+    Battle b = visibleDuel();
+    Camera cam = camOn(Vec2{1000.0, 550.0});
+    CHECK_EQ(pickEnemyFleet(b, 0, cam, Vec2{5.0, 5.0}), -1);
+    CHECK_EQ(pickEnemyFleet(b, 0, cam, Vec2{790.0, 590.0}), -1);
+}
+
+TEST(pickEnemy_does_not_change_battle) {
+    Battle b = visibleDuel();
+    Camera cam = camOn(Vec2{1000.0, 550.0});
+    int tick = b.tickCount();
+    (void)pickEnemyFleet(b, 0, cam, worldToScreen(cam, F(b, 1).pos));
+    CHECK_EQ(b.tickCount(), tick);
+    CHECK_EQ(aliveMissiles(b), 0);
+}
+
+// ---- 段階 14: 攻撃対象を指定した TORPID ----
+
+namespace {
+// 敵（team 1, id 1 は (1000,400)）が撃つ設定。味方 id 0 は (1000,700) で距離 300、
+// 分隊 id 2 は (1000,650) で距離 250（最寄り）。どちらも見えていて射程内。
+Battle twoTargets() {
+    Battle b(fastConfig());
+    CHECK(moveTo(b, 0, Vec2{1000.0, 700.0}));
+    CHECK(b.splitSquadron(0, 700, 1));  // id 2
+    CHECK(moveTo(b, 2, Vec2{1000.0, 650.0}));
+    CHECK(b.isVisible(1, 0));
+    CHECK(b.isVisible(1, 2));
+    CHECK_EQ(b.nearestVisibleEnemy(1), 2);
+    return b;
+}
+}  // namespace
+
+TEST(orderTorpidAt_valid_target_is_used_even_if_not_nearest) {
+    Battle b = twoTargets();
+    int before = F(b, 1).missiles;
+    CHECK(orderTorpidAt(b, 1, 0));
+    CHECK_EQ(F(b, 1).missiles, before - 1);
+    CHECK_EQ(aliveMissiles(b), 1);
+    CHECK_EQ(b.missiles().back().targetFleetId, 0);
+    CHECK_EQ(b.missiles().back().team, 1);
+}
+
+TEST(orderTorpidAt_valid_target_nearest_too) {
+    Battle b = twoTargets();
+    CHECK(orderTorpidAt(b, 1, 2));
+    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+    CHECK_EQ(aliveMissiles(b), 1);
+}
+
+TEST(orderTorpidAt_minus1_falls_back_to_nearest) {
+    Battle b = twoTargets();
+    int before = F(b, 1).missiles;
+    CHECK(orderTorpidAt(b, 1, -1));
+    CHECK_EQ(F(b, 1).missiles, before - 1);
+    CHECK_EQ(aliveMissiles(b), 1);
+    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+}
+
+TEST(orderTorpidAt_invalid_ids_fall_back_to_nearest) {
+    Battle b = twoTargets();
+    CHECK(orderTorpidAt(b, 1, 99));  // 範囲外
+    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+    CHECK(orderTorpidAt(b, 1, -7));
+    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+    CHECK(orderTorpidAt(b, 1, 1));  // 自分自身（味方）は撃てない
+    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+    CHECK_EQ(aliveMissiles(b), 3);
+}
+
+TEST(orderTorpidAt_invisible_target_falls_back_to_nearest) {
+    Battle b = twoTargets();
+    CHECK(moveTo(b, 0, Vec2{1000.0, 1200.0}));  // 敵 1 から 800。見えない
+    CHECK(!b.isVisible(1, 0));
+    CHECK(b.isVisible(1, 2));
+    int before = F(b, 1).missiles;
+    CHECK(orderTorpidAt(b, 1, 0));
+    CHECK_EQ(F(b, 1).missiles, before - 1);
+    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+}
+
+TEST(orderTorpidAt_out_of_range_target_falls_back_to_nearest) {
+    Battle b = twoTargets();
+    CHECK(moveTo(b, 0, Vec2{1000.0, 950.0}));  // 距離 550（射程 500 の外）
+    CHECK(!b.fireMissile(1, 0));
+    int before = F(b, 1).missiles;
+    CHECK(orderTorpidAt(b, 1, 0));
+    CHECK_EQ(F(b, 1).missiles, before - 1);
+    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+}
+
+TEST(orderTorpidAt_out_of_ammo_returns_false) {
+    Battle b = twoTargets();
+    for (int i = 0; i < 100 && F(b, 1).missiles > 0; ++i) CHECK(orderTorpidAt(b, 1, 0));
+    CHECK_EQ(F(b, 1).missiles, 0);
+    int shots = aliveMissiles(b);
+    CHECK(!orderTorpidAt(b, 1, 0));
+    CHECK(!orderTorpidAt(b, 1, -1));
+    CHECK_EQ(aliveMissiles(b), shots);
+}
+
+TEST(orderTorpidAt_no_visible_enemy_returns_false) {
+    Battle b(fastConfig());
+    int before = F(b, 0).missiles;
+    CHECK(!orderTorpidAt(b, 0, 1));
+    CHECK(!orderTorpidAt(b, 0, -1));
+    CHECK_EQ(F(b, 0).missiles, before);
+    CHECK_EQ(aliveMissiles(b), 0);
+}
+
+TEST(orderTorpidAt_invalid_shooter_returns_false) {
+    Battle b = twoTargets();
+    CHECK(!orderTorpidAt(b, -1, 0));
+    CHECK(!orderTorpidAt(b, 99, 0));
+    CHECK_EQ(aliveMissiles(b), 0);
+}
+
+TEST(orderTorpidAt_same_as_orderTorpid_for_single_target) {
+    Battle a = visibleDuel();
+    Battle c = visibleDuel();
+    CHECK(orderTorpidAt(a, 0, 1));
+    CHECK(orderTorpid(c, 0));
+    CHECK_EQ(F(a, 0).missiles, F(c, 0).missiles);
+    CHECK_EQ(a.missiles().back().targetFleetId, c.missiles().back().targetFleetId);
+}

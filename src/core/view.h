@@ -19,6 +19,12 @@ void centerCamera(Camera& cam, Vec2 target);
 // 画面上で (dx, dy) ピクセル分ずらす。結果はマップ内にクランプ。
 void panCamera(Camera& cam, double dxPixels, double dyPixels);
 
+// ホイール steps ノッチ分ズームを変える（kZoomStep 刻み、kZoomMin..kZoomMax）。anchorScreen の下のワールド座標が動かないよう center を補正する。
+void zoomCamera(Camera& cam, int steps, Vec2 anchorScreen);
+
+// team から見える（isVisible）敵艦隊のうち screenPos に最も近く radiusPx 以内のものの id。なければ -1。
+int pickEnemyFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos, double radiusPx = 16.0);
+
 // team の生きている艦隊のうち screenPos に最も近く radiusPx 以内のものの id。なければ -1。
 int pickFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos, double radiusPx = 16.0);
 
@@ -32,6 +38,8 @@ Vec2 worldToMinimap(Vec2 w, int mmW, int mmH);
 Vec2 minimapToWorld(Vec2 m, int mmW, int mmH);
 
 bool orderTorpid(Battle& b, int fleetId);
+// targetId を撃てればそれを、撃てなければ（未指定 -1 も含む）最寄りの見える敵を撃つ。
+bool orderTorpidAt(Battle& b, int fleetId, int targetId);
 int nextFleetId(const Battle& b, int team, int currentId);
 // nextFleetId と同じだが (team, player) の生きている艦隊だけを巡回する。いなければ -1。
 int nextPlayerFleetId(const Battle& b, int team, int player, int currentId);

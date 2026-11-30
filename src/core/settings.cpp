@@ -94,7 +94,7 @@ const char* actionLabel(Action a) {
 Settings defaultSettings() {
     Settings s;
     const int k[kActionCount] = {0x57, 0x53, 0x41, 0x44, 0x31, 0x32, 0x33, 0x34,
-                                 0x35, 0x46, 0x45, 0x51, 0x52, 0x54, 0x09};
+                                 0x35, 0x46, 0x52, 0x51, 0x43, 0x45, 0x09};
     for (int i = 0; i < kActionCount; ++i) s.keys[i] = k[i];
     s.masterVolume = 10;
     s.bgmVolume = 7;
@@ -154,7 +154,7 @@ std::string clampFleetName(const std::string& utf8) {
 }
 
 std::string serializeSettings(const Settings& s) {
-    std::string t = "format=2\n";
+    std::string t = "format=3\n";
     for (int i = 0; i < kActionCount; ++i)
         t += "key." + std::to_string(i) + "=" + std::to_string(s.keys[i]) + "\n";
     t += "volume.master=" + std::to_string(s.masterVolume) + "\n";
@@ -168,7 +168,7 @@ std::string serializeSettings(const Settings& s) {
 Settings parseSettings(const std::string& text) {
     Settings r = defaultSettings();
     Settings fileKeys = defaultSettings();
-    bool format2 = false;
+    bool format3 = false;
     size_t pos = 0;
     while (pos <= text.size()) {
         size_t nl = text.find('\n', pos);
@@ -183,7 +183,7 @@ Settings parseSettings(const std::string& text) {
         std::string value = line.substr(eq + 1);
         int v = 0;
         if (name == "format") {
-            if (parseInt(value, v) && v == 2) format2 = true;
+            if (parseInt(value, v) && v == 3) format3 = true;
         } else if (name.compare(0, 4, "key.") == 0) {
             int idx = 0;
             std::string num = name.substr(4);
@@ -204,7 +204,7 @@ Settings parseSettings(const std::string& text) {
             r.fleetName = clampFleetName(value);
         }
     }
-    if (format2 && keysUnique(fileKeys)) {
+    if (format3 && keysUnique(fileKeys)) {
         for (int i = 0; i < kActionCount; ++i) r.keys[i] = fileKeys.keys[i];
     }
     return r;

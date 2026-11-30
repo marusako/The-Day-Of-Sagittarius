@@ -1,4 +1,6 @@
 // 段階 2: 定数・自由関数・Battle の生成・移動・tick。
+#include <vector>
+
 #include "core/sim.h"
 #include "core/tuning.h"
 #include "sim_test_util.h"
@@ -248,4 +250,211 @@ TEST(speed_stat_comes_from_each_teams_allocation) {
     b.tick();
     CHECK(near(3600.0 - F(b, 0).pos.y, fleetSpeed(4, 100) / kTicksPerSec));
     CHECK(near(F(b, 1).pos.y - 400.0, fleetSpeed(4, 0) / kTicksPerSec));
+}
+
+// ---- 段階 14: warpFleet / setEnemyCheat ----
+
+namespace {
+// 味方の分隊 id を敵の近くへ動かして撃破する。撃破できたら true。
+bool warpTestKill(Battle& b, int id) {
+    if (!moveTo(b, id, Vec2{1000.0, 700.0})) return false;
+    for (int i = 0; i < 40 && F(b, id).alive; ++i) {
+        b.fireMissile(1, id);
+        runSeconds(b, 3.0);
+    }
+    return !F(b, id).alive;
+}
+
+bool samePos(const Fleet& a, const Fleet& b) { return near(a.pos.x, b.pos.x) && near(a.pos.y, b.pos.y); }
+}  // namespace
+
+TEST(warpFleet_success_sets_position_and_destination) {
+    Battle b(fastConfig());
+    CHECK(b.warpFleet(0, Vec2{700.0, 2500.0}));
+    CHECK(near(F(b, 0).pos.x, 700.0));
+    CHECK(near(F(b, 0).pos.y, 2500.0));
+    CHECK(near(F(b, 0).dest.x, 700.0));
+    CHECK(near(F(b, 0).dest.y, 2500.0));
+}
+
+TEST(warpFleet_works_for_enemy_fleet_too) {
+    Battle b(fastConfig());
+    CHECK(b.warpFleet(1, Vec2{300.0, 900.0}));
+    CHECK(near(F(b, 1).pos.x, 300.0));
+    CHECK(near(F(b, 1).pos.y, 900.0));
+}
+
+TEST(warpFleet_clamps_to_map) {
+    Battle b(fastConfig());
+    CHECK(b.warpFleet(0, Vec2{-50.0, 5000.0}));
+    CHECK(near(F(b, 0).pos.x, 0.0));
+    CHECK(near(F(b, 0).pos.y, kMapHeight));
+    CHECK(b.warpFleet(0, Vec2{3000.0, -1.0}));
+    CHECK(near(F(b, 0).pos.x, kMapWidth));
+    CHECK(near(F(b, 0).pos.y, 0.0));
+    CHECK(near(F(b, 0).dest.x, kMapWidth));
+    CHECK(near(F(b, 0).dest.y, 0.0));
+    // ちょうど端はそのまま
+    CHECK(b.warpFleet(0, Vec2{kMapWidth, kMapHeight}));
+    CHECK(near(F(b, 0).pos.x, kMapWidth));
+    CHECK(near(F(b, 0).pos.y, kMapHeight));
+    CHECK(b.warpFleet(0, Vec2{0.0, 0.0}));
+    CHECK(near(F(b, 0).pos.x, 0.0));
+    CHECK(near(F(b, 0).pos.y, 0.0));
+}
+
+TEST(warpFleet_fleet_stays_after_tick) {
+    Battle b(fastConfig());
+    CHECK(b.warpFleet(0, Vec2{600.0, 2000.0}));
+    runSeconds(b, 5.0);
+    CHECK(near(F(b, 0).pos.x, 600.0));
+    CHECK(near(F(b, 0).pos.y, 2000.0));
+}
+
+TEST(warpFleet_cancels_a_move_in_progress) {
+    Battle b(fastConfig());
+    CHECK(b.setDestination(0, Vec2{1000.0, 100.0}));
+    runSeconds(b, 3.0);
+    CHECK(b.warpFleet(0, Vec2{400.0, 3000.0}));
+    runSeconds(b, 10.0);
+    CHECK(near(F(b, 0).pos.x, 400.0));
+    CHECK(near(F(b, 0).pos.y, 3000.0));
+}
+
+TEST(warpFleet_invalid_ids_return_false_and_change_nothing) {
+    Battle b(fastConfig());
+    Vec2 p0 = F(b, 0).pos;
+    Vec2 p1 = F(b, 1).pos;
+    int tick = b.tickCount();
+    CHECK(!b.warpFleet(-1, Vec2{500.0, 500.0}));
+    CHECK(!b.warpFleet(2, Vec2{500.0, 500.0}));  // 艦隊は 2 つだけ
+    CHECK(!b.warpFleet(99, Vec2{500.0, 500.0}));
+    CHECK(near(F(b, 0).pos.x, p0.x) && near(F(b, 0).pos.y, p0.y));
+    CHECK(near(F(b, 1).pos.x, p1.x) && near(F(b, 1).pos.y, p1.y));
+    CHECK_EQ(b.fleets().size(), 2u);
+    CHECK_EQ(b.tickCount(), tick);
+}
+
+TEST(warpFleet_dead_fleet_returns_false_and_changes_nothing) {
+    Battle b(makeConfig(1, StatusAllocation{50, 0, 50}, StatusAllocation{0, 0, 100}));
+    CHECK(b.splitSquadron(0, 700, 2));  // 味方 id 2, 3
+    CHECK(warpTestKill(b, 3));
+    Fleet before = F(b, 3);
+    CHECK(!b.warpFleet(3, Vec2{100.0, 100.0}));
+    CHECK(!F(b, 3).alive);
+    CHECK(near(F(b, 3).pos.x, before.pos.x));
+    CHECK(near(F(b, 3).pos.y, before.pos.y));
+    CHECK(near(F(b, 3).dest.x, before.dest.x));
+    CHECK(near(F(b, 3).dest.y, before.dest.y));
+}
+
+TEST(warpFleet_does_not_touch_other_fleets_missiles_or_tick) {
+    Battle b(fastConfig());
+    CHECK(b.splitSquadron(0, 700, 2));  // 味方 id 0, 2, 3 と敵 id 1
+    CHECK(moveTo(b, 0, Vec2{1000.0, 700.0}));
+    CHECK(b.fireMissile(0, 1));  // 飛行中のミサイルを作る
+    runSeconds(b, 0.2);
+    CHECK(aliveMissiles(b) >= 1);
+
+    std::vector<Fleet> fleets = b.fleets();
+    size_t missileCount = b.missiles().size();
+    int alive = aliveMissiles(b);
+    int tick = b.tickCount();
+
+    CHECK(b.warpFleet(2, Vec2{1500.0, 3000.0}));
+
+    CHECK_EQ(b.fleets().size(), fleets.size());
+    for (size_t i = 0; i < fleets.size(); ++i) {
+        const Fleet& now = b.fleets()[i];
+        if (static_cast<int>(i) == 2) continue;
+        CHECK(samePos(now, fleets[i]));
+        CHECK_EQ(now.ships, fleets[i].ships);
+        CHECK_EQ(now.missiles, fleets[i].missiles);
+        CHECK_EQ(now.alive, fleets[i].alive);
+        CHECK_EQ(now.hasDest, fleets[i].hasDest);
+    }
+    CHECK_EQ(b.fleets()[2].ships, fleets[2].ships);
+    CHECK_EQ(b.fleets()[2].missiles, fleets[2].missiles);
+    CHECK_EQ(b.missiles().size(), missileCount);
+    CHECK_EQ(aliveMissiles(b), alive);
+    CHECK_EQ(b.tickCount(), tick);
+}
+
+TEST(warpFleet_makes_enemy_visible_by_distance) {
+    Battle b(fastConfig());
+    CHECK(!b.isVisible(0, 1));
+    CHECK(b.warpFleet(0, Vec2{1000.0, 600.0}));  // 敵 (1000,400) から 200
+    CHECK(b.isVisible(0, 1));
+    CHECK(b.warpFleet(0, Vec2{1000.0, 3000.0}));
+    CHECK(!b.isVisible(0, 1));
+}
+
+TEST(setEnemyCheat_on_makes_team0_visible_to_enemy) {
+    Battle b(fastConfig());
+    CHECK(!b.snapshot().config.enemyCheat);
+    CHECK(!b.isVisible(1, 0));
+    b.setEnemyCheat(true);
+    CHECK(b.snapshot().config.enemyCheat);
+    CHECK(b.isVisible(1, 0));
+    CHECK(!b.isVisible(0, 1));  // 味方側の視界は変わらない
+}
+
+TEST(setEnemyCheat_off_restores_visibility) {
+    BattleConfig c = fastConfig();
+    c.enemyCheat = true;
+    Battle b(c);
+    CHECK(b.snapshot().config.enemyCheat);
+    CHECK(b.isVisible(1, 0));
+    b.setEnemyCheat(false);
+    CHECK(!b.snapshot().config.enemyCheat);
+    CHECK(!b.isVisible(1, 0));
+    b.setEnemyCheat(true);
+    CHECK(b.isVisible(1, 0));
+}
+
+TEST(setEnemyCheat_does_not_change_initial_missiles) {
+    Battle b(fastConfig());
+    int m0 = F(b, 0).missiles;
+    int m1 = F(b, 1).missiles;
+    b.setEnemyCheat(true);
+    CHECK_EQ(F(b, 0).missiles, m0);
+    CHECK_EQ(F(b, 1).missiles, m1);
+    CHECK_EQ(F(b, 1).missiles, 30);
+}
+
+TEST(setEnemyCheat_applies_to_squadrons_created_later) {
+    Battle b(makeConfig(3, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
+    b.setEnemyCheat(true);
+    CHECK(b.splitSquadron(0, 700, 2));
+    for (const Fleet& f : b.fleets())
+        if (f.team == 0 && f.alive) CHECK(b.isVisible(1, f.id));
+}
+
+TEST(setEnemyCheat_snapshot_roundtrip) {
+    Battle a(fastConfig());
+    a.setEnemyCheat(true);
+    BattleSnapshot s = a.snapshot();
+    CHECK(s.config.enemyCheat);
+    Battle b(BattleConfig{});
+    CHECK(Battle::fromSnapshot(s, b));
+    CHECK(b.snapshot().config.enemyCheat);
+    CHECK(b.isVisible(1, 0));
+
+    a.setEnemyCheat(false);
+    BattleSnapshot t = a.snapshot();
+    CHECK(!t.config.enemyCheat);
+    Battle c(BattleConfig{});
+    CHECK(Battle::fromSnapshot(t, c));
+    CHECK(!c.snapshot().config.enemyCheat);
+    CHECK(!c.isVisible(1, 0));
+}
+
+TEST(setEnemyCheat_is_idempotent) {
+    Battle b(fastConfig());
+    b.setEnemyCheat(true);
+    b.setEnemyCheat(true);
+    CHECK(b.isVisible(1, 0));
+    b.setEnemyCheat(false);
+    b.setEnemyCheat(false);
+    CHECK(!b.isVisible(1, 0));
 }

@@ -25,6 +25,18 @@ void panCamera(Camera& cam, double dxPixels, double dyPixels) {
     cam.center = clampToMap(Vec2{cam.center.x + dxPixels / cam.zoom, cam.center.y + dyPixels / cam.zoom});
 }
 
+void zoomCamera(Camera& cam, int steps, Vec2 anchorScreen) {
+    if (steps == 0) return;
+    double tenths = std::round(cam.zoom * 10.0) + steps;
+    tenths = std::min(std::max(tenths, std::round(kZoomMin * 10.0)), std::round(kZoomMax * 10.0));
+    double newZoom = tenths / 10.0;
+    if (newZoom == cam.zoom) return;
+    Vec2 w = screenToWorld(cam, anchorScreen);
+    cam.zoom = newZoom;
+    cam.center = clampToMap(Vec2{w.x - (anchorScreen.x - cam.viewW / 2.0) / newZoom,
+                                 w.y - (anchorScreen.y - cam.viewH / 2.0) / newZoom});
+}
+
 static int pickFleetImpl(const Battle& b, int team, int player, const Camera& cam, Vec2 screenPos,
                          double radiusPx) {
     int best = -1;
@@ -67,6 +79,27 @@ bool orderTorpid(Battle& b, int fleetId) {
     int target = b.nearestVisibleEnemy(fleetId);
     if (target < 0) return false;
     return b.fireMissile(fleetId, target);
+}
+
+int pickEnemyFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos, double radiusPx) {
+    int best = -1;
+    double bestDist = 0.0;
+    for (const Fleet& f : b.fleets()) {
+        if (!f.alive || f.team == team || !b.isVisible(team, f.id)) continue;
+        Vec2 s = worldToScreen(cam, f.pos);
+        double d = std::hypot(s.x - screenPos.x, s.y - screenPos.y);
+        if (d > radiusPx) continue;
+        if (best == -1 || d < bestDist) {
+            best = f.id;
+            bestDist = d;
+        }
+    }
+    return best;
+}
+
+bool orderTorpidAt(Battle& b, int fleetId, int targetId) {
+    if (targetId >= 0 && b.fireMissile(fleetId, targetId)) return true;
+    return orderTorpid(b, fleetId);
 }
 
 int nextFleetId(const Battle& b, int team, int currentId) {

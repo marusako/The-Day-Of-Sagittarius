@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <memory>
 
+#include "cheat_window.h"
 #include "core/save.h"
 #include "core/version.h"
 #include "display_mode.h"
@@ -91,23 +92,18 @@ void windowSettings(HWND hwnd, App& app) {
     saveSettings(app.settings);
 }
 
-// 別のアプリへ切り替わったとき（active が false）は解像度を戻して最小化し、戻ってきたら再度切り替える。
+// フルスクリーン中は、別のアプリへ切り替わっても解像度を 800x600 のまま保つ。
+// 非アクティブでは最前面を外して最小化し、戻ってきたら元に戻して最前面にするだけ。
 void onActivateApp(HWND hwnd, App& app, bool active) {
-    if (app.switching || !app.settings.fullscreen) return;
+    if (app.switching || !app.settings.fullscreen || !app.displaySwitched) return;
     if (!active) {
-        if (!app.displaySwitched) return;
-        app.switching = true;
         setTopbarEnabled(app.topbar, false);
-        leaveFullscreen(hwnd);
-        app.displaySwitched = false;
+        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
-        app.switching = false;
-    } else if (!app.displaySwitched) {
+    } else {
         ShowWindow(hwnd, SW_RESTORE);
-        if (!setFullscreen(hwnd, app, true)) {
-            app.settings.fullscreen = false;
-            saveSettings(app.settings);
-        }
+        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+        setTopbarEnabled(app.topbar, true);
     }
 }
 
@@ -149,13 +145,19 @@ void torpid(App& app) {
     if (nagatoCtrl(app)) {
         orderAllTorpid(app.battle, kHumanTeam, kHumanPlayer);
     } else if (app.selected >= 0) {
-        orderTorpid(app.battle, app.selected);
+        orderTorpidAt(app.battle, app.selected, app.targetId);
     }
 }
 
 void showNotice(App& app, const std::wstring& text) {
     app.notice = text;
     app.noticeTicks = kNoticeTicks;
+}
+
+// 攻撃対象が死亡・不可視になったら解除する。
+void fixTarget(App& app) {
+    if (app.targetId < 0) return;
+    if (!app.battle.isVisible(kHumanTeam, app.targetId)) app.targetId = -1;  // 死亡・範囲外の id も不可視として扱われる
 }
 
 // 分隊設定ダイアログ。決めた隻数・数を覚える。
@@ -187,43 +189,101 @@ void orderMove(App& app, Vec2 dest) {
     }
 }
 
-void onLeftClick(App& app, const Layout& lay, int x, int y) {
+// マップ上のクライアント座標 (x, y) をマップ内の座標へ。
+Vec2 mapPoint(const Layout& lay, int x, int y) {
+    return Vec2{static_cast<double>(x - lay.map.left), static_cast<double>(y - lay.map.top)};
+}
+
+// ボタンを押している間、現在のカーソル位置へ移動先を更新し続ける。
+void dragMoveToCursor(HWND hwnd, App& app) {
+    POINT pt;
+    if (!GetCursorPos(&pt)) return;
+    ScreenToClient(hwnd, &pt);
+    Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+    orderMove(app, screenToWorld(app.cam, mapPoint(lay, pt.x, pt.y)));
+}
+
+// チートのコマンド入力ウィンドウを開き、入力されたコマンドを実行する。開いている間は進行が止まる。
+void openCheatWindow(HWND hwnd, App& app) {
+    app.cheatOpen = true;
+    app.dragMove = false;
+    if (GetCapture() == hwnd) ReleaseCapture();
+    CheatCommand cmd = CheatCommand::Unknown;
+    const bool ok = showCheatWindow(hwnd, cmd);
+    app.cheatOpen = false;
+    app.cheatBuf.clear();
+    if (ok) {
+        switch (cmd) {
+            case CheatCommand::Scan:
+                app.scan = !app.scan;
+                break;
+            case CheatCommand::Warp:
+                if (app.selected >= 0) app.warpPending = true;
+                break;
+            case CheatCommand::Hack:
+                app.config.enemyCheat = !app.config.enemyCheat;
+                app.battle.setEnemyCheat(app.config.enemyCheat);
+                break;
+            case CheatCommand::Unknown:
+                break;
+        }
+    }
+    SetFocus(hwnd);
+    InvalidateRect(hwnd, nullptr, FALSE);
+}
+
+// 左クリックの処理。空き地で移動を指定したとき（長押しで追従を始めてよいとき）だけ true。
+bool onLeftClick(App& app, const Layout& lay, int x, int y) {
+    if (app.warpPending) {
+        if (inRect(lay.map, x, y) && app.selected >= 0) {
+            app.battle.warpFleet(app.selected, screenToWorld(app.cam, mapPoint(lay, x, y)));
+            app.warpPending = false;
+        }
+        return false;
+    }
+    if (app.paused) return false;
     if (inRect(lay.map, x, y)) {
-        Vec2 p{static_cast<double>(x - lay.map.left), static_cast<double>(y - lay.map.top)};
+        Vec2 p = mapPoint(lay, x, y);
         int id = pickPlayerFleet(app.battle, kHumanTeam, kHumanPlayer, app.cam, p);
         if (id >= 0) {
             selectFleet(app, id);
-        } else {
-            orderMove(app, screenToWorld(app.cam, p));
+            return false;
         }
-        return;
+        int enemy = pickEnemyFleet(app.battle, kHumanTeam, app.cam, p);
+        if (enemy >= 0) {
+            app.targetId = enemy;
+            return false;
+        }
+        orderMove(app, screenToWorld(app.cam, p));
+        return true;
     }
     if (inRect(lay.minimap, x, y)) {
         int mw = static_cast<int>(lay.minimap.right - lay.minimap.left);
         int mh = static_cast<int>(lay.minimap.bottom - lay.minimap.top);
         Vec2 m{static_cast<double>(x - lay.minimap.left), static_cast<double>(y - lay.minimap.top)};
         orderMove(app, minimapToWorld(m, mw, mh));
-        return;
+        return false;
     }
     for (int i = 0; i < 5; ++i) {
         if (inRect(lay.speedButton[i], x, y)) {
             setSpeed(app, i);
-            return;
+            return false;
         }
     }
     if (inRect(lay.torpidButton, x, y)) {
         torpid(app);
-        return;
+        return false;
     }
     int row = 0;
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive || f.team != kHumanTeam || f.player != kHumanPlayer) continue;
         if (inRect(conditionRowRect(lay, row), x, y)) {
             selectFleet(app, f.id);
-            return;
+            return false;
         }
         ++row;
     }
+    return false;
 }
 
 // 設定の割り当てに無いキーのための固定の別名（テンキー）。
@@ -236,6 +296,17 @@ bool fallbackAction(WPARAM key, Action& out) {
 }
 
 void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
+    if (key == VK_ESCAPE) {
+        if (app.warpPending) {
+            app.warpPending = false;  // ワープの取り消し
+        } else if ((lp & (1 << 30)) == 0) {
+            app.paused = !app.paused;  // 一時停止の切り替え（offline の対戦のみ。この関数は対戦中だけ呼ばれる）
+            app.dragMove = false;
+        }
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return;
+    }
+    if (app.paused) return;  // 停止中は命令を受け付けない（視点移動は毎 tick のキー状態で行う）
     Action a = Action::PanUp;
     bool found = false;
     a = actionForKey(app.settings, static_cast<int>(key), &found);
@@ -296,14 +367,22 @@ void panByKeys(HWND hwnd, App& app) {
 }
 
 // 画面を切り替える（部品を作り直す）。
+// 破棄と作成の途中の描画を見せないよう、再描画を止めてから入れ替え、最後にまとめて描く。
 void showScreen(HWND hwnd, App& app, Screen next) {
+    SendMessageW(hwnd, WM_SETREDRAW, FALSE, 0);
     destroyScreenControls(app);
     app.screen = next;
+    app.paused = false;
+    app.dragMove = false;
+    app.warpPending = false;
+    app.targetId = -1;
+    app.scan = false;
+    app.cheatBuf.clear();
     if (next == Screen::Title) createTitleControls(hwnd, app);
     if (next == Screen::Setup) createSetupControls(hwnd, app);
     if (next == Screen::Battle) SetFocus(hwnd);
-    InvalidateRect(hwnd, nullptr, TRUE);
-    UpdateWindow(hwnd);
+    SendMessageW(hwnd, WM_SETREDRAW, TRUE, 0);
+    RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 }
 
 void startBattle(HWND hwnd, App& app) {
@@ -386,7 +465,7 @@ void onCommand(HWND hwnd, App& app, WPARAM wp, LPARAM lp) {
     switch (id) {
         case kMenuExit:
         case kIdExit:
-            DestroyWindow(hwnd);
+            PostMessageW(hwnd, WM_CLOSE, 0, 0);  // 終了確認は WM_CLOSE で出す
             return;
         case kMenuTitle:
             if (app.screen == Screen::Battle) {
@@ -478,10 +557,14 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_TIMER:
             if (app && wp == kTimerId && app->screen == Screen::Battle) {
-                if (app->ai && app->battle.winner() == -1) app->ai->update(app->battle);
-                app->battle.tick();
-                fixSelection(*app);
-                if (app->noticeTicks > 0 && --app->noticeTicks == 0) app->notice.clear();
+                if (!app->paused && !app->cheatOpen) {
+                    if (app->dragMove) dragMoveToCursor(hwnd, *app);
+                    if (app->ai && app->battle.winner() == -1) app->ai->update(app->battle);
+                    app->battle.tick();
+                    fixSelection(*app);
+                    fixTarget(*app);
+                    if (app->noticeTicks > 0 && --app->noticeTicks == 0) app->notice.clear();
+                }
                 panByKeys(hwnd, *app);
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
@@ -504,10 +587,54 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         case WM_LBUTTONDOWN:
             if (app && app->screen == Screen::Battle) {
-                onLeftClick(*app, computeLayout(kGameScreenWidth, kGameScreenHeight), GET_X_LPARAM(lp),
-                            GET_Y_LPARAM(lp));
+                bool drag = onLeftClick(*app, computeLayout(kGameScreenWidth, kGameScreenHeight), GET_X_LPARAM(lp),
+                                        GET_Y_LPARAM(lp));
+                if (drag) {
+                    app->dragMove = true;
+                    SetCapture(hwnd);  // ウィンドウの外へ出ても追従する
+                }
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
+            return 0;
+        case WM_MOUSEMOVE:
+            if (app && app->dragMove && !app->paused && !app->cheatOpen) {
+                orderMove(*app, screenToWorld(app->cam, mapPoint(computeLayout(kGameScreenWidth, kGameScreenHeight),
+                                                                 GET_X_LPARAM(lp), GET_Y_LPARAM(lp))));
+            }
+            return 0;
+        case WM_LBUTTONUP:
+            if (app && app->dragMove) {
+                app->dragMove = false;
+                if (GetCapture() == hwnd) ReleaseCapture();
+            }
+            return 0;
+        case WM_CAPTURECHANGED:
+            if (app) app->dragMove = false;
+            return 0;
+        case WM_MOUSEWHEEL:
+            if (app && app->screen == Screen::Battle) {
+                const int notches = GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA;
+                if (notches != 0) {
+                    // ホイールのメッセージのカーソル位置は画面座標。クライアント座標からマップ内の座標にする。
+                    POINT pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+                    ScreenToClient(hwnd, &pt);
+                    Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+                    zoomCamera(app->cam, notches, mapPoint(lay, pt.x, pt.y));
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                }
+            }
+            return 0;
+        case WM_CHAR:
+            if (app && app->screen == Screen::Battle) {
+                const char c = wp < 128 ? static_cast<char>(wp) : '?';
+                if (app->cheatBuf.push(c)) openCheatWindow(hwnd, *app);
+            }
+            return 0;
+        case WM_CLOSE:
+            if (app && !app->skipCloseConfirm &&
+                MessageBoxW(hwnd, L"ゲームを終了しますか？", kTitle, MB_YESNO | MB_ICONQUESTION) != IDYES)
+                return 0;
+            DestroyWindow(hwnd);
             return 0;
         case WM_RBUTTONDOWN:
             if (app && app->screen == Screen::Setup) {

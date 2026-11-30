@@ -23,7 +23,7 @@ add_test(NAME tdos_tests COMMAND tdos_tests)
 if(WIN32)
   add_executable(tdos WIN32 src/win/main.cpp src/win/app.cpp src/win/render.cpp src/win/dialogs.cpp
       src/win/screens.cpp src/win/settings_dialog.cpp src/win/settings_io.cpp src/win/layout.cpp src/win/save_io.cpp
-      src/win/display_mode.cpp src/win/topbar.cpp)
+      src/win/display_mode.cpp src/win/topbar.cpp src/win/cheat_window.cpp)
   target_compile_definitions(tdos PRIVATE UNICODE _UNICODE)
   target_link_libraries(tdos PRIVATE tdos_core comctl32 shell32)
   if(MSVC)

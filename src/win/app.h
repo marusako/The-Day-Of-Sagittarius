@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "core/ai.h"
+#include "core/cheat.h"
 #include "core/settings.h"
 #include "core/setup.h"
 #include "core/sim.h"
@@ -62,6 +63,14 @@ struct App {
     int squadronShips = 700;     // 分隊設定で決めた 1 分隊の隻数
     int squadronCount = 1;       // 同じく分隊の数
     bool lockMain = false;       // 視点を旗艦に固定
+    bool paused = false;         // 一時停止中（offline の対戦のみ）
+    bool cheatOpen = false;      // コマンド入力ウィンドウを表示中（進行を止める）
+    bool dragMove = false;       // 左ボタンを押している間、移動先を更新し続ける
+    int targetId = -1;           // 攻撃対象に選んだ敵艦隊（-1 は未選択）
+    bool scan = false;           // チート scan: 敵を常に表示
+    bool warpPending = false;    // チート warp: 次のマップ上のクリックで選択中の艦隊を移す
+    CheatKeyBuffer cheatBuf;     // 対戦中の入力文字（"yuki" の検出用）
+    bool skipCloseConfirm = false;  // true なら終了確認を出さずに閉じる（更新後の再起動用）
     std::wstring notice;         // 画面に出す短い通知
     int noticeTicks = 0;         // 通知の残り tick
     HFONT font = nullptr;

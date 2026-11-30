@@ -215,6 +215,15 @@ bool Battle::fireMissile(int fleetId, int targetFleetId) {
     return true;
 }
 
+bool Battle::warpFleet(int fleetId, Vec2 pos) {
+    if (!aliveId(fleetId)) return false;
+    Fleet& f = fleets_[static_cast<size_t>(fleetId)];
+    f.pos = clampToMap(pos);
+    f.dest = f.pos;
+    f.hasDest = false;
+    return true;
+}
+
 bool Battle::splitSquadron(int fleetId, int shipsEach, int count) {
     if (!aliveId(fleetId)) return false;
     if (shipsEach <= 0 || shipsEach % kSquadronUnit != 0 || count < 1) return false;
