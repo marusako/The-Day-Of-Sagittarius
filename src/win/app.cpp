@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <memory>
 
+#include "bgm.h"
 #include "cheat_window.h"
 #include "core/save.h"
 #include "core/version.h"
@@ -389,7 +390,12 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     if (app.mainMenu) EnableMenuItem(app.mainMenu, kMenuRestart, MF_BYCOMMAND | (next == Screen::Battle ? MF_ENABLED : MF_GRAYED));
     if (next == Screen::Title) createTitleControls(hwnd, app);
     if (next == Screen::Setup) createSetupControls(hwnd, app);
-    if (next == Screen::Battle) SetFocus(hwnd);
+    if (next == Screen::Battle) {
+        SetFocus(hwnd);
+        startBgm(effectiveVolumePercent(app.settings.masterVolume, app.settings.bgmVolume));  // 再生中なら何もしない
+    } else {
+        stopBgm();
+    }
     SendMessageW(hwnd, WM_SETREDRAW, TRUE, 0);
     RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
     // 対戦中に届いた更新の通知は、対戦を出た画面で出す。
@@ -494,6 +500,7 @@ void onCommand(HWND hwnd, App& app, WPARAM wp, LPARAM lp) {
             return;
         case kMenuSettings:
             showSettingsDialog(hwnd, app.settings);
+            setBgmVolume(effectiveVolumePercent(app.settings.masterVolume, app.settings.bgmVolume));
             return;
         case kMenuDisplay:
             windowSettings(hwnd, app);
@@ -692,6 +699,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_DESTROY:
             KillTimer(hwnd, kTimerId);
+            stopBgm();
             if (app) {
                 saveSettings(app->settings);
                 if (app->displaySwitched) {
