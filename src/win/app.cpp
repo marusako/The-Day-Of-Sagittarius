@@ -29,8 +29,11 @@ HMENU createMainMenu() {
     HMENU game = CreatePopupMenu();
     HMENU operation = CreatePopupMenu();
     HMENU help = CreatePopupMenu();
+    AppendMenuW(game, MF_STRING, kMenuTitle, L"タイトルへ戻る(&T)");
+    AppendMenuW(game, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(game, MF_STRING, kMenuExit, L"終了(&X)");
     AppendMenuW(operation, MF_STRING, kMenuSquadron, L"分隊の設定(&S)...");
+    AppendMenuW(operation, MF_STRING, kMenuSettings, L"設定(&E)...");
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(game), L"ゲーム(&G)");
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(operation), L"操作(&O)");
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(help), L"ヘルプ(&H)");
@@ -73,7 +76,7 @@ void setSpeed(App& app, int level) {
 }
 
 void splitCommand(HWND hwnd, App& app) {
-    if (app.selected < 0) return;
+    if (app.screen != Screen::Battle || app.selected < 0) return;
     int each = kSquadronUnit;
     int count = 1;
     if (!showSquadronDialog(hwnd, each, count)) return;
@@ -126,30 +129,106 @@ void onLeftClick(App& app, const Layout& lay, int x, int y) {
     }
 }
 
+// 設定の割り当てに無いキーのための固定の別名（矢印キー・テンキー）。
+bool fallbackAction(WPARAM key, Action& out) {
+    if (key >= VK_NUMPAD0 && key <= VK_NUMPAD4) {
+        out = static_cast<Action>(static_cast<int>(Action::Speed0) + static_cast<int>(key - VK_NUMPAD0));
+        return true;
+    }
+    switch (key) {
+        case VK_UP: out = Action::PanUp; return true;
+        case VK_DOWN: out = Action::PanDown; return true;
+        case VK_LEFT: out = Action::PanLeft; return true;
+        case VK_RIGHT: out = Action::PanRight; return true;
+        default: return false;
+    }
+}
+
 void onKey(HWND hwnd, App& app, WPARAM key) {
-    if (key >= '0' && key <= '4') {
-        setSpeed(app, static_cast<int>(key - '0'));
-    } else if (key >= VK_NUMPAD0 && key <= VK_NUMPAD4) {
-        setSpeed(app, static_cast<int>(key - VK_NUMPAD0));
-    } else if (key == 'T') {
-        if (app.selected >= 0) orderTorpid(app.battle, app.selected);
-    } else if (key == VK_TAB) {
-        int n = nextFleetId(app.battle, 0, app.selected);
-        if (n >= 0) app.selected = n;
-    } else if (key == 'C') {
-        centerOnSelected(app);
-    } else if (key == 'W' || key == VK_UP) {
-        panCamera(app.cam, 0.0, -kPanStep);
-    } else if (key == 'S' || key == VK_DOWN) {
-        panCamera(app.cam, 0.0, kPanStep);
-    } else if (key == 'A' || key == VK_LEFT) {
-        panCamera(app.cam, -kPanStep, 0.0);
-    } else if (key == 'D' || key == VK_RIGHT) {
-        panCamera(app.cam, kPanStep, 0.0);
-    } else {
-        return;
+    Action a = Action::PanUp;
+    bool found = false;
+    a = actionForKey(app.settings, static_cast<int>(key), &found);
+    if (!found && !fallbackAction(key, a)) return;
+    switch (a) {
+        case Action::PanUp: panCamera(app.cam, 0.0, -kPanStep); break;
+        case Action::PanDown: panCamera(app.cam, 0.0, kPanStep); break;
+        case Action::PanLeft: panCamera(app.cam, -kPanStep, 0.0); break;
+        case Action::PanRight: panCamera(app.cam, kPanStep, 0.0); break;
+        case Action::Speed0: setSpeed(app, 0); break;
+        case Action::Speed1: setSpeed(app, 1); break;
+        case Action::Speed2: setSpeed(app, 2); break;
+        case Action::Speed3: setSpeed(app, 3); break;
+        case Action::Speed4: setSpeed(app, 4); break;
+        case Action::Torpid:
+            if (app.selected >= 0) orderTorpid(app.battle, app.selected);
+            break;
+        case Action::NextFleet: {
+            int n = nextFleetId(app.battle, 0, app.selected);
+            if (n >= 0) app.selected = n;
+            break;
+        }
+        case Action::CenterFleet: centerOnSelected(app); break;
+        case Action::SplitDialog: splitCommand(hwnd, app); break;
     }
     InvalidateRect(hwnd, nullptr, FALSE);
+}
+
+// 画面を切り替える（部品を作り直す）。
+void showScreen(HWND hwnd, App& app, Screen next) {
+    destroyScreenControls(app);
+    app.screen = next;
+    if (next == Screen::Title) createTitleControls(hwnd, app);
+    if (next == Screen::Setup) createSetupControls(hwnd, app);
+    if (next == Screen::Battle) SetFocus(hwnd);
+    InvalidateRect(hwnd, nullptr, TRUE);
+}
+
+void startBattle(HWND hwnd, App& app) {
+    app.config = toBattleConfig(app.setup);
+    app.battle = Battle(app.config);
+    app.selected = nextFleetId(app.battle, 0, -1);
+    app.cam.center = Vec2{kMapWidth / 2.0, kMapHeight / 2.0};
+    app.cam.zoom = kDefaultZoom;
+    showScreen(hwnd, app, Screen::Battle);
+    syncCamera(hwnd, app);
+    centerOnSelected(app);
+}
+
+void onCommand(HWND hwnd, App& app, WPARAM wp, LPARAM lp) {
+    int id = static_cast<int>(LOWORD(wp));
+    int code = static_cast<int>(HIWORD(wp));
+    HWND src = reinterpret_cast<HWND>(lp);
+    switch (id) {
+        case kMenuExit:
+        case kIdExit:
+            DestroyWindow(hwnd);
+            return;
+        case kMenuTitle:
+            if (app.screen == Screen::Battle) showScreen(hwnd, app, Screen::Title);
+            return;
+        case kMenuSettings:
+        case kIdSetting:
+            showSettingsDialog(hwnd, app.settings);
+            return;
+        case kMenuSquadron:
+            if (app.screen == Screen::Battle) {
+                splitCommand(hwnd, app);
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            return;
+        case kIdOffline:
+            if (app.screen == Screen::Title) showScreen(hwnd, app, Screen::Setup);
+            return;
+        case kIdOnline:
+            MessageBoxW(hwnd, L"準備中です", kTitle, MB_OK | MB_ICONINFORMATION);
+            return;
+        case kIdStart:
+            if (app.screen == Screen::Setup) startBattle(hwnd, app);
+            return;
+        default:
+            break;
+    }
+    if (app.screen == Screen::Setup) handleSetupCommand(app, id, code, src);
 }
 
 void onPaint(HWND hwnd, App& app) {
@@ -158,7 +237,9 @@ void onPaint(HWND hwnd, App& app) {
     int w = 0;
     int h = 0;
     clientSize(hwnd, w, h);
-    if (w > 0 && h > 0) {
+    if (app.screen != Screen::Battle) {
+        if (app.screen == Screen::Title) drawTitle(dc, app, w, h);
+    } else if (w > 0 && h > 0) {
         Layout lay = computeLayout(w, h);
         HDC mem = CreateCompatibleDC(dc);
         HBITMAP bmp = CreateCompatibleBitmap(dc, w, h);
@@ -182,29 +263,40 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             a->font = CreateFontW(15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                   OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
                                   DEFAULT_PITCH | FF_DONTCARE, L"Meiryo UI");
+            a->midFont = CreateFontW(24, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                                     OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
+                                     DEFAULT_PITCH | FF_DONTCARE, L"Meiryo UI");
             a->bigFont = CreateFontW(48, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                      OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
                                      DEFAULT_PITCH | FF_DONTCARE, L"Meiryo UI");
-            a->selected = nextFleetId(a->battle, 0, -1);
-            centerOnSelected(*a);
+            showScreen(hwnd, *a, Screen::Title);
             SetTimer(hwnd, kTimerId, kTimerMs, nullptr);
             return 0;
         }
         case WM_SIZE:
             if (app) {
                 syncCamera(hwnd, *app);
+                if (app->screen != Screen::Battle && static_cast<int>(wp) != SIZE_MINIMIZED) showScreen(hwnd, *app, app->screen);
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;
         case WM_TIMER:
-            if (app && wp == kTimerId) {
+            if (app && wp == kTimerId && app->screen == Screen::Battle) {
                 app->battle.tick();
                 fixSelection(*app);
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;
+        case WM_CTLCOLORSTATIC: {
+            // 説明文などのラベルの背景を、画面の灰色に合わせる。
+            HDC cdc = reinterpret_cast<HDC>(wp);
+            SetBkColor(cdc, GetSysColor(COLOR_BTNFACE));
+            SetTextColor(cdc, GetSysColor(COLOR_WINDOWTEXT));
+            return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_BTNFACE));
+        }
         case WM_ERASEBKGND:
-            return 1;
+            if (app && app->screen == Screen::Battle) return 1;
+            break;
         case WM_PAINT:
             if (app) {
                 onPaint(hwnd, *app);
@@ -212,7 +304,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             break;
         case WM_LBUTTONDOWN:
-            if (app) {
+            if (app && app->screen == Screen::Battle) {
                 int w = 0;
                 int h = 0;
                 clientSize(hwnd, w, h);
@@ -221,7 +313,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_RBUTTONDOWN:
-            if (app && app->selected >= 0) {
+            if (app && app->screen == Screen::Battle && app->selected >= 0) {
                 int w = 0;
                 int h = 0;
                 clientSize(hwnd, w, h);
@@ -236,25 +328,25 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_KEYDOWN:
-            if (app) onKey(hwnd, *app, wp);
+            if (app && app->screen == Screen::Battle) onKey(hwnd, *app, wp);
             return 0;
         case WM_COMMAND:
-            if (LOWORD(wp) == kMenuExit) {
-                DestroyWindow(hwnd);
-                return 0;
-            }
-            if (LOWORD(wp) == kMenuSquadron && app) {
-                splitCommand(hwnd, *app);
-                InvalidateRect(hwnd, nullptr, FALSE);
+            if (app) {
+                onCommand(hwnd, *app, wp, lp);
                 return 0;
             }
             break;
+        case WM_HSCROLL:
+            if (app && app->screen == Screen::Setup) handleSetupScroll(*app, reinterpret_cast<HWND>(lp));
+            return 0;
         case WM_DESTROY:
             KillTimer(hwnd, kTimerId);
             if (app) {
                 if (app->font) DeleteObject(app->font);
+                if (app->midFont) DeleteObject(app->midFont);
                 if (app->bigFont) DeleteObject(app->bigFont);
                 app->font = nullptr;
+                app->midFont = nullptr;
                 app->bigFont = nullptr;
             }
             PostQuitMessage(0);
@@ -268,6 +360,15 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }  // namespace
 
 bool inRect(const RECT& r, int x, int y) { return x >= r.left && x < r.right && y >= r.top && y < r.bottom; }
+
+std::string narrow(const std::wstring& s) {
+    if (s.empty()) return std::string();
+    int n = WideCharToMultiByte(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()), nullptr, 0, nullptr, nullptr);
+    if (n <= 0) return std::string();
+    std::string u(static_cast<size_t>(n), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()), &u[0], n, nullptr, nullptr);
+    return u;
+}
 
 std::wstring widen(const std::string& s) {
     if (s.empty()) return std::wstring();
@@ -333,14 +434,20 @@ RECT conditionRowRect(const Layout& lay, int i) {
 }
 
 int runApp(HINSTANCE inst, int showCmd) {
+    INITCOMMONCONTROLSEX icc = {};
+    icc.dwSize = sizeof(icc);
+    icc.dwICC = ICC_BAR_CLASSES | ICC_TAB_CLASSES;
+    InitCommonControlsEx(&icc);
+
     App app{BattleConfig()};
+    app.settings = loadSettings();
 
     WNDCLASSEXW wc = {};
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = wndProc;
     wc.hInstance = inst;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
+    wc.hbrBackground = reinterpret_cast<HBRUSH>(static_cast<INT_PTR>(COLOR_BTNFACE + 1));
     wc.lpszClassName = kClassName;
     if (!RegisterClassExW(&wc)) return 1;
 
@@ -352,6 +459,8 @@ int runApp(HINSTANCE inst, int showCmd) {
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        // タイトル・出撃準備では Tab・Enter などで部品を操作できるようにする。
+        if (app.screen != Screen::Battle && IsDialogMessageW(hwnd, &msg)) continue;
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }

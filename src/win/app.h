@@ -10,9 +10,13 @@
 #endif
 #include <windows.h>
 
+#include <commctrl.h>
+
 #include <string>
 #include <vector>
 
+#include "core/settings.h"
+#include "core/setup.h"
 #include "core/sim.h"
 #include "core/view.h"
 
@@ -22,6 +26,21 @@ namespace win {
 constexpr int kPanelWidth = 320;
 constexpr int kMenuExit = 101;
 constexpr int kMenuSquadron = 102;
+constexpr int kMenuTitle = 103;
+constexpr int kMenuSettings = 104;
+
+// タイトル・出撃準備の部品の ID。
+constexpr int kIdOffline = 301;
+constexpr int kIdOnline = 302;
+constexpr int kIdSetting = 303;
+constexpr int kIdExit = 304;
+constexpr int kIdPlayers0 = 311;  // 311..313 が 1v1 / 3v3 / 5v5
+constexpr int kIdNagato = 314;
+constexpr int kIdAllyAi = 315;
+constexpr int kIdEnemyAi = 316;
+constexpr int kIdStart = 324;
+
+enum class Screen { Title, Setup, Battle };
 
 // ウィンドウのクライアント領域を分割した矩形。
 struct Layout {
@@ -42,7 +61,17 @@ struct App {
     Camera cam = {{kMapWidth / 2.0, kMapHeight / 2.0}, kDefaultZoom, 640, 480};
     int selected = -1;
     HFONT font = nullptr;
+    HFONT midFont = nullptr;
     HFONT bigFont = nullptr;
+
+    Screen screen = Screen::Title;
+    Settings settings = defaultSettings();
+    SetupConfig setup;
+    // タイトル・出撃準備の子ウィンドウ（画面を切り替えるときにまとめて壊す）。
+    std::vector<HWND> controls;
+    HWND trackbar[3] = {nullptr, nullptr, nullptr};
+    HWND valueLabel[3] = {nullptr, nullptr, nullptr};
+    HWND totalLabel = nullptr;
 };
 
 Layout computeLayout(int clientW, int clientH);
@@ -53,6 +82,27 @@ bool inRect(const RECT& r, int x, int y);
 
 // UTF-8 から UTF-16 へ。
 std::wstring widen(const std::string& s);
+// UTF-16 から UTF-8 へ。
+std::string narrow(const std::wstring& s);
+
+// --- screens.cpp: タイトル・出撃準備 ---
+void destroyScreenControls(App& app);
+void createTitleControls(HWND hwnd, App& app);
+void createSetupControls(HWND hwnd, App& app);
+void drawTitle(HDC dc, const App& app, int clientW, int clientH);
+// 出撃準備の部品（ラジオ・チェック・コンボ）の通知。src は通知元の部品。
+void handleSetupCommand(App& app, int id, int code, HWND src);
+// トラックバーの操作。src は通知元のトラックバー。
+void handleSetupScroll(App& app, HWND src);
+
+// --- settings_dialog.cpp ---
+// 設定ダイアログ。OK / 適用のたびに settings へ書き込んでファイルへ保存する。OK で true。
+bool showSettingsDialog(HWND owner, Settings& settings);
+
+// --- settings_io.cpp ---
+// 実行ファイルと同じフォルダの tdos_settings.txt。無い・読めないときは既定値。
+Settings loadSettings();
+bool saveSettings(const Settings& s);
 
 void renderBattle(HDC dc, const App& app, const Layout& lay, int clientW, int clientH);
 
