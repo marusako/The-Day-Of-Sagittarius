@@ -1,0 +1,81 @@
+#pragma once
+#include <vector>
+
+#include "core/rules.h"
+#include "core/tuning.h"
+
+namespace tdos {
+
+struct Vec2 {
+    double x;
+    double y;
+};
+
+struct Fleet {
+    int id;
+    int team;    // 0=味方, 1=敵
+    int player;  // 1 始まり
+    int index;   // 1 始まり（1 が旗艦）
+    int ships;
+    Vec2 pos;
+    Vec2 dest;
+    bool hasDest;
+    int speedLevel;
+    int missiles;
+    bool alive;
+};
+
+struct Missile {
+    int team;
+    Vec2 pos;
+    int targetFleetId;
+    bool alive;
+};
+
+struct BattleConfig {
+    int playersPerTeam = 1;
+    StatusAllocation allocation[2] = {{34, 33, 33}, {34, 33, 33}};
+};
+
+// 1 秒あたりの移動距離。
+double fleetSpeed(int speedLevel, int speedStat);
+// 1 発で減る隻数（常に 1 以上）。
+int missileDamage(int attackStat, int defenseStat);
+int initialMissiles(int ships);
+
+class Battle {
+public:
+    explicit Battle(const BattleConfig& config);
+
+    void tick();
+
+    const std::vector<Fleet>& fleets() const { return fleets_; }
+    const std::vector<Missile>& missiles() const { return missiles_; }
+    int tickCount() const { return tickCount_; }
+    int elapsedSeconds() const { return tickCount_ / kTicksPerSec; }
+
+    bool setDestination(int fleetId, Vec2 dest);
+    bool setSpeed(int fleetId, int level);
+    bool isVisible(int viewerTeam, int fleetId) const;
+    int nearestVisibleEnemy(int fleetId) const;
+    bool fireMissile(int fleetId, int targetFleetId);
+    bool splitSquadron(int fleetId, int shipsEach, int count);
+
+    // -1=継続中、0/1=勝った team。同時に負けたら 0。
+    int winner() const { return winner_; }
+
+private:
+    bool validId(int id) const { return id >= 0 && id < static_cast<int>(fleets_.size()); }
+    bool aliveId(int id) const { return validId(id) && fleets_[static_cast<size_t>(id)].alive; }
+    void moveFleets();
+    void moveMissiles();
+    void judge();
+
+    BattleConfig config_;
+    std::vector<Fleet> fleets_;
+    std::vector<Missile> missiles_;
+    int tickCount_ = 0;
+    int winner_ = -1;
+};
+
+}  // namespace tdos

@@ -1,0 +1,251 @@
+// 段階 2: 定数・自由関数・Battle の生成・移動・tick。
+#include "core/sim.h"
+#include "core/tuning.h"
+#include "sim_test_util.h"
+#include "test_main.h"
+
+using namespace tdos;
+using namespace simtest;
+
+TEST(tuning_constants) {
+    CHECK_EQ(kTicksPerSec, 30);
+    CHECK(near(kMapWidth, 2000.0));
+    CHECK(near(kMapHeight, 4000.0));
+    CHECK(near(kSearchRadius, 300.0));
+    CHECK(near(kMissileRange, 500.0));
+    CHECK(near(kMissileSpeed, 200.0));
+    CHECK(near(kMissileHitRadius, 6.0));
+    CHECK_EQ(kMissilesPerFullFleet, 30);
+}
+
+TEST(fleetSpeed_values) {
+    CHECK(near(fleetSpeed(0, 0), 0.0));
+    CHECK(near(fleetSpeed(0, 100), 0.0));
+    CHECK(near(fleetSpeed(4, 34), 4 * (10.0 + 34 * 0.2)));
+    CHECK(near(fleetSpeed(1, 0), 10.0));
+    CHECK(near(fleetSpeed(2, 50), 2 * 20.0));
+}
+
+TEST(fleetSpeed_proportional_to_level_and_monotone_in_stat) {
+    CHECK(near(fleetSpeed(4, 30), 2 * fleetSpeed(2, 30)));
+    CHECK(near(fleetSpeed(3, 30), 3 * fleetSpeed(1, 30)));
+    for (int s = 0; s < 100; ++s) CHECK(fleetSpeed(4, s + 1) > fleetSpeed(4, s));
+    for (int l = 0; l < 4; ++l) CHECK(fleetSpeed(l + 1, 34) > fleetSpeed(l, 34));
+}
+
+TEST(fleetSpeed_level_is_clamped) {
+    CHECK(near(fleetSpeed(9, 34), fleetSpeed(4, 34)));
+    CHECK(near(fleetSpeed(-3, 34), 0.0));
+}
+
+TEST(missileDamage_values) {
+    CHECK_EQ(missileDamage(0, 0), 300);
+    CHECK_EQ(missileDamage(50, 0), 600);
+    CHECK_EQ(missileDamage(34, 33), 300 * 84 / 83);  // 整数計算
+    CHECK_EQ(missileDamage(100, 0), 900);
+    CHECK_EQ(missileDamage(0, 100), 100);
+}
+
+TEST(missileDamage_monotone_and_at_least_one) {
+    for (int a = 0; a < 100; ++a) CHECK(missileDamage(a + 1, 33) >= missileDamage(a, 33));
+    CHECK(missileDamage(100, 33) > missileDamage(0, 33));
+    for (int d = 0; d < 100; ++d) CHECK(missileDamage(33, d + 1) <= missileDamage(33, d));
+    CHECK(missileDamage(33, 100) < missileDamage(33, 0));
+    for (int a = 0; a <= 100; a += 10)
+        for (int d = 0; d <= 100; d += 10) CHECK(missileDamage(a, d) >= 1);
+}
+
+TEST(initialMissiles_values) {
+    CHECK_EQ(initialMissiles(15000), 30);
+    CHECK_EQ(initialMissiles(7500), 15);
+    CHECK_EQ(initialMissiles(700), 1);  // 30*700/15000 = 1.4 -> 1
+    CHECK_EQ(initialMissiles(1400), 2);
+    CHECK_EQ(initialMissiles(1), 1);    // 最低 1
+    CHECK_EQ(initialMissiles(0), 0);
+    CHECK_EQ(initialMissiles(-10), 0);
+}
+
+TEST(battle_initial_layout_1v1) {
+    Battle b(BattleConfig{});
+    CHECK_EQ(b.fleets().size(), 2u);
+    CHECK(b.missiles().empty());
+    CHECK_EQ(b.tickCount(), 0);
+    CHECK_EQ(b.elapsedSeconds(), 0);
+    CHECK_EQ(b.winner(), -1);
+
+    const Fleet& a = b.fleets()[0];
+    const Fleet& e = b.fleets()[1];
+    CHECK_EQ(a.id, 0);
+    CHECK_EQ(a.team, 0);
+    CHECK_EQ(a.player, 1);
+    CHECK_EQ(a.index, 1);
+    CHECK(near(a.pos.x, 1000.0));
+    CHECK(near(a.pos.y, 3600.0));
+    CHECK_EQ(e.id, 1);
+    CHECK_EQ(e.team, 1);
+    CHECK_EQ(e.player, 1);
+    CHECK_EQ(e.index, 1);
+    CHECK(near(e.pos.x, 1000.0));
+    CHECK(near(e.pos.y, 400.0));
+    for (const Fleet& f : b.fleets()) {
+        CHECK_EQ(f.ships, 15000);
+        CHECK_EQ(f.missiles, 30);
+        CHECK_EQ(f.speedLevel, 4);
+        CHECK(!f.hasDest);
+        CHECK(f.alive);
+    }
+}
+
+TEST(battle_layout_3v3_ids_and_spacing) {
+    BattleConfig c;
+    c.playersPerTeam = 3;
+    Battle b(c);
+    CHECK_EQ(b.fleets().size(), 6u);
+    // id は team 0 の player 順 -> team 1 の player 順
+    for (int i = 0; i < 6; ++i) {
+        const Fleet& f = b.fleets()[static_cast<size_t>(i)];
+        CHECK_EQ(f.id, i);
+        CHECK_EQ(f.team, i / 3);
+        CHECK_EQ(f.player, i % 3 + 1);
+        CHECK_EQ(f.index, 1);
+        CHECK(near(f.pos.x, kMapWidth * (i % 3 + 1) / 4.0));
+        CHECK(near(f.pos.y, f.team == 0 ? 3600.0 : 400.0));
+    }
+}
+
+TEST(battle_layout_5v5_and_player_count_clamped) {
+    BattleConfig c;
+    c.playersPerTeam = 5;
+    Battle b5(c);
+    CHECK_EQ(b5.fleets().size(), 10u);
+    CHECK(near(b5.fleets()[4].pos.x, kMapWidth * 5 / 6.0));
+
+    c.playersPerTeam = 9;
+    Battle big(c);
+    CHECK_EQ(big.fleets().size(), 10u);
+    c.playersPerTeam = 0;
+    Battle zero(c);
+    CHECK_EQ(zero.fleets().size(), 2u);
+    c.playersPerTeam = -4;
+    Battle neg(c);
+    CHECK_EQ(neg.fleets().size(), 2u);
+}
+
+TEST(tick_counts_and_elapsed_seconds) {
+    Battle b(BattleConfig{});
+    for (int i = 0; i < kTicksPerSec - 1; ++i) b.tick();
+    CHECK_EQ(b.tickCount(), kTicksPerSec - 1);
+    CHECK_EQ(b.elapsedSeconds(), 0);
+    b.tick();
+    CHECK_EQ(b.tickCount(), kTicksPerSec);
+    CHECK_EQ(b.elapsedSeconds(), 1);
+    runSeconds(b, 1.9);
+    CHECK_EQ(b.elapsedSeconds(), 2);
+    runSeconds(b, 0.1);
+    CHECK_EQ(b.elapsedSeconds(), 3);
+}
+
+TEST(no_destination_means_no_movement) {
+    Battle b(BattleConfig{});
+    runSeconds(b, 2);
+    CHECK(near(F(b, 0).pos.x, 1000.0));
+    CHECK(near(F(b, 0).pos.y, 3600.0));
+    CHECK(near(F(b, 1).pos.y, 400.0));
+}
+
+TEST(setDestination_stores_and_moves_by_fleetSpeed) {
+    Battle b(BattleConfig{});  // speed 34, level 4
+    CHECK(b.setDestination(0, Vec2{1300.0, 3200.0}));  // 距離 500、方向 (0.6, -0.8)
+    CHECK(F(b, 0).hasDest);
+    CHECK(near(F(b, 0).dest.x, 1300.0));
+    CHECK(near(F(b, 0).dest.y, 3200.0));
+    b.tick();
+    double step = fleetSpeed(4, 34) / kTicksPerSec;
+    CHECK(near(F(b, 0).pos.x, 1000.0 + 0.6 * step));
+    CHECK(near(F(b, 0).pos.y, 3600.0 - 0.8 * step));
+    CHECK(F(b, 0).hasDest);
+    CHECK(near(F(b, 1).pos.y, 400.0));  // 他の艦隊は動かない
+}
+
+TEST(setDestination_clamps_to_map) {
+    Battle b(BattleConfig{});
+    CHECK(b.setDestination(0, Vec2{-50.0, 5000.0}));
+    CHECK(near(F(b, 0).dest.x, 0.0));
+    CHECK(near(F(b, 0).dest.y, kMapHeight));
+    CHECK(F(b, 0).hasDest);
+    CHECK(b.setDestination(0, Vec2{9999.0, -1.0}));
+    CHECK(near(F(b, 0).dest.x, kMapWidth));
+    CHECK(near(F(b, 0).dest.y, 0.0));
+}
+
+TEST(position_stays_inside_map_while_moving_to_clamped_dest) {
+    Battle b(BattleConfig{});
+    b.setDestination(0, Vec2{5000.0, 9000.0});
+    for (int i = 0; i < 30 * kTicksPerSec; ++i) {
+        b.tick();
+        CHECK(F(b, 0).pos.x >= 0.0 && F(b, 0).pos.x <= kMapWidth);
+        CHECK(F(b, 0).pos.y >= 0.0 && F(b, 0).pos.y <= kMapHeight);
+    }
+}
+
+TEST(setDestination_unknown_fleet_is_false) {
+    Battle b(BattleConfig{});
+    CHECK(!b.setDestination(-1, Vec2{1.0, 1.0}));
+    CHECK(!b.setDestination(99, Vec2{1.0, 1.0}));
+    CHECK(!b.setSpeed(-1, 2));
+    CHECK(!b.setSpeed(99, 2));
+}
+
+TEST(arrival_lands_exactly_on_dest_and_clears_hasDest) {
+    Battle b(BattleConfig{});  // 1 tick の歩幅は 2.24
+    CHECK(b.setDestination(0, Vec2{1000.0, 3599.0}));  // 1.0 先
+    b.tick();
+    CHECK(near(F(b, 0).pos.x, 1000.0));
+    CHECK(near(F(b, 0).pos.y, 3599.0));
+    CHECK(!F(b, 0).hasDest);
+    b.tick();  // 着いた後は動かない
+    CHECK(near(F(b, 0).pos.y, 3599.0));
+}
+
+TEST(arrival_not_reached_when_farther_than_one_step) {
+    Battle b(BattleConfig{});
+    CHECK(b.setDestination(0, Vec2{1000.0, 3597.5}));  // 2.5 先 > 2.24
+    b.tick();
+    CHECK(F(b, 0).hasDest);
+    CHECK(near(F(b, 0).pos.y, 3600.0 - 2.24));
+    b.tick();  // 残り 0.26 -> 着地
+    CHECK(!F(b, 0).hasDest);
+    CHECK(near(F(b, 0).pos.y, 3597.5));
+}
+
+TEST(setSpeed_clamps_and_stores) {
+    Battle b(BattleConfig{});
+    CHECK(b.setSpeed(0, 9));
+    CHECK_EQ(F(b, 0).speedLevel, 4);
+    CHECK(b.setSpeed(0, 2));
+    CHECK_EQ(F(b, 0).speedLevel, 2);
+    CHECK(b.setSpeed(0, -5));
+    CHECK_EQ(F(b, 0).speedLevel, 0);
+}
+
+TEST(speed_level_changes_step_and_zero_stops) {
+    Battle b(BattleConfig{});
+    b.setDestination(0, Vec2{1000.0, 2000.0});
+    b.setSpeed(0, 2);
+    b.tick();
+    CHECK(near(F(b, 0).pos.y, 3600.0 - fleetSpeed(2, 34) / kTicksPerSec));
+    b.setSpeed(0, 0);
+    double y = F(b, 0).pos.y;
+    runSeconds(b, 2);
+    CHECK(near(F(b, 0).pos.y, y));
+    CHECK(F(b, 0).hasDest);  // 止まっているだけで目的地は残る
+}
+
+TEST(speed_stat_comes_from_each_teams_allocation) {
+    Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 50, 50}));
+    b.setDestination(0, Vec2{1000.0, 3000.0});
+    b.setDestination(1, Vec2{1000.0, 1000.0});
+    b.tick();
+    CHECK(near(3600.0 - F(b, 0).pos.y, fleetSpeed(4, 100) / kTicksPerSec));
+    CHECK(near(F(b, 1).pos.y - 400.0, fleetSpeed(4, 0) / kTicksPerSec));
+}

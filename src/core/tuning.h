@@ -1,0 +1,15 @@
+#pragma once
+
+namespace tdos {
+
+// 推測の初期値。数値の調整はここだけで行う。
+constexpr int kTicksPerSec = 30;
+constexpr double kMapWidth = 2000.0;
+constexpr double kMapHeight = 4000.0;
+constexpr double kSearchRadius = 300.0;
+constexpr double kMissileRange = 500.0;
+constexpr double kMissileSpeed = 200.0;
+constexpr double kMissileHitRadius = 6.0;
+constexpr int kMissilesPerFullFleet = 30;
+
+}  // namespace tdos

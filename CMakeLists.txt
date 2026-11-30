@@ -5,7 +5,8 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(tdos_core STATIC src/core/rules.cpp)
+file(GLOB TDOS_CORE_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/core/*.cpp)
+add_library(tdos_core STATIC ${TDOS_CORE_SOURCES})
 target_include_directories(tdos_core PUBLIC src)
 
 enable_testing()
