@@ -177,7 +177,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         for (const Fleet& f : app.battle.fleets()) {
             if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer) ++alive;
         }
-        text(dc, 8, 6, widen(statusLine(sel)), kWhite);
+        text(dc, 8, 6, widen(statusLine(sel, displayFleetName(sel, app.settings.fleetName))), kWhite);
         text(dc, 8, 24, L"分隊 " + std::to_wstring(kSquadronUnit) + L" 隻 × " + std::to_wstring(squadrons), kWhite);
         text(dc, 8, 42, L"艦隊 " + std::to_wstring(alive) + L" / " + std::to_wstring(kMaxFleets), kWhite);
         text(dc, 8, 60, L"経過 " + widen(elapsedText(app.battle.elapsedSeconds())), kWhite);
@@ -211,7 +211,7 @@ void drawStatus(HDC dc, const App& app, const Layout& lay) {
     const StatusAllocation& a = app.config.allocation[f.team];
     int x = lay.status.left + 10;
     int y = lay.status.top + 28;
-    text(dc, x, y, widen(fleetName(f)), kWhite);
+    text(dc, x, y, widen(displayFleetName(f, app.settings.fleetName)), kWhite);
     text(dc, x, y + 20, L"SHIPS LEFT  " + std::to_wstring(f.ships) + L" / " + std::to_wstring(kFleetShips), kWhite);
     text(dc, x, y + 40,
          L"SPEED " + std::to_wstring(a.speed) + L"  DEF " + std::to_wstring(a.defense) + L"  OFF " +

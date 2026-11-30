@@ -70,6 +70,9 @@ inline constexpr int kGameScreenHeight = 600;
 std::string elapsedText(int seconds);
 std::string fleetName(const Fleet& f);
 std::string statusLine(const Fleet& f);
+std::string statusLine(const Fleet& f, const std::string& displayName);
+// 人間の艦隊（team 0・player 1）は playerName（分隊は「・分隊N」付き）、それ以外は fleetName(f)。
+std::string displayFleetName(const Fleet& f, const std::string& playerName);
 std::string conditionRow(const Fleet& f);
 
 }  // namespace tdos

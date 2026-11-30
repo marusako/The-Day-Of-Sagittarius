@@ -67,6 +67,7 @@ struct App {
     bool paused = false;         // 一時停止中（offline の対戦のみ）
     bool cheatOpen = false;      // コマンド入力ウィンドウを表示中（進行を止める）
     bool dragMove = false;       // 左ボタンを押している間、移動先を更新し続ける
+    bool dragOnMinimap = false;  // dragMove の基準がミニマップ（false ならマップ）
     int targetId = -1;           // 攻撃対象に選んだ敵艦隊（-1 は未選択）
     bool scan = false;           // チート scan: 敵を常に表示
     bool warpPending = false;    // チート warp: 次のマップ上のクリックで選択中の艦隊を移す

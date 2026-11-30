@@ -1,0 +1,232 @@
+// 段階 18: 戦闘イベント（BattleEvent / Battle::takeEvents）。仕様は docs/plans/08-revision4.md の段階 18。
+#include <vector>
+
+#include "core/sim.h"
+#include "core/tuning.h"
+#include "sim_test_util.h"
+#include "test_main.h"
+
+using namespace tdos;
+using namespace simtest;
+
+namespace {
+
+// 味方（team 0）は攻撃 100、敵（team 1）は防御 0。味方旗艦 id 0 を敵旗艦 id 1 (1000,400) の 250 下に置く。
+Battle duel() {
+    BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
+    Battle b(c);
+    CHECK(b.warpFleet(0, Vec2{1000.0, 650.0}));
+    return b;
+}
+
+int countType(const std::vector<BattleEvent>& ev, BattleEventType t) {
+    int n = 0;
+    for (const BattleEvent& e : ev)
+        if (e.type == t) ++n;
+    return n;
+}
+
+}  // namespace
+
+TEST(events_empty_at_start) {
+    Battle b = duel();
+    CHECK(b.takeEvents().empty());
+}
+
+TEST(events_missile_fired_success) {
+    Battle b = duel();
+    CHECK(b.fireMissile(0, 1));
+    std::vector<BattleEvent> ev = b.takeEvents();
+    CHECK_EQ(ev.size(), 1u);
+    if (ev.size() == 1) {
+        CHECK(ev[0].type == BattleEventType::MissileFired);
+        CHECK_EQ(ev[0].team, 0);
+        CHECK_EQ(ev[0].fleetId, 0);
+    }
+}
+
+TEST(events_missile_fired_by_enemy_has_team1_and_fleet_id) {
+    BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
+    c.enemyCheat = true;
+    Battle b(c);
+    CHECK(b.warpFleet(0, Vec2{1000.0, 650.0}));
+    CHECK(b.fireMissile(1, 0));
+    std::vector<BattleEvent> ev = b.takeEvents();
+    CHECK_EQ(ev.size(), 1u);
+    if (ev.size() == 1) {
+        CHECK(ev[0].type == BattleEventType::MissileFired);
+        CHECK_EQ(ev[0].team, 1);
+        CHECK_EQ(ev[0].fleetId, 1);
+    }
+}
+
+TEST(events_missile_fire_failure_adds_nothing) {
+    Battle b = duel();
+    CHECK(!b.fireMissile(0, 0));    // 自分
+    CHECK(!b.fireMissile(0, 99));   // 存在しない
+    CHECK(!b.fireMissile(99, 1));
+    CHECK(b.takeEvents().empty());
+}
+
+TEST(events_missile_fire_blocked_by_interval_adds_nothing) {
+    BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
+    c.missileIntervalTicks = 60;
+    Battle b(c);
+    CHECK(b.warpFleet(0, Vec2{1000.0, 650.0}));
+    CHECK(b.fireMissile(0, 1));
+    CHECK(!b.fireMissile(0, 1));
+    CHECK_EQ(b.takeEvents().size(), 1u);
+}
+
+TEST(events_cannon_fired_success) {
+    Battle b = duel();
+    CHECK(b.fireCannon(0, 1));
+    std::vector<BattleEvent> ev = b.takeEvents();
+    CHECK_EQ(ev.size(), 1u);
+    if (ev.size() == 1) {
+        CHECK(ev[0].type == BattleEventType::CannonFired);
+        CHECK_EQ(ev[0].team, 0);
+        CHECK_EQ(ev[0].fleetId, 0);
+    }
+}
+
+TEST(events_cannon_fire_failure_adds_nothing) {
+    Battle b = duel();
+    CHECK(b.fireCannon(0, 1));
+    b.takeEvents();
+    CHECK(!b.fireCannon(0, 1));  // 間隔中
+    CHECK(!b.fireCannon(0, 0));  // 自分
+    CHECK(!b.fireCannon(0, 99));
+    CHECK(b.takeEvents().empty());
+}
+
+TEST(events_cannon_out_of_range_adds_nothing) {
+    BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
+    c.enemyCheat = true;
+    Battle b(c);
+    CHECK(b.warpFleet(0, Vec2{1000.0, 751.0}));  // 距離 351
+    CHECK(!b.fireCannon(1, 0));
+    CHECK(b.takeEvents().empty());
+}
+
+TEST(events_missile_hit_after_ticks) {
+    Battle b = duel();
+    CHECK(b.fireMissile(0, 1));
+    b.takeEvents();
+    int ships = F(b, 1).ships;
+    std::vector<BattleEvent> all;
+    for (int i = 0; i < 3 * kTicksPerSec && F(b, 1).ships == ships; ++i) {
+        b.tick();
+        for (const BattleEvent& e : b.takeEvents()) all.push_back(e);
+    }
+    CHECK(F(b, 1).ships < ships);
+    CHECK_EQ(all.size(), 1u);
+    if (all.size() == 1) {
+        CHECK(all[0].type == BattleEventType::Hit);
+        CHECK_EQ(all[0].team, 1);
+        CHECK_EQ(all[0].fleetId, 1);
+    }
+}
+
+TEST(events_no_hit_event_while_missile_in_flight) {
+    Battle b = duel();
+    CHECK(b.fireMissile(0, 1));
+    b.takeEvents();
+    b.tick();
+    CHECK_EQ(aliveMissiles(b), 1);
+    CHECK_EQ(countType(b.takeEvents(), BattleEventType::Hit), 0);
+}
+
+TEST(events_shell_hit) {
+    Battle b = duel();
+    CHECK(b.fireCannon(0, 1));
+    b.takeEvents();
+    int ships = F(b, 1).ships;
+    std::vector<BattleEvent> all;
+    for (int i = 0; i < 60 && F(b, 1).ships == ships; ++i) {
+        b.tick();
+        for (const BattleEvent& e : b.takeEvents()) all.push_back(e);
+    }
+    CHECK(F(b, 1).ships < ships);
+    CHECK_EQ(all.size(), 1u);
+    if (all.size() == 1) {
+        CHECK(all[0].type == BattleEventType::Hit);
+        CHECK_EQ(all[0].team, 1);
+        CHECK_EQ(all[0].fleetId, 1);
+    }
+}
+
+TEST(events_shell_miss_adds_nothing) {
+    Battle b = duel();
+    CHECK(b.fireCannon(0, 1));
+    b.takeEvents();
+    CHECK(b.warpFleet(1, Vec2{1300.0, 650.0}));  // 弾の進路から外す（射程 350 内のまま）
+    for (int i = 0; i < 60; ++i) b.tick();
+    CHECK(b.shells().empty());
+    CHECK_EQ(F(b, 1).ships, 15000);
+    CHECK(b.takeEvents().empty());
+}
+
+TEST(events_destroyed_follows_hit) {
+    BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
+    c.missileIntervalTicks = 0;
+    Battle b(c);
+    CHECK(b.splitSquadron(1, 700, 1));  // 敵の分隊 id 2
+    CHECK(b.warpFleet(0, Vec2{1000.0, 650.0}));
+    CHECK(b.warpFleet(2, Vec2{1000.0, 600.0}));
+    b.takeEvents();
+    CHECK(b.fireMissile(0, 2));
+    std::vector<BattleEvent> all = b.takeEvents();  // MissileFired
+    CHECK_EQ(all.size(), 1u);
+    for (int i = 0; i < 3 * kTicksPerSec && F(b, 2).alive; ++i) {
+        b.tick();
+        for (const BattleEvent& e : b.takeEvents()) all.push_back(e);
+    }
+    CHECK(!F(b, 2).alive);
+    CHECK_EQ(all.size(), 3u);
+    if (all.size() == 3) {
+        CHECK(all[0].type == BattleEventType::MissileFired);
+        CHECK(all[1].type == BattleEventType::Hit);
+        CHECK_EQ(all[1].team, 1);
+        CHECK_EQ(all[1].fleetId, 2);
+        CHECK(all[2].type == BattleEventType::Destroyed);
+        CHECK_EQ(all[2].team, 1);
+        CHECK_EQ(all[2].fleetId, 2);
+    }
+}
+
+TEST(events_order_is_chronological) {
+    Battle b = duel();
+    CHECK(b.fireMissile(0, 1));
+    CHECK(b.fireCannon(0, 1));
+    std::vector<BattleEvent> ev = b.takeEvents();
+    CHECK_EQ(ev.size(), 2u);
+    if (ev.size() == 2) {
+        CHECK(ev[0].type == BattleEventType::MissileFired);
+        CHECK(ev[1].type == BattleEventType::CannonFired);
+    }
+}
+
+TEST(events_takeEvents_clears) {
+    Battle b = duel();
+    CHECK(b.fireMissile(0, 1));
+    CHECK_EQ(b.takeEvents().size(), 1u);
+    CHECK(b.takeEvents().empty());
+}
+
+TEST(events_not_added_by_split_warp_setDestination) {
+    Battle b = duel();
+    CHECK(b.splitSquadron(0, 700, 1));
+    CHECK(b.warpFleet(0, Vec2{1000.0, 640.0}));
+    CHECK(b.setDestination(0, Vec2{1000.0, 700.0}));
+    CHECK(b.takeEvents().empty());
+}
+
+TEST(events_snapshot_restore_starts_empty) {
+    Battle b = duel();
+    CHECK(b.fireMissile(0, 1));  // 未回収のイベントがある状態
+    BattleSnapshot s = b.snapshot();
+    Battle r(BattleConfig{});
+    CHECK(Battle::fromSnapshot(s, r));
+    CHECK(r.takeEvents().empty());
+}

@@ -6,6 +6,7 @@
 #include <memory>
 
 #include "bgm.h"
+#include "se.h"
 #include "cheat_window.h"
 #include "core/save.h"
 #include "core/version.h"
@@ -202,19 +203,30 @@ Vec2 mapPoint(const Layout& lay, int x, int y) {
     return Vec2{static_cast<double>(x - lay.map.left), static_cast<double>(y - lay.map.top)};
 }
 
+// クライアント座標 (x, y) をミニマップ矩形に対する位置としてマップ座標へ（範囲外はクランプ）。
+Vec2 minimapPoint(const Layout& lay, int x, int y) {
+    int mw = static_cast<int>(lay.minimap.right - lay.minimap.left);
+    int mh = static_cast<int>(lay.minimap.bottom - lay.minimap.top);
+    return minimapToWorld(Vec2{static_cast<double>(x - lay.minimap.left), static_cast<double>(y - lay.minimap.top)}, mw, mh);
+}
+
 // ボタンを押している間、現在のカーソル位置へ移動先を更新し続ける。
 void dragMoveToCursor(HWND hwnd, App& app) {
     POINT pt;
     if (!GetCursorPos(&pt)) return;
     ScreenToClient(hwnd, &pt);
     Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
-    orderMove(app, screenToWorld(app.cam, mapPoint(lay, pt.x, pt.y)));
+    if (app.dragOnMinimap)
+        orderMove(app, minimapPoint(lay, pt.x, pt.y));
+    else
+        orderMove(app, screenToWorld(app.cam, mapPoint(lay, pt.x, pt.y)));
 }
 
 // チートのコマンド入力ウィンドウを開き、入力されたコマンドを実行する。開いている間は進行が止まる。
 void openCheatWindow(HWND hwnd, App& app) {
     app.cheatOpen = true;
     app.dragMove = false;
+    app.dragOnMinimap = false;
     if (GetCapture() == hwnd) ReleaseCapture();
     CheatCommand cmd = CheatCommand::Unknown;
     const bool ok = showCheatWindow(hwnd, cmd);
@@ -263,14 +275,13 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
             return false;
         }
         orderMove(app, screenToWorld(app.cam, p));
+        app.dragOnMinimap = false;
         return true;
     }
     if (inRect(lay.minimap, x, y)) {
-        int mw = static_cast<int>(lay.minimap.right - lay.minimap.left);
-        int mh = static_cast<int>(lay.minimap.bottom - lay.minimap.top);
-        Vec2 m{static_cast<double>(x - lay.minimap.left), static_cast<double>(y - lay.minimap.top)};
-        orderMove(app, minimapToWorld(m, mw, mh));
-        return false;
+        orderMove(app, minimapPoint(lay, x, y));
+        app.dragOnMinimap = true;
+        return true;
     }
     for (int i = 0; i < 5; ++i) {
         if (inRect(lay.speedButton[i], x, y)) {
@@ -310,6 +321,7 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
         } else if ((lp & (1 << 30)) == 0) {
             app.paused = !app.paused;  // 一時停止の切り替え（offline の対戦のみ。この関数は対戦中だけ呼ばれる）
             app.dragMove = false;
+            app.dragOnMinimap = false;
         }
         InvalidateRect(hwnd, nullptr, FALSE);
         return;
@@ -383,6 +395,7 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     app.screen = next;
     app.paused = false;
     app.dragMove = false;
+    app.dragOnMinimap = false;
     app.warpPending = false;
     app.targetId = -1;
     app.scan = false;
@@ -395,6 +408,7 @@ void showScreen(HWND hwnd, App& app, Screen next) {
         startBgm(effectiveVolumePercent(app.settings.masterVolume, app.settings.bgmVolume));  // 再生中なら何もしない
     } else {
         stopBgm();
+        stopSe();
     }
     SendMessageW(hwnd, WM_SETREDRAW, TRUE, 0);
     RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
@@ -415,6 +429,7 @@ void startBattle(HWND hwnd, App& app) {
     app.cam.center = Vec2{kMapWidth / 2.0, kMapHeight / 2.0};
     app.cam.zoom = kDefaultZoom;
     showScreen(hwnd, app, Screen::Battle);
+    app.battle.takeEvents();  // 開始時に溜まったイベントは捨てる
     syncCamera(app);
     centerOnSelected(app);
 }
@@ -589,6 +604,8 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         if (app->ai) app->ai->update(app->battle);
                     }
                     app->battle.tick();
+                    playBattleSounds(app->battle.takeEvents(),
+                                     effectiveVolumePercent(app->settings.masterVolume, app->settings.seVolume));
                     fixSelection(*app);
                     fixTarget(*app);
                     if (app->noticeTicks > 0 && --app->noticeTicks == 0) app->notice.clear();
@@ -626,18 +643,25 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_MOUSEMOVE:
             if (app && app->dragMove && !app->paused && !app->cheatOpen) {
-                orderMove(*app, screenToWorld(app->cam, mapPoint(computeLayout(kGameScreenWidth, kGameScreenHeight),
-                                                                 GET_X_LPARAM(lp), GET_Y_LPARAM(lp))));
+                Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+                if (app->dragOnMinimap)
+                    orderMove(*app, minimapPoint(lay, GET_X_LPARAM(lp), GET_Y_LPARAM(lp)));
+                else
+                    orderMove(*app, screenToWorld(app->cam, mapPoint(lay, GET_X_LPARAM(lp), GET_Y_LPARAM(lp))));
             }
             return 0;
         case WM_LBUTTONUP:
             if (app && app->dragMove) {
                 app->dragMove = false;
+                app->dragOnMinimap = false;
                 if (GetCapture() == hwnd) ReleaseCapture();
             }
             return 0;
         case WM_CAPTURECHANGED:
-            if (app) app->dragMove = false;
+            if (app) {
+                app->dragMove = false;
+                app->dragOnMinimap = false;
+            }
             return 0;
         case WM_MOUSEWHEEL:
             if (app && app->screen == Screen::Battle) {
@@ -700,6 +724,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_DESTROY:
             KillTimer(hwnd, kTimerId);
             stopBgm();
+            stopSe();
             if (app) {
                 saveSettings(app->settings);
                 if (app->displaySwitched) {

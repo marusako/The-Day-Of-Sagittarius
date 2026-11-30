@@ -272,8 +272,16 @@ std::string fleetName(const Fleet& f) {
     return r;
 }
 
-std::string statusLine(const Fleet& f) {
-    return fleetLabel(f.player, f.index) + " " + fleetName(f) + " / 残り " + std::to_string(f.ships) +
+std::string displayFleetName(const Fleet& f, const std::string& playerName) {
+    if (f.team != 0 || f.player != 1) return fleetName(f);
+    if (f.index >= 2) return playerName + "・分隊" + std::to_string(f.index - 1);
+    return playerName;
+}
+
+std::string statusLine(const Fleet& f) { return statusLine(f, fleetName(f)); }
+
+std::string statusLine(const Fleet& f, const std::string& displayName) {
+    return fleetLabel(f.player, f.index) + " " + displayName + " / 残り " + std::to_string(f.ships) +
            " 隻 / 速度 " + std::to_string(f.speedLevel) + " / ミサイル 誘導 / 残弾 " +
            std::to_string(f.missiles);
 }

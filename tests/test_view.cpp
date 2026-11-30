@@ -1322,3 +1322,34 @@ TEST(orderCannon_does_not_consume_missiles) {
     CHECK_EQ(F(b, 0).missiles, m);
     CHECK_EQ(aliveMissiles(b), 0);
 }
+
+// ---- 段階 18: displayFleetName / statusLine(f, displayName) ----
+
+TEST(view_displayFleetName_human_uses_player_name) {
+    CHECK_EQ(displayFleetName(mkFleet(0, 1, 1, 15000, 4, 30), "ナガト"), std::string("ナガト"));
+    CHECK_EQ(displayFleetName(mkFleet(0, 1, 2, 700, 4, 1), "ナガト"), std::string("ナガト・分隊1"));
+    CHECK_EQ(displayFleetName(mkFleet(0, 1, 4, 700, 4, 1), "ナガト"), std::string("ナガト・分隊3"));
+}
+
+TEST(view_displayFleetName_others_use_fleetName) {
+    Fleet ally = mkFleet(0, 2, 1, 15000, 4, 30);
+    CHECK_EQ(displayFleetName(ally, "ナガト"), fleetName(ally));
+    Fleet allySq = mkFleet(0, 2, 3, 700, 4, 1);
+    CHECK_EQ(displayFleetName(allySq, "ナガト"), fleetName(allySq));
+    Fleet enemy = mkFleet(1, 1, 1, 15000, 4, 30);
+    CHECK_EQ(displayFleetName(enemy, "ナガト"), fleetName(enemy));
+    Fleet enemySq = mkFleet(1, 1, 2, 700, 4, 1);
+    CHECK_EQ(displayFleetName(enemySq, "ナガト"), fleetName(enemySq));
+}
+
+TEST(view_statusLine_with_display_name) {
+    CHECK_EQ(statusLine(mkFleet(0, 1, 1, 15000, 4, 30), "ナガト"),
+             std::string("1-1 ナガト / 残り 15000 隻 / 速度 4 / ミサイル 誘導 / 残弾 30"));
+}
+
+TEST(view_statusLine_default_equals_fleetName_version) {
+    Fleet f = mkFleet(0, 2, 3, 700, 0, 1);
+    CHECK_EQ(statusLine(f), statusLine(f, fleetName(f)));
+    Fleet e = mkFleet(1, 1, 2, 123, 2, 7);
+    CHECK_EQ(statusLine(e), statusLine(e, fleetName(e)));
+}

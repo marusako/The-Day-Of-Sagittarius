@@ -56,3 +56,25 @@
 
 ### Windows 側（実機確認。テスト対象外）
 - `src/win/bgm.h/.cpp`: exe のフォルダの `bgm.wav` を読み、`parseWav` → `trimSilence(-40dB)` → `peakGain(約 -3dB)` → `makeLoopable(1.5 秒)` → 16bit にして winmm の `waveOut` でループ再生。音量は設定の `effectiveVolumePercent(マスター, BGM)`。対戦開始で再生、タイトルへ戻る・終了で停止。ファイルが無い・読めないときは何もしない。`.gitignore` に `bgm.wav`（音源はリポジトリ・配布物に入れない）
+
+## 段階 18: 仕上げ（艦隊名の表示・ミニマップのドラッグ・SE の仕組みと仮の効果音）
+
+### core の外から見える形
+- `view.h`
+  - `std::string displayFleetName(const Fleet& f, const std::string& playerName)`: `f.team == 0 && f.player == 1`（人間の艦隊）なら `playerName`（`index >= 2` のときは `playerName + "・分隊" + std::to_string(index - 1)`）、それ以外は従来の `fleetName(f)`
+  - `std::string statusLine(const Fleet& f, const std::string& displayName)`: 従来の `statusLine(f)` の `fleetName(f)` の部分を `displayName` に置き換えた文字列。`statusLine(f)` は `statusLine(f, fleetName(f))` と同じ結果
+- `sim.h`（namespace tdos）
+  - `enum class BattleEventType { MissileFired, CannonFired, Hit, Destroyed };`、`struct BattleEvent { BattleEventType type; int team; int fleetId; };`
+  - `std::vector<BattleEvent> Battle::takeEvents()`: 前回の `takeEvents` 以降に起きたイベントを発生順に返し、中身を空にする（`const` ではない）。イベントは snapshot に含めず、`fromSnapshot` で作った Battle は空から始まる
+  - 発生: `fireMissile` 成功で `MissileFired`（team=撃った側の team、fleetId=撃った艦隊）、`fireCannon` 成功で `CannonFired`（同じ）。`tick()` 中にミサイルまたは Shell が敵艦隊へ命中して隻数が減ったとき `Hit`（team=被弾側の team、fleetId=被弾した艦隊）。艦隊の隻数が 0 になって `alive=false` になったとき、その `Hit` の直後に `Destroyed`（team・fleetId は同じ）。失敗した発射・命中しなかった弾ではイベントは増えない。`splitSquadron`・`warpFleet`・`setDestination` ではイベントは増えない
+- 新規 `src/core/sound.h/.cpp`（namespace tdos）
+  - `enum class SoundId { MissileFired, CannonFired, Hit, Destroyed };`
+  - `SoundId soundForEvent(const BattleEvent& e)`: 種類の対応そのまま
+  - `int soundPriority(SoundId s)`: Destroyed > Hit > CannonFired > MissileFired（大きいほど優先。値は異なる整数）
+  - `std::vector<float> synthesizeSound(SoundId s, int sampleRate)`: モノラルの短い合成音（-1..1）。長さは MissileFired 0.12〜0.3 秒、CannonFired 0.1〜0.3 秒、Hit 0.1〜0.3 秒、Destroyed 0.3〜0.8 秒（sampleRate=22050 のとき）。ピークの絶対値は 0.1 以上 1.0 以下。先頭と末尾のサンプルの絶対値は 0.02 以下（クリックノイズを避ける）。同じ入力から同じ列が返る。`sampleRate <= 0` なら空
+  - `std::vector<unsigned char> makeWavBytes(const std::vector<float>& mono, int sampleRate, int volumePercent)`: 16bit PCM モノラルの WAV バイト列（44 バイトのヘッダー＋データ）。サンプルに `volumePercent/100`（0..100 に丸める）を掛け、-32767..32767 に丸める。`parseWav` で読み戻せる（`channels=1`、`sampleRate` 一致、サンプル数一致、値は誤差 1e-3 以内で `mono × volume/100`）
+
+### Windows 側（実機確認。テスト対象外）
+- 艦隊名: 左上の情報行・STATUS・CONDITION の艦隊名を `displayFleetName(f, settings.fleetName)` に置き換える（人間の艦隊だけ設定の艦隊名になる）
+- ミニマップのドラッグ: ミニマップを左ボタンで押したまま動かすと、押している間の位置へ移動先が追従する（ミニマップの外へ出ても `minimapToWorld` のクランプで内側に収まる）。マップ上の長押しと同じ仕組み
+- SE: 毎 tick のあとで `takeEvents()` を取り出し、そのフレームの中で `soundPriority` が最大のものを `PlaySoundW`（`SND_MEMORY | SND_ASYNC | SND_NODEFAULT`）で鳴らす（`synthesizeSound(id, 22050)` → `makeWavBytes(音量 = effectiveVolumePercent(master, se))`。音量 0 なら鳴らさない）。一時停止中・戦闘外は鳴らさない。合成した WAV はメモリに保持して鳴らし終えるまで解放しない（SND_ASYNC のため、最後に鳴らした分を static に持つ）。最初の 1 回は仮の音で、のちに差し替える

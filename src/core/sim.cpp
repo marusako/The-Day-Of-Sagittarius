@@ -106,6 +106,7 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
     out.shells_ = s.shells;
     out.tickCount_ = s.tickCount;
     out.winner_ = s.winner;
+    out.events_.clear();
     return true;
 }
 
@@ -139,6 +140,17 @@ void Battle::moveFleets() {
     }
 }
 
+void Battle::recordHit(const Fleet& f) {
+    events_.push_back(BattleEvent{BattleEventType::Hit, f.team, f.id});
+    if (!f.alive) events_.push_back(BattleEvent{BattleEventType::Destroyed, f.team, f.id});
+}
+
+std::vector<BattleEvent> Battle::takeEvents() {
+    std::vector<BattleEvent> r;
+    r.swap(events_);
+    return r;
+}
+
 void Battle::moveMissiles() {
     const double step = kMissileSpeed / kTicksPerSec;
     for (Missile& m : missiles_) {
@@ -157,6 +169,7 @@ void Battle::moveMissiles() {
                 t.ships = 0;
                 t.alive = false;
             }
+            recordHit(t);
         } else {
             m.pos.x += (t.pos.x - m.pos.x) / d * step;
             m.pos.y += (t.pos.y - m.pos.y) / d * step;
@@ -191,6 +204,7 @@ void Battle::moveShells() {
                 hit->ships = 0;
                 hit->alive = false;
             }
+            recordHit(*hit);
         } else if (sh.travelled >= kShellRange) {
             sh.alive = false;
         }
@@ -267,6 +281,7 @@ bool Battle::fireMissile(int fleetId, int targetFleetId) {
     --me.missiles;
     me.missileCooldown = std::max(0, config_.missileIntervalTicks);
     missiles_.push_back(Missile{me.team, me.pos, targetFleetId, true});
+    events_.push_back(BattleEvent{BattleEventType::MissileFired, me.team, fleetId});
     return true;
 }
 
@@ -280,6 +295,7 @@ bool Battle::fireCannon(int fleetId, int targetFleetId) {
     Vec2 dir = d > 0.0 ? Vec2{(t.pos.x - me.pos.x) / d, (t.pos.y - me.pos.y) / d} : Vec2{0.0, -1.0};
     me.cannonCooldown = kCannonIntervalTicks;
     shells_.push_back(Shell{me.team, me.pos, dir, 0.0, true});
+    events_.push_back(BattleEvent{BattleEventType::CannonFired, me.team, fleetId});
     return true;
 }
 

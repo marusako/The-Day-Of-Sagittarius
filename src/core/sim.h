@@ -43,6 +43,15 @@ struct Shell {
     bool alive;
 };
 
+enum class BattleEventType { MissileFired, CannonFired, Hit, Destroyed };
+
+// 戦闘中に起きた出来事（効果音などの通知用。snapshot には含めない）。
+struct BattleEvent {
+    BattleEventType type;
+    int team;     // 発射は撃った側、Hit/Destroyed は被弾側の team
+    int fleetId;  // 同上の艦隊
+};
+
 struct BattleConfig {
     int playersPerTeam = 1;
     StatusAllocation allocation[2] = {{34, 33, 33}, {34, 33, 33}};
@@ -75,6 +84,9 @@ public:
     explicit Battle(const BattleConfig& config);
 
     void tick();
+
+    // 前回の takeEvents 以降のイベントを発生順に返し、中身を空にする。
+    std::vector<BattleEvent> takeEvents();
 
     const std::vector<Fleet>& fleets() const { return fleets_; }
     const std::vector<Missile>& missiles() const { return missiles_; }
@@ -109,6 +121,7 @@ private:
     void moveMissiles();
     void moveShells();
     void judge();
+    void recordHit(const Fleet& f);
 
     BattleConfig config_;
     std::vector<Fleet> fleets_;
@@ -116,6 +129,7 @@ private:
     std::vector<Shell> shells_;
     int tickCount_ = 0;
     int winner_ = -1;
+    std::vector<BattleEvent> events_;
 };
 
 }  // namespace tdos
