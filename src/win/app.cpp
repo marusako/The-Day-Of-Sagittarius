@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <memory>
 
+#include "core/save.h"
 #include "core/version.h"
+#include "save_io.h"
 
 namespace tdos {
 namespace win {
@@ -342,6 +344,63 @@ void startBattle(HWND hwnd, App& app) {
     centerOnSelected(app);
 }
 
+void saveGame(HWND hwnd, const App& app) {
+    if (app.screen != Screen::Battle) {
+        MessageBoxW(hwnd, L"対戦中のみ保存できます", kTitle, MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    if (saveFileExists() &&
+        MessageBoxW(hwnd, L"既にセーブデータがあります。上書きしますか？", kTitle, MB_OKCANCEL | MB_ICONQUESTION) != IDOK)
+        return;
+    SaveData d;
+    d.setup = app.setup;
+    d.battle = app.battle.snapshot();
+    d.selectedFleetId = app.selected;
+    d.lastSquadronId = app.lastSquadronId;
+    d.cameraCenter = app.cam.center;
+    d.cameraLocked = app.lockMain;
+    if (writeSaveFile(serializeSave(d)))
+        MessageBoxW(hwnd, L"セーブしました", kTitle, MB_OK | MB_ICONINFORMATION);
+    else
+        MessageBoxW(hwnd, L"セーブデータを書き込めませんでした", kTitle, MB_OK | MB_ICONERROR);
+}
+
+void loadGame(HWND hwnd, App& app) {
+    if (!saveFileExists()) {
+        MessageBoxW(hwnd, L"セーブデータがありません", kTitle, MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    if (MessageBoxW(hwnd, L"セーブデータを読み込んで対戦を再開しますか？（今の画面の内容は失われます）", kTitle,
+                    MB_OKCANCEL | MB_ICONQUESTION) != IDOK)
+        return;
+    std::string text;
+    if (!readSaveFile(text)) {
+        MessageBoxW(hwnd, L"セーブデータを読み込めませんでした", kTitle, MB_OK | MB_ICONERROR);
+        return;
+    }
+    SaveData d;
+    std::string error;
+    Battle restored{BattleConfig()};
+    if (!parseSave(text, d, &error) || !Battle::fromSnapshot(d.battle, restored)) {
+        std::wstring msg = L"セーブデータが壊れているため読み込めませんでした。\n" + widen(error);
+        MessageBoxW(hwnd, msg.c_str(), kTitle, MB_OK | MB_ICONERROR);
+        return;
+    }
+    app.setup = d.setup;
+    app.config = d.battle.config;
+    app.battle = restored;
+    app.ai = std::make_unique<AiRunner>(app.setup);
+    app.selected = d.selectedFleetId;
+    app.lastSquadronId = d.lastSquadronId;
+    app.lockMain = d.cameraLocked;
+    app.notice.clear();
+    app.noticeTicks = 0;
+    app.cam.center = d.cameraCenter;
+    showScreen(hwnd, app, Screen::Battle);
+    syncCamera(hwnd, app);
+    fixSelection(app);
+}
+
 void onCommand(HWND hwnd, App& app, WPARAM wp, LPARAM lp) {
     int id = static_cast<int>(LOWORD(wp));
     int code = static_cast<int>(HIWORD(wp));
@@ -369,8 +428,10 @@ void onCommand(HWND hwnd, App& app, WPARAM wp, LPARAM lp) {
             displaySettings(hwnd, app);
             return;
         case kMenuSave:
+            saveGame(hwnd, app);
+            return;
         case kMenuLoad:
-            MessageBoxW(hwnd, L"準備中です", kTitle, MB_OK | MB_ICONINFORMATION);
+            loadGame(hwnd, app);
             return;
         case kMenuAbout: {
             std::wstring t = widen(kGameTitle) + L"\nバージョン " + widen(kVersionString) +

@@ -55,6 +55,47 @@ Battle::Battle(const BattleConfig& config) : config_(config) {
     }
 }
 
+BattleSnapshot Battle::snapshot() const {
+    BattleSnapshot s;
+    s.config = config_;
+    s.fleets = fleets_;
+    s.missiles = missiles_;
+    s.tickCount = tickCount_;
+    s.winner = winner_;
+    return s;
+}
+
+bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
+    const int n = s.config.playersPerTeam;
+    if (n != 1 && n != 3 && n != 5) return false;
+    for (const StatusAllocation& a : s.config.allocation)
+        if (!isValidAllocation(a)) return false;
+    if (s.fleets.empty() || s.tickCount < 0 || s.winner < -1 || s.winner > 1) return false;
+    const int count = static_cast<int>(s.fleets.size());
+    for (int i = 0; i < count; ++i) {
+        const Fleet& f = s.fleets[static_cast<size_t>(i)];
+        if (f.id != i || (f.team != 0 && f.team != 1)) return false;
+        if (f.player < 1 || f.player > n || f.index < 1) return false;
+        if (f.ships < 0 || f.ships > kFleetShips) return false;
+        if (f.speedLevel < kMinSpeed || f.speedLevel > kMaxSpeed || f.missiles < 0) return false;
+        if (f.alive && f.ships == 0) return false;
+        if (!std::isfinite(f.pos.x) || !std::isfinite(f.pos.y) || !std::isfinite(f.dest.x) ||
+            !std::isfinite(f.dest.y))
+            return false;
+    }
+    for (const Missile& m : s.missiles) {
+        if (m.team != 0 && m.team != 1) return false;
+        if (m.targetFleetId < 0 || m.targetFleetId >= count) return false;
+        if (!std::isfinite(m.pos.x) || !std::isfinite(m.pos.y)) return false;
+    }
+    out.config_ = s.config;
+    out.fleets_ = s.fleets;
+    out.missiles_ = s.missiles;
+    out.tickCount_ = s.tickCount;
+    out.winner_ = s.winner;
+    return true;
+}
+
 void Battle::tick() {
     if (winner_ != -1) return;
     ++tickCount_;

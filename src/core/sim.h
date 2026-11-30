@@ -46,6 +46,15 @@ int initialMissiles(int ships);
 // 速度レベル（0..4 に丸める）ごとの索敵半径。遅いほど広い。
 double searchRadiusFor(int speedLevel);
 
+// セーブ・ロード用の、戦闘の全状態の写し。
+struct BattleSnapshot {
+    BattleConfig config;
+    std::vector<Fleet> fleets;
+    std::vector<Missile> missiles;
+    int tickCount = 0;
+    int winner = -1;
+};
+
 class Battle {
 public:
     explicit Battle(const BattleConfig& config);
@@ -63,6 +72,10 @@ public:
     int nearestVisibleEnemy(int fleetId) const;
     bool fireMissile(int fleetId, int targetFleetId);
     bool splitSquadron(int fleetId, int shipsEach, int count);
+
+    BattleSnapshot snapshot() const;
+    // 検証に通れば out を置き換えて true。通らなければ false で out は変えない。
+    static bool fromSnapshot(const BattleSnapshot& s, Battle& out);
 
     // -1=継続中、0/1=勝った team。同時に負けたら 0。
     int winner() const { return winner_; }

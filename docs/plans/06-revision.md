@@ -56,3 +56,19 @@
 - 描画: 全面を黒で塗り、Viewport の中にだけ今の画面（タイトル・出撃前設定・戦闘）を描く。レイアウト計算は新規 `src/win/layout.h/.cpp` に集約（Viewport の幅・高さを基準に右列やミニマップの矩形を返す。右列の幅は Viewport 幅の約 27%）
 - マウス座標は Viewport へ変換。黒帯上のクリックは無視。タイトル・出撃前設定の子コントロールも Viewport 基準で配置し、WM_SIZE で再配置
 - ウィンドウ→ディスプレイ設定: ダイアログ（「ウィンドウの比率を 4:3 に固定」チェック、サイズのプリセット選択）。固定 ON のときは WM_SIZING でウィンドウを 4:3 に保つ。OFF（既定）は自由に変えられ、余りは黒。設定は tdos_settings.txt に保存し起動時に復元
+
+## 段階 10: セーブ / ロード（1 枠）
+
+### core の外から見える形
+- sim.h: `struct BattleSnapshot { BattleConfig config; std::vector<Fleet> fleets; std::vector<Missile> missiles; int tickCount; int winner; };`、`BattleSnapshot Battle::snapshot() const`、`static bool Battle::fromSnapshot(const BattleSnapshot&, Battle& out)`（検証に通れば out を置き換えて true。通らなければ false で out は変えない）。`Battle` は引数なしの構築ができないので、out は構築済みの Battle（`Battle(BattleConfig())` など）を渡す
+- fromSnapshot の検証（false にする項目）: fleets が空、`fleets[i].id != i`、team が 0/1 以外、player が 1 未満または playersPerTeam 超過、index が 1 未満、ships が負または 15000 超、speedLevel が 0..4 以外、fleet.missiles が負、alive なのに ships が 0、pos/dest が NaN・無限大、ミサイルの team が 0/1 以外、ミサイルの目標 id が範囲外、ミサイル位置が NaN・無限大、winner が -1..1 以外、tickCount が負、playersPerTeam が 1/3/5 以外、配分（StatusAllocation）の合計が 100 でない・負がある。地図外の座標、fleets の総数、ミサイルの発射元と目標の team の関係、winner と全滅の整合は検証しない（受け入れる）
+- 往復の性質: `Battle a(cfg); tick/命令; auto s = a.snapshot(); Battle b{BattleConfig()}; Battle::fromSnapshot(s, b);` のあと、a と b に同じ回数 `tick()` を進めても、全艦隊・全ミサイル・tickCount・winner が完全に一致する
+- 新規 `src/core/save.h/.cpp`（namespace tdos）:
+  - `struct SaveData { SetupConfig setup; BattleSnapshot battle; int selectedFleetId; int lastSquadronId; Vec2 cameraCenter; bool cameraLocked; };`
+  - `std::string serializeSave(const SaveData&)`: 先頭行は `TDOS-SAVE 1`。実数は `%.17g` で完全に往復。不正な値でもそのまま書き出す（拒否しない）。同じ入力からは常に同じ文字列。形式の中身は自由だが、先頭行の後ろは `名前 値` 形式で、各行の最後の語が値、終端の印（`END` 行）を持つ
+  - `bool parseSave(const std::string& text, SaveData& out, std::string* error)`: 成功で true（out を置き換え）。失敗（先頭行が違う・版数違い・空・欠けた項目・数値でない値・途中で切れた入力・fromSnapshot の検証に通らない内容）は false で out は変えず、error が非 null なら理由（日本語・非空）を入れる
+  - setup（SetupConfig）・selectedFleetId・lastSquadronId・cameraCenter・cameraLocked も往復で完全に一致する。selectedFleetId・lastSquadronId は -1 以上の整数なら受け入れ（範囲の検証はしない）
+  - 改行コードが `\r\n` でも読める。末尾に余分な空行があっても読める。15000 隻の艦隊・数千のミサイルがあっても往復できる
+
+### Windows 側（実機確認）
+- 保存先は実行ファイルのフォルダの `tdos_save.dat`（1 枠）。メニュー 保存→セーブ: offline 対戦中のみ有効、既にあれば上書き確認。保存→ロード: ファイルがあれば有効、確認してから、どの画面からでも対戦に入る（出撃前設定の setup も復元）。壊れたファイルはメッセージを出して無視。CPU（AI）は復元後も動く（AiRunner は作り直し）。視点・選択・視点固定も復元
