@@ -18,12 +18,6 @@ RECT makeRect(int l, int t, int r, int b) {
 
 }  // namespace
 
-Viewport viewportOf(HWND hwnd) {
-    RECT rc;
-    GetClientRect(hwnd, &rc);
-    return fitViewport(static_cast<int>(rc.right - rc.left), static_cast<int>(rc.bottom - rc.top));
-}
-
 SetupFrames setupFrames(int vpW, int vpH) {
     const int ox = std::max(0, (vpW - kSetupW) / 2);
     const int oy = std::max(0, (vpH - kSetupH) / 2);
@@ -35,7 +29,7 @@ SetupFrames setupFrames(int vpW, int vpH) {
 
 Layout computeLayout(int vpW, int vpH) {
     Layout lay;
-    // 右列は Viewport 幅の約 27%（小さすぎる場合の下限あり）。
+    // 右列は 画面幅の約 27%（小さすぎる場合の下限あり）。
     int panelW = std::min(std::max(vpW * 27 / 100, 180), std::max(0, vpW - 100));
     int mapRight = vpW - panelW;
     int px = mapRight;

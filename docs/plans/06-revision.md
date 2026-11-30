@@ -72,3 +72,20 @@
 
 ### Windows 側（実機確認）
 - 保存先は実行ファイルのフォルダの `tdos_save.dat`（1 枠）。メニュー 保存→セーブ: offline 対戦中のみ有効、既にあれば上書き確認。保存→ロード: ファイルがあれば有効、確認してから、どの画面からでも対戦に入る（出撃前設定の setup も復元）。壊れたファイルはメッセージを出して無視。CPU（AI）は復元後も動く（AiRunner は作り直し）。視点・選択・視点固定も復元
+
+## 段階 12: 出撃前画面の残像・欠けの修正
+
+Windows 側のみ（テストなし）。`WS_CLIPCHILDREN` と `BS_GROUPBOX` の組み合わせで枠の内側が塗られず前の画面が残る問題を、枠と見出しの自前描画（`drawSetupFrames`）で直した。実機確認。
+
+## 段階 13: ウィンドウ方式の作り直し（固定 800×600・フルスクリーン）
+
+### core の外から見える形
+- `src/core/view.h`（namespace tdos）に `inline constexpr int kGameScreenWidth = 800;` と `inline constexpr int kGameScreenHeight = 600;`（4:3。`kGameScreenWidth * 3 == kGameScreenHeight * 4`）
+- 段階 9 の `Viewport`、`fitViewport`、`heightFor43`、`widthFor43`、`viewportContains`、`clientToViewport` は削除（テストも削除）
+- `Settings`（settings.h）: `lockAspect`・`windowWidth`・`windowHeight` を削除し、`bool fullscreen`（既定 false）を追加
+- `serializeSettings` は `display.fullscreen=0/1` の行を出す。`parseSettings` は `display.fullscreen` の値が `0`/`1` 以外・数値でないときは無視（既定のまま）。古い `display.lockAspect` / `display.width` / `display.height` の行は読んでも無視（他の設定に影響しない）。`format=2` かどうかに関係なく読む
+- 往復（serialize → parse）で `fullscreen` が一致する
+
+### Windows 側（実機確認）
+- 標準ウィンドウ: クライアント領域が常に 800×600、サイズ変更・最大化なし。上帯メニューの「設定」「ウィンドウ」はクリックで直接ダイアログ（ドロップダウンなし）
+- フルスクリーン: 表示解像度を 800×600 に切り替え（失敗したら標準ウィンドウのまま）。画面上端にカーソルを合わせると重ね表示のメニューバー。Alt+Tab で解像度を戻し、復帰で再切り替え。終了時は必ず解像度を戻す

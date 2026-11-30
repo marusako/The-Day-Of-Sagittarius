@@ -7,7 +7,9 @@
 
 #include "core/save.h"
 #include "core/version.h"
+#include "display_mode.h"
 #include "save_io.h"
+#include "topbar.h"
 
 namespace tdos {
 namespace win {
@@ -24,24 +26,17 @@ constexpr int kNoticeTicks = 90;
 HMENU createMainMenu() {
     HMENU bar = CreateMenu();
     HMENU menu = CreatePopupMenu();
-    HMENU settings = CreatePopupMenu();
-    HMENU window = CreatePopupMenu();
     HMENU save = CreatePopupMenu();
     HMENU help = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, kMenuTitle, L"タイトル(&T)");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kMenuExit, L"終了(&X)");
-    AppendMenuW(settings, MF_STRING, kMenuKeys, L"キー配置(&K)...");
-    AppendMenuW(settings, MF_STRING, kMenuVolume, L"音量(&V)...");
-    AppendMenuW(settings, MF_STRING, kMenuOther, L"その他(&O)...");
-    AppendMenuW(settings, MF_STRING, kMenuCredits, L"クレジット(&C)...");
-    AppendMenuW(window, MF_STRING, kMenuDisplay, L"ディスプレイ設定(&D)...");
     AppendMenuW(save, MF_STRING, kMenuSave, L"セーブ(&S)");
     AppendMenuW(save, MF_STRING, kMenuLoad, L"ロード(&L)");
     AppendMenuW(help, MF_STRING, kMenuAbout, L"バージョン情報(&A)...");
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(menu), L"メニュー(&M)");
-    AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(settings), L"設定(&E)");
-    AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(window), L"ウィンドウ(&W)");
+    AppendMenuW(bar, MF_STRING, kMenuSettings, L"設定(&E)");     // 直接ダイアログを開く
+    AppendMenuW(bar, MF_STRING, kMenuDisplay, L"ウィンドウ(&W)");  // 直接ダイアログを開く
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(save), L"保存(&S)");
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(help), L"ヘルプ(&H)");
     return bar;
@@ -49,88 +44,70 @@ HMENU createMainMenu() {
 
 App* appOf(HWND hwnd) { return reinterpret_cast<App*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA)); }
 
-void clientSize(HWND hwnd, int& w, int& h) {
-    RECT rc;
-    GetClientRect(hwnd, &rc);
-    w = rc.right - rc.left;
-    h = rc.bottom - rc.top;
-}
-
-void syncCamera(HWND hwnd, App& app) {
-    Viewport vp = viewportOf(hwnd);
-    Layout lay = computeLayout(vp.w, vp.h);
+void syncCamera(App& app) {
+    Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
     app.cam.viewW = std::max(1, static_cast<int>(lay.map.right - lay.map.left));
     app.cam.viewH = std::max(1, static_cast<int>(lay.map.bottom - lay.map.top));
 }
 
-// クライアント領域を cw x ch にするウィンドウ全体の大きさ（枠・メニューを含む）。
-void windowSizeForClient(HWND hwnd, int cw, int ch, int& outW, int& outH) {
-    RECT rc = {0, 0, cw, ch};
-    DWORD style = static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_STYLE));
-    DWORD exStyle = static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
-    AdjustWindowRectEx(&rc, style, GetMenu(hwnd) != nullptr, exStyle);
-    outW = static_cast<int>(rc.right - rc.left);
-    outH = static_cast<int>(rc.bottom - rc.top);
+// フルスクリーンへ（on）または標準ウィンドウへ（!on）。成功したら true。
+// フルスクリーンにできなかったときは、メッセージを出して標準ウィンドウのままにする。
+bool setFullscreen(HWND hwnd, App& app, bool on) {
+    app.switching = true;
+    bool ok = true;
+    if (on) {
+        SetMenu(hwnd, nullptr);  // フルスクリーン中は上帯を付けない
+        if (enterFullscreen(hwnd)) {
+            app.displaySwitched = true;
+            setTopbarEnabled(app.topbar, true);
+        } else {
+            SetMenu(hwnd, app.mainMenu);
+            placeWindowed(hwnd);
+            ok = false;
+        }
+    } else {
+        setTopbarEnabled(app.topbar, false);
+        SetMenu(hwnd, app.mainMenu);
+        leaveFullscreen(hwnd);
+        app.displaySwitched = false;
+    }
+    app.switching = false;
+    if (!ok) {
+        MessageBoxW(hwnd, L"フルスクリーンに切り替えられませんでした。標準ウィンドウのまま続けます。", kTitle,
+                    MB_OK | MB_ICONWARNING);
+    }
+    return ok;
 }
 
-int presetIndexFor(int cw, int ch) {
-    for (int i = 0; i < kDisplayPresetCount; ++i)
-        if (kDisplayPresets[i][0] == cw && kDisplayPresets[i][1] == ch) return i;
-    return -1;
-}
-
-// ディスプレイ設定ダイアログ。OK なら固定フラグとサイズを反映して保存する。
-void displaySettings(HWND hwnd, App& app) {
-    int cw = 0;
-    int ch = 0;
-    clientSize(hwnd, cw, ch);
-    bool lock = app.settings.lockAspect;
-    int preset = presetIndexFor(cw, ch);
-    if (!showDisplayDialog(hwnd, lock, preset)) return;
-    app.settings.lockAspect = lock;
-    int newW = cw;
-    int newH = ch;
-    bool resize = false;
-    if (preset >= 0 && preset < kDisplayPresetCount) {
-        newW = kDisplayPresets[preset][0];
-        newH = kDisplayPresets[preset][1];
-        resize = true;
-    } else if (lock) {
-        newH = heightFor43(cw);  // 固定を入れたら、今の幅で 4:3 にそろえる
-        resize = newH > 0 && newH != ch;
-    }
-    if (resize) {
-        if (IsZoomed(hwnd)) ShowWindow(hwnd, SW_RESTORE);
-        int ww = 0;
-        int wh = 0;
-        windowSizeForClient(hwnd, newW, newH, ww, wh);
-        SetWindowPos(hwnd, nullptr, 0, 0, ww, wh, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-    }
-    if (!IsZoomed(hwnd) && !IsIconic(hwnd)) {
-        clientSize(hwnd, cw, ch);
-        app.settings.windowWidth = cw;
-        app.settings.windowHeight = ch;
+// 「ウィンドウ」ダイアログ。OK なら方式を切り替えて保存する。
+void windowSettings(HWND hwnd, App& app) {
+    bool fullscreen = app.settings.fullscreen;
+    if (!showDisplayDialog(hwnd, fullscreen)) return;
+    if (fullscreen != app.settings.fullscreen) {
+        app.settings.fullscreen = fullscreen && setFullscreen(hwnd, app, true);
+        if (!fullscreen) setFullscreen(hwnd, app, false);
+        InvalidateRect(hwnd, nullptr, TRUE);
     }
     saveSettings(app.settings);
 }
 
-// lockAspect のとき、ドラッグ中の矩形（ウィンドウ全体）をクライアント領域が 4:3 になるよう直す。
-void keepAspectWhileSizing(HWND hwnd, WPARAM edge, RECT& r) {
-    int extraW = 0;
-    int extraH = 0;
-    windowSizeForClient(hwnd, 0, 0, extraW, extraH);
-    int cw = std::max(0, static_cast<int>(r.right - r.left) - extraW);
-    int ch = std::max(0, static_cast<int>(r.bottom - r.top) - extraH);
-    if (edge == WMSZ_TOP || edge == WMSZ_BOTTOM) {
-        // 高さが主。幅を合わせる（左端は動かさない）。
-        r.right = r.left + widthFor43(ch) + extraW;
-    } else {
-        // 幅が主。高さを合わせる（上の角をつかんでいるときは上端を動かす）。
-        int newH = heightFor43(cw) + extraH;
-        if (edge == WMSZ_TOPLEFT || edge == WMSZ_TOPRIGHT)
-            r.top = r.bottom - newH;
-        else
-            r.bottom = r.top + newH;
+// 別のアプリへ切り替わったとき（active が false）は解像度を戻して最小化し、戻ってきたら再度切り替える。
+void onActivateApp(HWND hwnd, App& app, bool active) {
+    if (app.switching || !app.settings.fullscreen) return;
+    if (!active) {
+        if (!app.displaySwitched) return;
+        app.switching = true;
+        setTopbarEnabled(app.topbar, false);
+        leaveFullscreen(hwnd);
+        app.displaySwitched = false;
+        ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
+        app.switching = false;
+    } else if (!app.displaySwitched) {
+        ShowWindow(hwnd, SW_RESTORE);
+        if (!setFullscreen(hwnd, app, true)) {
+            app.settings.fullscreen = false;
+            saveSettings(app.settings);
+        }
     }
 }
 
@@ -341,7 +318,7 @@ void startBattle(HWND hwnd, App& app) {
     app.cam.center = Vec2{kMapWidth / 2.0, kMapHeight / 2.0};
     app.cam.zoom = kDefaultZoom;
     showScreen(hwnd, app, Screen::Battle);
-    syncCamera(hwnd, app);
+    syncCamera(app);
     centerOnSelected(app);
 }
 
@@ -398,7 +375,7 @@ void loadGame(HWND hwnd, App& app) {
     app.noticeTicks = 0;
     app.cam.center = d.cameraCenter;
     showScreen(hwnd, app, Screen::Battle);
-    syncCamera(hwnd, app);
+    syncCamera(app);
     fixSelection(app);
 }
 
@@ -419,14 +396,11 @@ void onCommand(HWND hwnd, App& app, WPARAM wp, LPARAM lp) {
             }
             if (app.screen != Screen::Title) showScreen(hwnd, app, Screen::Title);
             return;
-        case kMenuKeys:
-        case kMenuVolume:
-        case kMenuOther:
-        case kMenuCredits:
-            showSettingsDialog(hwnd, app.settings, id - kMenuKeys);
+        case kMenuSettings:
+            showSettingsDialog(hwnd, app.settings);
             return;
         case kMenuDisplay:
-            displaySettings(hwnd, app);
+            windowSettings(hwnd, app);
             return;
         case kMenuSave:
             saveGame(hwnd, app);
@@ -455,45 +429,27 @@ void onCommand(HWND hwnd, App& app, WPARAM wp, LPARAM lp) {
     if (app.screen == Screen::Setup) handleSetupCommand(app, id, code, src);
 }
 
-void fillBlack(HDC dc, int l, int t, int r, int b) {
-    if (r <= l || b <= t) return;
-    RECT rc = {l, t, r, b};
-    FillRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
-}
-
 void onPaint(HWND hwnd, App& app) {
     PAINTSTRUCT ps;
     HDC dc = BeginPaint(hwnd, &ps);
-    int w = 0;
-    int h = 0;
-    clientSize(hwnd, w, h);
-    Viewport vp = fitViewport(w, h);
-    // Viewport の外（黒帯）。
-    if (vp.w <= 0 || vp.h <= 0) {
-        fillBlack(dc, 0, 0, w, h);
+    const int w = kGameScreenWidth;
+    const int h = kGameScreenHeight;
+    // 同じ大きさのバッファに描いて、まとめて転送する。
+    HDC mem = CreateCompatibleDC(dc);
+    HBITMAP bmp = CreateCompatibleBitmap(dc, w, h);
+    HGDIOBJ oldBmp = SelectObject(mem, bmp);
+    if (app.screen == Screen::Battle) {
+        renderBattle(mem, app, computeLayout(w, h), w, h);
     } else {
-        fillBlack(dc, 0, 0, vp.x, h);
-        fillBlack(dc, vp.x + vp.w, 0, w, h);
-        fillBlack(dc, vp.x, 0, vp.x + vp.w, vp.y);
-        fillBlack(dc, vp.x, vp.y + vp.h, vp.x + vp.w, h);
-
-        // Viewport と同じ大きさのバッファに描いて、Viewport の位置へ転送する。
-        HDC mem = CreateCompatibleDC(dc);
-        HBITMAP bmp = CreateCompatibleBitmap(dc, vp.w, vp.h);
-        HGDIOBJ oldBmp = SelectObject(mem, bmp);
-        if (app.screen == Screen::Battle) {
-            renderBattle(mem, app, computeLayout(vp.w, vp.h), vp.w, vp.h);
-        } else {
-            RECT all = {0, 0, vp.w, vp.h};
-            FillRect(mem, &all, GetSysColorBrush(COLOR_BTNFACE));
-            if (app.screen == Screen::Title) drawTitle(mem, app, vp.w, vp.h);
-            if (app.screen == Screen::Setup) drawSetupFrames(mem, app, vp.w, vp.h);
-        }
-        BitBlt(dc, vp.x, vp.y, vp.w, vp.h, mem, 0, 0, SRCCOPY);
-        SelectObject(mem, oldBmp);
-        DeleteObject(bmp);
-        DeleteDC(mem);
+        RECT all = {0, 0, w, h};
+        FillRect(mem, &all, GetSysColorBrush(COLOR_BTNFACE));
+        if (app.screen == Screen::Title) drawTitle(mem, app, w, h);
+        if (app.screen == Screen::Setup) drawSetupFrames(mem, app, w, h);
     }
+    BitBlt(dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(mem);
     EndPaint(hwnd, &ps);
 }
 
@@ -517,28 +473,9 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SetTimer(hwnd, kTimerId, kTimerMs, nullptr);
             return 0;
         }
-        case WM_SIZE:
-            if (app) {
-                syncCamera(hwnd, *app);
-                if (wp == SIZE_RESTORED) {  // 最大化・最小化中は保存する大きさを変えない
-                    int cw = 0;
-                    int ch = 0;
-                    clientSize(hwnd, cw, ch);
-                    if (cw > 0 && ch > 0) {
-                        app->settings.windowWidth = cw;
-                        app->settings.windowHeight = ch;
-                    }
-                }
-                if (app->screen != Screen::Battle && static_cast<int>(wp) != SIZE_MINIMIZED) showScreen(hwnd, *app, app->screen);
-                InvalidateRect(hwnd, nullptr, FALSE);
-            }
+        case WM_ACTIVATEAPP:
+            if (app) onActivateApp(hwnd, *app, wp != FALSE);
             return 0;
-        case WM_SIZING:
-            if (app && app->settings.lockAspect) {
-                keepAspectWhileSizing(hwnd, wp, *reinterpret_cast<RECT*>(lp));
-                return TRUE;
-            }
-            break;
         case WM_TIMER:
             if (app && wp == kTimerId && app->screen == Screen::Battle) {
                 if (app->ai && app->battle.winner() == -1) app->ai->update(app->battle);
@@ -557,7 +494,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_BTNFACE));
         }
         case WM_ERASEBKGND:
-            if (app) return 1;  // 全面を WM_PAINT で塗る（Viewport の外は黒）
+            if (app) return 1;  // 全面を WM_PAINT で塗る
             break;
         case WM_PAINT:
             if (app) {
@@ -567,18 +504,13 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         case WM_LBUTTONDOWN:
             if (app && app->screen == Screen::Battle) {
-                Viewport vp = viewportOf(hwnd);
-                int cx = GET_X_LPARAM(lp);
-                int cy = GET_Y_LPARAM(lp);
-                if (!viewportContains(vp, cx, cy)) return 0;  // 黒帯は無視
-                Vec2 p = clientToViewport(vp, cx, cy);
-                onLeftClick(*app, computeLayout(vp.w, vp.h), static_cast<int>(p.x), static_cast<int>(p.y));
+                onLeftClick(*app, computeLayout(kGameScreenWidth, kGameScreenHeight), GET_X_LPARAM(lp),
+                            GET_Y_LPARAM(lp));
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;
         case WM_RBUTTONDOWN:
             if (app && app->screen == Screen::Setup) {
-                if (!viewportContains(viewportOf(hwnd), GET_X_LPARAM(lp), GET_Y_LPARAM(lp))) return 0;  // 黒帯は無視
                 showScreen(hwnd, *app, Screen::Title);  // 一つ前の画面へ
                 return 0;
             }
@@ -599,7 +531,12 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_DESTROY:
             KillTimer(hwnd, kTimerId);
             if (app) {
-                saveSettings(app->settings);  // 最後に通常状態だったクライアントサイズを含む
+                saveSettings(app->settings);
+                if (app->displaySwitched) {
+                    leaveFullscreen(hwnd);  // 終了時は必ず解像度を戻す
+                    app->displaySwitched = false;
+                }
+                if (!GetMenu(hwnd) && app->mainMenu) DestroyMenu(app->mainMenu);  // 外れているメニューは自分で壊す
                 if (app->font) DeleteObject(app->font);
                 if (app->midFont) DeleteObject(app->midFont);
                 if (app->bigFont) DeleteObject(app->bigFont);
@@ -655,17 +592,16 @@ int runApp(HINSTANCE inst, int showCmd) {
     wc.lpszClassName = kClassName;
     if (!RegisterClassExW(&wc)) return 1;
 
-    // 設定のクライアントサイズから、枠・メニューを含むウィンドウの大きさを求める。
-    const DWORD style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
-    int cw = app.settings.windowWidth;
-    int ch = app.settings.windowHeight;
-    if (app.settings.lockAspect) ch = heightFor43(cw);
-    RECT wr = {0, 0, cw, ch};
-    AdjustWindowRectEx(&wr, style, TRUE, 0);
-    HWND hwnd = CreateWindowExW(0, kClassName, kTitle, style, CW_USEDEFAULT, CW_USEDEFAULT,
-                                static_cast<int>(wr.right - wr.left), static_cast<int>(wr.bottom - wr.top), nullptr,
-                                createMainMenu(), inst, &app);
+    app.mainMenu = createMainMenu();
+    HWND hwnd = CreateWindowExW(0, kClassName, kTitle, kWindowedStyle, 0, 0, kGameScreenWidth, kGameScreenHeight,
+                                nullptr, app.mainMenu, inst, &app);
     if (!hwnd) return 1;
+    placeWindowed(hwnd);  // クライアント 800x600 にして画面の中央へ
+    app.topbar = createTopbar(inst, hwnd, app.mainMenu);
+    if (app.settings.fullscreen && !setFullscreen(hwnd, app, true)) {
+        app.settings.fullscreen = false;
+        saveSettings(app.settings);
+    }
     ShowWindow(hwnd, showCmd);
     UpdateWindow(hwnd);
 
@@ -676,6 +612,7 @@ int runApp(HINSTANCE inst, int showCmd) {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
+    if (app.displaySwitched) leaveFullscreen(hwnd);  // 念のため（通常は WM_DESTROY で戻している）
     return static_cast<int>(msg.wParam);
 }
 

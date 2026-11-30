@@ -51,14 +51,13 @@ void destroyScreenControls(App& app) {
 }
 
 void createTitleControls(HWND hwnd, App& app) {
-    const Viewport vp = viewportOf(hwnd);
-    const int w = vp.w;
-    const int h = vp.h;
+    const int w = kGameScreenWidth;
+    const int h = kGameScreenHeight;
     const int bw = 260;
     const int bh = 48;
     const int gap = 14;
-    int x = vp.x + (w - bw) / 2;
-    int y = vp.y + std::max(h / 6 + 110, 120);
+    int x = (w - bw) / 2;
+    int y = std::max(h / 6 + 110, 120);
     const wchar_t* labels[3] = {L"OFFLINE", L"ONLINE", L"EXIT"};
     const int ids[3] = {kIdOffline, kIdOnline, kIdExit};
     for (int i = 0; i < 3; ++i) {
@@ -68,11 +67,10 @@ void createTitleControls(HWND hwnd, App& app) {
 }
 
 void createSetupControls(HWND hwnd, App& app) {
-    const Viewport vp = viewportOf(hwnd);
-    // 固定の大きさのまま Viewport の中央に置く（小さいときは拡大縮小しない）。
-    const SetupFrames fr = setupFrames(vp.w, vp.h);
-    const int ox = vp.x + fr.prep.left;
-    const int oy = vp.y + fr.prep.top;
+    // 固定の大きさのままゲーム画面の中央に置く。
+    const SetupFrames fr = setupFrames(kGameScreenWidth, kGameScreenHeight);
+    const int ox = fr.prep.left;
+    const int oy = fr.prep.top;
     HFONT f = app.font;
 
     // 枠「出撃準備」は drawSetupFrames が描く。
@@ -109,7 +107,7 @@ void createSetupControls(HWND hwnd, App& app) {
     }
 
     // 枠「ステータス」も drawSetupFrames が描く。
-    const int sy = vp.y + fr.status.top;
+    const int sy = fr.status.top;
     const wchar_t* names[3] = {L"速度", L"防御", L"攻撃"};
     // 上から 攻撃・防御・速度（i は StatusAllocation 側の順 速度・防御・攻撃）。
     for (int row = 0; row < 3; ++row) {

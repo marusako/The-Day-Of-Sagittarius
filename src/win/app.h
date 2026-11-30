@@ -32,11 +32,8 @@ constexpr int kHumanPlayer = 1;
 
 constexpr int kMenuTitle = 103;
 constexpr int kMenuExit = 101;
-constexpr int kMenuKeys = 104;  // 設定: キー配置 / 音量 / その他 / クレジット（設定ダイアログのタブ 0..3）
-constexpr int kMenuVolume = 105;
-constexpr int kMenuOther = 106;
-constexpr int kMenuCredits = 107;
-constexpr int kMenuDisplay = 108;
+constexpr int kMenuSettings = 104;  // 設定ダイアログ（上帯の直接コマンド）
+constexpr int kMenuDisplay = 108;   // 「ウィンドウ」ダイアログ（上帯の直接コマンド）
 constexpr int kMenuSave = 109;
 constexpr int kMenuLoad = 110;
 constexpr int kMenuAbout = 111;
@@ -51,10 +48,6 @@ constexpr int kIdCheatOff = 320;
 constexpr int kIdAllyAi = 315;
 constexpr int kIdEnemyAi = 316;
 constexpr int kIdStart = 324;
-
-// ウィンドウのサイズのプリセット（クライアント領域）。
-constexpr int kDisplayPresetCount = 4;
-constexpr int kDisplayPresets[kDisplayPresetCount][2] = {{640, 480}, {800, 600}, {1024, 768}, {1280, 960}};
 
 enum class Screen { Title, Setup, Battle };
 
@@ -74,6 +67,12 @@ struct App {
     HFONT font = nullptr;
     HFONT midFont = nullptr;
     HFONT bigFont = nullptr;
+
+    // ウィンドウ方式。settings.fullscreen が望むモード、displaySwitched は解像度を実際に切り替えている間 true。
+    HMENU mainMenu = nullptr;   // 標準ウィンドウの上帯（フルスクリーン中はウィンドウから外している）
+    HWND topbar = nullptr;      // フルスクリーン用の重ね表示メニュー
+    bool displaySwitched = false;
+    bool switching = false;     // 解像度・ウィンドウを切り替えている最中（WM_ACTIVATEAPP を無視する）
 
     Screen screen = Screen::Title;
     Settings settings = defaultSettings();
@@ -98,7 +97,7 @@ void destroyScreenControls(App& app);
 void createTitleControls(HWND hwnd, App& app);
 void createSetupControls(HWND hwnd, App& app);
 void drawTitle(HDC dc, const App& app, int clientW, int clientH);
-// 出撃準備の 2 つの枠と見出しを描く（vpW, vpH は Viewport の大きさ。dc の原点は Viewport の左上）。
+// 出撃準備の 2 つの枠と見出しを描く（vpW, vpH はゲーム画面の大きさ）。
 void drawSetupFrames(HDC dc, const App& app, int vpW, int vpH);
 // 出撃準備の部品（ラジオ・チェック・コンボ）の通知。src は通知元の部品。
 void handleSetupCommand(App& app, int id, int code, HWND src);
@@ -110,9 +109,8 @@ void handleSetupScroll(App& app, HWND src);
 // initialTab は最初に開くタブ（0:キー配置 1:音量 2:その他 3:クレジット）。
 bool showSettingsDialog(HWND owner, Settings& settings, int initialTab = 0);
 
-// ディスプレイ設定ダイアログ。OK で true。lockAspect と、サイズのプリセット番号
-// （kDisplayPresets の添字。-1 は「変えない」）を入出力する。
-bool showDisplayDialog(HWND owner, bool& lockAspect, int& presetIndex);
+// 「ウィンドウ」ダイアログ（フルスクリーン / 標準ウィンドウ）。OK で true（fullscreen に選択結果）。
+bool showDisplayDialog(HWND owner, bool& fullscreen);
 
 // --- settings_io.cpp ---
 // 実行ファイルと同じフォルダの tdos_settings.txt。無い・読めないときは既定値。
