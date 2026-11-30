@@ -24,6 +24,15 @@ Viewport viewportOf(HWND hwnd) {
     return fitViewport(static_cast<int>(rc.right - rc.left), static_cast<int>(rc.bottom - rc.top));
 }
 
+SetupFrames setupFrames(int vpW, int vpH) {
+    const int ox = std::max(0, (vpW - kSetupW) / 2);
+    const int oy = std::max(0, (vpH - kSetupH) / 2);
+    SetupFrames f;
+    f.prep = makeRect(ox, oy, ox + kSetupW, oy + 190);
+    f.status = makeRect(ox, oy + 200, ox + kSetupW, oy + 200 + 160);
+    return f;
+}
+
 Layout computeLayout(int vpW, int vpH) {
     Layout lay;
     // 右列は Viewport 幅の約 27%（小さすぎる場合の下限あり）。

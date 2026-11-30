@@ -30,6 +30,15 @@ struct Layout {
 // ウィンドウのクライアント領域に対する 4:3 の表示領域。
 Viewport viewportOf(HWND hwnd);
 
+// 出撃準備画面の 2 つの枠。座標は Viewport の左上を原点とする。固定の大きさで Viewport の中央に置く。
+constexpr int kSetupW = 480;
+constexpr int kSetupH = 430;
+struct SetupFrames {
+    RECT prep;    // 「出撃準備」の枠
+    RECT status;  // 「ステータス」の枠
+};
+SetupFrames setupFrames(int vpW, int vpH);
+
 // Viewport の幅・高さ（vpW, vpH）から戦闘画面の矩形を計算する。右列の幅は幅の約 27%。
 Layout computeLayout(int vpW, int vpH);
 // CONDITION 枠の i 番目の行の矩形（枠に収まらない行は空の矩形）。

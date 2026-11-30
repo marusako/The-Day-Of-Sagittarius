@@ -98,6 +98,8 @@ void destroyScreenControls(App& app);
 void createTitleControls(HWND hwnd, App& app);
 void createSetupControls(HWND hwnd, App& app);
 void drawTitle(HDC dc, const App& app, int clientW, int clientH);
+// 出撃準備の 2 つの枠と見出しを描く（vpW, vpH は Viewport の大きさ。dc の原点は Viewport の左上）。
+void drawSetupFrames(HDC dc, const App& app, int vpW, int vpH);
 // 出撃準備の部品（ラジオ・チェック・コンボ）の通知。src は通知元の部品。
 void handleSetupCommand(App& app, int id, int code, HWND src);
 // トラックバーの操作。src は通知元のトラックバー。

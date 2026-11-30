@@ -1,6 +1,7 @@
 #include "app.h"
 
 #include <algorithm>
+#include <cwchar>
 
 namespace tdos {
 namespace win {
@@ -8,8 +9,6 @@ namespace win {
 namespace {
 
 constexpr int kIdTrackbar0 = 317;  // 317..319 が 速度 / 防御 / 攻撃
-constexpr int kSetupW = 480;
-constexpr int kSetupH = 430;
 
 HWND makeChild(HWND parent, App& app, const wchar_t* cls, const wchar_t* text, DWORD style, int x, int y,
                int w, int h, int id, HFONT font) {
@@ -71,12 +70,12 @@ void createTitleControls(HWND hwnd, App& app) {
 void createSetupControls(HWND hwnd, App& app) {
     const Viewport vp = viewportOf(hwnd);
     // 固定の大きさのまま Viewport の中央に置く（小さいときは拡大縮小しない）。
-    const int ox = vp.x + std::max(0, (vp.w - kSetupW) / 2);
-    const int oy = vp.y + std::max(0, (vp.h - kSetupH) / 2);
+    const SetupFrames fr = setupFrames(vp.w, vp.h);
+    const int ox = vp.x + fr.prep.left;
+    const int oy = vp.y + fr.prep.top;
     HFONT f = app.font;
 
-    // グループ枠「出撃準備」
-    makeChild(hwnd, app, L"BUTTON", L"出撃準備", BS_GROUPBOX, ox, oy, kSetupW, 190, 0, f);
+    // 枠「出撃準備」は drawSetupFrames が描く。
     makeChild(hwnd, app, L"STATIC", L"編成", SS_LEFT, ox + 20, oy + 30, 60, 20, 0, f);
     const wchar_t* players[3] = {L"1v1", L"3v3", L"5v5"};
     for (int i = 0; i < 3; ++i) {
@@ -109,9 +108,8 @@ void createSetupControls(HWND hwnd, App& app) {
         SendMessageW(c, CB_SETCURSEL, static_cast<WPARAM>(std::max(0, std::min(kAiCount - 1, comboSel[i]))), 0);
     }
 
-    // グループ枠「ステータス」
-    const int sy = oy + 200;
-    makeChild(hwnd, app, L"BUTTON", L"ステータス", BS_GROUPBOX, ox, sy, kSetupW, 160, 0, f);
+    // 枠「ステータス」も drawSetupFrames が描く。
+    const int sy = vp.y + fr.status.top;
     const wchar_t* names[3] = {L"速度", L"防御", L"攻撃"};
     // 上から 攻撃・防御・速度（i は StatusAllocation 側の順 速度・防御・攻撃）。
     for (int row = 0; row < 3; ++row) {
@@ -147,6 +145,34 @@ void drawTitle(HDC dc, const App& app, int clientW, int clientH) {
     const wchar_t title[] = L"The Day of Sagittarius";
     DrawTextW(dc, title, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     SelectObject(dc, old);
+}
+
+void drawSetupFrames(HDC dc, const App& app, int vpW, int vpH) {
+    const SetupFrames fr = setupFrames(vpW, vpH);
+    const RECT* rects[2] = {&fr.prep, &fr.status};
+    const wchar_t* titles[2] = {L"出撃準備", L"ステータス"};
+    HPEN pen = CreatePen(PS_SOLID, 1, GetSysColor(COLOR_3DSHADOW));
+    HGDIOBJ oldPen = SelectObject(dc, pen);
+    HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    HGDIOBJ oldFont = SelectObject(dc, app.font);
+    SetBkColor(dc, GetSysColor(COLOR_BTNFACE));
+    SetBkMode(dc, OPAQUE);
+    SetTextColor(dc, GetSysColor(COLOR_WINDOWTEXT));
+    for (int i = 0; i < 2; ++i) {
+        const RECT& r = *rects[i];
+        Rectangle(dc, r.left, r.top, r.right, r.bottom);
+        // 見出しは枠の左上に重ね、背景色で塗って枠線を隠す。
+        const int len = static_cast<int>(wcslen(titles[i]));
+        SIZE sz = {0, 0};
+        GetTextExtentPoint32W(dc, titles[i], len, &sz);
+        RECT lab = {r.left + 12, r.top - sz.cy / 2, r.left + 12 + sz.cx + 8, r.top - sz.cy / 2 + sz.cy};
+        FillRect(dc, &lab, GetSysColorBrush(COLOR_BTNFACE));
+        TextOutW(dc, lab.left + 4, lab.top, titles[i], len);
+    }
+    SelectObject(dc, oldFont);
+    SelectObject(dc, oldBrush);
+    SelectObject(dc, oldPen);
+    DeleteObject(pen);
 }
 
 void handleSetupCommand(App& app, int id, int code, HWND src) {

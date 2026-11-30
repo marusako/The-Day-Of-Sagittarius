@@ -326,6 +326,7 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     if (next == Screen::Setup) createSetupControls(hwnd, app);
     if (next == Screen::Battle) SetFocus(hwnd);
     InvalidateRect(hwnd, nullptr, TRUE);
+    UpdateWindow(hwnd);
 }
 
 void startBattle(HWND hwnd, App& app) {
@@ -486,6 +487,7 @@ void onPaint(HWND hwnd, App& app) {
             RECT all = {0, 0, vp.w, vp.h};
             FillRect(mem, &all, GetSysColorBrush(COLOR_BTNFACE));
             if (app.screen == Screen::Title) drawTitle(mem, app, vp.w, vp.h);
+            if (app.screen == Screen::Setup) drawSetupFrames(mem, app, vp.w, vp.h);
         }
         BitBlt(dc, vp.x, vp.y, vp.w, vp.h, mem, 0, 0, SRCCOPY);
         SelectObject(mem, oldBmp);
