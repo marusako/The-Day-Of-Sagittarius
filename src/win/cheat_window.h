@@ -17,7 +17,7 @@ namespace win {
 
 // コマンド入力ウィンドウ（モーダル）。Enter で実行、Esc で閉じる。
 // 有効なコマンドが入力されたら true（out にそのコマンド）。閉じられたら false。
-// 不明なコマンドはウィンドウ内に「不明なコマンド」と出して入力を続けさせる。
+// 入力欄だけの小さなウィンドウ。不明なコマンドは入力を全選択して警告音を鳴らし、入力を続けさせる。
 bool showCheatWindow(HWND owner, CheatCommand& out);
 
 }  // namespace win

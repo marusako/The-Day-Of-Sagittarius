@@ -18,6 +18,8 @@ const COLORREF kGray = RGB(90, 90, 110);
 const COLORREF kGridCyan = RGB(0, 90, 110);    // マップのグリッド
 const COLORREF kMiniGrid = RGB(50, 60, 90);    // ミニマップの薄いグリッド
 const COLORREF kSearchBlue = RGB(70, 100, 170);  // 味方の索敵円
+const COLORREF kLabelBlue = RGB(130, 160, 220);  // 「A-B」ラベル（味方）
+const COLORREF kLabelRed = RGB(220, 140, 140);   // 同じく敵
 const double kGridStep = 200.0;                // グリッドの間隔（ワールド座標）
 const int kFleetIconSize = 9;                  // 艦隊アイコン（円錐）の大きさ（画面上で固定）
 
@@ -63,17 +65,29 @@ void frameRect(HDC dc, const RECT& r, COLORREF color, int width) {
     DeleteObject(pen);
 }
 
-// 中心 (x, y)・半径 r の三角形（円錐）。up なら上向き、でなければ下向き。現在のペンとブラシで塗る。
-void cone(HDC dc, int x, int y, int r, bool up) {
+// 中心 (x, y)・半径 r の三角形（円錐）。先端が heading（ラジアン。右が 0、下が +π/2）を向く。
+// 現在のペンとブラシで塗る。
+void cone(HDC dc, int x, int y, int r, double heading) {
+    const double dx = std::cos(heading);
+    const double dy = std::sin(heading);
+    const double bx = x - dx * r * 0.75;  // 底辺の中心
+    const double by = y - dy * r * 0.75;
+    const double px = -dy * r * 0.75;     // 底辺方向（進行方向に直角）
+    const double py = dx * r * 0.75;
     POINT pts[3];
-    pts[0].x = x;
-    pts[0].y = up ? y - r : y + r;
-    pts[1].x = x - r * 3 / 4;
-    pts[1].y = up ? y + r * 3 / 4 : y - r * 3 / 4;
-    pts[2].x = x + r * 3 / 4;
-    pts[2].y = pts[1].y;
+    pts[0].x = roundi(x + dx * r);
+    pts[0].y = roundi(y + dy * r);
+    pts[1].x = roundi(bx + px);
+    pts[1].y = roundi(by + py);
+    pts[2].x = roundi(bx - px);
+    pts[2].y = roundi(by - py);
     Polygon(dc, pts, 3);
 }
+
+// 暗くした色（押し込んだボタンの塗り用）。
+COLORREF darker(COLORREF c) { return RGB(GetRValue(c) / 2, GetGValue(c) / 2, GetBValue(c) / 2); }
+
+bool inGroup(const App& app, int id) { return std::find(app.group.begin(), app.group.end(), id) != app.group.end(); }
 
 void fillRectColor(HDC dc, const RECT& r, COLORREF color) {
     HBRUSH b = CreateSolidBrush(color);
@@ -81,13 +95,24 @@ void fillRectColor(HDC dc, const RECT& r, COLORREF color) {
     DeleteObject(b);
 }
 
-void drawButton(HDC dc, const RECT& r, const wchar_t* label, COLORREF fill) {
-    fillRectColor(dc, r, fill);
-    frameRect(dc, r, kWhite, 1);
-    textCentered(dc, r, label, kWhite);
+// pressed なら、くぼんだ見た目（暗い塗り・枠を内側へ 1px・文字を 1px ずらす）。
+void drawButton(HDC dc, const RECT& r, const wchar_t* label, COLORREF fill, bool pressed = false) {
+    if (!pressed) {
+        fillRectColor(dc, r, fill);
+        frameRect(dc, r, kWhite, 1);
+        textCentered(dc, r, label, kWhite);
+        return;
+    }
+    fillRectColor(dc, r, darker(fill));
+    RECT in = {r.left + 1, r.top + 1, r.right - 1, r.bottom - 1};
+    frameRect(dc, in, kWhite, 1);
+    RECT t = r;
+    OffsetRect(&t, 1, 1);
+    textCentered(dc, t, label, kWhite);
 }
 
-void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool enemy, bool human, bool target) {
+void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool grouped, bool enemy, bool human,
+               bool target, HFONT labelFont, HFONT normalFont) {
     Vec2 s = worldToScreen(cam, f.pos);
     int x = roundi(s.x);
     int y = roundi(s.y);
@@ -115,11 +140,12 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool en
     SelectObject(dc, oldPen);
     DeleteObject(solid);
 
-    HPEN pen = CreatePen(PS_SOLID, selected ? 3 : 1, selected ? kYellow : col);
+    const bool framed = selected || grouped;  // 操作対象（主選択とグループ）は黄枠
+    HPEN pen = CreatePen(PS_SOLID, framed ? 3 : 1, framed ? kYellow : col);
     HBRUSH brush = CreateSolidBrush(col);
     oldPen = SelectObject(dc, pen);
     SelectObject(dc, brush);
-    cone(dc, x, y, kFleetIconSize, !enemy);
+    cone(dc, x, y, kFleetIconSize, f.heading);
     SelectObject(dc, oldBrush);
     SelectObject(dc, oldPen);
     DeleteObject(pen);
@@ -137,9 +163,13 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool en
         DeleteObject(ring);
     }
 
+    // 画面外では文字を描かない
+    if (x < 0 || y < 0 || x > cam.viewW || y > cam.viewH) return;
     std::string label = fleetLabel(f.player, f.index);
     if (isFlagship(f.index)) label += " (旗艦)";
-    text(dc, x + 12, y - 8, widen(label), col);
+    SelectObject(dc, labelFont);
+    text(dc, x + 12, y - 8, widen(label), enemy ? kLabelRed : kLabelBlue);
+    SelectObject(dc, normalFont);
     text(dc, x + 12, y + 8, std::to_wstring(f.ships), col);
 }
 
@@ -190,9 +220,10 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive) continue;
         if (f.team == 0) {
-            drawFleet(dc, app.cam, f, f.id == app.selected, false, f.player == kHumanPlayer, false);
+            drawFleet(dc, app.cam, f, f.id == app.selected, inGroup(app, f.id), false, f.player == kHumanPlayer, false,
+                      app.smallFont, app.font);
         } else if (app.scan || app.battle.isVisible(0, f.id)) {
-            drawFleet(dc, app.cam, f, false, true, false, f.id == app.targetId);
+            drawFleet(dc, app.cam, f, false, false, true, false, f.id == app.targetId, app.smallFont, app.font);
         }
     }
     for (const Missile& ms : app.battle.missiles()) {
@@ -237,10 +268,14 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         text(dc, 8, 24, L"分隊 " + std::to_wstring(kSquadronUnit) + L" 隻 × " + std::to_wstring(squadrons), kWhite);
         text(dc, 8, 42, L"艦隊 " + std::to_wstring(alive) + L" / " + std::to_wstring(kMaxFleets), kWhite);
         text(dc, 8, 60, L"経過 " + widen(elapsedText(app.battle.elapsedSeconds())), kWhite);
+        text(dc, 8, 78, L"SPEED " + std::to_wstring(sel.speedLevel), kWhite);
+        text(dc, 8, 96, L"MISSILE " + std::to_wstring(sel.missiles), kWhite);
+        text(dc, 8, 114, L"LASER \u221E", kWhite);
     }
-    if (app.config.enemyCheat) text(dc, 8, 78, L"チート", kYellow);
-    if (app.scan) text(dc, 8, 96, L"SCAN", kYellow);
+    // チート・SCAN の表示は右上（左上の情報とぶつからない位置）
     if (app.lockMain) text(dc, all.right - 80, 6, L"視点固定", kYellow);
+    if (app.config.enemyCheat) text(dc, all.right - 80, 24, L"チート", kYellow);
+    if (app.scan) text(dc, all.right - 80, 42, L"SCAN", kYellow);
     if (!app.notice.empty()) text(dc, 8, all.bottom - 26, app.notice, kYellow);
     if (app.warpPending) text(dc, 8, all.bottom - 46, L"ワープ先をクリックしてください（Esc で取消）", kYellow);
 
@@ -313,7 +348,7 @@ void drawCondition(HDC dc, const App& app, const Layout& lay) {
         tr.left += 14;
         tr.right -= numW;
         DrawTextW(dc, name.c_str(), static_cast<int>(name.size()), &tr, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-        if (f.id == app.selected) frameRect(dc, r, kYellow, 1);
+        if (f.id == app.selected || inGroup(app, f.id)) frameRect(dc, r, kYellow, 1);
     }
 }
 
@@ -321,11 +356,11 @@ void drawCommand(HDC dc, const App& app, const Layout& lay) {
     drawPanel(dc, lay.command, L"COMMAND");
     const COLORREF kButton = RGB(40, 50, 100);
     text(dc, lay.attackHeader.left, lay.attackHeader.top, L"ATTACK", kWhite);
-    drawButton(dc, lay.laserButton, L"LASER", RGB(120, 40, 40));
-    drawButton(dc, lay.torpidButton, L"TORPID", RGB(120, 40, 40));
+    drawButton(dc, lay.laserButton, L"LASER", RGB(120, 40, 40), app.pressedButton == 0);
+    drawButton(dc, lay.torpidButton, L"TORPID", RGB(120, 40, 40), app.pressedButton == 1);
     text(dc, lay.scoutHeader.left, lay.scoutHeader.top, L"SCOUT", kWhite);
-    drawButton(dc, lay.deployButton, L"DEPLOY", kButton);
-    drawButton(dc, lay.changeButton, L"CHANGE", kButton);
+    drawButton(dc, lay.deployButton, L"DEPLOY", kButton, app.pressedButton == 2);
+    drawButton(dc, lay.changeButton, L"CHANGE", kButton, app.pressedButton == 3);
     text(dc, lay.moveHeader.left, lay.moveHeader.top, L"MOVE", kWhite);
     text(dc, lay.speedLabelX, lay.speedLabelY, L"SPEED", kWhite);
 
@@ -380,7 +415,7 @@ void drawLocation(HDC dc, const App& app, const Layout& lay) {
         HBRUSH b = CreateSolidBrush(col);
         HGDIOBJ oldPen = SelectObject(dc, pen);
         HGDIOBJ oldBrush = SelectObject(dc, b);
-        cone(dc, x, y, 4, f.team == 0);
+        cone(dc, x, y, 4, f.heading);
         SelectObject(dc, oldBrush);
         SelectObject(dc, oldPen);
         DeleteObject(pen);

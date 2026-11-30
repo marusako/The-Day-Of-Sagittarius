@@ -8,6 +8,7 @@
 #include "bgm.h"
 #include "se.h"
 #include "cheat_window.h"
+#include "core/rules.h"
 #include "core/save.h"
 #include "core/version.h"
 #include "display_mode.h"
@@ -116,6 +117,7 @@ void onActivateApp(HWND hwnd, App& app, bool active) {
 // 艦隊を選ぶ。分艦隊なら SwitchMain の戻り先として覚える。
 void selectFleet(App& app, int id) {
     app.selected = id;
+    app.group.clear();  // 選択を変えたらグループは解除
     if (id >= 0 && id < static_cast<int>(app.battle.fleets().size()) &&
         !isFlagship(app.battle.fleets()[static_cast<size_t>(id)].index))
         app.lastSquadronId = id;
@@ -127,6 +129,24 @@ void fixSelection(App& app) {
     bool ok = s >= 0 && s < static_cast<int>(app.battle.fleets().size()) &&
               app.battle.fleets()[static_cast<size_t>(s)].alive;
     if (!ok) selectFleet(app, nextPlayerFleetId(app.battle, kHumanTeam, kHumanPlayer, -1));
+}
+
+// 命令の適用先（主選択 + グループ）。
+std::vector<int> targetsOf(const App& app) {
+    std::vector<int> t;
+    if (app.selected >= 0) t.push_back(app.selected);
+    t.insert(t.end(), app.group.begin(), app.group.end());
+    return t;
+}
+
+// 死んだ艦隊と主選択を group から取り除く。
+void pruneGroup(App& app) {
+    const std::vector<Fleet>& fs = app.battle.fleets();
+    const int n = static_cast<int>(fs.size());
+    const int sel = app.selected;
+    app.group.erase(std::remove_if(app.group.begin(), app.group.end(),
+                                   [&](int id) { return id < 0 || id >= n || id == sel || !fs[static_cast<size_t>(id)].alive; }),
+                    app.group.end());
 }
 
 void centerOnSelected(App& app) {
@@ -142,21 +162,22 @@ bool nagatoCtrl(const App& app) {
 void setSpeed(App& app, int level) {
     if (nagatoCtrl(app)) {
         orderAllSpeed(app.battle, kHumanTeam, kHumanPlayer, level);
-    } else if (app.selected >= 0) {
-        app.battle.setSpeed(app.selected, level);
+    } else {
+        setSpeedFor(app.battle, targetsOf(app), level);
     }
 }
 
 void torpid(App& app) {
     if (nagatoCtrl(app)) {
         orderAllTorpid(app.battle, kHumanTeam, kHumanPlayer);
-    } else if (app.selected >= 0) {
-        orderTorpidAt(app.battle, app.selected, app.targetId);
+    } else {
+        // orderTorpidFor は攻撃対象を指定できないので、各艦隊に orderTorpidAt を使う
+        for (int id : targetsOf(app)) orderTorpidAt(app.battle, id, app.targetId);
     }
 }
 
 void cannon(App& app) {
-    if (app.selected >= 0) orderCannon(app.battle, app.selected, app.targetId);
+    orderCannonFor(app.battle, targetsOf(app), app.targetId);
 }
 
 void showNotice(App& app, const std::wstring& text) {
@@ -191,12 +212,12 @@ void squadronLaunch(App& app) {
         app.lastSquadronId = newestSquadronId(app.battle, kHumanTeam, kHumanPlayer);  // 選択は動かさない
 }
 
-// 選択中の艦隊（または Ctrl で全艦隊）の移動先を決める。
+// 操作中の艦隊（主選択 + グループ。Ctrl で全艦隊）の移動先を決める。
 void orderMove(App& app, Vec2 dest) {
     if (nagatoCtrl(app)) {
         orderAllDestination(app.battle, kHumanTeam, kHumanPlayer, dest);
-    } else if (app.selected >= 0) {
-        app.battle.setDestination(app.selected, dest);
+    } else {
+        orderMoveFor(app.battle, targetsOf(app), dest);
     }
 }
 
@@ -224,12 +245,50 @@ void dragMoveToCursor(HWND hwnd, App& app) {
         orderMove(app, screenToWorld(app.cam, mapPoint(lay, pt.x, pt.y)));
 }
 
+// WAY ボタンを押している間、操作中の艦隊それぞれの位置から該当方向へ 600 進んだ点を移動先にする。
+void moveByWay(App& app) {
+    if (app.wayDir < 0) return;
+    static const double kDx[4] = {0.0, 0.0, -1.0, 1.0};  // 上 下 左 右
+    static const double kDy[4] = {-1.0, 1.0, 0.0, 0.0};
+    for (int id : targetsOf(app)) {
+        const Vec2 p = app.battle.fleets()[static_cast<size_t>(id)].pos;
+        app.battle.setDestination(id, Vec2{p.x + kDx[app.wayDir] * 600.0, p.y + kDy[app.wayDir] * 600.0});  // マップ内へはクランプされる
+    }
+}
+
+// CONDITION の行 (x, y) にある艦隊の id。なければ -1。
+int conditionFleetAt(const App& app, const Layout& lay, int x, int y) {
+    int total = 0;
+    for (const Fleet& f : app.battle.fleets()) {
+        if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer) ++total;
+    }
+    int row = 0;
+    for (const Fleet& f : app.battle.fleets()) {
+        if (!f.alive || f.team != kHumanTeam || f.player != kHumanPlayer) continue;
+        if (inRect(conditionRowRect(lay, row, total), x, y)) return f.id;
+        ++row;
+    }
+    return -1;
+}
+
+// CONDITION の行の右クリック: グループへの追加・解除。
+void toggleGroup(App& app, int id) {
+    if (id < 0 || id == app.selected) return;
+    auto it = std::find(app.group.begin(), app.group.end(), id);
+    if (it != app.group.end())
+        app.group.erase(it);
+    else
+        app.group.push_back(id);
+}
+
 // チートのコマンド入力ウィンドウを開き、入力されたコマンドを実行する。開いている間は進行が止まる。
 void openCheatWindow(HWND hwnd, App& app) {
     app.cheatOpen = true;
     app.dragMove = false;
     app.dragOnMinimap = false;
     app.wayDir = -1;
+    app.pressedButton = -1;
+    app.rightGrab = false;
     if (GetCapture() == hwnd) ReleaseCapture();
     CheatCommand cmd = CheatCommand::Unknown;
     const bool ok = showCheatWindow(hwnd, cmd);
@@ -310,23 +369,12 @@ bool onLeftClick(HWND hwnd, App& app, const Layout& lay, int x, int y) {
     }
     for (int i = 0; i < 4; ++i) {
         if (inRect(lay.wayButton[i], x, y)) {
-            app.wayDir = i;  // 押している間、その向きへ視点を動かす（panByKeys）。WM_LBUTTONDOWN が SetCapture する
+            app.wayDir = i;  // 押している間、操作中の艦隊をその向きへ動かす（moveByWay）。WM_LBUTTONDOWN が SetCapture する
             return false;
         }
     }
-    int total = 0;
-    for (const Fleet& f : app.battle.fleets()) {
-        if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer) ++total;
-    }
-    int row = 0;
-    for (const Fleet& f : app.battle.fleets()) {
-        if (!f.alive || f.team != kHumanTeam || f.player != kHumanPlayer) continue;
-        if (inRect(conditionRowRect(lay, row, total), x, y)) {
-            selectFleet(app, f.id);
-            return false;
-        }
-        ++row;
-    }
+    const int cid = conditionFleetAt(app, lay, x, y);
+    if (cid >= 0) selectFleet(app, cid);  // selectFleet が group を空にする
     return false;
 }
 
@@ -348,6 +396,7 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
             app.dragMove = false;
             app.dragOnMinimap = false;
             app.wayDir = -1;
+            app.pressedButton = -1;
         }
         InvalidateRect(hwnd, nullptr, FALSE);
         return;
@@ -372,7 +421,7 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
         case Action::Torpid: torpid(app); break;
         case Action::Cannon: cannon(app); break;
         case Action::SquadronGather:
-            if (!repeat) orderGatherFor(app.battle, std::vector<int>{app.selected});  // 段階 21 で複数選択に対応
+            if (!repeat) orderGatherFor(app.battle, targetsOf(app));
             break;
         case Action::SquadronSettings:
             if (!repeat) squadronSettings(hwnd, app);
@@ -395,22 +444,25 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
 
 bool keyDown(int vk) { return vk > 0 && (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
-// 毎 tick、視点移動のキー（設定のキーと矢印キー）と WAY ボタンの状態を見て等速で動かす。
+// 毎 tick、視点固定中は操作中の艦隊（無効なら旗艦）を追い、そうでなければ視点移動のキー（設定のキーと矢印キー）で等速に動かす。
 void panByKeys(HWND hwnd, App& app) {
     if (app.lockMain) {
-        for (const Fleet& f : app.battle.fleets())
-            if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer && isFlagship(f.index)) {
-                followFleet(app.cam, app.battle, f.id);
-                break;
-            }
+        int id = app.selected;
+        const std::vector<Fleet>& fs = app.battle.fleets();
+        if (id < 0 || id >= static_cast<int>(fs.size()) || !fs[static_cast<size_t>(id)].alive) {
+            id = -1;
+            for (const Fleet& f : fs)
+                if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer && isFlagship(f.index)) id = f.id;
+        }
+        if (id >= 0) followFleet(app.cam, app.battle, id);
         return;
     }
     if (GetForegroundWindow() != hwnd || !IsWindowEnabled(hwnd)) return;  // 非アクティブ・ダイアログ中
     const int* k = app.settings.keys;
-    bool up = keyDown(k[static_cast<int>(Action::PanUp)]) || keyDown(VK_UP) || app.wayDir == 0;
-    bool down = keyDown(k[static_cast<int>(Action::PanDown)]) || keyDown(VK_DOWN) || app.wayDir == 1;
-    bool left = keyDown(k[static_cast<int>(Action::PanLeft)]) || keyDown(VK_LEFT) || app.wayDir == 2;
-    bool right = keyDown(k[static_cast<int>(Action::PanRight)]) || keyDown(VK_RIGHT) || app.wayDir == 3;
+    bool up = keyDown(k[static_cast<int>(Action::PanUp)]) || keyDown(VK_UP);
+    bool down = keyDown(k[static_cast<int>(Action::PanDown)]) || keyDown(VK_DOWN);
+    bool left = keyDown(k[static_cast<int>(Action::PanLeft)]) || keyDown(VK_LEFT);
+    bool right = keyDown(k[static_cast<int>(Action::PanRight)]) || keyDown(VK_RIGHT);
     Vec2 d = panDirection(up, down, left, right);
     if (d.x != 0.0 || d.y != 0.0) panCamera(app.cam, d.x * kPanPixelsPerTick, d.y * kPanPixelsPerTick);
 }
@@ -425,6 +477,9 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     app.dragMove = false;
     app.dragOnMinimap = false;
     app.wayDir = -1;
+    app.pressedButton = -1;
+    app.rightGrab = false;
+    app.group.clear();
     app.warpPending = false;
     app.targetId = -1;
     app.scan = false;
@@ -568,7 +623,7 @@ void onCommand(HWND hwnd, App& app, WPARAM wp, LPARAM lp) {
             MessageBoxW(hwnd, L"準備中です", kTitle, MB_OK | MB_ICONINFORMATION);
             return;
         case kIdStart:
-            if (app.screen == Screen::Setup) startBattle(hwnd, app);
+            if (app.screen == Screen::Setup && isValidAllocation(app.setup.allocation)) startBattle(hwnd, app);
             return;
         default:
             break;
@@ -613,6 +668,9 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             a->midFont = CreateFontW(24, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                      OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
                                      DEFAULT_PITCH | FF_DONTCARE, L"Meiryo UI");
+            a->smallFont = CreateFontW(12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
+                                       DEFAULT_PITCH | FF_DONTCARE, L"Meiryo UI");
             a->bigFont = CreateFontW(48, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                      OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
                                      DEFAULT_PITCH | FF_DONTCARE, L"Meiryo UI");
@@ -626,7 +684,9 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_TIMER:
             if (app && wp == kTimerId && app->screen == Screen::Battle) {
                 if (!app->paused && !app->cheatOpen) {
+                    pruneGroup(*app);
                     if (app->dragMove) dragMoveToCursor(hwnd, *app);
+                    moveByWay(*app);
                     if (app->battle.winner() == -1) {
                         if (app->battle.tickCount() % kAiIntervalTicks == 0)
                             runAutoFire(app->battle, kHumanTeam, kHumanPlayer);  // 人間側のミサイルは自動
@@ -636,6 +696,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     playBattleSounds(app->battle.takeEvents(),
                                      effectiveVolumePercent(app->settings.masterVolume, app->settings.seVolume));
                     fixSelection(*app);
+                    pruneGroup(*app);
                     fixTarget(*app);
                     if (app->noticeTicks > 0 && --app->noticeTicks == 0) app->notice.clear();
                 }
@@ -647,7 +708,8 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             // 説明文などのラベルの背景を、画面の灰色に合わせる。
             HDC cdc = reinterpret_cast<HDC>(wp);
             SetBkColor(cdc, GetSysColor(COLOR_BTNFACE));
-            SetTextColor(cdc, GetSysColor(COLOR_WINDOWTEXT));
+            const bool warn = app && app->warnLabel && reinterpret_cast<HWND>(lp) == app->warnLabel;
+            SetTextColor(cdc, warn ? RGB(220, 0, 0) : GetSysColor(COLOR_WINDOWTEXT));
             return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_BTNFACE));
         }
         case WM_ERASEBKGND:
@@ -661,8 +723,20 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         case WM_LBUTTONDOWN:
             if (app && app->screen == Screen::Battle) {
-                bool drag = onLeftClick(hwnd, *app, computeLayout(kGameScreenWidth, kGameScreenHeight),
-                                        GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+                const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+                const int px = GET_X_LPARAM(lp);
+                const int py = GET_Y_LPARAM(lp);
+                int pressed = -1;  // 押し込み表示の対象（LASER / TORPID / DEPLOY / CHANGE）
+                if (!app->paused && !app->warpPending) {
+                    const RECT* bs[4] = {&lay.laserButton, &lay.torpidButton, &lay.deployButton, &lay.changeButton};
+                    for (int i = 0; i < 4; ++i)
+                        if (inRect(*bs[i], px, py)) pressed = i;
+                }
+                bool drag = onLeftClick(hwnd, *app, lay, px, py);
+                if (pressed >= 0 && (GetKeyState(VK_LBUTTON) & 0x8000) != 0) {
+                    app->pressedButton = pressed;  // 動作は押した瞬間に 1 回済み。離すまでくぼんだ表示
+                    SetCapture(hwnd);
+                }
                 if (drag) {
                     app->dragMove = true;
                     SetCapture(hwnd);  // ウィンドウの外へ出ても追従する
@@ -673,6 +747,14 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_MOUSEMOVE:
+            if (app && app->rightGrab) {
+                // つかんだ点が常にカーソルの下に来るよう視点を動かす
+                Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+                const Vec2 p = mapPoint(lay, GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+                centerCamera(app->cam, Vec2{app->grabWorld.x - (p.x - app->cam.viewW / 2.0) / app->cam.zoom,
+                                            app->grabWorld.y - (p.y - app->cam.viewH / 2.0) / app->cam.zoom});
+                return 0;
+            }
             if (app && app->dragMove && !app->paused && !app->cheatOpen) {
                 Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
                 if (app->dragOnMinimap)
@@ -682,10 +764,11 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_LBUTTONUP:
-            if (app && (app->dragMove || app->wayDir >= 0)) {
+            if (app && (app->dragMove || app->wayDir >= 0 || app->pressedButton >= 0)) {
                 app->dragMove = false;
                 app->dragOnMinimap = false;
                 app->wayDir = -1;
+                app->pressedButton = -1;
                 if (GetCapture() == hwnd) ReleaseCapture();
             }
             return 0;
@@ -694,6 +777,8 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 app->dragMove = false;
                 app->dragOnMinimap = false;
                 app->wayDir = -1;
+                app->pressedButton = -1;
+                app->rightGrab = false;
             }
             return 0;
         case WM_MOUSEWHEEL:
@@ -740,7 +825,27 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 showScreen(hwnd, *app, Screen::Title);  // 一つ前の画面へ
                 return 0;
             }
-            // 戦闘中の右クリックは何もしない（移動は左クリック）。
+            if (app && app->screen == Screen::Battle && !app->cheatOpen && !app->dragMove) {
+                const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+                const int x = GET_X_LPARAM(lp);
+                const int y = GET_Y_LPARAM(lp);
+                if (inRect(lay.map, x, y)) {
+                    // MAP をつかんで視点を動かす（つかんだ点のワールド座標を覚える）
+                    app->rightGrab = true;
+                    app->grabWorld = screenToWorld(app->cam, mapPoint(lay, x, y));
+                    app->lockMain = false;
+                    SetCapture(hwnd);
+                } else {
+                    toggleGroup(*app, conditionFleetAt(*app, lay, x, y));
+                }
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            return 0;
+        case WM_RBUTTONUP:
+            if (app && app->rightGrab) {
+                app->rightGrab = false;
+                if (GetCapture() == hwnd) ReleaseCapture();
+            }
             return 0;
         case WM_KEYDOWN:
             if (app && app->screen == Screen::Battle) onKey(hwnd, *app, wp, lp);
@@ -768,9 +873,11 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (app->font) DeleteObject(app->font);
                 if (app->midFont) DeleteObject(app->midFont);
                 if (app->bigFont) DeleteObject(app->bigFont);
+                if (app->smallFont) DeleteObject(app->smallFont);
                 app->font = nullptr;
                 app->midFont = nullptr;
                 app->bigFont = nullptr;
+                app->smallFont = nullptr;
             }
             PostQuitMessage(0);
             return 0;

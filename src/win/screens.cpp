@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cwchar>
 
+#include "core/rules.h"
+
 namespace tdos {
 namespace win {
 
@@ -36,6 +38,9 @@ void refreshAllocation(App& app) {
         const StatusAllocation& a = app.setup.allocation;
         SetWindowTextW(app.totalLabel, (L"合計 " + std::to_wstring(a.speed + a.defense + a.attack)).c_str());
     }
+    const bool valid = isValidAllocation(app.setup.allocation);
+    if (app.warnLabel) SetWindowTextW(app.warnLabel, valid ? L"" : L"100 にしてください");
+    if (app.startButton) EnableWindow(app.startButton, valid ? TRUE : FALSE);
 }
 
 }  // namespace
@@ -48,6 +53,8 @@ void destroyScreenControls(App& app) {
         app.valueLabel[i] = nullptr;
     }
     app.totalLabel = nullptr;
+    app.warnLabel = nullptr;
+    app.startButton = nullptr;
 }
 
 void createTitleControls(HWND hwnd, App& app) {
@@ -124,11 +131,12 @@ void createSetupControls(HWND hwnd, App& app) {
         app.trackbar[i] = tb;
         app.valueLabel[i] = makeChild(hwnd, app, L"STATIC", L"", SS_LEFT, ox + 405, y + 6, 50, 20, 0, f);
     }
-    app.totalLabel = makeChild(hwnd, app, L"STATIC", L"", SS_LEFT, ox + 20, sy + 128, 200, 22, 0, f);
-    refreshAllocation(app);
+    app.totalLabel = makeChild(hwnd, app, L"STATIC", L"", SS_LEFT, ox + 20, sy + 128, 90, 22, 0, f);
+    app.warnLabel = makeChild(hwnd, app, L"STATIC", L"", SS_LEFT, ox + 120, sy + 128, 250, 22, 0, f);
 
-    makeChild(hwnd, app, L"BUTTON", L"出撃", BS_DEFPUSHBUTTON | WS_TABSTOP | WS_GROUP, ox, oy + 372, kSetupW, 56,
-              kIdStart, app.midFont);
+    app.startButton = makeChild(hwnd, app, L"BUTTON", L"出撃", BS_DEFPUSHBUTTON | WS_TABSTOP | WS_GROUP, ox,
+                                oy + 372, kSetupW, 56, kIdStart, app.midFont);
+    refreshAllocation(app);
 }
 
 void drawTitle(HDC dc, const App& app, int clientW, int clientH) {
@@ -185,20 +193,6 @@ void handleSetupCommand(App& app, int id, int code, HWND src) {
     }
 }
 
-// 段階 21 で合計 100 の入力方式に置き換えるまでの暫定（core から削除された normalizeAllocation の複製）。
-static StatusAllocation normalizeAllocation(StatusAllocation a, int changed) {
-    int* f[3] = {&a.speed, &a.defense, &a.attack};
-    int& c = *f[changed];
-    c = std::max(0, std::min(kStatusTotal, c));
-    int& first = *f[changed == 0 ? 1 : 0];
-    int& second = *f[changed == 2 ? 1 : 2];
-    int fa = std::max(first, 0), fb = std::max(second, 0), r = kStatusTotal - c;
-    int later = (fa + fb > 0) ? r * fb / (fa + fb) : r / 2;
-    second = later;
-    first = r - later;
-    return a;
-}
-
 void handleSetupScroll(App& app, HWND src) {
     for (int i = 0; i < 3; ++i) {
         if (src != app.trackbar[i] || !src) continue;
@@ -207,7 +201,7 @@ void handleSetupScroll(App& app, HWND src) {
         if (i == 0) a.speed = pos;
         if (i == 1) a.defense = pos;
         if (i == 2) a.attack = pos;
-        app.setup.allocation = normalizeAllocation(a, i);
+        app.setup.allocation = a;  // 他の 2 つは動かさない。合計が 100 でなければ出撃できない
         refreshAllocation(app);
         return;
     }

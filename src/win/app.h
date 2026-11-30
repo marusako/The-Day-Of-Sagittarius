@@ -60,6 +60,7 @@ struct App {
     Camera cam = {{kMapWidth / 2.0, kMapHeight / 2.0}, kDefaultZoom, 640, 480};
     std::unique_ptr<AiRunner> ai;  // 出撃中だけ持つ
     int selected = -1;
+    std::vector<int> group;      // selected に加えて同時に操作する艦隊の id（死んだ艦隊は毎 tick 取り除く）
     int lastSquadronId = -1;     // 最後に選んだ分艦隊（SwitchMain で戻る先）
     int squadronShips = 500;     // 分隊設定で決めた 1 分隊の隻数
     int squadronCount = 1;       // 同じく分隊の数
@@ -68,6 +69,9 @@ struct App {
     bool cheatOpen = false;      // コマンド入力ウィンドウを表示中（進行を止める）
     bool dragMove = false;       // 左ボタンを押している間、移動先を更新し続ける
     bool dragOnMinimap = false;  // dragMove の基準がミニマップ（false ならマップ）
+    int pressedButton = -1;      // 押している間くぼむボタン（0 LASER 1 TORPID 2 DEPLOY 3 CHANGE、-1 はなし）
+    bool rightGrab = false;      // MAP を右ボタンでつかんで視点を動かしている
+    Vec2 grabWorld = {0.0, 0.0};  // つかんだ点のワールド座標
     int wayDir = -1;             // WAY ボタンを押している向き（0 上 1 下 2 左 3 右、-1 は押していない）
     int targetId = -1;           // 攻撃対象に選んだ敵艦隊（-1 は未選択）
     bool scan = false;           // チート scan: 敵を常に表示
@@ -80,6 +84,7 @@ struct App {
     HFONT font = nullptr;
     HFONT midFont = nullptr;
     HFONT bigFont = nullptr;
+    HFONT smallFont = nullptr;   // 艦隊ラベル用の小さい文字
 
     // ウィンドウ方式。settings.fullscreen が望むモード、displaySwitched は解像度を実際に切り替えている間 true。
     HMENU mainMenu = nullptr;   // 標準ウィンドウの上帯（フルスクリーン中はウィンドウから外している）
@@ -95,6 +100,8 @@ struct App {
     HWND trackbar[3] = {nullptr, nullptr, nullptr};
     HWND valueLabel[3] = {nullptr, nullptr, nullptr};
     HWND totalLabel = nullptr;
+    HWND warnLabel = nullptr;    // 合計が 100 でないときの赤字
+    HWND startButton = nullptr;  // 「出撃」ボタン
 };
 
 // 画面の座標 (x, y) が矩形内なら true。
