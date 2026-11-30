@@ -231,9 +231,45 @@ int toggleMainSquadron(const Battle& b, int team, int player, int currentId, int
     return best == -1 ? currentId : best;
 }
 
-void followFlagship(Camera& cam, const Battle& b, int team, int player) {
-    const Fleet* flag = findFlagship(b, team, player);
-    if (flag) centerCamera(cam, flag->pos);
+void followFleet(Camera& cam, const Battle& b, int fleetId) {
+    const std::vector<Fleet>& fs = b.fleets();
+    if (fleetId < 0 || fleetId >= static_cast<int>(fs.size())) return;
+    const Fleet& f = fs[static_cast<size_t>(fleetId)];
+    if (f.alive) centerCamera(cam, f.pos);
+}
+
+void orderMoveFor(Battle& b, const std::vector<int>& fleetIds, Vec2 dest) {
+    for (int id : fleetIds) b.setDestination(id, dest);
+}
+
+void setSpeedFor(Battle& b, const std::vector<int>& fleetIds, int level) {
+    for (int id : fleetIds) b.setSpeed(id, level);
+}
+
+void orderTorpidFor(Battle& b, const std::vector<int>& fleetIds) {
+    for (int id : fleetIds) orderTorpid(b, id);
+}
+
+void orderCannonFor(Battle& b, const std::vector<int>& fleetIds, int targetId) {
+    for (int id : fleetIds) orderCannon(b, id, targetId);
+}
+
+void orderGatherFor(Battle& b, const std::vector<int>& fleetIds) {
+    const std::vector<Fleet>& fs = b.fleets();
+    const int n = static_cast<int>(fs.size());
+    std::vector<int> targets;
+    for (int id : fleetIds) {
+        if (id < 0 || id >= n) continue;
+        const Fleet& f = fs[static_cast<size_t>(id)];
+        if (!f.alive) continue;
+        if (isFlagship(f.index)) {
+            for (const Fleet& s : fs)
+                if (s.alive && s.team == f.team && s.player == f.player && !isFlagship(s.index)) targets.push_back(s.id);
+        } else {
+            targets.push_back(id);
+        }
+    }
+    for (int id : targets) b.orderGather(id);
 }
 
 std::string splitFailureReason(const Battle& b, int fleetId, int shipsEach, int count) {

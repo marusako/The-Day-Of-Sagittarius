@@ -171,7 +171,7 @@ TEST(events_destroyed_follows_hit) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
     c.missileIntervalTicks = 0;
     Battle b(c);
-    CHECK(b.splitSquadron(1, 700, 1));  // 敵の分隊 id 2
+    CHECK(b.splitSquadron(1, 500, 1));  // 敵の分隊 id 2
     CHECK(b.warpFleet(0, Vec2{1000.0, 650.0}));
     CHECK(b.warpFleet(2, Vec2{1000.0, 600.0}));
     b.takeEvents();
@@ -216,7 +216,7 @@ TEST(events_takeEvents_clears) {
 
 TEST(events_not_added_by_split_warp_setDestination) {
     Battle b = duel();
-    CHECK(b.splitSquadron(0, 700, 1));
+    CHECK(b.splitSquadron(0, 500, 1));
     CHECK(b.warpFleet(0, Vec2{1000.0, 640.0}));
     CHECK(b.setDestination(0, Vec2{1000.0, 700.0}));
     CHECK(b.takeEvents().empty());

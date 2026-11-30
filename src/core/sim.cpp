@@ -11,6 +11,8 @@ double clampd(double v, double lo, double hi) { return std::max(lo, std::min(hi,
 
 Vec2 clampToMap(Vec2 p) { return Vec2{clampd(p.x, 0.0, kMapWidth), clampd(p.y, 0.0, kMapHeight)}; }
 
+constexpr double kPi = 3.14159265358979323846;
+
 double distance(Vec2 a, Vec2 b) { return std::hypot(a.x - b.x, a.y - b.y); }
 
 }  // namespace
@@ -28,7 +30,7 @@ int shellDamage(int attackStat, int defenseStat) {
 }
 
 int initialMissiles(int ships) {
-    if (ships <= 0) return 0;
+    if (ships < kMissileMinShips) return 0;
     return std::max(1, ships * kMissilesPerFullFleet / kFleetShips);
 }
 
@@ -48,7 +50,12 @@ Battle::Battle(const BattleConfig& config) : config_(config) {
             f.player = p;
             f.index = 1;
             f.ships = kFleetShips;
-            f.pos = Vec2{kMapWidth * p / (n + 1), team == 0 ? 3600.0 : 400.0};
+            const double d = kMapWidth / (n + 1);
+            const int k = p / 2;
+            const double x = p == 1 ? kMapWidth / 2 : (p % 2 == 0 ? kMapWidth / 2 - k * d : kMapWidth / 2 + k * d);
+            f.pos = Vec2{x, team == 0 ? 3600.0 : 400.0};
+            f.heading = team == 0 ? -kPi / 2 : kPi / 2;
+            f.gathering = false;
             f.dest = f.pos;
             f.hasDest = false;
             f.speedLevel = kMaxSpeed;
@@ -88,6 +95,7 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
         if (!std::isfinite(f.pos.x) || !std::isfinite(f.pos.y) || !std::isfinite(f.dest.x) ||
             !std::isfinite(f.dest.y))
             return false;
+        if (!std::isfinite(f.heading)) return false;
     }
     for (const Missile& m : s.missiles) {
         if (m.team != 0 && m.team != 1) return false;
@@ -126,7 +134,22 @@ void Battle::tick() {
 
 void Battle::moveFleets() {
     for (Fleet& f : fleets_) {
+        if (!f.alive || !f.gathering) continue;
+        const Fleet* main = nullptr;
+        for (const Fleet& m : fleets_)
+            if (m.alive && m.team == f.team && m.player == f.player && m.index == 1) main = &m;
+        if (main == nullptr) {
+            f.gathering = false;
+            f.hasDest = false;
+            f.dest = f.pos;
+            continue;
+        }
+        f.dest = main->pos;
+        f.hasDest = true;
+    }
+    for (Fleet& f : fleets_) {
         if (!f.alive || !f.hasDest) continue;
+        const Vec2 before = f.pos;
         double step = fleetSpeed(f.speedLevel, config_.allocation[f.team].speed) / kTicksPerSec;
         double d = distance(f.pos, f.dest);
         if (d <= step) {
@@ -137,6 +160,33 @@ void Battle::moveFleets() {
             f.pos.y += (f.dest.y - f.pos.y) / d * step;
         }
         f.pos = clampToMap(f.pos);
+        if (f.pos.x != before.x || f.pos.y != before.y)
+            f.heading = std::atan2(f.pos.y - before.y, f.pos.x - before.x);
+    }
+    mergeGatherers();
+}
+
+void Battle::mergeGatherers() {
+    for (Fleet& f : fleets_) {
+        if (!f.alive || !f.gathering) continue;
+        Fleet* main = nullptr;
+        for (Fleet& m : fleets_)
+            if (m.alive && m.team == f.team && m.player == f.player && m.index == 1) main = &m;
+        if (main == nullptr || distance(f.pos, main->pos) > kMergeRadius) continue;
+        const int moved = std::max(0, std::min(f.ships, kFleetShips - main->ships));
+        const int movedMissiles = moved == f.ships ? f.missiles
+                                                   : static_cast<int>(static_cast<long long>(f.missiles) * moved / f.ships);
+        main->ships += moved;
+        main->missiles += movedMissiles;
+        f.ships -= moved;
+        f.missiles -= movedMissiles;
+        f.gathering = false;
+        if (f.ships == 0) {
+            f.alive = false;
+        } else {
+            f.hasDest = false;
+            f.dest = f.pos;
+        }
     }
 }
 
@@ -235,6 +285,7 @@ bool Battle::setDestination(int fleetId, Vec2 dest) {
     Fleet& f = fleets_[static_cast<size_t>(fleetId)];
     f.dest = clampToMap(dest);
     f.hasDest = true;
+    f.gathering = false;
     return true;
 }
 
@@ -308,6 +359,18 @@ bool Battle::warpFleet(int fleetId, Vec2 pos) {
     return true;
 }
 
+bool Battle::orderGather(int fleetId) {
+    if (!aliveId(fleetId)) return false;
+    Fleet& f = fleets_[static_cast<size_t>(fleetId)];
+    if (f.index < 2) return false;
+    bool mainAlive = false;
+    for (const Fleet& m : fleets_)
+        if (m.alive && m.team == f.team && m.player == f.player && m.index == 1) mainAlive = true;
+    if (!mainAlive) return false;
+    f.gathering = true;
+    return true;
+}
+
 bool Battle::splitSquadron(int fleetId, int shipsEach, int count) {
     if (!aliveId(fleetId)) return false;
     if (shipsEach <= 0 || shipsEach % kSquadronUnit != 0 || count < 1) return false;
@@ -330,6 +393,7 @@ bool Battle::splitSquadron(int fleetId, int shipsEach, int count) {
         s.index = maxIndex + 1 + i;
         s.ships = shipsEach;
         s.hasDest = false;
+        s.gathering = false;
         s.dest = s.pos;
         s.missiles = std::min(parentMissiles, initialMissiles(shipsEach));
         parentMissiles -= s.missiles;

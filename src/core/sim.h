@@ -25,6 +25,8 @@ struct Fleet {
     bool alive;
     int missileCooldown;  // 次にミサイルを撃てるまでの tick 数
     int cannonCooldown;   // 次に砲撃できるまでの tick 数
+    double heading;       // 向き（ラジアン）。(cos, sin) が画面座標の向き（y は下向き正）
+    bool gathering;       // 分隊が主艦隊へ集合中
 };
 
 struct Missile {
@@ -101,6 +103,8 @@ public:
     bool fireMissile(int fleetId, int targetFleetId);
     // 見えている射程内（kShellRange）の敵へ直進する弾を撃つ。ミサイルの弾数は使わない。
     bool fireCannon(int fleetId, int targetFleetId);
+    // 生きた自分側の分隊 fleetId を、生きている主艦隊へ集合させる。条件を満たさなければ false。
+    bool orderGather(int fleetId);
     bool splitSquadron(int fleetId, int shipsEach, int count);
     // 生きている艦隊を pos（マップ内にクランプ）へ瞬間移動し、移動中の命令も取り消す。
     bool warpFleet(int fleetId, Vec2 pos);
@@ -118,6 +122,7 @@ private:
     bool validId(int id) const { return id >= 0 && id < static_cast<int>(fleets_.size()); }
     bool aliveId(int id) const { return validId(id) && fleets_[static_cast<size_t>(id)].alive; }
     void moveFleets();
+    void mergeGatherers();
     void moveMissiles();
     void moveShells();
     void judge();

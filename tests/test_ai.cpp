@@ -52,8 +52,8 @@ TEST(ai_runAi_splits_scouts_from_lone_flagship) {
     Battle b(BattleConfig{});
     runAi(b, 0, 1);
     CHECK_EQ(aliveFleets(b, 0, 1), 4);
-    CHECK_EQ(F(b, 0).ships, kFleetShips - kSquadronUnit * kAiScoutCount);  // 12900
-    CHECK_EQ(F(b, 0).ships, 12900);
+    CHECK_EQ(F(b, 0).ships, kFleetShips - kSquadronUnit * kAiScoutCount);  // 13500
+    CHECK_EQ(F(b, 0).ships, 13500);
     for (int idx = 2; idx <= 4; ++idx) {
         int id = idOf(b, 0, 1, idx);
         CHECK(id >= 0);
@@ -69,7 +69,7 @@ TEST(ai_runAi_does_not_split_again) {
     runAi(b, 0, 1);
     runAi(b, 0, 1);
     CHECK_EQ(aliveFleets(b, 0, 1), 4);
-    CHECK_EQ(F(b, 0).ships, 12900);
+    CHECK_EQ(F(b, 0).ships, 13500);
 }
 
 TEST(ai_runAi_does_not_split_when_squadrons_already_exist) {
@@ -146,7 +146,7 @@ TEST(ai_runAi_issues_no_missiles_when_nothing_visible) {
     runAi(b, 0, 1);
     CHECK_EQ(aliveMissiles(b), 0);
     for (const Fleet& f : b.fleets())
-        if (f.team == 0 && f.index == 1) CHECK_EQ(f.missiles, 27);
+        if (f.team == 0 && f.index == 1) CHECK_EQ(f.missiles, 30);  // 500 隻の偵察分隊は 0 発なので親の弾は減らない
 }
 
 // ---- runAi: 見えている敵 ----
@@ -209,7 +209,7 @@ TEST(ai_runAi_cheating_enemy_sees_far_but_cannot_fire_out_of_range) {
     Battle b(c);  // 距離 3200 で、team 1 からは見える
     runAi(b, 1, 1);
     CHECK_EQ(aliveMissiles(b), 0);
-    CHECK_EQ(F(b, 1).missiles, 57);
+    CHECK_EQ(F(b, 1).missiles, 60);  // 偵察分隊（500 隻）は 0 発なので親の弾は減らない
     for (const Fleet& f : b.fleets()) {
         if (f.team != 1) continue;
         CHECK(f.hasDest);

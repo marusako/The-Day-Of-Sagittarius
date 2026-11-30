@@ -18,7 +18,7 @@ enum class Action {
     SwitchMain,
     LockMain,
     Torpid,
-    NextFleet,
+    SquadronGather,
     Cannon
 };
 constexpr int kActionCount = 16;

@@ -371,11 +371,9 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
         case Action::Speed4: setSpeed(app, 4); break;
         case Action::Torpid: torpid(app); break;
         case Action::Cannon: cannon(app); break;
-        case Action::NextFleet: {
-            int n = nextPlayerFleetId(app.battle, kHumanTeam, kHumanPlayer, app.selected);
-            if (n >= 0) selectFleet(app, n);
+        case Action::SquadronGather:
+            if (!repeat) orderGatherFor(app.battle, std::vector<int>{app.selected});  // 段階 21 で複数選択に対応
             break;
-        }
         case Action::SquadronSettings:
             if (!repeat) squadronSettings(hwnd, app);
             break;
@@ -400,7 +398,11 @@ bool keyDown(int vk) { return vk > 0 && (GetAsyncKeyState(vk) & 0x8000) != 0; }
 // 毎 tick、視点移動のキー（設定のキーと矢印キー）と WAY ボタンの状態を見て等速で動かす。
 void panByKeys(HWND hwnd, App& app) {
     if (app.lockMain) {
-        followFlagship(app.cam, app.battle, kHumanTeam, kHumanPlayer);
+        for (const Fleet& f : app.battle.fleets())
+            if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer && isFlagship(f.index)) {
+                followFleet(app.cam, app.battle, f.id);
+                break;
+            }
         return;
     }
     if (GetForegroundWindow() != hwnd || !IsWindowEnabled(hwnd)) return;  // 非アクティブ・ダイアログ中

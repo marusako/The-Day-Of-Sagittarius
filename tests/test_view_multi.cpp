@@ -1,0 +1,125 @@
+// 段階 20: ビュー層の複数艦隊版（orderGatherFor / orderMoveFor / setSpeedFor / orderTorpidFor / orderCannonFor）。
+// 仕様は docs/plans/10-revision5.md の「5. ビュー層」。
+#include <vector>
+
+#include "core/sim.h"
+#include "core/tuning.h"
+#include "core/view.h"
+#include "sim_test_util.h"
+#include "test_main.h"
+
+using namespace tdos;
+using namespace simtest;
+
+namespace {
+// 味方 player 1 に分隊 id 4, 5（1000 隻 = 2 発ずつ）、player 2 に分隊 id 6。2 対 2: 味方 id 0,1、敵 id 2,3。
+Battle twoPlayersWithSquads() {
+    Battle b(makeConfig(2, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
+    CHECK(b.splitSquadron(0, 1000, 2));  // id 4, 5
+    CHECK(b.splitSquadron(1, 1000, 1));  // id 6
+    CHECK(b.warpFleet(4, Vec2{1000.0, 2000.0}));
+    CHECK(b.warpFleet(5, Vec2{1200.0, 2000.0}));
+    CHECK(b.warpFleet(6, Vec2{500.0, 2000.0}));
+    return b;
+}
+
+// 味方 id 0 (1000,650)・分隊 id 2, 3（旗艦と同じ位置）と敵 id 1 (1000,400)。見えていて射程内。
+Battle duelWithSquads() {
+    Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
+    CHECK(b.splitSquadron(0, 1000, 2));
+    CHECK(b.warpFleet(0, Vec2{1000.0, 650.0}));
+    CHECK(b.warpFleet(2, Vec2{1000.0, 650.0}));
+    CHECK(b.warpFleet(3, Vec2{1000.0, 650.0}));
+    return b;
+}
+}  // namespace
+
+TEST(orderGatherFor_main_included_gathers_all_squadrons_of_same_player_only) {
+    Battle b = twoPlayersWithSquads();
+    orderGatherFor(b, std::vector<int>{0});
+    CHECK(F(b, 4).gathering);
+    CHECK(F(b, 5).gathering);
+    CHECK(!F(b, 6).gathering);  // 別の player の分隊
+    CHECK(!F(b, 0).gathering);
+    CHECK(!F(b, 1).gathering);
+}
+
+TEST(orderGatherFor_main_with_others_selected_still_gathers_all_squadrons) {
+    Battle b = twoPlayersWithSquads();
+    orderGatherFor(b, std::vector<int>{0, 4});  // 5 は選んでいないが主艦隊が含まれる
+    CHECK(F(b, 4).gathering);
+    CHECK(F(b, 5).gathering);
+    CHECK(!F(b, 6).gathering);
+}
+
+TEST(orderGatherFor_squadrons_only_gathers_just_those) {
+    Battle b = twoPlayersWithSquads();
+    orderGatherFor(b, std::vector<int>{4});
+    CHECK(F(b, 4).gathering);
+    CHECK(!F(b, 5).gathering);
+    Battle c = twoPlayersWithSquads();
+    orderGatherFor(c, std::vector<int>{4, 6});
+    CHECK(c.fleets()[4].gathering);
+    CHECK(c.fleets()[6].gathering);
+    CHECK(!c.fleets()[5].gathering);
+}
+
+TEST(orderGatherFor_empty_list_changes_nothing) {
+    Battle b = twoPlayersWithSquads();
+    orderGatherFor(b, std::vector<int>{});
+    for (const Fleet& f : b.fleets()) CHECK(!f.gathering);
+}
+
+TEST(orderMoveFor_sets_destination_of_every_listed_fleet_only) {
+    Battle b = twoPlayersWithSquads();
+    orderMoveFor(b, std::vector<int>{4, 5}, Vec2{700.0, 1500.0});
+    for (int id : {4, 5}) {
+        CHECK(F(b, id).hasDest);
+        CHECK(near(F(b, id).dest.x, 700.0));
+        CHECK(near(F(b, id).dest.y, 1500.0));
+    }
+    CHECK(!F(b, 6).hasDest);
+    CHECK(!F(b, 0).hasDest);
+}
+
+TEST(orderMoveFor_clears_gathering) {
+    Battle b = twoPlayersWithSquads();
+    orderGatherFor(b, std::vector<int>{4, 5});
+    orderMoveFor(b, std::vector<int>{4}, Vec2{700.0, 1500.0});
+    CHECK(!F(b, 4).gathering);
+    CHECK(F(b, 5).gathering);
+}
+
+TEST(setSpeedFor_sets_speed_of_every_listed_fleet_only) {
+    Battle b = twoPlayersWithSquads();
+    setSpeedFor(b, std::vector<int>{0, 4}, 2);
+    CHECK_EQ(F(b, 0).speedLevel, 2);
+    CHECK_EQ(F(b, 4).speedLevel, 2);
+    CHECK_EQ(F(b, 5).speedLevel, 4);
+    CHECK_EQ(F(b, 6).speedLevel, 4);
+}
+
+TEST(orderTorpidFor_fires_one_missile_from_each_listed_fleet) {
+    Battle b = duelWithSquads();
+    int m0 = F(b, 0).missiles, m2 = F(b, 2).missiles, m3 = F(b, 3).missiles;
+    orderTorpidFor(b, std::vector<int>{0, 2});
+    CHECK_EQ(F(b, 0).missiles, m0 - 1);
+    CHECK_EQ(F(b, 2).missiles, m2 - 1);
+    CHECK_EQ(F(b, 3).missiles, m3);  // 選んでいない
+    CHECK_EQ(aliveMissiles(b), 2);
+}
+
+TEST(orderCannonFor_fires_one_shell_from_each_listed_fleet) {
+    Battle b = duelWithSquads();
+    orderCannonFor(b, std::vector<int>{0, 3}, 1);
+    CHECK_EQ(b.shells().size(), 2u);
+    CHECK_EQ(F(b, 0).cannonCooldown, kCannonIntervalTicks);
+    CHECK_EQ(F(b, 3).cannonCooldown, kCannonIntervalTicks);
+    CHECK_EQ(F(b, 2).cannonCooldown, 0);
+}
+
+TEST(single_versions_remain_available) {
+    Battle b = duelWithSquads();
+    CHECK(orderTorpid(b, 0));
+    CHECK(orderCannon(b, 0, 1));
+}

@@ -25,5 +25,7 @@ constexpr int kCannonIntervalTicks = 15;
 constexpr int kDefaultMissileIntervalTicks = 60;
 constexpr int kAiIntervalTicks = 10;
 constexpr int kAiScoutCount = 3;
+constexpr int kMissileMinShips = 1000;  // これ未満の隻数の艦隊はミサイルを持たない
+constexpr double kMergeRadius = 30.0;   // 集合中の分隊が主艦隊に合体する距離
 
 }  // namespace tdos

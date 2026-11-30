@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <vector>
 
 #include "core/sim.h"
 
@@ -57,8 +58,16 @@ int orderAllTorpid(Battle& b, int team, int player);
 Vec2 panDirection(bool up, bool down, bool left, bool right);
 // 主艦隊（旗艦）と分艦隊の操作対象を切り替えた後の艦隊 id。
 int toggleMainSquadron(const Battle& b, int team, int player, int currentId, int lastSquadronId);
-// 旗艦が生きていればカメラをその位置へ。
-void followFlagship(Camera& cam, const Battle& b, int team, int player);
+// 生きている fleetId の艦隊がいればカメラをその位置へ。いなければ何もしない。
+void followFleet(Camera& cam, const Battle& b, int fleetId);
+
+// 複数の艦隊への一括命令（それぞれ単体版を各艦隊へ適用する）。
+void orderMoveFor(Battle& b, const std::vector<int>& fleetIds, Vec2 dest);
+void setSpeedFor(Battle& b, const std::vector<int>& fleetIds, int level);
+void orderTorpidFor(Battle& b, const std::vector<int>& fleetIds);
+void orderCannonFor(Battle& b, const std::vector<int>& fleetIds, int targetId);
+// 主艦隊が含まれていれば同じ team・player の全分隊を、分隊だけならその分隊を集合させる。
+void orderGatherFor(Battle& b, const std::vector<int>& fleetIds);
 // splitSquadron が成功する条件なら空文字、失敗するなら理由（日本語）。
 std::string splitFailureReason(const Battle& b, int fleetId, int shipsEach, int count);
 

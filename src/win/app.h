@@ -61,7 +61,7 @@ struct App {
     std::unique_ptr<AiRunner> ai;  // 出撃中だけ持つ
     int selected = -1;
     int lastSquadronId = -1;     // 最後に選んだ分艦隊（SwitchMain で戻る先）
-    int squadronShips = 700;     // 分隊設定で決めた 1 分隊の隻数
+    int squadronShips = 500;     // 分隊設定で決めた 1 分隊の隻数
     int squadronCount = 1;       // 同じく分隊の数
     bool lockMain = false;       // 視点を旗艦に固定
     bool paused = false;         // 一時停止中（offline の対戦のみ）

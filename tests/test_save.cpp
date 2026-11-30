@@ -26,7 +26,7 @@ bool fleetEq(const Fleet& a, const Fleet& b) {
            a.ships == b.ships && a.pos.x == b.pos.x && a.pos.y == b.pos.y && a.dest.x == b.dest.x &&
            a.dest.y == b.dest.y && a.hasDest == b.hasDest && a.speedLevel == b.speedLevel &&
            a.missiles == b.missiles && a.alive == b.alive && a.missileCooldown == b.missileCooldown &&
-           a.cannonCooldown == b.cannonCooldown;
+           a.cannonCooldown == b.cannonCooldown && a.heading == b.heading && a.gathering == b.gathering;
 }
 
 bool missileEq(const Missile& a, const Missile& b) {
@@ -185,8 +185,8 @@ Battle makeFought() {
 }
 Battle makeSquadrons() {
     Battle b(bloodyConfig());
-    CHECK(b.splitSquadron(0, 700, 2));
-    CHECK(b.splitSquadron(1, 1400, 1));
+    CHECK(b.splitSquadron(0, 500, 2));
+    CHECK(b.splitSquadron(1, 1000, 1));
     CHECK(b.setSpeed(2, 1));
     CHECK(b.setDestination(3, Vec2{1234.5, 2222.25}));
     runSeconds(b, 2.0);
@@ -197,7 +197,7 @@ Battle makeSquadrons() {
 // 分隊が撃破された状態（試合は続く）。
 Battle makeWithDeadFleet() {
     Battle b(bloodyConfig());
-    CHECK(b.splitSquadron(1, 700, 1));  // 敵の分隊 id 2
+    CHECK(b.splitSquadron(1, 500, 1));  // 敵の分隊 id 2
     CHECK(moveTo(b, 0, Vec2{1000.0, 500.0}));
     for (int i = 0; i < 20 * kTicksPerSec && F(b, 2).alive; ++i) {
         b.fireMissile(0, 2);
@@ -241,7 +241,7 @@ Battle make5v5() {
     for (int i = 0; i < 5; ++i) CHECK(b.setDestination(i, Vec2{500.0 + 300.0 * i, 1500.0}));
     CHECK(b.setSpeed(2, 2));
     runSeconds(b, 5.0);
-    CHECK(b.splitSquadron(0, 700, 1));
+    CHECK(b.splitSquadron(0, 500, 1));
     runSeconds(b, 1.0);
     return b;
 }
@@ -604,7 +604,7 @@ TEST(save_parse_rejects_wrong_first_line) {
     expectParseFails("先頭行が空", restAfterFirstLine(f.text));
     expectParseFails("先頭行を削った", restAfterFirstLine(f.text).substr(1));
     expectParseFails("設定ファイルの内容", "format=2\nvolume.master=5\n");
-    CHECK(firstLine(f.text) == "TDOS-SAVE 2" || firstLine(f.text) == "TDOS-SAVE 2\r");
+    CHECK(firstLine(f.text) == "TDOS-SAVE 3" || firstLine(f.text) == "TDOS-SAVE 3\r");
 }
 
 TEST(save_parse_rejects_other_version) {
@@ -768,12 +768,12 @@ TEST(save_parse_failure_then_success_overwrites_out) {
     CHECK(saveEq(d, out));
 }
 
-// ---- 段階 16: 版 2 ----
+// ---- 段階 16: 版 2 → 段階 20: 版 3 ----
 
-TEST(save_first_line_is_version_2) {
+TEST(save_first_line_is_version_3) {
     Battle a = makeFought();
     std::string t = serializeSave(mkSave(a.snapshot()));
-    CHECK(t.rfind("TDOS-SAVE 2\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 3\n", 0) == 0);
 }
 
 TEST(save_version1_is_rejected_with_old_format_message) {
@@ -788,6 +788,52 @@ TEST(save_version1_is_rejected_with_old_format_message) {
     CHECK(!parseSave("TDOS-SAVE 1\n", f.out, &err2));
     CHECK(err2.find("旧形式") != std::string::npos);
     CHECK(saveEq(f.before, f.out));
+}
+
+TEST(save_version2_is_rejected_with_old_format_message) {
+    ParseFixture f;
+    std::string text = "TDOS-SAVE 2" + restAfterFirstLine(f.text);
+    std::string err;
+    CHECK(!parseSave(text, f.out, &err));
+    CHECK(err.find("旧形式") != std::string::npos);
+    CHECK(saveEq(f.before, f.out));
+}
+
+TEST(save_heading_and_gathering_roundtrip_via_snapshot_and_text) {
+    Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
+    CHECK(b.splitSquadron(0, 500, 1));  // id 2
+    CHECK(b.warpFleet(2, Vec2{1000.0, 2000.0}));
+    CHECK(b.setDestination(0, Vec2{1500.0, 3000.0}));
+    CHECK(b.orderGather(2));
+    runSeconds(b, 1.0);
+    CHECK(F(b, 0).heading != -std::acos(-1.0) / 2);  // 動いて向きが変わっている
+    CHECK(F(b, 2).gathering);
+    BattleSnapshot s = b.snapshot();
+    CHECK(near(s.fleets[0].heading, F(b, 0).heading, 0.0));
+    CHECK(s.fleets[2].gathering);
+    Battle r(BattleConfig{});
+    CHECK(Battle::fromSnapshot(s, r));
+    CHECK(F(r, 0).heading == F(b, 0).heading);
+    CHECK(F(r, 2).gathering);
+    SaveData d = mkSave(s);
+    std::string t = serializeSave(d);
+    SaveData p;
+    std::string err;
+    CHECK(parseSave(t, p, &err));
+    CHECK(p.battle.fleets[0].heading == s.fleets[0].heading);
+    CHECK(p.battle.fleets[2].heading == s.fleets[2].heading);
+    CHECK(p.battle.fleets[2].gathering);
+    CHECK(!p.battle.fleets[0].gathering);
+    CHECK(serializeSave(p) == t);
+}
+
+TEST(save_fromSnapshot_rejects_non_finite_heading) {
+    expectRejected("heading が NaN", [](BattleSnapshot& s) {
+        s.fleets[0].heading = std::numeric_limits<double>::quiet_NaN();
+    });
+    expectRejected("heading が無限大", [](BattleSnapshot& s) {
+        s.fleets[1].heading = std::numeric_limits<double>::infinity();
+    });
 }
 
 TEST(save_text_roundtrip_with_shells_cooldowns_and_interval_is_identical_string) {

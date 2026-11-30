@@ -40,6 +40,24 @@ void tryFireMissile(Battle& b, int id, int team) {
     if (target >= 0) b.fireMissile(id, target);
 }
 
+// 射程内に見える最寄りの敵へ砲撃する（ミサイルとは独立）。
+void tryFireCannon(Battle& b, int id, int team) {
+    const Fleet& me = b.fleets()[static_cast<size_t>(id)];
+    if (me.cannonCooldown > 0) return;
+    int target = -1;
+    double targetDist = 0.0;
+    for (const Fleet& e : b.fleets()) {
+        if (!e.alive || e.team == team || !b.isVisible(team, e.id)) continue;
+        double d = distance(me.pos, e.pos);
+        if (d > kShellRange) continue;
+        if (target == -1 || d < targetDist) {
+            target = e.id;
+            targetDist = d;
+        }
+    }
+    if (target >= 0) b.fireCannon(id, target);
+}
+
 }  // namespace
 
 void runAutoFire(Battle& b, int team, int player) {
@@ -67,6 +85,7 @@ void runAi(Battle& b, int team, int player) {
         b.setSpeed(id, squadron ? 4 : 2);
 
         tryFireMissile(b, id, team);
+        tryFireCannon(b, id, team);
 
         int best = -1;
         double bestDist = 0.0;

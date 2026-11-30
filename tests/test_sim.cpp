@@ -60,11 +60,18 @@ TEST(missileDamage_monotone_and_at_least_one) {
 TEST(initialMissiles_values) {
     CHECK_EQ(initialMissiles(15000), 30);
     CHECK_EQ(initialMissiles(7500), 15);
-    CHECK_EQ(initialMissiles(700), 1);  // 30*700/15000 = 1.4 -> 1
-    CHECK_EQ(initialMissiles(1400), 2);
-    CHECK_EQ(initialMissiles(1), 1);    // 最低 1
+    CHECK_EQ(initialMissiles(1000), 2);  // kMissileMinShips 以上は max(1, ships*30/15000)
+    CHECK_EQ(initialMissiles(1500), 3);
+    CHECK_EQ(initialMissiles(500), 0);   // 1000 隻未満は 0 発
+    CHECK_EQ(initialMissiles(999), 0);
+    CHECK_EQ(initialMissiles(700), 0);
+    CHECK_EQ(initialMissiles(1), 0);
     CHECK_EQ(initialMissiles(0), 0);
     CHECK_EQ(initialMissiles(-10), 0);
+}
+
+TEST(missile_min_ships_constant) {
+    CHECK_EQ(kMissileMinShips, 1000);
 }
 
 TEST(battle_initial_layout_1v1) {
@@ -110,9 +117,35 @@ TEST(battle_layout_3v3_ids_and_spacing) {
         CHECK_EQ(f.team, i / 3);
         CHECK_EQ(f.player, i % 3 + 1);
         CHECK_EQ(f.index, 1);
-        CHECK(near(f.pos.x, kMapWidth * (i % 3 + 1) / 4.0));
+        // n=3: p1=1000（大将は中央）, p2=500, p3=1500。チームごとに同じ規則
+        const double expectX[3] = {1000.0, 500.0, 1500.0};
+        CHECK(near(f.pos.x, expectX[i % 3]));
         CHECK(near(f.pos.y, f.team == 0 ? 3600.0 : 400.0));
     }
+}
+
+TEST(battle_layout_5v5_x_by_player_number) {
+    BattleConfig c;
+    c.playersPerTeam = 5;
+    Battle b(c);
+    const double d = 2000.0 / 6.0;
+    const double expectX[5] = {1000.0, 1000.0 - d, 1000.0 + d, 1000.0 - 2 * d, 1000.0 + 2 * d};
+    for (int i = 0; i < 10; ++i) {
+        const Fleet& f = b.fleets()[static_cast<size_t>(i)];
+        CHECK(near(f.pos.x, expectX[i % 5], 1e-6));
+        CHECK(near(f.pos.y, f.team == 0 ? 3600.0 : 400.0));
+    }
+}
+
+TEST(battle_layout_2v2_x_by_player_number) {
+    BattleConfig c;
+    c.playersPerTeam = 2;
+    Battle b(c);
+    const double d = 2000.0 / 3.0;  // p1=1000, p2=1000-d
+    CHECK(near(b.fleets()[0].pos.x, 1000.0));
+    CHECK(near(b.fleets()[1].pos.x, 1000.0 - d));
+    CHECK(near(b.fleets()[2].pos.x, 1000.0));
+    CHECK(near(b.fleets()[3].pos.x, 1000.0 - d));
 }
 
 TEST(battle_layout_5v5_and_player_count_clamped) {
@@ -120,7 +153,7 @@ TEST(battle_layout_5v5_and_player_count_clamped) {
     c.playersPerTeam = 5;
     Battle b5(c);
     CHECK_EQ(b5.fleets().size(), 10u);
-    CHECK(near(b5.fleets()[4].pos.x, kMapWidth * 5 / 6.0));
+    CHECK(near(b5.fleets()[4].pos.x, 1000.0 + 2000.0 / 6.0 * 2));  // p5 = c + 2d
 
     c.playersPerTeam = 9;
     Battle big(c);
@@ -337,7 +370,7 @@ TEST(warpFleet_invalid_ids_return_false_and_change_nothing) {
 
 TEST(warpFleet_dead_fleet_returns_false_and_changes_nothing) {
     Battle b(makeConfig(1, StatusAllocation{50, 0, 50}, StatusAllocation{0, 0, 100}));
-    CHECK(b.splitSquadron(0, 700, 2));  // 味方 id 2, 3
+    CHECK(b.splitSquadron(0, 500, 2));  // 味方 id 2, 3
     CHECK(warpTestKill(b, 3));
     Fleet before = F(b, 3);
     CHECK(!b.warpFleet(3, Vec2{100.0, 100.0}));
@@ -350,7 +383,7 @@ TEST(warpFleet_dead_fleet_returns_false_and_changes_nothing) {
 
 TEST(warpFleet_does_not_touch_other_fleets_missiles_or_tick) {
     Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 700, 2));  // 味方 id 0, 2, 3 と敵 id 1
+    CHECK(b.splitSquadron(0, 500, 2));  // 味方 id 0, 2, 3 と敵 id 1
     CHECK(moveTo(b, 0, Vec2{1000.0, 700.0}));
     CHECK(b.fireMissile(0, 1));  // 飛行中のミサイルを作る
     runSeconds(b, 0.2);
@@ -425,7 +458,7 @@ TEST(setEnemyCheat_does_not_change_initial_missiles) {
 TEST(setEnemyCheat_applies_to_squadrons_created_later) {
     Battle b(makeConfig(3, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
     b.setEnemyCheat(true);
-    CHECK(b.splitSquadron(0, 700, 2));
+    CHECK(b.splitSquadron(0, 500, 2));
     for (const Fleet& f : b.fleets())
         if (f.team == 0 && f.alive) CHECK(b.isVisible(1, f.id));
 }

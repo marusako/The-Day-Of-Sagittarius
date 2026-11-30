@@ -90,7 +90,7 @@ const char* actionLabel(Action a) {
         case Action::SwitchMain: return "主艦隊/分艦隊 切替";
         case Action::LockMain: return "視点を主艦隊に固定";
         case Action::Torpid: return "TORPID 誘導";
-        case Action::NextFleet: return "次の艦隊";
+        case Action::SquadronGather: return "分隊集合";
         case Action::Cannon: return "砲撃";
     }
     return "";
@@ -99,7 +99,7 @@ const char* actionLabel(Action a) {
 Settings defaultSettings() {
     Settings s;
     const int k[kActionCount] = {0x57, 0x53, 0x41, 0x44, 0x31, 0x32, 0x33, 0x34,
-                                 0x35, 0x46, 0x52, 0x09, 0x43, 0x45, 0x51, 0x47};
+                                 0x35, 0x46, 0x52, 0x09, 0x43, 0x45, 0x47, 0x51};
     for (int i = 0; i < kActionCount; ++i) s.keys[i] = k[i];
     s.masterVolume = 10;
     s.bgmVolume = 7;
@@ -160,7 +160,7 @@ std::string clampFleetName(const std::string& utf8) {
 }
 
 std::string serializeSettings(const Settings& s) {
-    std::string t = "format=4\n";
+    std::string t = "format=5\n";
     for (int i = 0; i < kActionCount; ++i)
         t += "key." + std::to_string(i) + "=" + std::to_string(s.keys[i]) + "\n";
     t += "volume.master=" + std::to_string(s.masterVolume) + "\n";
@@ -175,7 +175,7 @@ std::string serializeSettings(const Settings& s) {
 Settings parseSettings(const std::string& text) {
     Settings r = defaultSettings();
     Settings fileKeys = defaultSettings();
-    bool format4 = false;
+    bool format5 = false;
     size_t pos = 0;
     while (pos <= text.size()) {
         size_t nl = text.find('\n', pos);
@@ -190,7 +190,7 @@ Settings parseSettings(const std::string& text) {
         std::string value = line.substr(eq + 1);
         int v = 0;
         if (name == "format") {
-            if (parseInt(value, v) && v == 4) format4 = true;
+            if (parseInt(value, v) && v == 5) format5 = true;
         } else if (name.compare(0, 4, "key.") == 0) {
             int idx = 0;
             std::string num = name.substr(4);
@@ -213,7 +213,7 @@ Settings parseSettings(const std::string& text) {
             r.fleetName = clampFleetName(value);
         }
     }
-    if (format4 && keysUnique(fileKeys)) {
+    if (format5 && keysUnique(fileKeys)) {
         for (int i = 0; i < kActionCount; ++i) r.keys[i] = fileKeys.keys[i];
     }
     return r;

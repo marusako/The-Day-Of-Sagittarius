@@ -9,23 +9,6 @@ bool isValidAllocation(const StatusAllocation& a) {
            a.speed + a.defense + a.attack == kStatusTotal;
 }
 
-StatusAllocation normalizeAllocation(StatusAllocation a, int changed) {
-    int* f[3] = {&a.speed, &a.defense, &a.attack};
-    if (changed < 0 || changed > 2) changed = 0;
-    int& c = *f[changed];
-    c = std::clamp(c, 0, kStatusTotal);
-
-    int& first = *f[changed == 0 ? 1 : 0];
-    int& second = *f[changed == 2 ? 1 : 2];
-    int fa = std::max(first, 0);
-    int fb = std::max(second, 0);
-    int r = kStatusTotal - c;
-    int later = (fa + fb > 0) ? r * fb / (fa + fb) : r / 2;
-    second = later;
-    first = r - later;
-    return a;
-}
-
 std::string fleetLabel(int side, int index) {
     if (side <= 0 || index <= 0) return std::string();
     return std::to_string(side) + "-" + std::to_string(index);

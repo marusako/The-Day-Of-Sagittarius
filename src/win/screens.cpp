@@ -185,6 +185,20 @@ void handleSetupCommand(App& app, int id, int code, HWND src) {
     }
 }
 
+// 段階 21 で合計 100 の入力方式に置き換えるまでの暫定（core から削除された normalizeAllocation の複製）。
+static StatusAllocation normalizeAllocation(StatusAllocation a, int changed) {
+    int* f[3] = {&a.speed, &a.defense, &a.attack};
+    int& c = *f[changed];
+    c = std::max(0, std::min(kStatusTotal, c));
+    int& first = *f[changed == 0 ? 1 : 0];
+    int& second = *f[changed == 2 ? 1 : 2];
+    int fa = std::max(first, 0), fb = std::max(second, 0), r = kStatusTotal - c;
+    int later = (fa + fb > 0) ? r * fb / (fa + fb) : r / 2;
+    second = later;
+    first = r - later;
+    return a;
+}
+
 void handleSetupScroll(App& app, HWND src) {
     for (int i = 0; i < 3; ++i) {
         if (src != app.trackbar[i] || !src) continue;
