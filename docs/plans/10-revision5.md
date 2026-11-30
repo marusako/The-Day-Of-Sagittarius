@@ -57,3 +57,20 @@
 - `followFleet(Camera&, const Battle&, int fleetId)`。`orderMoveFor(Battle&, ids, Vec2)` / `setSpeedFor(Battle&, ids, int)` / `orderTorpidFor(Battle&, ids)` / `orderCannonFor(Battle&, ids, int targetId)`（戻り値なし）。単体版は既存名のまま残す
 - `Action::SquadronGather` は `NextFleet` があった添字 14、`Cannon` は 15
 - 合体は 10 tick 以内でよい。`orderGather` の敵側分隊は不問。`nextPlayerFleetId`・`orderAllTorpid` は残す
+
+## 段階 21: win の外から見える形（テストなし、CI でビルド確認）
+
+core は段階 20 で完了（`Fleet::heading`/`gathering`、`orderGather`、`orderGatherFor`/`orderMoveFor`/`setSpeedFor`/`orderTorpidFor`/`orderCannonFor`、`followFleet`、`Action::SquadronGather`、`kSquadronUnit=500`）。ここでは `src/win` だけを変える。core・tests は触らない。
+
+1. **出撃条件（screens.cpp）**: 暫定で複製した `normalizeAllocation`（static）を削除。スライダー（トラックバー 0..100）は他の 2 つを動かさない。合計（速度+防御+攻撃）が 100 でなければ「出撃」ボタンを無効（`EnableWindow(false)`）にし、合計表示は「合計 N」。100 でないときは赤字で「100 にしてください」。100 ならボタン有効。`isValidAllocation`（core）を使う
+2. **艦アイコンの向き（render.cpp）**: `cone` を任意角（`Fleet::heading`。画面座標で右 0、下が +π/2）に。艦隊アイコンとミニマップの三角形が heading を向く（先端が進行方向）。敵の「下向き固定」は廃止し、味方・敵とも heading を使う
+3. **「A-B」ラベル**: 各艦隊のアイコンのそばに `fleetLabel(player, index)`（例 "1-1"）を小さく表示（味方は青系、敵は赤系の薄い色）。画面外では描かない
+4. **MAP 左上の情報（render.cpp の drawMap 内）**: 操作中の艦隊について、経過時間（今の表示）・「SPEED n」（速度レベル）・「MISSILE n」（ミサイル残弾）・「LASER ∞」を縦に並べる。チート表示の位置とぶつからないよう調整
+5. **ボタンの押し込み（render.cpp / app）**: LASER / TORPID / DEPLOY / CHANGE を押している間、くぼんだ見た目（暗い塗り＋枠を内側へ 1px・文字を 1px ずらす）。`App` に `pressedButton`（-1=なし。ボタン番号）を持たせ、左ボタン押下でセット、離す・キャプチャ喪失で解除。実際の動作は押した瞬間に 1 回（今まで通り）
+6. **キー（app.cpp）**: Q=砲撃（`Action::Cannon`）、G=分隊集合（`Action::SquadronGather`）は設定どおり。G は、グループ（下記 8）が空なら選択中の艦隊だけ、あれば `選択中 + グループ` を `orderGatherFor` に渡す（主艦隊が含まれていれば全分隊）。設定ダイアログのキー一覧（settings_dialog.cpp）のラベルは core の `actionLabel` に従い、「次の艦隊」の行が残っていないこと
+7. **視点固定 C**: `lockMain` の追従先を「操作中の艦隊（`app.selected`）」にする（`followFleet`）。`selected` が無効（死亡など）なら旗艦、それも無ければ何もしない。分隊を選んでいればその分隊を追う。ステータス表示の「視点固定」の文言があれば「視点固定」のまま
+8. **複数操作（グループ）**: `App` に `std::vector<int> group`（主選択 `selected` 以外に追加で操作する艦隊の id。死んだ艦隊は毎 tick 取り除く）。CONDITION の行を**右クリック**: その艦隊が `selected` でも group でもなければ group に追加、すでに group にいれば外す（`selected` と同じ艦隊を右クリックしたときは何もしない）。CONDITION の行を**左クリック**: `selected` をその艦隊にして group を空にする（解除）。MAP・ミニマップの左クリックでの選択変更・Tab の切替・出撃（`showScreen`）でも group を空にする。命令の適用先は `targets = [selected] + group`: 左クリックの移動先（ドラッグ追従を含む）、ミニマップのクリック移動、数字キー/SPEED ボタンの速度、E/TORPID のミサイル、Q/LASER の砲撃、G の集合は、`orderMoveFor` / `setSpeedFor` / `orderTorpidFor` / `orderCannonFor` / `orderGatherFor` で targets 全員へ。移動先は全員同じ点。描画では group の艦隊にも選択と同じ黄枠、CONDITION の行も黄枠
+9. **MOVE の矢印 WAY**: 視点移動ではなく、targets の移動。`wayDir` の間、毎 tick、targets それぞれの位置から該当方向（上=y−、下=y+、左=x−、右=x+）へ 600 進んだ点（マップ内にクランプ）を移動先にする（`orderMoveFor` ではなく、各艦隊へ個別の座標が要るので `Battle::setDestination` を各艦隊に使ってよい）。押している間ボタンは点灯、離したら止まらず目的地へ向かう（最後に置いた移動先で確定）。`panByKeys` の `wayDir` 合成は削除（WASD/矢印キーの視点移動は残す）
+10. **MAP の右クリックでつかんで視点移動**: MAP 領域内で右ボタンを押したまま動かすと、カメラが逆向きに動く（つかんで引きずる感覚）。`WM_RBUTTONDOWN` で `SetCapture`・つかみ開始位置のワールド座標を保存、`WM_MOUSEMOVE` で、そのワールド点が常にカーソル下になるようカメラ center を更新（`view.h` の視点の制限に収める。`centerCamera` を使う）、`WM_RBUTTONUP` / `WM_CAPTURECHANGED` で解除。戦闘外の右クリック（「戻る」）は今のまま。つかみ中は `lockMain` を解除してよい
+11. **チートウィンドウ（cheat_window.cpp）**: 入力欄 1 つだけの小さなダイアログ（幅 120×高さ 22 程度・画面中央・タイトルバーは残す）。説明文・メッセージ欄・「実行」「閉じる」ボタンを廃止。Enter で実行（見えない既定ボタン IDOK を残す。サイズ 0 や非表示でよい）、Esc で閉じる。不明なコマンドは入力を全選択して `MessageBeep(MB_ICONEXCLAMATION)`。`showCheatWindow` の戻り値・呼び出し側は変えない
+12. **暫定コードの後片付け**: app.cpp の `followFlagship` 置き換えの暫定（旗艦を探す for）と、`SquadronGather` の「選択中の 1 隻だけ」の暫定を、上記の本実装に置き換えて残骸を残さない。保存/ロード（セーブ）で `selected` を復元した場合も group は空
