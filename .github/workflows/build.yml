@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTDOS_BUILD_ID=${{ github.sha }}
 
       - name: Build
         run: cmake --build build --config Release
@@ -33,16 +33,17 @@ jobs:
           Compress-Archive -Path $exe.FullName -DestinationPath win.zip -Force
           $hash = (Get-FileHash win.zip -Algorithm SHA256).Hash.ToLower()
           "$hash  win.zip" | Out-File -FilePath win.zip.sha256 -Encoding ascii
+          "$env:GITHUB_SHA" | Out-File -FilePath build-id.txt -Encoding ascii
 
       - name: Publish dev pre-release
         shell: pwsh
         run: |
           gh release view dev *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create dev win.zip win.zip.sha256 --prerelease --target $env:GITHUB_SHA --title "dev" --notes "Latest build from main"
+            gh release create dev win.zip win.zip.sha256 build-id.txt --prerelease --target $env:GITHUB_SHA --title "dev" --notes "Latest build from main"
           } else {
             git tag -f dev $env:GITHUB_SHA
             git push -f origin refs/tags/dev
-            gh release upload dev win.zip win.zip.sha256 --clobber
+            gh release upload dev win.zip win.zip.sha256 build-id.txt --clobber
             gh release edit dev --prerelease
           }

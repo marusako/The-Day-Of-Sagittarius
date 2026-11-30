@@ -11,6 +11,7 @@
 #include "display_mode.h"
 #include "save_io.h"
 #include "topbar.h"
+#include "updater.h"
 
 namespace tdos {
 namespace win {
@@ -383,6 +384,8 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     if (next == Screen::Battle) SetFocus(hwnd);
     SendMessageW(hwnd, WM_SETREDRAW, TRUE, 0);
     RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    // 対戦中に届いた更新の通知は、対戦を出た画面で出す。
+    if (next != Screen::Battle && app.updateOffer) PostMessageW(hwnd, kMsgUpdateAvailable, 0, 0);
 }
 
 void startBattle(HWND hwnd, App& app) {
@@ -630,6 +633,20 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (app->cheatBuf.push(c)) openCheatWindow(hwnd, *app);
             }
             return 0;
+        case kMsgUpdateAvailable:
+            if (app) {
+                if (app->screen == Screen::Battle || app->cheatOpen) {
+                    app->updateOffer = true;  // 対戦中は邪魔をしない
+                } else {
+                    app->updateOffer = false;
+                    offerUpdate(hwnd, hwnd);
+                }
+            }
+            return 0;
+        case kMsgUpdateQuit:
+            if (app) app->skipCloseConfirm = true;  // 更新後の再起動では終了確認を出さない
+            PostMessageW(hwnd, WM_CLOSE, 0, 0);
+            return 0;
         case WM_CLOSE:
             if (app && !app->skipCloseConfirm &&
                 MessageBoxW(hwnd, L"ゲームを終了しますか？", kTitle, MB_YESNO | MB_ICONQUESTION) != IDYES)
@@ -731,6 +748,8 @@ int runApp(HINSTANCE inst, int showCmd) {
     }
     ShowWindow(hwnd, showCmd);
     UpdateWindow(hwnd);
+    cleanupUpdateLeftovers();
+    startBackgroundCheck(hwnd);
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {

@@ -1,10 +1,9 @@
 #include "app.h"
 
-#include <shellapi.h>
-
 #include <algorithm>
 
 #include "core/version.h"
+#include "updater.h"
 
 namespace tdos {
 namespace win {
@@ -378,7 +377,8 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             } else if (id == kIdApply) {
                 applySettings(dlg, *st);
             } else if (id == kIdUpdate) {
-                ShellExecuteW(dlg, L"open", widen(kReleasesUrl).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                HWND mainWnd = GetWindow(dlg, GW_OWNER);
+                if (manualUpdateCheck(dlg, mainWnd ? mainWnd : dlg)) EndDialog(dlg, IDCANCEL);  // 再起動する
             } else if (id == kIdChange) {
                 changeSelectedKey(dlg, *st);
             } else if (id == kIdList && code == LBN_DBLCLK) {

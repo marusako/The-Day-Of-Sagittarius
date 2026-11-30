@@ -70,6 +70,7 @@ struct App {
     bool scan = false;           // チート scan: 敵を常に表示
     bool warpPending = false;    // チート warp: 次のマップ上のクリックで選択中の艦隊を移す
     CheatKeyBuffer cheatBuf;     // 対戦中の入力文字（"yuki" の検出用）
+    bool updateOffer = false;    // 新しい版の通知を受けたが、対戦中のため確認を後回しにしている
     bool skipCloseConfirm = false;  // true なら終了確認を出さずに閉じる（更新後の再起動用）
     std::wstring notice;         // 画面に出す短い通知
     int noticeTicks = 0;         // 通知の残り tick
