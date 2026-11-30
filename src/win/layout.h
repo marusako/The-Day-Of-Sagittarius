@@ -22,8 +22,18 @@ struct Layout {
     RECT condition;
     RECT command;
     RECT location;
-    RECT speedButton[5];
+    RECT attackHeader;   // COMMAND の見出し ATTACK / SCOUT / MOVE
+    RECT scoutHeader;
+    RECT moveHeader;
+    RECT laserButton;
     RECT torpidButton;
+    RECT deployButton;
+    RECT changeButton;
+    int speedLabelY;     // 「SPEED」の文字の上端（クライアント座標）
+    int speedLabelX;     // 同じく左端
+    RECT speedButton[5];
+    RECT wayLabel;       // 十字パッド左上の空きに出す「WAY」の文字の矩形
+    RECT wayButton[4];   // 0 上 1 下 2 左 3 右
     RECT minimap;
 };
 
@@ -36,10 +46,11 @@ struct SetupFrames {
 };
 SetupFrames setupFrames(int vpW, int vpH);
 
-// 画面の幅・高さ（vpW, vpH）から戦闘画面の矩形を計算する。右列の幅は幅の約 27%。
+// 画面の幅・高さ（vpW, vpH）から戦闘画面の矩形を計算する。右列の幅は幅の 34%。
 Layout computeLayout(int vpW, int vpH);
-// CONDITION 枠の i 番目の行の矩形（枠に収まらない行は空の矩形）。
-RECT conditionRowRect(const Layout& lay, int i);
+// CONDITION 枠の i 番目の行の矩形（枠に収まらない行は空の矩形）。total は表示する艦隊の数。
+// 1 列に収まるとき（total が 1 列の行数以下）は全幅の 1 列、超えるときは 2 列。
+RECT conditionRowRect(const Layout& lay, int i, int total);
 
 }  // namespace win
 }  // namespace tdos

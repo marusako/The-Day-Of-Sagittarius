@@ -15,6 +15,11 @@ const COLORREF kAllyAi = RGB(110, 150, 190);  // 味方 AI の艦隊（薄い青
 const COLORREF kRed = RGB(255, 70, 70);
 const COLORREF kYellow = RGB(255, 230, 0);
 const COLORREF kGray = RGB(90, 90, 110);
+const COLORREF kGridCyan = RGB(0, 90, 110);    // マップのグリッド
+const COLORREF kMiniGrid = RGB(50, 60, 90);    // ミニマップの薄いグリッド
+const COLORREF kSearchBlue = RGB(70, 100, 170);  // 味方の索敵円
+const double kGridStep = 200.0;                // グリッドの間隔（ワールド座標）
+const int kFleetIconSize = 9;                  // 艦隊アイコン（円錐）の大きさ（画面上で固定）
 
 int roundi(double v) { return static_cast<int>(std::lround(v)); }
 
@@ -58,17 +63,48 @@ void frameRect(HDC dc, const RECT& r, COLORREF color, int width) {
     DeleteObject(pen);
 }
 
+// 中心 (x, y)・半径 r の三角形（円錐）。up なら上向き、でなければ下向き。現在のペンとブラシで塗る。
+void cone(HDC dc, int x, int y, int r, bool up) {
+    POINT pts[3];
+    pts[0].x = x;
+    pts[0].y = up ? y - r : y + r;
+    pts[1].x = x - r * 3 / 4;
+    pts[1].y = up ? y + r * 3 / 4 : y - r * 3 / 4;
+    pts[2].x = x + r * 3 / 4;
+    pts[2].y = pts[1].y;
+    Polygon(dc, pts, 3);
+}
+
+void fillRectColor(HDC dc, const RECT& r, COLORREF color) {
+    HBRUSH b = CreateSolidBrush(color);
+    FillRect(dc, &r, b);
+    DeleteObject(b);
+}
+
+void drawButton(HDC dc, const RECT& r, const wchar_t* label, COLORREF fill) {
+    fillRectColor(dc, r, fill);
+    frameRect(dc, r, kWhite, 1);
+    textCentered(dc, r, label, kWhite);
+}
+
 void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool enemy, bool human, bool target) {
     Vec2 s = worldToScreen(cam, f.pos);
     int x = roundi(s.x);
     int y = roundi(s.y);
     COLORREF col = enemy ? kRed : (human ? kBlue : kAllyAi);
 
-    // 索敵円（選択中の艦隊の外側の 1 本だけ。点線）
-    HPEN dot = CreatePen(PS_DOT, 1, enemy ? RGB(150, 60, 60) : RGB(70, 100, 170));
-    HGDIOBJ oldPen = SelectObject(dc, dot);
+    // 索敵円（選択中の味方の 1 本の実線と、中心を通る十字の細線。円の内側だけ）
+    HPEN solid = CreatePen(PS_SOLID, 1, kSearchBlue);
+    HGDIOBJ oldPen = SelectObject(dc, solid);
     HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-    if (!enemy && selected) circle(dc, x, y, roundi(searchRadiusFor(f.speedLevel) * cam.zoom));
+    if (!enemy && selected) {
+        int r = roundi(searchRadiusFor(f.speedLevel) * cam.zoom);
+        circle(dc, x, y, r);
+        MoveToEx(dc, x - r, y, nullptr);
+        LineTo(dc, x + r + 1, y);
+        MoveToEx(dc, x, y - r, nullptr);
+        LineTo(dc, x, y + r + 1);
+    }
     // 移動先
     if (human && f.hasDest) {
         Vec2 d = worldToScreen(cam, f.dest);
@@ -77,13 +113,13 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool en
         circle(dc, roundi(d.x), roundi(d.y), 4);
     }
     SelectObject(dc, oldPen);
-    DeleteObject(dot);
+    DeleteObject(solid);
 
     HPEN pen = CreatePen(PS_SOLID, selected ? 3 : 1, selected ? kYellow : col);
     HBRUSH brush = CreateSolidBrush(col);
     oldPen = SelectObject(dc, pen);
     SelectObject(dc, brush);
-    circle(dc, x, y, 8);
+    cone(dc, x, y, kFleetIconSize, !enemy);
     SelectObject(dc, oldBrush);
     SelectObject(dc, oldPen);
     DeleteObject(pen);
@@ -113,13 +149,33 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     IntersectClipRect(dc, m.left, m.top, m.right, m.bottom);
     SetViewportOrgEx(dc, m.left, m.top, nullptr);
 
-    HBRUSH black = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
+    HBRUSH black = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));  // マップの暗い背景
     RECT all;
     all.left = 0;
     all.top = 0;
     all.right = m.right - m.left;
     all.bottom = m.bottom - m.top;
     FillRect(dc, &all, black);
+
+    // グリッド（ワールド座標で 200 ごと。マップの範囲の中だけ）
+    {
+        HPEN grid = CreatePen(PS_SOLID, 1, kGridCyan);
+        HGDIOBJ oldGrid = SelectObject(dc, grid);
+        for (double gx = 0.0; gx <= kMapWidth; gx += kGridStep) {
+            Vec2 a = worldToScreen(app.cam, Vec2{gx, 0.0});
+            Vec2 b = worldToScreen(app.cam, Vec2{gx, kMapHeight});
+            MoveToEx(dc, roundi(a.x), roundi(a.y), nullptr);
+            LineTo(dc, roundi(b.x), roundi(b.y));
+        }
+        for (double gy = 0.0; gy <= kMapHeight; gy += kGridStep) {
+            Vec2 a = worldToScreen(app.cam, Vec2{0.0, gy});
+            Vec2 b = worldToScreen(app.cam, Vec2{kMapWidth, gy});
+            MoveToEx(dc, roundi(a.x), roundi(a.y), nullptr);
+            LineTo(dc, roundi(b.x), roundi(b.y));
+        }
+        SelectObject(dc, oldGrid);
+        DeleteObject(grid);
+    }
 
     // マップの外枠
     Vec2 tl = worldToScreen(app.cam, Vec2{0.0, 0.0});
@@ -205,52 +261,86 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
 }
 
 void drawStatus(HDC dc, const App& app, const Layout& lay) {
-    drawPanel(dc, lay.status, L"STATUS");
-    if (app.selected < 0) return;
+    if (app.selected < 0) {
+        drawPanel(dc, lay.status, L"STATUS");
+        return;
+    }
     const Fleet& f = app.battle.fleets()[static_cast<size_t>(app.selected)];
     const StatusAllocation& a = app.config.allocation[f.team];
+    std::wstring title = L"SOS団宇宙軍 " + widen(displayFleetName(f, app.settings.fleetName));
+    drawPanel(dc, lay.status, title.c_str());
     int x = lay.status.left + 10;
     int y = lay.status.top + 28;
-    text(dc, x, y, widen(displayFleetName(f, app.settings.fleetName)), kWhite);
-    text(dc, x, y + 20, L"SHIPS LEFT  " + std::to_wstring(f.ships) + L" / " + std::to_wstring(kFleetShips), kWhite);
-    text(dc, x, y + 40,
-         L"SPEED " + std::to_wstring(a.speed) + L"  DEF " + std::to_wstring(a.defense) + L"  OFF " +
-             std::to_wstring(a.attack),
-         kWhite);
-    text(dc, x, y + 60, L"大将戦 経過 " + widen(elapsedText(app.battle.elapsedSeconds())), kWhite);
+    text(dc, x, y, L"SHIPS LEFT  " + std::to_wstring(f.ships) + L" / " + std::to_wstring(kFleetShips), kWhite);
+    text(dc, x, y + 20, L"SPEED  " + std::to_wstring(a.speed), kWhite);
+    text(dc, x, y + 40, L"DEFENSIVE POWER  " + std::to_wstring(a.defense), kWhite);
+    text(dc, x, y + 60, L"OFFENSIVE POWER  " + std::to_wstring(a.attack), kWhite);
 }
 
 void drawCondition(HDC dc, const App& app, const Layout& lay) {
     drawPanel(dc, lay.condition, L"CONDITION OF YOUR SIDE");
+    int total = 0;
+    for (const Fleet& f : app.battle.fleets()) {
+        if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer) ++total;
+    }
     int row = 0;
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive || f.team != kHumanTeam || f.player != kHumanPlayer) continue;
-        RECT r = conditionRowRect(lay, row);
+        RECT r = conditionRowRect(lay, row, total);
         ++row;
         if (r.right <= r.left) continue;
-        text(dc, r.left + 2, r.top, widen(conditionRow(f)), kWhite);
+        if (r.right - r.left > 150) {
+            // 1 列: 矢印マーク ＋ 艦隊名 ＋ 隻数（右寄せ）
+            HPEN pen = CreatePen(PS_SOLID, 1, kBlue);
+            HBRUSH brush = CreateSolidBrush(kBlue);
+            HGDIOBJ oldPen = SelectObject(dc, pen);
+            HGDIOBJ oldBrush = SelectObject(dc, brush);
+            POINT arrow[3] = {{r.left + 3, r.top + 3}, {r.left + 3, r.bottom - 3}, {r.left + 11, (r.top + r.bottom) / 2}};
+            Polygon(dc, arrow, 3);
+            SelectObject(dc, oldBrush);
+            SelectObject(dc, oldPen);
+            DeleteObject(pen);
+            DeleteObject(brush);
+            text(dc, r.left + 16, r.top, widen(displayFleetName(f, app.settings.fleetName)), kWhite);
+            std::wstring n = std::to_wstring(f.ships) + L"/" + std::to_wstring(kFleetShips);
+            SetTextColor(dc, kWhite);
+            RECT nr = r;
+            nr.right -= 2;
+            DrawTextW(dc, n.c_str(), static_cast<int>(n.size()), &nr, DT_RIGHT | DT_SINGLELINE | DT_NOCLIP);
+        } else {
+            text(dc, r.left + 2, r.top, widen(conditionRow(f)), kWhite);
+        }
         if (f.id == app.selected) frameRect(dc, r, kYellow, 1);
     }
 }
 
 void drawCommand(HDC dc, const App& app, const Layout& lay) {
     drawPanel(dc, lay.command, L"COMMAND");
+    const COLORREF kButton = RGB(40, 50, 100);
+    text(dc, lay.attackHeader.left, lay.attackHeader.top, L"ATTACK", kWhite);
+    drawButton(dc, lay.laserButton, L"LASER", RGB(120, 40, 40));
+    drawButton(dc, lay.torpidButton, L"TORPID", RGB(120, 40, 40));
+    text(dc, lay.scoutHeader.left, lay.scoutHeader.top, L"SCOUT", kWhite);
+    drawButton(dc, lay.deployButton, L"DEPLOY", kButton);
+    drawButton(dc, lay.changeButton, L"CHANGE", kButton);
+    text(dc, lay.moveHeader.left, lay.moveHeader.top, L"MOVE", kWhite);
+    text(dc, lay.speedLabelX, lay.speedLabelY, L"SPEED", kWhite);
+
     int current = -1;
     if (app.selected >= 0) current = app.battle.fleets()[static_cast<size_t>(app.selected)].speedLevel;
     for (int i = 0; i < 5; ++i) {
         const RECT& r = lay.speedButton[i];
         bool on = i == current;
-        HBRUSH b = CreateSolidBrush(on ? RGB(200, 160, 0) : RGB(40, 50, 100));
-        FillRect(dc, &r, b);
-        DeleteObject(b);
+        fillRectColor(dc, r, on ? RGB(200, 160, 0) : kButton);
         frameRect(dc, r, on ? kYellow : kWhite, on ? 2 : 1);
         textCentered(dc, r, std::to_wstring(i), kWhite);
     }
-    HBRUSH b = CreateSolidBrush(RGB(120, 40, 40));
-    FillRect(dc, &lay.torpidButton, b);
-    DeleteObject(b);
-    frameRect(dc, lay.torpidButton, kWhite, 1);
-    textCentered(dc, lay.torpidButton, L"TORPID 誘導", kWhite);
+
+    textCentered(dc, lay.wayLabel, L"WAY", kWhite);
+    static const wchar_t* const kWayMarks[4] = {L"\u25B2", L"\u25BC", L"\u25C0", L"\u25B6"};  // 上 下 左 右
+    for (int i = 0; i < 4; ++i) {
+        drawButton(dc, lay.wayButton[i], kWayMarks[i], app.wayDir == i ? RGB(200, 160, 0) : kButton);
+    }
 }
 
 void drawLocation(HDC dc, const App& app, const Layout& lay) {
@@ -260,6 +350,20 @@ void drawLocation(HDC dc, const App& app, const Layout& lay) {
     int mh = static_cast<int>(m.bottom - m.top);
     HBRUSH black = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
     FillRect(dc, &m, black);
+
+    // 薄いグリッド（縦横 4 分割）
+    HPEN grid = CreatePen(PS_SOLID, 1, kMiniGrid);
+    HGDIOBJ oldGrid = SelectObject(dc, grid);
+    for (int i = 1; i < 4; ++i) {
+        int gx = m.left + mw * i / 4;
+        int gy = m.top + mh * i / 4;
+        MoveToEx(dc, gx, m.top, nullptr);
+        LineTo(dc, gx, m.bottom);
+        MoveToEx(dc, m.left, gy, nullptr);
+        LineTo(dc, m.right, gy);
+    }
+    SelectObject(dc, oldGrid);
+    DeleteObject(grid);
     frameRect(dc, m, kGray, 1);
 
     for (const Fleet& f : app.battle.fleets()) {
@@ -268,13 +372,15 @@ void drawLocation(HDC dc, const App& app, const Layout& lay) {
         Vec2 p = worldToMinimap(f.pos, mw, mh);
         int x = m.left + roundi(p.x);
         int y = m.top + roundi(p.y);
-        HBRUSH b = CreateSolidBrush(f.team == 0 ? (f.player == kHumanPlayer ? kBlue : kAllyAi) : kRed);
-        RECT dot;
-        dot.left = x - 2;
-        dot.top = y - 2;
-        dot.right = x + 3;
-        dot.bottom = y + 3;
-        FillRect(dc, &dot, b);
+        COLORREF col = f.team == 0 ? (f.player == kHumanPlayer ? kBlue : kAllyAi) : kRed;
+        HPEN pen = CreatePen(PS_SOLID, 1, col);
+        HBRUSH b = CreateSolidBrush(col);
+        HGDIOBJ oldPen = SelectObject(dc, pen);
+        HGDIOBJ oldBrush = SelectObject(dc, b);
+        cone(dc, x, y, 4, f.team == 0);
+        SelectObject(dc, oldBrush);
+        SelectObject(dc, oldPen);
+        DeleteObject(pen);
         DeleteObject(b);
     }
 

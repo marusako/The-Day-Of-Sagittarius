@@ -30,16 +30,18 @@ constexpr int kNoticeTicks = 90;
 HMENU createMainMenu() {
     HMENU bar = CreateMenu();
     HMENU menu = CreatePopupMenu();
+    HMENU play = CreatePopupMenu();
     HMENU save = CreatePopupMenu();
     HMENU help = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, kMenuTitle, L"タイトル(&T)");
-    AppendMenuW(menu, MF_STRING | MF_GRAYED, kMenuRestart, L"リスタート(&R)");  // 対戦中だけ有効
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kMenuExit, L"終了(&X)");
+    AppendMenuW(play, MF_STRING | MF_GRAYED, kMenuRestart, L"リスタート(&R)");  // 対戦中だけ有効
     AppendMenuW(save, MF_STRING, kMenuSave, L"セーブ(&S)");
     AppendMenuW(save, MF_STRING, kMenuLoad, L"ロード(&L)");
     AppendMenuW(help, MF_STRING, kMenuAbout, L"バージョン情報(&A)...");
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(menu), L"メニュー(&M)");
+    AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(play), L"プレイ(&P)");
     AppendMenuW(bar, MF_STRING, kMenuSettings, L"設定(&E)");     // 直接ダイアログを開く
     AppendMenuW(bar, MF_STRING, kMenuDisplay, L"ウィンドウ(&W)");  // 直接ダイアログを開く
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(save), L"保存(&S)");
@@ -227,6 +229,7 @@ void openCheatWindow(HWND hwnd, App& app) {
     app.cheatOpen = true;
     app.dragMove = false;
     app.dragOnMinimap = false;
+    app.wayDir = -1;
     if (GetCapture() == hwnd) ReleaseCapture();
     CheatCommand cmd = CheatCommand::Unknown;
     const bool ok = showCheatWindow(hwnd, cmd);
@@ -253,7 +256,7 @@ void openCheatWindow(HWND hwnd, App& app) {
 }
 
 // 左クリックの処理。空き地で移動を指定したとき（長押しで追従を始めてよいとき）だけ true。
-bool onLeftClick(App& app, const Layout& lay, int x, int y) {
+bool onLeftClick(HWND hwnd, App& app, const Layout& lay, int x, int y) {
     if (app.warpPending) {
         if (inRect(lay.map, x, y) && app.selected >= 0) {
             app.battle.warpFleet(app.selected, screenToWorld(app.cam, mapPoint(lay, x, y)));
@@ -289,14 +292,36 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
             return false;
         }
     }
+    if (inRect(lay.laserButton, x, y)) {
+        cannon(app);
+        return false;
+    }
     if (inRect(lay.torpidButton, x, y)) {
         torpid(app);
         return false;
     }
+    if (inRect(lay.deployButton, x, y)) {
+        squadronLaunch(app);
+        return false;
+    }
+    if (inRect(lay.changeButton, x, y)) {
+        squadronSettings(hwnd, app);
+        return false;
+    }
+    for (int i = 0; i < 4; ++i) {
+        if (inRect(lay.wayButton[i], x, y)) {
+            app.wayDir = i;  // 押している間、その向きへ視点を動かす（panByKeys）。WM_LBUTTONDOWN が SetCapture する
+            return false;
+        }
+    }
+    int total = 0;
+    for (const Fleet& f : app.battle.fleets()) {
+        if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer) ++total;
+    }
     int row = 0;
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive || f.team != kHumanTeam || f.player != kHumanPlayer) continue;
-        if (inRect(conditionRowRect(lay, row), x, y)) {
+        if (inRect(conditionRowRect(lay, row, total), x, y)) {
             selectFleet(app, f.id);
             return false;
         }
@@ -322,6 +347,7 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
             app.paused = !app.paused;  // 一時停止の切り替え（offline の対戦のみ。この関数は対戦中だけ呼ばれる）
             app.dragMove = false;
             app.dragOnMinimap = false;
+            app.wayDir = -1;
         }
         InvalidateRect(hwnd, nullptr, FALSE);
         return;
@@ -371,7 +397,7 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
 
 bool keyDown(int vk) { return vk > 0 && (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
-// 毎 tick、視点移動のキー（設定のキーと矢印キー）の状態を見て等速で動かす。
+// 毎 tick、視点移動のキー（設定のキーと矢印キー）と WAY ボタンの状態を見て等速で動かす。
 void panByKeys(HWND hwnd, App& app) {
     if (app.lockMain) {
         followFlagship(app.cam, app.battle, kHumanTeam, kHumanPlayer);
@@ -379,10 +405,10 @@ void panByKeys(HWND hwnd, App& app) {
     }
     if (GetForegroundWindow() != hwnd || !IsWindowEnabled(hwnd)) return;  // 非アクティブ・ダイアログ中
     const int* k = app.settings.keys;
-    bool up = keyDown(k[static_cast<int>(Action::PanUp)]) || keyDown(VK_UP);
-    bool down = keyDown(k[static_cast<int>(Action::PanDown)]) || keyDown(VK_DOWN);
-    bool left = keyDown(k[static_cast<int>(Action::PanLeft)]) || keyDown(VK_LEFT);
-    bool right = keyDown(k[static_cast<int>(Action::PanRight)]) || keyDown(VK_RIGHT);
+    bool up = keyDown(k[static_cast<int>(Action::PanUp)]) || keyDown(VK_UP) || app.wayDir == 0;
+    bool down = keyDown(k[static_cast<int>(Action::PanDown)]) || keyDown(VK_DOWN) || app.wayDir == 1;
+    bool left = keyDown(k[static_cast<int>(Action::PanLeft)]) || keyDown(VK_LEFT) || app.wayDir == 2;
+    bool right = keyDown(k[static_cast<int>(Action::PanRight)]) || keyDown(VK_RIGHT) || app.wayDir == 3;
     Vec2 d = panDirection(up, down, left, right);
     if (d.x != 0.0 || d.y != 0.0) panCamera(app.cam, d.x * kPanPixelsPerTick, d.y * kPanPixelsPerTick);
 }
@@ -396,6 +422,7 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     app.paused = false;
     app.dragMove = false;
     app.dragOnMinimap = false;
+    app.wayDir = -1;
     app.warpPending = false;
     app.targetId = -1;
     app.scan = false;
@@ -632,11 +659,13 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         case WM_LBUTTONDOWN:
             if (app && app->screen == Screen::Battle) {
-                bool drag = onLeftClick(*app, computeLayout(kGameScreenWidth, kGameScreenHeight), GET_X_LPARAM(lp),
-                                        GET_Y_LPARAM(lp));
+                bool drag = onLeftClick(hwnd, *app, computeLayout(kGameScreenWidth, kGameScreenHeight),
+                                        GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
                 if (drag) {
                     app->dragMove = true;
                     SetCapture(hwnd);  // ウィンドウの外へ出ても追従する
+                } else if (app->wayDir >= 0) {
+                    SetCapture(hwnd);  // WAY ボタンを押している間。離したら WM_LBUTTONUP で戻す
                 }
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
@@ -651,9 +680,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_LBUTTONUP:
-            if (app && app->dragMove) {
+            if (app && (app->dragMove || app->wayDir >= 0)) {
                 app->dragMove = false;
                 app->dragOnMinimap = false;
+                app->wayDir = -1;
                 if (GetCapture() == hwnd) ReleaseCapture();
             }
             return 0;
@@ -661,6 +691,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (app) {
                 app->dragMove = false;
                 app->dragOnMinimap = false;
+                app->wayDir = -1;
             }
             return 0;
         case WM_MOUSEWHEEL:
