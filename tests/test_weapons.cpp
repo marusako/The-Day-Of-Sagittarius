@@ -1,4 +1,4 @@
-// 段階 24・30: レーザー（砲撃）の射程 500 と、autoFireFor。仕様は docs/plans/14-weapons-circles.md の core 1・2。
+// 段階 24・30: レーザー（砲撃）の射程 900 と、autoFireFor。仕様は docs/plans/14-weapons-circles.md の core 1・2。
 #include <vector>
 
 #include "core/sim.h"
@@ -39,27 +39,27 @@ Battle squads(int interval = 0) {
 
 // ---- 定数 ----
 
-TEST(weapons_laser_range_is_500_and_other_constants_unchanged) {
-    CHECK(near(kShellRange, 500.0));
+TEST(weapons_laser_range_is_900_and_other_constants_unchanged) {
+    CHECK(near(kShellRange, 900.0));
     CHECK(near(kShellSpeed, 400.0));
     CHECK_EQ(kShellBaseDamage, 100);
     CHECK_EQ(kCannonIntervalTicks, 15);
-    CHECK(near(kMissileRange, 900.0));
+    CHECK(near(kMissileRange, 500.0));
     CHECK(near(kMissileSpeed, 200.0));
 }
 
 TEST(weapons_laser_vs_missile_relations) {
     CHECK(kShellBaseDamage < kMissileBaseDamage);                 // 火力 レーザー < ミサイル
     CHECK(shellDamage(50, 50) < missileDamage(50, 50));
-    CHECK(kShellRange < kMissileRange);                           // 射程 レーザー < ミサイル（段階 30 で逆転）
+    CHECK(kShellRange > kMissileRange);                           // 射程 レーザー > ミサイル（段階 33 で再び入れ替え）
     CHECK(kCannonIntervalTicks < kDefaultMissileIntervalTicks);   // CT レーザー < ミサイル
     CHECK(kShellSpeed > kMissileSpeed);                           // 速さ レーザー > ミサイル
 }
 
 // ---- fireCannon の射程 ----
 
-TEST(weapons_fireCannon_succeeds_for_visible_enemy_between_350_and_500) {
-    for (double d : {350.0, 351.0, 400.0, 450.0, 499.0, 500.0}) {
+TEST(weapons_fireCannon_succeeds_for_visible_enemy_between_350_and_900) {
+    for (double d : {350.0, 351.0, 500.0, 700.0, 899.0, 900.0}) {
         Battle b = farDuel(d);
         CHECK(b.isVisible(0, 1));
         CHECK(b.fireCannon(0, 1));
@@ -68,8 +68,8 @@ TEST(weapons_fireCannon_succeeds_for_visible_enemy_between_350_and_500) {
     }
 }
 
-TEST(weapons_fireCannon_fails_beyond_500_and_changes_nothing) {
-    for (double d : {501.0, 550.0, 800.0}) {
+TEST(weapons_fireCannon_fails_beyond_900_and_changes_nothing) {
+    for (double d : {901.0, 950.0, 1200.0}) {
         Battle b = farDuel(d);
         CHECK(b.isVisible(0, 1));
         CHECK(!b.fireCannon(0, 1));

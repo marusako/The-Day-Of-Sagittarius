@@ -373,6 +373,17 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         CombineRgn(sight, sight, e, RGN_OR);
         DeleteObject(e);
     }
+    // scan 中は敵の視界円も明るい領域に加える（core の isVisible と同じ半径）
+    if (app.scan) {
+        for (const Fleet& f : app.battle.fleets()) {
+            if (!f.alive || f.team == kHumanTeam) continue;
+            Vec2 s = worldToScreen(app.cam, f.pos);
+            int r = roundi(searchRadiusFor(f.speedLevel) * app.cam.zoom);
+            HRGN e = CreateEllipticRgn(roundi(s.x) - r, roundi(s.y) - r, roundi(s.x) + r + 1, roundi(s.y) + r + 1);
+            CombineRgn(sight, sight, e, RGN_OR);
+            DeleteObject(e);
+        }
+    }
 
     // グリッド（ワールド座標で 200 ごと。マップの範囲の中だけ）
     auto drawGrid = [&](COLORREF color) {
@@ -607,10 +618,10 @@ void drawCommand(HDC dc, const App& app, const Layout& lay) {
     const int parentId = parentFleetId(app.battle, app.selected);
     const bool laserLit = parentId >= 0 && weaponOn(app.laserOn, parentId);
     drawAngledButton(dc, lay.laserButton, L"LASER", app.pressedButton == 0, f, laserLit);
-    drawAngledButton(dc, lay.torpidButton, L"TORPID", app.pressedButton == 1, f);
+    drawAngledButton(dc, lay.torpidButton, L"MISSILE", app.pressedButton == 1, f);
     drawSectionHeader(dc, lay.scoutHeader, L"SCOUT", f);
     drawAngledButton(dc, lay.deployButton, L"DEPLOY", app.pressedButton == 2, f);
-    drawAngledButton(dc, lay.changeButton, L"CHANGE", app.pressedButton == 3, f);
+    drawAngledButton(dc, lay.changeButton, L"DETACH", app.pressedButton == 3, f);
     drawSectionHeader(dc, lay.moveHeader, L"MOVE", f);
     drawSubLabel(dc, lay.speedLabelX, lay.speedLabelY, 18, L"SPEED", f);
 

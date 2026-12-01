@@ -132,6 +132,7 @@ void stopWay(App& app) {
 
 // 艦隊を選ぶ。分隊なら SwitchMain の戻り先として覚える。
 void selectFleet(App& app, int id) {
+    if (id != app.launchedSquadId) app.launchedSquadId = -1;  // 手で別の艦隊・分隊を選んだら、発艦直後の扱いは終わり
     if (id != app.selected) stopWay(app);  // 選択の切り替え・解除で、WAY で動かしていた艦隊を止める
     app.selected = id;
     app.group.clear();  // 選択を変えたらグループは解除
@@ -252,33 +253,46 @@ void fixTarget(App& app) {
     if (!app.battle.isVisible(kHumanTeam, app.targetId)) app.targetId = -1;  // 死亡・範囲外の id も不可視として扱われる
 }
 
-// 分隊設定ダイアログ。決めた数を覚える。
-void squadronSettings(HWND hwnd, App& app) {
-    int count = std::min(app.squadronCount, kMaxFleets - 1);
-    int alive = 0;
-    if (app.selected >= 0) {
-        const Fleet& sel = app.battle.fleets()[static_cast<size_t>(app.selected)];
-        for (const Fleet& f : app.battle.fleets())
-            if (f.alive && f.team == sel.team && f.player == sel.player) ++alive;
-    }
-    if (!showSquadronDialog(hwnd, count, std::max(0, kMaxFleets - alive))) return;
-    app.squadronCount = count;
-}
-
-// 覚えた数で、選択中の艦隊から分隊を出す。出したら操作対象をその分隊（複数なら最後の分隊）へ移す。
-void squadronLaunch(App& app) {
-    const int parentId = parentFleetId(app.battle, app.selected);  // 分隊の操作中は親の艦隊から発艦する
+// 選択中の艦隊の親から分隊を 1 個切り離す。操作対象は変えない。
+void squadronDetach(App& app) {
+    const int parentId = parentFleetId(app.battle, app.selected);  // 分隊の操作中は親の艦隊から切り離す
     if (parentId < 0) return;
-    const Fleet parent = app.battle.fleets()[static_cast<size_t>(parentId)];
-    std::string why = splitFailureReason(app.battle, parentId, app.squadronCount);
+    std::string why = splitFailureReason(app.battle, parentId, 1);
     if (!why.empty()) {
         showNotice(app, widen(why));
         return;
     }
-    if (app.battle.splitSquadron(parentId, app.squadronCount)) {
-        const int id = newestSquadronId(app.battle, parent.team, parent.player);
-        if (id >= 0) selectFleet(app, id);  // group は解除され、lastSquadronId も更新される
+    app.battle.splitSquadron(parentId, 1);
+}
+
+// 選択中の艦隊から分隊を 1 個出し、操作対象をその分隊へ移す。発艦直後の分隊として覚える。
+void squadronLaunch(App& app) {
+    const int parentId = parentFleetId(app.battle, app.selected);  // 分隊の操作中は親の艦隊から発艦する
+    if (parentId < 0) return;
+    const Fleet parent = app.battle.fleets()[static_cast<size_t>(parentId)];
+    std::string why = splitFailureReason(app.battle, parentId, 1);
+    if (!why.empty()) {
+        showNotice(app, widen(why));
+        return;
     }
+    if (app.battle.splitSquadron(parentId, 1)) {
+        const int id = newestSquadronId(app.battle, parent.team, parent.player);
+        if (id >= 0) {
+            selectFleet(app, id);  // group は解除され、lastSquadronId も更新される
+            app.launchedSquadId = id;
+        }
+    }
+}
+
+// 発艦直後の分隊を操作中なら、親の艦隊へ操作対象を戻す（移動地点の指定が終わったとき）。
+void returnFromLaunched(App& app) {
+    if (app.launchedSquadId < 0 || app.selected != app.launchedSquadId) return;
+    const int parentId = parentFleetId(app.battle, app.selected);
+    if (parentId < 0 || parentId == app.selected) {
+        app.launchedSquadId = -1;
+        return;
+    }
+    selectFleet(app, parentId);  // launchedSquadId も空になる
 }
 
 // 操作中の艦隊（主選択 + グループ。Ctrl で全艦隊）の移動先を決める。
@@ -372,6 +386,7 @@ void openCheatWindow(HWND hwnd, App& app) {
         switch (cmd) {
             case CheatCommand::Scan:
                 app.scan = !app.scan;
+                app.battle.setScanCheat(app.scan);
                 break;
             case CheatCommand::Warp:
                 if (app.selected >= 0) app.warpPending = true;
@@ -439,7 +454,7 @@ bool onLeftClick(HWND hwnd, App& app, const Layout& lay, int x, int y) {
         return false;
     }
     if (inRect(lay.changeButton, x, y)) {
-        squadronSettings(hwnd, app);
+        squadronDetach(app);
         return false;
     }
     for (int i = 0; i < 4; ++i) {
@@ -501,8 +516,8 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
                 orderGatherFor(app.battle, targetsOf(app));
             }
             break;
-        case Action::SquadronSettings:
-            if (!repeat) squadronSettings(hwnd, app);
+        case Action::SquadronDetach:
+            if (!repeat) squadronDetach(app);
             break;
         case Action::SquadronLaunch:
             if (!repeat) squadronLaunch(app);
@@ -561,6 +576,7 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     app.warpPending = false;
     app.targetId = -1;
     app.scan = false;
+    app.battle.setScanCheat(false);
     app.cheatBuf.clear();
     if (app.mainMenu) EnableMenuItem(app.mainMenu, kMenuRestart, MF_BYCOMMAND | (next == Screen::Battle ? MF_ENABLED : MF_GRAYED));
     if (next == Screen::Title) createTitleControls(hwnd, app);
@@ -584,6 +600,7 @@ void startBattle(HWND hwnd, App& app) {
     app.laserOn.clear();
     app.ai = std::make_unique<AiRunner>(app.setup);
     app.lastSquadronId = -1;
+    app.launchedSquadId = -1;
     app.lockMain = false;
     app.notice.clear();
     app.noticeTicks = 0;
@@ -646,6 +663,7 @@ void loadGame(HWND hwnd, App& app) {
     app.ai = std::make_unique<AiRunner>(app.setup);
     app.selected = d.selectedFleetId;
     app.lastSquadronId = d.lastSquadronId;
+    app.launchedSquadId = -1;
     app.lockMain = d.cameraLocked;
     app.notice.clear();
     app.noticeTicks = 0;
@@ -797,7 +815,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
                 const int px = GET_X_LPARAM(lp);
                 const int py = GET_Y_LPARAM(lp);
-                int pressed = -1;  // 押し込み表示の対象（LASER / TORPID / DEPLOY / CHANGE）
+                int pressed = -1;  // 押し込み表示の対象（LASER / MISSILE / DEPLOY / DETACH）
                 if (!app->paused && !app->warpPending) {
                     const RECT* bs[4] = {&lay.laserButton, &lay.torpidButton, &lay.deployButton, &lay.changeButton};
                     for (int i = 0; i < 4; ++i)
@@ -834,6 +852,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_LBUTTONUP:
             if (app && (app->dragMove || app->pressedButton >= 0)) {
+                if (app->dragMove) returnFromLaunched(*app);  // 移動地点の指定が終わったら、発艦直後の分隊は親の艦隊へ戻す
                 app->dragMove = false;
                 app->dragOnMinimap = false;
                 app->pressedButton = -1;

@@ -57,9 +57,9 @@ TEST(rev8_constants) {
     CHECK(near(kGridStep, 200.0));
     CHECK(near(kFleetCircleRadius, 100.0));
     CHECK(near(kFleetCircleRadius * 2.0, kGridStep));  // 直径 1 マス
-    CHECK(near(kShellRange, 500.0));
-    CHECK(near(kMissileRange, 900.0));
-    CHECK(kShellRange < kMissileRange);
+    CHECK(near(kShellRange, 900.0));  // 段階 33 で入れ替え
+    CHECK(near(kMissileRange, 500.0));
+    CHECK(kShellRange > kMissileRange);
     CHECK(near(kMapWidth, 4000.0));
     CHECK(near(kMapHeight, 8000.0));
     CHECK(near(kEnemyBaseY, 800.0));

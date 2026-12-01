@@ -14,7 +14,7 @@ TEST(tuning_constants) {
     CHECK(near(kMapWidth, 4000.0));
     CHECK(near(kMapHeight, 8000.0));
     CHECK(near(kSearchRadius, 300.0));
-    CHECK(near(kMissileRange, 900.0));
+    CHECK(near(kMissileRange, 500.0));
     CHECK(near(kMissileSpeed, 200.0));
     CHECK(near(kMissileHitRadius, 6.0));
     CHECK_EQ(kMissilesPerFullFleet, 20);

@@ -1268,13 +1268,13 @@ TEST(orderCannon_nearest_is_chosen_among_visible_enemies_in_range) {
 }
 
 TEST(orderCannon_out_of_range_target_falls_back_to_nearest_in_range) {
-    // 旗艦（id 1）は 700 先（射程 600 の外）、分隊（id 2）は 100 先。旗艦は味方分隊 id 3 が見ている。
+    // 旗艦（id 1）は 1000 先（射程 900 の外）、分隊（id 2）は 100 先。旗艦は味方分隊 id 3 が見ている。
     Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
     CHECK(b.splitSquadron(1, 1));  // id 2
     CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 3
     CHECK(b.warpFleet(2, Vec2{2000.0, 1300.0}));
-    CHECK(b.warpFleet(0, Vec2{2000.0, 1400.0}));
-    CHECK(b.warpFleet(1, Vec2{2000.0, 700.0}));  // 旗艦 id 1 は距離 700（射程外）
+    CHECK(b.warpFleet(0, Vec2{2000.0, 1700.0}));
+    CHECK(b.warpFleet(1, Vec2{2000.0, 700.0}));  // 旗艦 id 1 は距離 1000（射程外）
     CHECK(b.warpFleet(3, Vec2{2000.0, 1100.0}));
     CHECK_EQ(F(b, 3).speedLevel, 0);  // 分隊は速度 0 で出る。速度 0 は索敵半径が広い（420）ので、旗艦（距離 400）が見える
     CHECK(b.isVisible(0, 1));

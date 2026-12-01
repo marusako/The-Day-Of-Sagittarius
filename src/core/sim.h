@@ -105,6 +105,9 @@ public:
     // 生きている艦隊の「指示中」フラグを変える。無効な id は無視。
     void setOrdered(int fleetId, bool on);
     bool isVisible(int viewerTeam, int fleetId) const;
+    // チート scan 用の実行時の旗。true の間、人間側（team 0）の視界に敵（team 1）の視界も加わる。設定・セーブには入れない。
+    void setScanCheat(bool on) { scanCheat_ = on; }
+    bool scanCheat() const { return scanCheat_; }
     int nearestVisibleEnemy(int fleetId) const;
     bool fireMissile(int fleetId, int targetFleetId);
     // 見えている射程内（kShellRange）の敵へ直進する弾を撃つ。ミサイルの弾数は使わない。
@@ -143,6 +146,7 @@ private:
     std::vector<Shell> shells_;
     int tickCount_ = 0;
     int winner_ = -1;
+    bool scanCheat_ = false;
     std::vector<BattleEvent> events_;
 };
 

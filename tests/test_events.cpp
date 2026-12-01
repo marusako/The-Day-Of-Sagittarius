@@ -104,7 +104,7 @@ TEST(events_cannon_out_of_range_adds_nothing) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
     c.enemyCheat = true;
     Battle b(c);
-    CHECK(b.warpFleet(0, Vec2{2000.0, 1401.0}));  // 距離 601（射程 600 の外）
+    CHECK(b.warpFleet(0, Vec2{2000.0, 1701.0}));  // 距離 901（射程 900 の外）
     CHECK(!b.fireCannon(1, 0));
     CHECK(b.takeEvents().empty());
 }
@@ -161,7 +161,7 @@ TEST(events_shell_miss_adds_nothing) {
     CHECK(b.fireCannon(0, 1));
     b.takeEvents();
     CHECK(b.warpFleet(1, Vec2{2300.0, 1050.0}));  // 弾の進路から外す（射程内のまま）
-    for (int i = 0; i < 60; ++i) b.tick();
+    for (int i = 0; i < 70; ++i) b.tick();  // 900 / (400/30) = 67.5 tick で射程切れ
     CHECK(b.shells().empty());
     CHECK_EQ(F(b, 1).ships, 15000);
     CHECK(b.takeEvents().empty());

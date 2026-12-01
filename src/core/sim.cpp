@@ -149,6 +149,7 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
     out.shells_ = s.shells;
     out.tickCount_ = s.tickCount;
     out.winner_ = s.winner;
+    out.scanCheat_ = false;
     out.events_.clear();
     return true;
 }
@@ -401,6 +402,12 @@ bool Battle::isVisible(int viewerTeam, int fleetId) const {
     if (config_.enemyCheat && viewerTeam == 1 && target.team == 0) return true;
     for (const Fleet& f : fleets_) {
         if (f.alive && f.team == viewerTeam && distance(f.pos, target.pos) <= searchRadiusFor(f.speedLevel)) return true;
+    }
+    if (scanCheat_ && viewerTeam == 0 && target.team == 1) {
+        // scan: 敵の視界内にいる敵（自分自身を含む）も見える
+        for (const Fleet& f : fleets_) {
+            if (f.alive && f.team == 1 && distance(f.pos, target.pos) <= searchRadiusFor(f.speedLevel)) return true;
+        }
     }
     return false;
 }

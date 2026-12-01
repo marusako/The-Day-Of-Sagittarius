@@ -13,7 +13,7 @@ using namespace simtest;
 namespace {
 
 // 味方（team 0）は攻撃 100・動かない、敵（team 1）は防御 0。味方旗艦 id 0 を敵旗艦 id 1 (1000,400) の
-// 250 下 (2000,1050) に置く。見えていて、砲撃の射程（500）にもミサイルの射程（900）にも入っている。
+// 250 下 (2000,1050) に置く。見えていて、砲撃の射程（900）にもミサイルの射程（500）にも入っている。
 // 発射間隔はテストごとに決める（makeConfig の既定は 0 = 間隔なし）。
 Battle duel(int missileInterval = 0) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
@@ -48,7 +48,7 @@ int totalMissilesOf(const Battle& b, int team, int player) {
 
 TEST(cannon_tuning_constants) {
     CHECK(near(kShellSpeed, 400.0));
-    CHECK(near(kShellRange, 500.0));
+    CHECK(near(kShellRange, 900.0));
     CHECK(near(kShellHitRadius, 10.0));
     CHECK_EQ(kShellBaseDamage, 100);
     CHECK_EQ(kCannonIntervalTicks, 15);
@@ -235,14 +235,14 @@ TEST(fireCannon_cooldown_is_independent_of_missile_cooldown) {
     CHECK(!b.fireMissile(0, 1));
 }
 
-TEST(fireCannon_range_boundary_500_inclusive) {
+TEST(fireCannon_range_boundary_900_inclusive) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
     c.enemyCheat = true;  // 敵側から味方が見える（距離に依らず）
     Battle b(c);
-    CHECK(b.warpFleet(0, Vec2{2000.0, 1300.0}));  // 距離 500
+    CHECK(b.warpFleet(0, Vec2{2000.0, 1700.0}));  // 距離 900
     CHECK(b.fireCannon(1, 0));
     Battle d(c);
-    CHECK(d.warpFleet(0, Vec2{2000.0, 1301.0}));  // 距離 501
+    CHECK(d.warpFleet(0, Vec2{2000.0, 1701.0}));  // 距離 901
     CHECK(d.isVisible(1, 0));
     CHECK(!d.fireCannon(1, 0));
     CHECK(d.shells().empty());
@@ -404,10 +404,10 @@ TEST(shell_is_removed_after_range_when_it_misses) {
     Battle b = duel();
     CHECK(b.fireCannon(0, 1));
     CHECK(b.warpFleet(1, Vec2{2500.0, 800.0}));  // 撃ったあとに目標が逃げる。Shell は誘導されない
-    tickN(b, 37);  // 移動量 493.3 < 500
+    tickN(b, 67);  // 移動量 893.3 < 900
     CHECK_EQ(b.shells().size(), 1u);
     CHECK(b.shells()[0].alive);
-    tickN(b, 1);   // 38 tick で 506.7 >= 500
+    tickN(b, 1);   // 68 tick で 906.7 >= 900
     CHECK(b.shells().empty());
     CHECK_EQ(F(b, 1).ships, 15000);
 }

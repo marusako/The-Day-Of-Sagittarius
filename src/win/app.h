@@ -62,13 +62,13 @@ struct App {
     int selected = -1;
     std::vector<int> group;      // selected に加えて同時に操作する艦隊の id（死んだ艦隊は毎 tick 取り除く）
     int lastSquadronId = -1;     // 最後に選んだ分隊（SwitchMain で戻る先）
-    int squadronCount = 1;       // 同じく分隊の数
+    int launchedSquadId = -1;    // F で発艦した直後の分隊（移動地点の指定のあと親へ戻す。なければ -1）
     bool lockMain = false;       // 視点を操作中の艦隊に固定
     bool paused = false;         // 一時停止中（offline の対戦のみ）
     bool cheatOpen = false;      // コマンド入力ウィンドウを表示中（進行を止める）
     bool dragMove = false;       // 左ボタンを押している間、移動先を更新し続ける
     bool dragOnMinimap = false;  // dragMove の基準がミニマップ（false ならマップ）
-    int pressedButton = -1;      // 押している間くぼむボタン（0 LASER 1 TORPID 2 DEPLOY 3 CHANGE、-1 はなし）
+    int pressedButton = -1;      // 押している間くぼむボタン（0 LASER 1 MISSILE 2 DEPLOY 3 DETACH、-1 はなし）
     bool rightGrab = false;      // MAP を右ボタンでつかんで視点を動かしている
     Vec2 grabWorld = {0.0, 0.0};  // つかんだ点のワールド座標
     int wayDir = -1;             // WAY で動かし続けている向き（0 上 1 下 2 左 3 右、-1 は動かしていない）
@@ -139,9 +139,6 @@ Settings loadSettings();
 bool saveSettings(const Settings& s);
 
 void renderBattle(HDC dc, const App& app, const Layout& lay, int clientW, int clientH);
-
-// 分隊の設定ダイアログ（数 1〜19）。OK で true（count に入力値）。available は今出せる最大数（説明に出す）。
-bool showSquadronDialog(HWND owner, int& count, int available);
 
 // ウィンドウを作ってメッセージループを回す。
 int runApp(HINSTANCE inst, int showCmd);

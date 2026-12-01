@@ -106,7 +106,7 @@ TEST(rules28_firepower) {
     CHECK_EQ(shellDamage(40, 30), 112);
     CHECK(shellDamage(40, 30) < missileDamage(40, 30));
     CHECK(kShellSpeed > kMissileSpeed);
-    CHECK(kShellRange < kMissileRange);
+    CHECK(kShellRange > kMissileRange);
     CHECK(kCannonIntervalTicks < kDefaultMissileIntervalTicks);
     CHECK(18 * missileDamage(40, 30) >= 15000);
     CHECK(17 * missileDamage(40, 30) < 15000);
