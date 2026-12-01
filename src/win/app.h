@@ -72,11 +72,12 @@ struct App {
     int pressedButton = -1;      // 押している間くぼむボタン（0 LASER 1 TORPID 2 DEPLOY 3 CHANGE、-1 はなし）
     bool rightGrab = false;      // MAP を右ボタンでつかんで視点を動かしている
     Vec2 grabWorld = {0.0, 0.0};  // つかんだ点のワールド座標
-    int wayDir = -1;             // WAY ボタンを押している向き（0 上 1 下 2 左 3 右、-1 は押していない）
+    int wayDir = -1;             // WAY で動かし続けている向き（0 上 1 下 2 左 3 右、-1 は動かしていない）
+    std::vector<int> wayFleets;  // WAY で動かしている艦隊・分隊の id（選択の切り替えで止める）
     int targetId = -1;           // 攻撃対象に選んだ敵艦隊（-1 は未選択）
     std::vector<char> laserOn;    // 艦隊 id ごとのレーザー攻撃 ON（範囲外の id は OFF。戦闘開始・ロードで全 OFF）
     std::vector<char> missileOn;  // 同じくミサイル攻撃 ON
-    bool scan = false;           // チート scan: 敵を常に表示
+    bool scan = false;           // チート scan: 敵と敵の視界円を常に表示
     bool warpPending = false;    // チート warp: 次のマップ上のクリックで選択中の艦隊を移す
     CheatKeyBuffer cheatBuf;     // 対戦中の入力文字（"yuki" の検出用）
     bool updateOffer = false;    // 新しい版の通知を受けたが、対戦中のため確認を後回しにしている
@@ -88,7 +89,6 @@ struct App {
     HFONT bigFont = nullptr;
     HFONT smallFont = nullptr;   // 艦隊ラベル用の小さい文字
     HFONT panelFont = nullptr;     // 右列の太字（小）
-    HFONT panelBigFont = nullptr;  // 右列の太字（見出し用の大きめ）
 
     // ウィンドウ方式。settings.fullscreen が望むモード、displaySwitched は解像度を実際に切り替えている間 true。
     HMENU mainMenu = nullptr;   // 標準ウィンドウの上帯（フルスクリーン中はウィンドウから外している）
@@ -116,9 +116,6 @@ inline bool weaponOn(const std::vector<char>& on, int id) {
 // CONDITION に並べる艦隊の id。操作中（selectedId）の艦隊と同じ team・player の生きている艦隊だけ（艦隊 → 分隊の番号順）。
 // selectedId が無効なら空。
 std::vector<int> conditionFleetIds(const Battle& b, int selectedId);
-
-// 操作中が分隊（index >= 2）か。
-bool isSquadronSelected(const App& app);
 
 // 画面の座標 (x, y) が矩形内なら true。
 bool inRect(const RECT& r, int x, int y);

@@ -33,18 +33,26 @@ Layout computeLayout(int vpW, int vpH) {
     int panelW = std::min(std::max(vpW * 34 / 100, 180), std::max(0, vpW - 100));
     int mapRight = vpW - panelW;
     int px = mapRight;
-    lay.map = makeRect(0, 0, mapRight, vpH);
+    // MAP は枠つき。見出し帯の下・左右下の線の内側が描画領域。
+    lay.mapFrame = makeRect(0, 0, mapRight, vpH);
+    lay.map = makeRect(5, 24, std::max(6, mapRight - 5), std::max(25, vpH - 5));
 
-    const int statusH = 110;
-    int condH = std::max(60, std::min(190, vpH - statusH - 150));
+    const int statusH = 104;
+    const int commandMinH = 302;  // COMMAND の部品が収まる高さ
+    int condH = std::max(60, std::min(190, vpH - statusH - commandMinH));
     int y = 0;
     lay.status = makeRect(px, y, vpW, y + statusH);
     y += statusH;
     lay.condition = makeRect(px, y, vpW, y + condH);
     y += condH;
-    // 残りの高さを左右に分ける。左が COMMAND、右が LOCATION。
-    const int midX = px + panelW / 2;
+    // 残りの高さを左右に分ける。右が LOCATION（ミニマップがちょうど収まる幅）、余りが左の COMMAND。
     const int bottom = std::max(y + 40, vpH);
+    const int minCommandW = 110;
+    const int minimapMargin = 8;  // LOCATION の枠の左右とミニマップの間
+    int mmW = std::min((bottom - y - 30) / 2, std::max(60, panelW - minCommandW) - 2 * minimapMargin);
+    mmW = std::max(5, mmW);
+    const int locW = mmW + 2 * minimapMargin;
+    const int midX = vpW - locW;
     lay.command = makeRect(px, y, midX, bottom);
     lay.location = makeRect(midX, y, vpW, bottom);
 
@@ -92,15 +100,10 @@ Layout computeLayout(int vpW, int vpH) {
     lay.wayButton[2] = cell(0, 1);
     lay.wayButton[3] = cell(2, 1);
 
-    // LOCATION: 縦長（幅 : 高さ = 1 : 2）のミニマップを枠の中に収めて中央に置く。
-    int locW = static_cast<int>(lay.location.right - lay.location.left);
-    int availH = std::max(10, static_cast<int>(lay.location.bottom - lay.location.top) - 30);
-    int availW = std::max(10, locW - 12);
-    int mmH = std::min(availH, availW * 2);
-    int mmW = std::max(5, mmH / 2);
-    int mx = lay.location.left + (locW - mmW) / 2;
-    int my = lay.location.top + 24;
-    lay.minimap = makeRect(mx, my, mx + mmW, my + mmH);
+    // LOCATION: 縦長（幅 : 高さ = 1 : 2）のミニマップ。枠の幅は上でミニマップに合わせてある。
+    const int mx = lay.location.left + minimapMargin;
+    const int my = lay.location.top + 24;
+    lay.minimap = makeRect(mx, my, mx + mmW, my + mmW * 2);
     return lay;
 }
 

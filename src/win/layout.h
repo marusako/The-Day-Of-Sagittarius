@@ -17,7 +17,8 @@ namespace win {
 
 // 戦闘画面の矩形。座標はクライアント座標（ゲーム画面は常にクライアント全体 800x600）。
 struct Layout {
-    RECT map;
+    RECT mapFrame;       // MAP の枠（外側）
+    RECT map;            // 枠の内側（描画・当たり判定・カメラの領域）
     RECT status;
     RECT condition;
     RECT command;

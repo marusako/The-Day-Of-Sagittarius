@@ -25,9 +25,7 @@ INT_PTR CALLBACK cheatProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                 GetDlgItemTextW(dlg, kIdInput, buf, 128);
                 CheatCommand c = parseCheatCommand(narrow(buf));
                 if (c == CheatCommand::Unknown) {
-                    MessageBeep(MB_ICONEXCLAMATION);
-                    SendDlgItemMessageW(dlg, kIdInput, EM_SETSEL, 0, -1);
-                    SetFocus(GetDlgItem(dlg, kIdInput));
+                    EndDialog(dlg, IDCANCEL);  // 空白・不明なコマンドは音を鳴らさず閉じる
                     return TRUE;
                 }
                 CheatData* d = reinterpret_cast<CheatData*>(GetWindowLongPtrW(dlg, DWLP_USER));

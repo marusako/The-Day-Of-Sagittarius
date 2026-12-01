@@ -114,8 +114,25 @@ void onActivateApp(HWND hwnd, App& app, bool active) {
     }
 }
 
+// WAY の移動を覚えるのをやめる（移動命令はそのまま。カーソル操作で別の命令を出したとき用）。
+void clearWay(App& app) {
+    app.wayDir = -1;
+    app.wayFleets.clear();
+}
+
+// WAY で動かしていた艦隊を、今の位置を移動先にして止める。
+void stopWay(App& app) {
+    const std::vector<Fleet>& fs = app.battle.fleets();
+    for (int id : app.wayFleets) {
+        if (id < 0 || id >= static_cast<int>(fs.size()) || !fs[static_cast<size_t>(id)].alive) continue;
+        orderMoveFor(app.battle, std::vector<int>{id}, fs[static_cast<size_t>(id)].pos);
+    }
+    clearWay(app);
+}
+
 // 艦隊を選ぶ。分隊なら SwitchMain の戻り先として覚える。
 void selectFleet(App& app, int id) {
+    if (id != app.selected) stopWay(app);  // 選択の切り替え・解除で、WAY で動かしていた艦隊を止める
     app.selected = id;
     app.group.clear();  // 選択を変えたらグループは解除
     if (id >= 0 && id < static_cast<int>(app.battle.fleets().size()) &&
@@ -139,13 +156,12 @@ std::vector<int> targetsOf(const App& app) {
     return t;
 }
 
-// 速度・攻撃の命令の適用先（targetsOf から分隊を除いた艦隊だけ）。
+// 艦隊用の命令（速度・攻撃・発艦）の適用先。選んだ艦隊・分隊それぞれの親の艦隊（重複は 1 回）。
 std::vector<int> fleetTargetsOf(const App& app) {
     std::vector<int> t;
-    const std::vector<Fleet>& fs = app.battle.fleets();
     for (int id : targetsOf(app)) {
-        if (id < 0 || id >= static_cast<int>(fs.size())) continue;
-        if (isFlagship(fs[static_cast<size_t>(id)].index)) t.push_back(id);
+        const int p = parentFleetId(app.battle, id);
+        if (p >= 0 && std::find(t.begin(), t.end(), p) == t.end()) t.push_back(p);
     }
     return t;
 }
@@ -185,7 +201,7 @@ void toggleWeapon(App& app, std::vector<char>& on) {
         for (const Fleet& f : app.battle.fleets())
             if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer && isFlagship(f.index)) ids.push_back(f.id);
     } else {
-        // 味方 CPU は常時攻撃なので、ON/OFF の対象は自分の艦隊だけ（分隊は除く）
+        // 味方 CPU は常時攻撃なので、ON/OFF の対象は自分の艦隊だけ
         for (int id : fleetTargetsOf(app)) {
             const Fleet& f = app.battle.fleets()[static_cast<size_t>(id)];
             if (f.player == kHumanPlayer) ids.push_back(id);
@@ -209,6 +225,7 @@ void autoFireHuman(App& app) {
     std::vector<int> missiles;
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive || f.team != kHumanTeam || f.player != kHumanPlayer) continue;
+        if (!isFlagship(f.index)) continue;  // 武装を持つのは艦隊だけ
         if (weaponOn(app.laserOn, f.id)) lasers.push_back(f.id);
         if (weaponOn(app.missileOn, f.id)) missiles.push_back(f.id);
     }
@@ -242,14 +259,15 @@ void squadronSettings(HWND hwnd, App& app) {
 
 // 覚えた数で、選択中の艦隊から分隊を出す。出したら操作対象をその分隊（複数なら最後の分隊）へ移す。
 void squadronLaunch(App& app) {
-    if (app.selected < 0 || isSquadronSelected(app)) return;
-    const Fleet parent = app.battle.fleets()[static_cast<size_t>(app.selected)];
-    std::string why = splitFailureReason(app.battle, app.selected, app.squadronCount);
+    const int parentId = parentFleetId(app.battle, app.selected);  // 分隊の操作中は親の艦隊から発艦する
+    if (parentId < 0) return;
+    const Fleet parent = app.battle.fleets()[static_cast<size_t>(parentId)];
+    std::string why = splitFailureReason(app.battle, parentId, app.squadronCount);
     if (!why.empty()) {
         showNotice(app, widen(why));
         return;
     }
-    if (app.battle.splitSquadron(app.selected, app.squadronCount)) {
+    if (app.battle.splitSquadron(parentId, app.squadronCount)) {
         const int id = newestSquadronId(app.battle, parent.team, parent.player);
         if (id >= 0) selectFleet(app, id);  // group は解除され、lastSquadronId も更新される
     }
@@ -257,6 +275,7 @@ void squadronLaunch(App& app) {
 
 // 操作中の艦隊（主選択 + グループ。Ctrl で全艦隊）の移動先を決める。
 void orderMove(App& app, Vec2 dest) {
+    clearWay(app);  // マップ上・ミニマップのカーソル操作で WAY の移動は終わる
     if (nagatoCtrl(app)) {
         orderAllDestination(app.battle, kHumanTeam, kHumanPlayer, dest);
     } else {
@@ -288,16 +307,24 @@ void dragMoveToCursor(HWND hwnd, App& app) {
         orderMove(app, screenToWorld(app.cam, mapPoint(lay, pt.x, pt.y)));
 }
 
-// WAY ボタンを押している間、操作中の艦隊それぞれの位置から該当方向へ 600 進んだ点を移動先にする。
-void moveByWay(App& app) {
-    if (app.wayDir < 0) return;
-    static const double kDx[4] = {0.0, 0.0, -1.0, 1.0};  // 上 下 左 右
-    static const double kDy[4] = {-1.0, 1.0, 0.0, 0.0};
-    for (int id : targetsOf(app)) {
-        const Vec2 p = app.battle.fleets()[static_cast<size_t>(id)].pos;
-        orderMoveFor(app.battle, std::vector<int>{id},
-                     Vec2{p.x + kDx[app.wayDir] * 600.0, p.y + kDy[app.wayDir] * 600.0});  // マップ内へはクランプされる
+// WAY ボタン: 操作中の艦隊・分隊（主選択 + グループ）を、その向きのマップの端へ動かし続ける。
+// 止めるのは stopWay（選択の切り替え）か clearWay（カーソルでの別の命令）。
+void startWay(App& app, int dir) {
+    const std::vector<int> ids = targetsOf(app);
+    clearWay(app);
+    for (int id : ids) {
+        if (id < 0 || id >= static_cast<int>(app.battle.fleets().size())) continue;
+        Vec2 d = app.battle.fleets()[static_cast<size_t>(id)].pos;
+        switch (dir) {
+            case 0: d.y = 0.0; break;         // 上
+            case 1: d.y = kMapHeight; break;  // 下
+            case 2: d.x = 0.0; break;         // 左
+            default: d.x = kMapWidth; break;  // 右
+        }
+        orderMoveFor(app.battle, std::vector<int>{id}, d);  // マップ内へはクランプされる
+        app.wayFleets.push_back(id);
     }
+    app.wayDir = dir;
 }
 
 // CONDITION の行 (x, y) にある艦隊の id。なければ -1。
@@ -326,7 +353,6 @@ void openCheatWindow(HWND hwnd, App& app) {
     app.cheatOpen = true;
     app.dragMove = false;
     app.dragOnMinimap = false;
-    app.wayDir = -1;
     app.pressedButton = -1;
     app.rightGrab = false;
     if (GetCapture() == hwnd) ReleaseCapture();
@@ -343,8 +369,8 @@ void openCheatWindow(HWND hwnd, App& app) {
                 if (app.selected >= 0) app.warpPending = true;
                 break;
             case CheatCommand::Hack:
-                app.config.enemyCheat = !app.config.enemyCheat;
-                app.battle.setEnemyCheat(app.config.enemyCheat);
+                app.config.enemyCheat = false;  // 切り替えではなく、何度入力しても解除のまま
+                app.battle.setEnemyCheat(false);
                 break;
             case CheatCommand::Unknown:
                 break;
@@ -385,23 +411,23 @@ bool onLeftClick(HWND hwnd, App& app, const Layout& lay, int x, int y) {
         app.dragOnMinimap = true;
         return true;
     }
-    const bool squad = isSquadronSelected(app);  // 分隊の操作中は艦隊用のボタンが効かない
+    // 分隊の操作中も、これらは親の艦隊に作用する
     for (int i = 0; i < 5; ++i) {
         if (inRect(lay.speedButton[i], x, y)) {
-            if (!squad) setSpeed(app, i);
+            setSpeed(app, i);
             return false;
         }
     }
     if (inRect(lay.laserButton, x, y)) {
-        if (!squad) cannon(app);
+        cannon(app);
         return false;
     }
     if (inRect(lay.torpidButton, x, y)) {
-        if (!squad) torpid(app);
+        torpid(app);
         return false;
     }
     if (inRect(lay.deployButton, x, y)) {
-        if (!squad) squadronLaunch(app);
+        squadronLaunch(app);
         return false;
     }
     if (inRect(lay.changeButton, x, y)) {
@@ -410,7 +436,7 @@ bool onLeftClick(HWND hwnd, App& app, const Layout& lay, int x, int y) {
     }
     for (int i = 0; i < 4; ++i) {
         if (inRect(lay.wayButton[i], x, y)) {
-            app.wayDir = i;  // 押している間、操作中の艦隊をその向きへ動かす（moveByWay）。WM_LBUTTONDOWN が SetCapture する
+            startWay(app, i);
             return false;
         }
     }
@@ -437,7 +463,6 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
             app.paused = !app.paused;  // 一時停止の切り替え（offline の対戦のみ。この関数は対戦中だけ呼ばれる）
             app.dragMove = false;
             app.dragOnMinimap = false;
-            app.wayDir = -1;
             app.pressedButton = -1;
         }
         InvalidateRect(hwnd, nullptr, FALSE);
@@ -449,21 +474,6 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
     a = actionForKey(app.settings, static_cast<int>(key), &found);
     if (!found && !fallbackAction(key, a)) return;
     const bool repeat = (lp & (1 << 30)) != 0;  // 押しっぱなしの繰り返し
-    if (isSquadronSelected(app)) {
-        switch (a) {  // 分隊の操作中は艦隊用のキーを無効にする
-            case Action::Speed0:
-            case Action::Speed1:
-            case Action::Speed2:
-            case Action::Speed3:
-            case Action::Speed4:
-            case Action::Torpid:
-            case Action::Cannon:
-            case Action::SquadronLaunch:
-                return;
-            default:
-                break;
-        }
-    }
     switch (a) {
         case Action::PanUp:
         case Action::PanDown:
@@ -478,7 +488,10 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
         case Action::Torpid: torpid(app); break;
         case Action::Cannon: cannon(app); break;
         case Action::SquadronGather:
-            if (!repeat) orderGatherFor(app.battle, targetsOf(app));
+            if (!repeat) {
+                clearWay(app);  // 集合命令で WAY の移動は終わる
+                orderGatherFor(app.battle, targetsOf(app));
+            }
             break;
         case Action::SquadronSettings:
             if (!repeat) squadronSettings(hwnd, app);
@@ -533,7 +546,7 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     app.paused = false;
     app.dragMove = false;
     app.dragOnMinimap = false;
-    app.wayDir = -1;
+    clearWay(app);
     app.pressedButton = -1;
     app.rightGrab = false;
     app.group.clear();
@@ -568,6 +581,7 @@ void startBattle(HWND hwnd, App& app) {
     app.lockMain = false;
     app.notice.clear();
     app.noticeTicks = 0;
+    clearWay(app);  // 前の対戦の艦隊 id を持ち越さない
     selectFleet(app, nextPlayerFleetId(app.battle, kHumanTeam, kHumanPlayer, -1));
     app.cam.center = Vec2{kMapWidth / 2.0, kMapHeight / 2.0};
     app.cam.zoom = kDefaultZoom;
@@ -738,9 +752,6 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             a->panelFont = CreateFontW(13, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                        DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
-            a->panelBigFont = CreateFontW(19, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                                          OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-                                          DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
             showScreen(hwnd, *a, Screen::Title);
             SetTimer(hwnd, kTimerId, kTimerMs, nullptr);
             return 0;
@@ -752,10 +763,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (app && wp == kTimerId && app->screen == Screen::Battle) {
                 if (!app->paused) {
                     pruneGroup(*app);
-                    if (app->battle.winner() == -1) {
-                        if (app->dragMove) dragMoveToCursor(hwnd, *app);
-                        moveByWay(*app);
-                    }
+                    if (app->battle.winner() == -1 && app->dragMove) dragMoveToCursor(hwnd, *app);
                     if (app->battle.winner() == -1) {
                         autoFireHuman(*app);  // 攻撃 ON の艦隊だけが撃つ（CPU の AI は ai->update が常時攻撃）
                         if (app->ai) app->ai->update(app->battle);
@@ -801,9 +809,8 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 int pressed = -1;  // 押し込み表示の対象（LASER / TORPID / DEPLOY / CHANGE）
                 if (!app->paused && !app->warpPending) {
                     const RECT* bs[4] = {&lay.laserButton, &lay.torpidButton, &lay.deployButton, &lay.changeButton};
-                    const bool squad = isSquadronSelected(*app);
                     for (int i = 0; i < 4; ++i)
-                        if (inRect(*bs[i], px, py) && !(squad && i < 3)) pressed = i;  // 無効なボタンはくぼまない
+                        if (inRect(*bs[i], px, py)) pressed = i;
                 }
                 bool drag = onLeftClick(hwnd, *app, lay, px, py);
                 if (pressed >= 0 && (GetKeyState(VK_LBUTTON) & 0x8000) != 0) {
@@ -813,8 +820,6 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (drag) {
                     app->dragMove = true;
                     SetCapture(hwnd);  // ウィンドウの外へ出ても追従する
-                } else if (app->wayDir >= 0) {
-                    SetCapture(hwnd);  // WAY ボタンを押している間。離したら WM_LBUTTONUP で戻す
                 }
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
@@ -837,10 +842,9 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_LBUTTONUP:
-            if (app && (app->dragMove || app->wayDir >= 0 || app->pressedButton >= 0)) {
+            if (app && (app->dragMove || app->pressedButton >= 0)) {
                 app->dragMove = false;
                 app->dragOnMinimap = false;
-                app->wayDir = -1;
                 app->pressedButton = -1;
                 if (GetCapture() == hwnd) ReleaseCapture();
             }
@@ -849,7 +853,6 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (app) {
                 app->dragMove = false;
                 app->dragOnMinimap = false;
-                app->wayDir = -1;
                 app->pressedButton = -1;
                 app->rightGrab = false;
             }
@@ -952,13 +955,11 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (app->bigFont) DeleteObject(app->bigFont);
                 if (app->smallFont) DeleteObject(app->smallFont);
                 if (app->panelFont) DeleteObject(app->panelFont);
-                if (app->panelBigFont) DeleteObject(app->panelBigFont);
                 app->font = nullptr;
                 app->midFont = nullptr;
                 app->bigFont = nullptr;
                 app->smallFont = nullptr;
                 app->panelFont = nullptr;
-                app->panelBigFont = nullptr;
             }
             PostQuitMessage(0);
             return 0;
@@ -981,13 +982,6 @@ std::vector<int> conditionFleetIds(const Battle& b, int selectedId) {
     for (const Fleet& f : fs)
         if (f.alive && f.team == team && f.player == player && !isFlagship(f.index)) ids.push_back(f.id);  // 分隊は番号順（id 順）
     return ids;
-}
-
-// 操作中が分隊（index >= 2）か。分隊では LASER / TORPID / SPEED / DEPLOY が使えない。
-bool isSquadronSelected(const App& app) {
-    const std::vector<Fleet>& fs = app.battle.fleets();
-    return app.selected >= 0 && app.selected < static_cast<int>(fs.size()) &&
-           !isFlagship(fs[static_cast<size_t>(app.selected)].index);
 }
 
 bool inRect(const RECT& r, int x, int y) { return x >= r.left && x < r.right && y >= r.top && y < r.bottom; }
