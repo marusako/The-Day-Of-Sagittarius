@@ -674,6 +674,12 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             a->bigFont = CreateFontW(48, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                      OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
                                      DEFAULT_PITCH | FF_DONTCARE, L"Meiryo UI");
+            a->panelFont = CreateFontW(13, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                                       DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
+            a->panelBigFont = CreateFontW(19, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                                          OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                                          DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
             showScreen(hwnd, *a, Screen::Title);
             SetTimer(hwnd, kTimerId, kTimerMs, nullptr);
             return 0;
@@ -874,10 +880,14 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (app->midFont) DeleteObject(app->midFont);
                 if (app->bigFont) DeleteObject(app->bigFont);
                 if (app->smallFont) DeleteObject(app->smallFont);
+                if (app->panelFont) DeleteObject(app->panelFont);
+                if (app->panelBigFont) DeleteObject(app->panelBigFont);
                 app->font = nullptr;
                 app->midFont = nullptr;
                 app->bigFont = nullptr;
                 app->smallFont = nullptr;
+                app->panelFont = nullptr;
+                app->panelBigFont = nullptr;
             }
             PostQuitMessage(0);
             return 0;
