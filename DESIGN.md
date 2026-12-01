@@ -135,4 +135,5 @@ docs/plans/ 段階ごとのプラン
 - レーザーは弾をやめ線方式。`Fleet::beamTarget`（既定 -1）。`fireCannon` 成功で線がつながり即 1 回ダメージ、以後 `kCannonIntervalTicks`（8）ごとに `laserDamage` を与える。目標の死亡・不可視・射程外（`kLaserRange` 900）で切れる。`stopCannon(id)` で手動で切る。Shell・慣性は廃止。SAVE 7（旧形式は拒否）。
 - `autoFireFor` は、レーザーが即着弾するため、ミサイルを先に撃つ順にした。
 - MISSILE ボタンは親艦隊の `missileCooldown > 0` の間、暗い灰色で沈んだ無効表示（押せない）。
-- タイトルは原作の写真に合わせて作り直し: 紺の地に青と茶の星雲（起動時に 1 回 CPU で作る DIB）、群れる星、左上の「THE DAY OF」とその右下の「SAGITTARIUS」、金色の「III」、中央の小さな灰青の四角に枠なしの START/LOAD/EXIT（触れると金色の文字）。画質を粗くする案は不採用（ガビガビ・汚れ感は別の案を検討中）。
+- タイトルは原作の写真に合わせて作り直し（位置は画面の割合で指定、「SAGITTARIUS」・「III」・四角・START/LOAD/EXIT は左右中央、EXIT だけ少し開ける）。紺の地に青と茶の星雲（CPU で作る DIB）、群れる星、金色の「III」、枠なしの START/LOAD/EXIT（触れると金色の文字）、ロゴ・III・四角の上端のハイライト。
+- 時代フィルター（`applyTitleFilter`、強さ `kTitleFilterAmount` = 0.9）: 横ぼかし・赤青のずれ・8×8 ブロック劣化・ざらつきと色の段差・茶のシミとほこり・走査線・四隅の暗がり。縦の傷は入れない。光らせるボタンごと（なし/START/LOAD/EXIT）に 1 枚ずつ作って使い回し、ボタンは自分の位置をその絵から写す。見た目の確認は Artifact（スクラッチ）で行った。
