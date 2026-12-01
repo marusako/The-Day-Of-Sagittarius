@@ -280,12 +280,12 @@ void createTitleControls(HWND hwnd, App& app) {
     }
 }
 
-void drawTitleScene(HDC dc, const App& app, int clientW, int clientH) {
+void drawTitle(HDC dc, const App& app, int clientW, int clientH) {
     // 背景: 黒から濃紺への縦グラデーション
-    for (int y = 0; y < clientH; y += 2) {
+    for (int y = 0; y < clientH; ++y) {
         const int t = y * 255 / std::max(1, clientH - 1);
         HBRUSH br = CreateSolidBrush(RGB(t * 6 / 255, t * 14 / 255, 8 + t * 52 / 255));
-        RECT row = {0, y, clientW, y + 2};
+        RECT row = {0, y, clientW, y + 1};
         FillRect(dc, &row, br);
         DeleteObject(br);
     }
@@ -310,9 +310,9 @@ void drawTitleScene(HDC dc, const App& app, int clientW, int clientH) {
 
     // ロゴ: 2 行。同じ文字をずらして薄い青で重ね、最後に白で描く（発光）
     HFONT logo1 = CreateFontW(52, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                              CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_ROMAN, L"Times New Roman");
+                              CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_ROMAN, L"Times New Roman");
     HFONT logo2 = CreateFontW(88, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                              CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_ROMAN, L"Times New Roman");
+                              CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_ROMAN, L"Times New Roman");
     SetBkMode(dc, TRANSPARENT);
     struct Line {
         const wchar_t* text;
@@ -359,46 +359,17 @@ void drawTitleScene(HDC dc, const App& app, int clientW, int clientH) {
     DeleteObject(brush);
 
     // 注記
-    HFONT noteFont = CreateFontW(20, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                                 CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, FIXED_PITCH | FF_MODERN, L"MS Gothic");
-    HGDIOBJ oldFont = SelectObject(dc, noteFont);
+    HGDIOBJ oldFont = SelectObject(dc, app.font);
     SetTextColor(dc, RGB(130, 145, 175));
     RECT note = {0, clientH - 40, clientW, clientH - 12};
     DrawTextW(dc, L"ファンメイド・非公式の作品です", -1, &note, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     SelectObject(dc, oldFont);
-    DeleteObject(noteFont);
-}
-
-// 半分の解像度の別バッファに drawFn で描き、最近傍で 2 倍に引き伸ばして dst に転送する（古い PC ゲームの粗い画質）。
-// 描く側は元の座標のまま書ける（MM_ISOTROPIC で縮小）。
-template <typename Fn>
-void drawCoarse(HDC dst, int x, int y, int w, int h, Fn drawFn) {
-    const int lw = std::max(1, w / 2);
-    const int lh = std::max(1, h / 2);
-    HDC low = CreateCompatibleDC(dst);
-    HBITMAP bmp = CreateCompatibleBitmap(dst, lw, lh);
-    HGDIOBJ oldBmp = SelectObject(low, bmp);
-    SetMapMode(low, MM_ISOTROPIC);
-    SetWindowExtEx(low, w, h, nullptr);
-    SetViewportExtEx(low, lw, lh, nullptr);
-    drawFn(low);
-    SetMapMode(low, MM_TEXT);
-    SetStretchBltMode(dst, COLORONCOLOR);
-    StretchBlt(dst, x, y, w, h, low, 0, 0, lw, lh, SRCCOPY);
-    SelectObject(low, oldBmp);
-    DeleteObject(bmp);
-    DeleteDC(low);
-}
-
-void drawTitle(HDC dc, const App& app, int clientW, int clientH) {
-    drawCoarse(dc, 0, 0, clientW, clientH, [&](HDC low) { drawTitleScene(low, app, clientW, clientH); });
 }
 
 void drawTitleButton(const DRAWITEMSTRUCT& di, const App& app) {
     if (di.CtlType != ODT_BUTTON) return;
     const bool hot = static_cast<int>(di.CtlID) == app.hotButton;
     const bool down = (di.itemState & ODS_SELECTED) != 0;
-    const bool focus = (di.itemState & ODS_FOCUS) != 0;
     COLORREF bg = kTitlePanelColor;
     COLORREF fg = RGB(205, 220, 240);
     if (hot) {
@@ -406,30 +377,22 @@ void drawTitleButton(const DRAWITEMSTRUCT& di, const App& app) {
         fg = RGB(255, 255, 255);
     }
     if (down) bg = RGB(58, 74, 100);
+    HBRUSH br = CreateSolidBrush(bg);
+    FillRect(di.hDC, &di.rcItem, br);
+    DeleteObject(br);
     wchar_t text[32] = {};
     GetWindowTextW(di.hwndItem, text, 32);
-    const int w = di.rcItem.right - di.rcItem.left;
-    const int h = di.rcItem.bottom - di.rcItem.top;
-    drawCoarse(di.hDC, di.rcItem.left, di.rcItem.top, w, h, [&](HDC low) {
-        HBRUSH br = CreateSolidBrush(bg);
-        RECT all = {0, 0, w, h};
-        FillRect(low, &all, br);
-        DeleteObject(br);
-        HFONT f = CreateFontW(30, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                              CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, FIXED_PITCH | FF_MODERN, L"MS Gothic");
-        HGDIOBJ oldFont = SelectObject(low, f);
-        SetBkMode(low, TRANSPARENT);
-        SetTextColor(low, fg);
-        RECT r = all;
-        DrawTextW(low, text, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-        SelectObject(low, oldFont);
-        DeleteObject(f);
-        if (focus) {
-            RECT fr = all;
-            InflateRect(&fr, -6, -6);
-            DrawFocusRect(low, &fr);
-        }
-    });
+    HGDIOBJ oldFont = SelectObject(di.hDC, app.midFont);
+    SetBkMode(di.hDC, TRANSPARENT);
+    SetTextColor(di.hDC, fg);
+    RECT r = di.rcItem;
+    DrawTextW(di.hDC, text, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    SelectObject(di.hDC, oldFont);
+    if ((di.itemState & ODS_FOCUS) != 0) {
+        RECT f = di.rcItem;
+        InflateRect(&f, -3, -3);
+        DrawFocusRect(di.hDC, &f);
+    }
 }
 
 void updateTitleHover(HWND hwnd, App& app) {
