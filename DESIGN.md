@@ -130,3 +130,9 @@ docs/plans/ 段階ごとのプラン
 - マップは人数別の 3 段階: 1v1 5000×10000、3v3 8000×14000、5v5 12000×18000（`mapWidthFor` など。`Battle::mapW()` 等で参照、Camera は `mapW/mapH` を持つ。SAVE は人数から導くので形式は変えない）。基地 y は高さの 10% / 90%。
 - CPU の旗艦は敵の本拠まで来て誰も見えなければ、中央の列を通って自陣側へ戻り探し直す（広いマップですれ違うため）。5v5 の CPU 同士は決着まで約 18 分。
 - タイトルは星空・発光ロゴ・灰青パネルの START / LOAD / EXIT（オーナードロー）。START は OFFLINE / ONLINE タブの出撃前ダイアログ（ONLINE は「準備中」）。LOAD は上帯の保存→ロードと同じ処理（確認文のみ違う）。
+
+## 段階 38〜39（修正 13）
+- レーザーは弾をやめ線方式。`Fleet::beamTarget`（既定 -1）。`fireCannon` 成功で線がつながり即 1 回ダメージ、以後 `kCannonIntervalTicks`（8）ごとに `laserDamage` を与える。目標の死亡・不可視・射程外（`kLaserRange` 900）で切れる。`stopCannon(id)` で手動で切る。Shell・慣性は廃止。SAVE 7（旧形式は拒否）。
+- `autoFireFor` は、レーザーが即着弾するため、ミサイルを先に撃つ順にした。
+- MISSILE ボタンは親艦隊の `missileCooldown > 0` の間、暗い灰色で沈んだ無効表示（押せない）。
+- タイトル（背景・ロゴ・パネル）とボタンは半解像度の別バッファに描き、COLORONCOLOR で 2 倍に拡大。フォントは NONANTIALIASED_QUALITY。デザインは変えない。
