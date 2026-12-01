@@ -47,6 +47,7 @@ struct Shell {
     Vec2 dir;
     double travelled;
     bool alive;
+    Vec2 vel{0.0, 0.0};  // 撃った艦隊の移動速度（/秒）。発射時に固定し、dir の速さに足して進む
 };
 
 enum class BattleEventType { MissileFired, CannonFired, Hit, Destroyed };

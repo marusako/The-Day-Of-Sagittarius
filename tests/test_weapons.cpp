@@ -43,8 +43,8 @@ TEST(weapons_laser_range_is_900_and_other_constants_unchanged) {
     CHECK(near(kShellRange, 900.0));
     CHECK(near(kShellSpeed, 400.0));
     CHECK_EQ(kShellBaseDamage, 100);
-    CHECK_EQ(kCannonIntervalTicks, 15);
-    CHECK(near(kMissileRange, 500.0));
+    CHECK_EQ(kCannonIntervalTicks, 8);
+    CHECK(near(kMissileRange, 600.0));
     CHECK(near(kMissileSpeed, 200.0));
 }
 

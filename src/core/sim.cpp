@@ -140,7 +140,7 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
     for (const Shell& sh : s.shells) {
         if (sh.team != 0 && sh.team != 1) return false;
         if (!std::isfinite(sh.pos.x) || !std::isfinite(sh.pos.y) || !std::isfinite(sh.dir.x) ||
-            !std::isfinite(sh.dir.y) || !std::isfinite(sh.travelled) || sh.travelled < 0.0)
+            !std::isfinite(sh.dir.y) || !std::isfinite(sh.vel.x) || !std::isfinite(sh.vel.y) || !std::isfinite(sh.travelled) || sh.travelled < 0.0)
             return false;
     }
     out.config_ = s.config;
@@ -328,8 +328,8 @@ void Battle::moveMissiles() {
 void Battle::moveShells() {
     const double step = kShellSpeed / kTicksPerSec;
     for (Shell& sh : shells_) {
-        sh.pos.x += sh.dir.x * step;
-        sh.pos.y += sh.dir.y * step;
+        sh.pos.x += sh.dir.x * step + sh.vel.x / kTicksPerSec;
+        sh.pos.y += sh.dir.y * step + sh.vel.y / kTicksPerSec;
         sh.travelled += step;
         if (sh.pos.x < 0.0 || sh.pos.x > kMapWidth || sh.pos.y < 0.0 || sh.pos.y > kMapHeight) {
             sh.alive = false;
@@ -453,7 +453,15 @@ bool Battle::fireCannon(int fleetId, int targetFleetId) {
     if (!isVisible(me.team, targetFleetId) || d > kShellRange) return false;
     Vec2 dir = d > 0.0 ? Vec2{(t.pos.x - me.pos.x) / d, (t.pos.y - me.pos.y) / d} : Vec2{0.0, -1.0};
     me.cannonCooldown = kCannonIntervalTicks;
-    shells_.push_back(Shell{me.team, me.pos, dir, 0.0, true});
+    Vec2 vel{0.0, 0.0};
+    if (me.hasDest) {  // 移動中なら、艦隊の速度を弾が引き継ぐ
+        const double md = distance(me.pos, me.dest);
+        if (md > 0.0) {
+            const double sp = fleetSpeed(me.speedLevel, config_.allocation[me.team].speed);
+            vel = Vec2{(me.dest.x - me.pos.x) / md * sp, (me.dest.y - me.pos.y) / md * sp};
+        }
+    }
+    shells_.push_back(Shell{me.team, me.pos, dir, 0.0, true, vel});
     events_.push_back(BattleEvent{BattleEventType::CannonFired, me.team, fleetId});
     return true;
 }

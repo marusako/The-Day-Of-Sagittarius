@@ -480,6 +480,9 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     SelectObject(dc, oldShellPen);
     DeleteObject(shellPen);
 
+    // 艦隊のラベル描画で選ばれたままのフォントが文字の太さを変えないよう、通常のフォントへ戻す
+    SelectObject(dc, app.font);
+
     // 左上の情報 6 行（ズーム・経過・艦隊数・SPEED・MISSILE・LASER）
     if (app.selected >= 0) {
         const Fleet& sel = app.battle.fleets()[static_cast<size_t>(app.selected)];

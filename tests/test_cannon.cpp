@@ -51,7 +51,7 @@ TEST(cannon_tuning_constants) {
     CHECK(near(kShellRange, 900.0));
     CHECK(near(kShellHitRadius, 10.0));
     CHECK_EQ(kShellBaseDamage, 100);
-    CHECK_EQ(kCannonIntervalTicks, 15);
+    CHECK_EQ(kCannonIntervalTicks, 8);
     CHECK_EQ(kDefaultMissileIntervalTicks, 60);
     CHECK(kShellSpeed > kMissileSpeed);
 }
@@ -208,7 +208,7 @@ TEST(fireCannon_does_not_consume_missiles_and_works_with_zero_missiles) {
     CHECK_EQ(F(b, 0).missiles, 0);
 }
 
-TEST(fireCannon_cooldown_blocks_until_15_ticks_have_passed) {
+TEST(fireCannon_cooldown_blocks_until_8_ticks_have_passed) {
     Battle b = duel();
     CHECK(b.fireCannon(0, 1));
     CHECK(!b.fireCannon(0, 1));

@@ -255,7 +255,7 @@ TEST(save4_first_line_and_ordered_roundtrip) {
     CHECK(s.fleets[6].ordered);
     CHECK(!s.fleets[0].ordered);
     std::string t = serializeSave(mk(s));
-    CHECK(t.rfind("TDOS-SAVE 5\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 6\n", 0) == 0);
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));
@@ -276,7 +276,7 @@ TEST(save4_old_versions_rejected) {
     std::string t = serializeSave(mk(b.snapshot()));
     size_t nl = t.find('\n');
     CHECK(nl != std::string::npos);
-    for (const char* v : {"TDOS-SAVE 4", "TDOS-SAVE 3", "TDOS-SAVE 2", "TDOS-SAVE 1"}) {
+    for (const char* v : {"TDOS-SAVE 5", "TDOS-SAVE 4", "TDOS-SAVE 3", "TDOS-SAVE 2", "TDOS-SAVE 1"}) {
         SaveData p;
         std::string err;
         CHECK(!parseSave(std::string(v) + t.substr(nl), p, &err));

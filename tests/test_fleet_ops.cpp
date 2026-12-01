@@ -128,7 +128,7 @@ TEST(isVisible_each_fleet_uses_its_own_speed) {
 
 TEST(fireMissile_follows_speed_dependent_visibility) {
     Battle b(fastConfig());
-    approach(b, 400.0);  // 射程 500 内、速度 4 の視界 300 の外
+    approach(b, 400.0);  // 射程 600 内、速度 4 の視界 300 の外
     CHECK(!b.fireMissile(0, 1));
     CHECK_EQ(F(b, 0).missiles, 20);
     CHECK(b.setSpeed(0, 0));
@@ -160,9 +160,9 @@ TEST(nearestVisibleEnemy_respects_missile_range) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));  // id 2
     CHECK(moveTo(b, 2, Vec2{2000.0, 1100.0}));
-    CHECK(moveTo(b, 0, Vec2{2000.0, 1300.0}));  // 敵まで 500（境界）
+    CHECK(moveTo(b, 0, Vec2{2000.0, 1400.0}));  // 敵まで 600（境界）
     CHECK_EQ(b.nearestVisibleEnemy(0), 1);
-    CHECK(moveTo(b, 0, Vec2{2000.0, 1301.0}));  // 501、敵は見えているが射程外
+    CHECK(moveTo(b, 0, Vec2{2000.0, 1401.0}));  // 601、敵は見えているが射程外
     CHECK(b.isVisible(0, 1));
     CHECK_EQ(b.nearestVisibleEnemy(0), -1);
 }
@@ -197,13 +197,13 @@ TEST(fireMissile_out_of_range_even_if_visible) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));  // id 2 が視界を作る
     CHECK(moveTo(b, 2, Vec2{2000.0, 1100.0}));
-    CHECK(moveTo(b, 0, Vec2{2000.0, 1301.0}));  // 501
+    CHECK(moveTo(b, 0, Vec2{2000.0, 1401.0}));  // 601
     CHECK(b.isVisible(0, 1));
     size_t before = b.missiles().size();
     CHECK(!b.fireMissile(0, 1));
     CHECK_EQ(F(b, 0).missiles, 20);  // 500 隻の分隊は 0 発なので親は 20 のまま
     CHECK_EQ(b.missiles().size(), before);
-    CHECK(moveTo(b, 0, Vec2{2000.0, 1300.0}));  // ちょうど 500 は撃てる
+    CHECK(moveTo(b, 0, Vec2{2000.0, 1400.0}));  // ちょうど 600 は撃てる
     CHECK(b.fireMissile(0, 1));
 }
 
