@@ -113,8 +113,12 @@ inline bool weaponOn(const std::vector<char>& on, int id) {
     return id >= 0 && id < static_cast<int>(on.size()) && on[static_cast<size_t>(id)] != 0;
 }
 
-// CONDITION に並べる味方（team 0）の生きている艦隊の id。自分（kHumanPlayer）→ 味方 CPU の順で、同じ player 内は id 順。
-std::vector<int> conditionFleetIds(const Battle& b);
+// CONDITION に並べる艦隊の id。操作中（selectedId）の艦隊と同じ team・player の生きている艦隊だけ（艦隊 → 分隊の番号順）。
+// selectedId が無効なら空。
+std::vector<int> conditionFleetIds(const Battle& b, int selectedId);
+
+// 操作中が分隊（index >= 2）か。
+bool isSquadronSelected(const App& app);
 
 // 画面の座標 (x, y) が矩形内なら true。
 bool inRect(const RECT& r, int x, int y);
@@ -151,8 +155,8 @@ bool saveSettings(const Settings& s);
 
 void renderBattle(HDC dc, const App& app, const Layout& lay, int clientW, int clientH);
 
-// 分隊の設定ダイアログ。OK で true（count に入力値）。
-bool showSquadronDialog(HWND owner, int& count);
+// 分隊の設定ダイアログ（数 1〜19）。OK で true（count に入力値）。available は今出せる最大数（説明に出す）。
+bool showSquadronDialog(HWND owner, int& count, int available);
 
 // ウィンドウを作ってメッセージループを回す。
 int runApp(HINSTANCE inst, int showCmd);

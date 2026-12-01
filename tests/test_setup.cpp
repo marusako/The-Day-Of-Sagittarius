@@ -24,7 +24,7 @@ TEST(setup_ai_names) {
 
 TEST(setup_config_defaults) {
     SetupConfig c;
-    CHECK_EQ(c.playersChoice, 2);
+    CHECK_EQ(c.playersChoice, 0);
     CHECK(!c.nagatoMode);
     CHECK_EQ(c.allyAi, 0);
     CHECK_EQ(c.enemyAi, 0);
@@ -42,7 +42,7 @@ TEST(setup_playersFromChoice) {
 
 TEST(setup_toBattleConfig_default) {
     BattleConfig b = toBattleConfig(SetupConfig{});
-    CHECK_EQ(b.playersPerTeam, 5);
+    CHECK_EQ(b.playersPerTeam, 1);
     CHECK(eq(b.allocation[0], 30, 30, 40));
     CHECK(eq(b.allocation[1], 34, 33, 33));
 }

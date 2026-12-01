@@ -94,9 +94,10 @@ TEST(setSpeedFor_sets_speed_of_every_listed_fleet_only) {
     Battle b = twoPlayersWithSquads();
     setSpeedFor(b, std::vector<int>{0, 4}, 2);
     CHECK_EQ(F(b, 0).speedLevel, 2);
-    CHECK_EQ(F(b, 4).speedLevel, 2);
-    CHECK_EQ(F(b, 5).speedLevel, 4);
-    CHECK_EQ(F(b, 6).speedLevel, 4);
+    CHECK_EQ(F(b, 4).speedLevel, 0);  // 分隊の速度は固定（止まっていれば 0）
+    CHECK_EQ(F(b, 5).speedLevel, 0);
+    CHECK_EQ(F(b, 6).speedLevel, 0);
+    CHECK_EQ(F(b, 1).speedLevel, 4);  // 選んでいない艦隊
 }
 
 TEST(orderTorpidFor_fires_one_missile_from_each_listed_fleet) {

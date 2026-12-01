@@ -139,6 +139,17 @@ std::vector<int> targetsOf(const App& app) {
     return t;
 }
 
+// 速度・攻撃の命令の適用先（targetsOf から分隊を除いた艦隊だけ）。
+std::vector<int> fleetTargetsOf(const App& app) {
+    std::vector<int> t;
+    const std::vector<Fleet>& fs = app.battle.fleets();
+    for (int id : targetsOf(app)) {
+        if (id < 0 || id >= static_cast<int>(fs.size())) continue;
+        if (isFlagship(fs[static_cast<size_t>(id)].index)) t.push_back(id);
+    }
+    return t;
+}
+
 // 死んだ艦隊と主選択を group から取り除く。
 void pruneGroup(App& app) {
     const std::vector<Fleet>& fs = app.battle.fleets();
@@ -163,7 +174,7 @@ void setSpeed(App& app, int level) {
     if (nagatoCtrl(app)) {
         orderAllSpeed(app.battle, kHumanTeam, kHumanPlayer, level);
     } else {
-        setSpeedFor(app.battle, targetsOf(app), level);
+        setSpeedFor(app.battle, fleetTargetsOf(app), level);
     }
 }
 
@@ -172,10 +183,10 @@ void toggleWeapon(App& app, std::vector<char>& on) {
     std::vector<int> ids;
     if (nagatoCtrl(app)) {
         for (const Fleet& f : app.battle.fleets())
-            if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer) ids.push_back(f.id);
+            if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer && isFlagship(f.index)) ids.push_back(f.id);
     } else {
-        // 味方 CPU は常時攻撃なので、ON/OFF の対象は自分の艦隊だけ
-        for (int id : targetsOf(app)) {
+        // 味方 CPU は常時攻撃なので、ON/OFF の対象は自分の艦隊だけ（分隊は除く）
+        for (int id : fleetTargetsOf(app)) {
             const Fleet& f = app.battle.fleets()[static_cast<size_t>(id)];
             if (f.player == kHumanPlayer) ids.push_back(id);
         }
@@ -218,21 +229,30 @@ void fixTarget(App& app) {
 
 // 分隊設定ダイアログ。決めた数を覚える。
 void squadronSettings(HWND hwnd, App& app) {
-    int count = app.squadronCount;
-    if (!showSquadronDialog(hwnd, count)) return;
+    int count = std::min(app.squadronCount, kMaxFleets - 1);
+    int alive = 0;
+    if (app.selected >= 0) {
+        const Fleet& sel = app.battle.fleets()[static_cast<size_t>(app.selected)];
+        for (const Fleet& f : app.battle.fleets())
+            if (f.alive && f.team == sel.team && f.player == sel.player) ++alive;
+    }
+    if (!showSquadronDialog(hwnd, count, std::max(0, kMaxFleets - alive))) return;
     app.squadronCount = count;
 }
 
-// 覚えた数で、選択中の艦隊から分隊を出す。
+// 覚えた数で、選択中の艦隊から分隊を出す。出したら操作対象をその分隊（複数なら最後の分隊）へ移す。
 void squadronLaunch(App& app) {
-    if (app.selected < 0) return;
+    if (app.selected < 0 || isSquadronSelected(app)) return;
+    const Fleet parent = app.battle.fleets()[static_cast<size_t>(app.selected)];
     std::string why = splitFailureReason(app.battle, app.selected, app.squadronCount);
     if (!why.empty()) {
         showNotice(app, widen(why));
         return;
     }
-    if (app.battle.splitSquadron(app.selected, app.squadronCount))
-        app.lastSquadronId = newestSquadronId(app.battle, kHumanTeam, kHumanPlayer);  // 選択は動かさない
+    if (app.battle.splitSquadron(app.selected, app.squadronCount)) {
+        const int id = newestSquadronId(app.battle, parent.team, parent.player);
+        if (id >= 0) selectFleet(app, id);  // group は解除され、lastSquadronId も更新される
+    }
 }
 
 // 操作中の艦隊（主選択 + グループ。Ctrl で全艦隊）の移動先を決める。
@@ -282,7 +302,7 @@ void moveByWay(App& app) {
 
 // CONDITION の行 (x, y) にある艦隊の id。なければ -1。
 int conditionFleetAt(const App& app, const Layout& lay, int x, int y) {
-    const std::vector<int> ids = conditionFleetIds(app.battle);
+    const std::vector<int> ids = conditionFleetIds(app.battle, app.selected);
     const int total = static_cast<int>(ids.size());
     const int shown = conditionShownCount(lay, total);
     for (int row = 0; row < shown; ++row) {
@@ -365,22 +385,23 @@ bool onLeftClick(HWND hwnd, App& app, const Layout& lay, int x, int y) {
         app.dragOnMinimap = true;
         return true;
     }
+    const bool squad = isSquadronSelected(app);  // 分隊の操作中は艦隊用のボタンが効かない
     for (int i = 0; i < 5; ++i) {
         if (inRect(lay.speedButton[i], x, y)) {
-            setSpeed(app, i);
+            if (!squad) setSpeed(app, i);
             return false;
         }
     }
     if (inRect(lay.laserButton, x, y)) {
-        cannon(app);
+        if (!squad) cannon(app);
         return false;
     }
     if (inRect(lay.torpidButton, x, y)) {
-        torpid(app);
+        if (!squad) torpid(app);
         return false;
     }
     if (inRect(lay.deployButton, x, y)) {
-        squadronLaunch(app);
+        if (!squad) squadronLaunch(app);
         return false;
     }
     if (inRect(lay.changeButton, x, y)) {
@@ -428,6 +449,21 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
     a = actionForKey(app.settings, static_cast<int>(key), &found);
     if (!found && !fallbackAction(key, a)) return;
     const bool repeat = (lp & (1 << 30)) != 0;  // 押しっぱなしの繰り返し
+    if (isSquadronSelected(app)) {
+        switch (a) {  // 分隊の操作中は艦隊用のキーを無効にする
+            case Action::Speed0:
+            case Action::Speed1:
+            case Action::Speed2:
+            case Action::Speed3:
+            case Action::Speed4:
+            case Action::Torpid:
+            case Action::Cannon:
+            case Action::SquadronLaunch:
+                return;
+            default:
+                break;
+        }
+    }
     switch (a) {
         case Action::PanUp:
         case Action::PanDown:
@@ -765,8 +801,9 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 int pressed = -1;  // 押し込み表示の対象（LASER / TORPID / DEPLOY / CHANGE）
                 if (!app->paused && !app->warpPending) {
                     const RECT* bs[4] = {&lay.laserButton, &lay.torpidButton, &lay.deployButton, &lay.changeButton};
+                    const bool squad = isSquadronSelected(*app);
                     for (int i = 0; i < 4; ++i)
-                        if (inRect(*bs[i], px, py)) pressed = i;
+                        if (inRect(*bs[i], px, py) && !(squad && i < 3)) pressed = i;  // 無効なボタンはくぼまない
                 }
                 bool drag = onLeftClick(hwnd, *app, lay, px, py);
                 if (pressed >= 0 && (GetKeyState(VK_LBUTTON) & 0x8000) != 0) {
@@ -933,13 +970,24 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 }  // namespace
 
-std::vector<int> conditionFleetIds(const Battle& b) {
+std::vector<int> conditionFleetIds(const Battle& b, int selectedId) {
     std::vector<int> ids;
-    for (const Fleet& f : b.fleets())
-        if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer) ids.push_back(f.id);
-    for (const Fleet& f : b.fleets())
-        if (f.alive && f.team == kHumanTeam && f.player != kHumanPlayer) ids.push_back(f.id);
+    const std::vector<Fleet>& fs = b.fleets();
+    if (selectedId < 0 || selectedId >= static_cast<int>(fs.size())) return ids;
+    const int team = fs[static_cast<size_t>(selectedId)].team;
+    const int player = fs[static_cast<size_t>(selectedId)].player;
+    for (const Fleet& f : fs)
+        if (f.alive && f.team == team && f.player == player && isFlagship(f.index)) ids.push_back(f.id);
+    for (const Fleet& f : fs)
+        if (f.alive && f.team == team && f.player == player && !isFlagship(f.index)) ids.push_back(f.id);  // 分隊は番号順（id 順）
     return ids;
+}
+
+// 操作中が分隊（index >= 2）か。分隊では LASER / TORPID / SPEED / DEPLOY が使えない。
+bool isSquadronSelected(const App& app) {
+    const std::vector<Fleet>& fs = app.battle.fleets();
+    return app.selected >= 0 && app.selected < static_cast<int>(fs.size()) &&
+           !isFlagship(fs[static_cast<size_t>(app.selected)].index);
 }
 
 bool inRect(const RECT& r, int x, int y) { return x >= r.left && x < r.right && y >= r.top && y < r.bottom; }

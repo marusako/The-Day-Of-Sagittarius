@@ -50,7 +50,7 @@ TEST(cannon_tuning_constants) {
     CHECK(near(kShellSpeed, 400.0));
     CHECK(near(kShellRange, 600.0));
     CHECK(near(kShellHitRadius, 10.0));
-    CHECK_EQ(kShellBaseDamage, 200);
+    CHECK_EQ(kShellBaseDamage, 100);
     CHECK_EQ(kCannonIntervalTicks, 15);
     CHECK_EQ(kDefaultMissileIntervalTicks, 60);
     CHECK(kShellSpeed > kMissileSpeed);
@@ -126,7 +126,7 @@ TEST(missileInterval_zero_or_negative_means_no_interval) {
         CHECK_EQ(F(b, 0).missileCooldown, 0);
         CHECK(b.fireMissile(0, 1));
         CHECK(b.fireMissile(0, 1));
-        CHECK_EQ(F(b, 0).missiles, 30 - 3);
+        CHECK_EQ(F(b, 0).missiles, 20 - 3);
     }
 }
 
@@ -474,7 +474,7 @@ TEST(autoFire_fires_one_missile_per_fleet_in_range_and_does_not_move) {
     CHECK(b.setDestination(0, Vec2{1000.0, 1500.0}));
     CHECK(b.setSpeed(0, 3));
     CHECK(b.setDestination(2, Vec2{1200.0, 900.0}));
-    CHECK(b.setSpeed(2, 1));
+    CHECK(!b.setSpeed(2, 1));  // 分隊の速度は変えられない
     Fleet f0 = F(b, 0), f2 = F(b, 2), e = F(b, 1);
     runAutoFire(b, 0, 1);
     CHECK_EQ(F(b, 0).missiles, f0.missiles - 1);
@@ -491,7 +491,7 @@ TEST(autoFire_fires_one_missile_per_fleet_in_range_and_does_not_move) {
     CHECK(near(F(b, 0).pos.x, f0.pos.x) && near(F(b, 0).pos.y, f0.pos.y));
     CHECK(F(b, 2).hasDest == f2.hasDest);
     CHECK(near(F(b, 2).dest.x, f2.dest.x) && near(F(b, 2).dest.y, f2.dest.y));
-    CHECK_EQ(F(b, 2).speedLevel, 1);
+    CHECK_EQ(F(b, 2).speedLevel, 4);  // 目的地ありの分隊は 4
     // 敵側は触らない
     CHECK_EQ(F(b, 1).missiles, e.missiles);
     CHECK_EQ(F(b, 1).missileCooldown, e.missileCooldown);
@@ -502,22 +502,22 @@ TEST(autoFire_fires_one_missile_per_fleet_in_range_and_does_not_move) {
 TEST(autoFire_respects_cooldown) {
     Battle b = duel(60);
     runAutoFire(b, 0, 1);
-    CHECK_EQ(F(b, 0).missiles, 29);
+    CHECK_EQ(F(b, 0).missiles, 19);
     runAutoFire(b, 0, 1);
     runAutoFire(b, 0, 1);
-    CHECK_EQ(F(b, 0).missiles, 29);
+    CHECK_EQ(F(b, 0).missiles, 19);
     tickN(b, 59);
     runAutoFire(b, 0, 1);
-    CHECK_EQ(F(b, 0).missiles, 29);
+    CHECK_EQ(F(b, 0).missiles, 19);
     b.tick();
     runAutoFire(b, 0, 1);
-    CHECK_EQ(F(b, 0).missiles, 28);
+    CHECK_EQ(F(b, 0).missiles, 18);
 }
 
 TEST(autoFire_without_interval_fires_every_call) {
     Battle b = duel(0);
     for (int i = 0; i < 5; ++i) runAutoFire(b, 0, 1);
-    CHECK_EQ(F(b, 0).missiles, 25);
+    CHECK_EQ(F(b, 0).missiles, 15);
 }
 
 TEST(autoFire_out_of_ammo_does_nothing_and_never_goes_negative) {
@@ -632,8 +632,8 @@ TEST(autoFire_enemy_team_can_be_driven_too) {
     Battle b(c);
     CHECK(b.warpFleet(0, Vec2{1500.0, 850.0}));
     runAutoFire(b, 1, 1);
-    CHECK_EQ(F(b, 1).missiles, 29);
-    CHECK_EQ(F(b, 0).missiles, 30);
+    CHECK_EQ(F(b, 1).missiles, 19);
+    CHECK_EQ(F(b, 0).missiles, 20);
     CHECK_EQ(b.missiles().back().team, 1);
     CHECK_EQ(b.missiles().back().targetFleetId, 0);
 }

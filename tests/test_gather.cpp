@@ -20,7 +20,7 @@ Battle oneSquad() {
 
 }  // namespace
 
-TEST(gather_constants) { CHECK(near(kFleetCircleRadius, 40.0)); }
+TEST(gather_constants) { CHECK(near(kFleetCircleRadius, 150.0)); }
 
 TEST(gather_default_is_false) {
     Battle b = oneSquad();
@@ -115,7 +115,7 @@ TEST(gather_full_trip_ends_in_merge_and_main_is_unchanged) {
     }
     CHECK(!F(b, 2).alive);
     CHECK_EQ(F(b, 0).ships, 15000);
-    CHECK_EQ(F(b, 0).missiles, 30);
+    CHECK_EQ(F(b, 0).missiles, 20);
 }
 
 TEST(gather_two_squadrons_both_merge) {

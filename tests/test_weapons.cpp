@@ -42,7 +42,7 @@ Battle squads(int interval = 0) {
 TEST(weapons_laser_range_is_600_and_other_constants_unchanged) {
     CHECK(near(kShellRange, 600.0));
     CHECK(near(kShellSpeed, 400.0));
-    CHECK_EQ(kShellBaseDamage, 200);
+    CHECK_EQ(kShellBaseDamage, 100);
     CHECK_EQ(kCannonIntervalTicks, 15);
     CHECK(near(kMissileRange, 500.0));
     CHECK(near(kMissileSpeed, 200.0));

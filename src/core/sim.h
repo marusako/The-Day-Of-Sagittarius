@@ -127,6 +127,7 @@ private:
     bool aliveId(int id) const { return validId(id) && fleets_[static_cast<size_t>(id)].alive; }
     void moveFleets();
     void mergeGatherers();
+    void separateFleets();
     void moveMissiles();
     void moveShells();
     void judge();

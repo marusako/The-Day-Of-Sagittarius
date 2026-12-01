@@ -12,7 +12,7 @@ using namespace tdos;
 using namespace simtest;
 
 TEST(squads_constants) {
-    CHECK(near(kFleetCircleRadius, 40.0));
+    CHECK(near(kFleetCircleRadius, 150.0));
     CHECK_EQ(kMaxFleets, 20);
 }
 
@@ -46,11 +46,11 @@ TEST(squads_split_parent_with_one_ship_still_works) {
     CHECK_EQ(F(r, 0).ships, 1);
 }
 
-TEST(squads_split_from_squadron_parent_works) {
+TEST(squads_split_from_squadron_parent_is_rejected) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));
-    CHECK(b.splitSquadron(2, 2));
-    CHECK_EQ(aliveFleets(b, 0, 1), 4);
+    CHECK(!b.splitSquadron(2, 2));
+    CHECK_EQ(aliveFleets(b, 0, 1), 2);
     CHECK_EQ(F(b, 2).ships, 1);
 }
 

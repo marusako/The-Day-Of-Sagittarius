@@ -17,7 +17,7 @@ TEST(tuning_constants) {
     CHECK(near(kMissileRange, 500.0));
     CHECK(near(kMissileSpeed, 200.0));
     CHECK(near(kMissileHitRadius, 6.0));
-    CHECK_EQ(kMissilesPerFullFleet, 30);
+    CHECK_EQ(kMissilesPerFullFleet, 20);
 }
 
 TEST(fleetSpeed_values) {
@@ -58,10 +58,10 @@ TEST(missileDamage_monotone_and_at_least_one) {
 }
 
 TEST(initialMissiles_values) {
-    CHECK_EQ(initialMissiles(15000), 30);
-    CHECK_EQ(initialMissiles(7500), 15);
-    CHECK_EQ(initialMissiles(1000), 2);  // kMissileMinShips 以上は max(1, ships*30/15000)
-    CHECK_EQ(initialMissiles(1500), 3);
+    CHECK_EQ(initialMissiles(15000), 20);
+    CHECK_EQ(initialMissiles(7500), 10);
+    CHECK_EQ(initialMissiles(1000), 1);
+    CHECK_EQ(initialMissiles(1500), 2);
     CHECK_EQ(initialMissiles(500), 0);   // 1000 隻未満は 0 発
     CHECK_EQ(initialMissiles(999), 0);
     CHECK_EQ(initialMissiles(700), 0);
@@ -98,7 +98,7 @@ TEST(battle_initial_layout_1v1) {
     CHECK(near(e.pos.y, kEnemyBaseY));
     for (const Fleet& f : b.fleets()) {
         CHECK_EQ(f.ships, 15000);
-        CHECK_EQ(f.missiles, 30);
+        CHECK_EQ(f.missiles, 20);
         CHECK_EQ(f.speedLevel, 4);
         CHECK(!f.hasDest);
         CHECK(f.alive);
@@ -455,7 +455,7 @@ TEST(setEnemyCheat_does_not_change_initial_missiles) {
     b.setEnemyCheat(true);
     CHECK_EQ(F(b, 0).missiles, m0);
     CHECK_EQ(F(b, 1).missiles, m1);
-    CHECK_EQ(F(b, 1).missiles, 30);
+    CHECK_EQ(F(b, 1).missiles, 20);
 }
 
 TEST(setEnemyCheat_applies_to_squadrons_created_later) {

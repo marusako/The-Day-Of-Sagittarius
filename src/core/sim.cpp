@@ -46,12 +46,20 @@ double hashUnit(unsigned a, unsigned b, unsigned c, unsigned salt) {
     return static_cast<double>(h % 1000003ULL) / 1000003.0;
 }
 
-Vec2 spawnInCircle(Vec2 center, int tick, int parentId, int squadIndex) {
+Vec2 spawnInCircle(Vec2 center, int tick, int parentId, int squadIndex, int trial) {
+    const unsigned t = static_cast<unsigned>(trial);
     const double angle = hashUnit(static_cast<unsigned>(tick), static_cast<unsigned>(parentId),
-                                  static_cast<unsigned>(squadIndex), 1) * 2.0 * 3.14159265358979323846;
+                                  static_cast<unsigned>(squadIndex), 1 + 4 * t) * 2.0 * 3.14159265358979323846;
     const double r = kFleetCircleRadius * std::sqrt(hashUnit(static_cast<unsigned>(tick), static_cast<unsigned>(parentId),
-                                                             static_cast<unsigned>(squadIndex), 2));
+                                                             static_cast<unsigned>(squadIndex), 2 + 4 * t));
     return Vec2{center.x + r * std::cos(angle), center.y + r * std::sin(angle)};
+}
+
+double bodyRadius(const Fleet& f) { return f.index >= 2 ? kSquadRadius : kFleetRadius; }
+
+// 分隊の速度は 4 固定（移動先あり・集合中）、停止中だけ 0。
+void applySquadSpeed(Fleet& f) {
+    if (f.index >= 2) f.speedLevel = (f.hasDest || f.gathering) ? kMaxSpeed : 0;
 }
 }  // namespace
 
@@ -172,6 +180,7 @@ void Battle::moveFleets() {
     }
     for (Fleet& f : fleets_) {
         if (!f.alive || !f.hasDest) continue;
+        applySquadSpeed(f);
         const Vec2 before = f.pos;
         double step = fleetSpeed(f.speedLevel, config_.allocation[f.team].speed) / kTicksPerSec;
         double d = distance(f.pos, f.dest);
@@ -187,6 +196,39 @@ void Battle::moveFleets() {
             f.heading = std::atan2(f.pos.y - before.y, f.pos.x - before.x);
     }
     mergeGatherers();
+    for (Fleet& f : fleets_) applySquadSpeed(f);
+    separateFleets();
+}
+
+// 生きている艦隊・分隊同士が重ならないように、中心を結ぶ線上で押し離す。
+void Battle::separateFleets() {
+    for (int iter = 0; iter < 8; ++iter) {
+        bool moved = false;
+        for (size_t i = 0; i < fleets_.size(); ++i) {
+            if (!fleets_[i].alive) continue;
+            for (size_t j = i + 1; j < fleets_.size(); ++j) {
+                if (!fleets_[j].alive) continue;
+                Fleet& a = fleets_[i];
+                Fleet& b = fleets_[j];
+                const double need = bodyRadius(a) + bodyRadius(b);
+                double dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y;
+                double d = std::sqrt(dx * dx + dy * dy);
+                if (d >= need) continue;
+                if (d < 1e-9) {
+                    const double ang = hashUnit(static_cast<unsigned>(a.id), static_cast<unsigned>(b.id), 0, 3) * 2.0 * 3.14159265358979323846;
+                    dx = std::cos(ang);
+                    dy = std::sin(ang);
+                    d = 1.0;
+                }
+                const double push = (need - d) / 2.0 + 1e-6;
+                const double ux = dx / d, uy = dy / d;
+                a.pos = clampToMap(Vec2{a.pos.x - ux * push, a.pos.y - uy * push});
+                b.pos = clampToMap(Vec2{b.pos.x + ux * push, b.pos.y + uy * push});
+                moved = true;
+            }
+        }
+        if (!moved) break;
+    }
 }
 
 void Battle::mergeGatherers() {
@@ -301,11 +343,13 @@ bool Battle::setDestination(int fleetId, Vec2 dest) {
     f.dest = clampToMap(dest);
     f.hasDest = true;
     f.gathering = false;
+    applySquadSpeed(f);
     return true;
 }
 
 bool Battle::setSpeed(int fleetId, int level) {
     if (!aliveId(fleetId)) return false;
+    if (fleets_[static_cast<size_t>(fleetId)].index >= 2) return false;  // 分隊の速度は固定
     fleets_[static_cast<size_t>(fleetId)].speedLevel = clampSpeed(level);
     return true;
 }
@@ -387,12 +431,14 @@ bool Battle::orderGather(int fleetId) {
         if (m.alive && m.team == f.team && m.player == f.player && m.index == 1) mainAlive = true;
     if (!mainAlive) return false;
     f.gathering = true;
+    applySquadSpeed(f);
     return true;
 }
 
 bool Battle::splitSquadron(int fleetId, int count) {
     if (!aliveId(fleetId) || count < 1) return false;
     const Fleet parent = fleets_[static_cast<size_t>(fleetId)];
+    if (parent.index >= 2) return false;  // 分隊からは発艦できない
 
     int aliveCount = 0;
     int maxIndex = 0;
@@ -409,10 +455,19 @@ bool Battle::splitSquadron(int fleetId, int count) {
         s.index = maxIndex + 1 + i;
         s.ships = 1;
         s.missiles = 0;
-        s.pos = spawnInCircle(parent.pos, tickCount_, parent.id, s.index);
         s.hasDest = false;
         s.gathering = false;
         s.ordered = false;
+        s.speedLevel = 0;
+        for (int trial = 0; trial < 32; ++trial) {  // ほかと重ならない最初の点（なければ最後の候補）
+            s.pos = spawnInCircle(parent.pos, tickCount_, parent.id, s.index, trial);
+            bool clear = true;
+            for (const Fleet& o : fleets_) {
+                if (!o.alive) continue;
+                if (distance(o.pos, s.pos) < bodyRadius(o) + kSquadRadius) { clear = false; break; }
+            }
+            if (clear) break;
+        }
         s.dest = s.pos;
         fleets_.push_back(s);
     }

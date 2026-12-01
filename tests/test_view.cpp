@@ -184,11 +184,11 @@ TEST(view_pickFleet_chooses_nearest) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));  // id 2
     CHECK(moveTo(b, 0, Vec2{kMapWidth / 2.0, kAllyBaseY}));
-    CHECK(moveTo(b, 2, Vec2{kMapWidth / 2.0 + 10.0, kAllyBaseY}));
+    CHECK(moveTo(b, 2, Vec2{kMapWidth / 2.0 + 30.0, kAllyBaseY}));
     Camera c = makeCam(Vec2{kMapWidth / 2.0, kAllyBaseY}, 1.0);
-    CHECK_EQ(pickFleet(b, 0, c, Vec2{402.0, 300.0}), 0);   // 0 まで 2、2 まで 8
-    CHECK_EQ(pickFleet(b, 0, c, Vec2{407.0, 300.0}), 2);   // 0 まで 7、2 まで 3
-    CHECK_EQ(pickFleet(b, 0, c, Vec2{420.0, 300.0}), 2);   // 0 は圏外、2 は 10px
+    CHECK_EQ(pickFleet(b, 0, c, Vec2{402.0, 300.0}), 0);   // 0 まで 2、2 まで 28（圏外）
+    CHECK_EQ(pickFleet(b, 0, c, Vec2{415.5, 300.0}), 2);   // 0 まで 15.5、2 まで 14.5（両方圏内）
+    CHECK_EQ(pickFleet(b, 0, c, Vec2{428.0, 300.0}), 2);   // 0 は圏外、2 は 2px
 }
 
 TEST(view_pickFleet_ignores_hidden_enemy_and_other_team) {
@@ -627,7 +627,7 @@ TEST(view_splitFailureReason_fleet_cap_reached) {
 TEST(view_splitFailureReason_dead_fleet) {
     Battle b(killConfig());
     CHECK(b.splitSquadron(0, 1));  // id 2
-    CHECK(splitFailureReason(b, 2, 1).empty());
+    CHECK(!splitFailureReason(b, 2, 1).empty());  // 生きていても分隊からは発艦できない
     CHECK(killSquadron(b, 2));
     CHECK(!splitFailureReason(b, 2, 1).empty());
     CHECK(!b.splitSquadron(2, 1));
@@ -1276,7 +1276,7 @@ TEST(orderCannon_out_of_range_target_falls_back_to_nearest_in_range) {
     CHECK(b.warpFleet(0, Vec2{1500.0, 1200.0}));
     CHECK(b.warpFleet(1, Vec2{1500.0, 500.0}));  // 旗艦 id 1 は距離 700（射程外）
     CHECK(b.warpFleet(3, Vec2{1500.0, 900.0}));
-    CHECK(b.setSpeed(3, 0));  // 速度 0 は索敵半径が広い（420）ので、旗艦（距離 400）が見える
+    CHECK_EQ(F(b, 3).speedLevel, 0);  // 分隊は速度 0 で出る。速度 0 は索敵半径が広い（420）ので、旗艦（距離 400）が見える
     CHECK(b.isVisible(0, 1));
     CHECK(!b.fireCannon(0, 1));
     CHECK(orderCannon(b, 0, 1));

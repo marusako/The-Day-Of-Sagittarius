@@ -43,20 +43,20 @@ TEST(nagato_enemyCheat_default_false) {
 
 TEST(nagato_enemyCheat_enemy_flagship_starts_with_60_missiles) {
     Battle b(cheatConfig(1, true));
-    CHECK_EQ(F(b, 0).missiles, 30);  // team 0 は従来どおり
-    CHECK_EQ(F(b, 1).missiles, 60);
+    CHECK_EQ(F(b, 0).missiles, 20);  // team 0 は従来どおり
+    CHECK_EQ(F(b, 1).missiles, 40);
     CHECK_EQ(F(b, 1).missiles, initialMissiles(kFleetShips) * 2);
 }
 
 TEST(nagato_enemyCheat_5v5_all_enemy_fleets_double) {
     Battle b(cheatConfig(5, true));
-    for (const Fleet& f : b.fleets()) CHECK_EQ(f.missiles, f.team == 1 ? 60 : 30);
+    for (const Fleet& f : b.fleets()) CHECK_EQ(f.missiles, f.team == 1 ? 40 : 20);
 }
 
 TEST(nagato_enemyCheat_false_is_unchanged) {
     Battle b(cheatConfig(1, false));
-    CHECK_EQ(F(b, 0).missiles, 30);
-    CHECK_EQ(F(b, 1).missiles, 30);
+    CHECK_EQ(F(b, 0).missiles, 20);
+    CHECK_EQ(F(b, 1).missiles, 20);
     CHECK(!b.isVisible(1, 0));
     CHECK(!b.isVisible(0, 1));
 }
@@ -83,7 +83,7 @@ TEST(nagato_enemyCheat_does_not_extend_missile_range) {
     Battle b(cheatConfig(1, true));  // 距離 3200
     CHECK(!b.fireMissile(1, 0));
     CHECK_EQ(aliveMissiles(b), 0);
-    CHECK_EQ(F(b, 1).missiles, 60);
+    CHECK_EQ(F(b, 1).missiles, 40);
 }
 
 TEST(nagato_enemyCheat_team0_split_missiles_same_as_without_cheat) {
@@ -112,8 +112,8 @@ TEST(nagato_setup_nagato_battle_enemy_has_60_missiles) {
     s.nagatoMode = true;
     s.playersChoice = 0;
     Battle b(toBattleConfig(s));
-    CHECK_EQ(F(b, 0).missiles, 30);
-    CHECK_EQ(F(b, 1).missiles, 60);
+    CHECK_EQ(F(b, 0).missiles, 20);
+    CHECK_EQ(F(b, 1).missiles, 40);
     CHECK(b.isVisible(1, 0));
 }
 
@@ -220,8 +220,9 @@ TEST(nagato_orderAll_returns_zero_for_nonexistent_player) {
 TEST(nagato_orderAllSpeed_sets_all_alive_fleets_of_player_only) {
     Battle b(threeVsThree());
     CHECK(b.splitSquadron(1, 2));
-    CHECK_EQ(orderAllSpeed(b, 0, 2, 1), 3);
-    for (int id : {1, 6, 7}) CHECK_EQ(F(b, id).speedLevel, 1);
+    CHECK_EQ(orderAllSpeed(b, 0, 2, 1), 1);  // 分隊の速度は固定なので、効くのは艦隊 1 つだけ
+    CHECK_EQ(F(b, 1).speedLevel, 1);
+    for (int id : {6, 7}) CHECK_EQ(F(b, id).speedLevel, 0);
     for (int id : {0, 2, 3, 4, 5}) CHECK_EQ(F(b, id).speedLevel, 4);
 }
 
@@ -240,7 +241,7 @@ TEST(nagato_orderAllTorpid_counts_fleets_that_fired) {
     }
     CHECK(n >= 1);
     CHECK_EQ(n, decreased);
-    CHECK_EQ(F(b, 0).missiles, 29);  // 分隊は撃てない。旗艦が 1 発撃って 29
+    CHECK_EQ(F(b, 0).missiles, 19);  // 分隊は撃てない。旗艦が 1 発撃って 29
     CHECK_EQ(n, 1);
     CHECK(aliveMissiles(b) >= n);
 }

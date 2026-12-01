@@ -288,6 +288,7 @@ std::string splitFailureReason(const Battle& b, int fleetId, int count) {
         return "分隊を出す艦隊がありません";
     if (count < 1) return "分隊の数は 1 以上にしてください";
     const Fleet& parent = fs[static_cast<size_t>(fleetId)];
+    if (parent.index >= 2) return "分隊からは発艦できません";
     int aliveCount = 0;
     for (const Fleet& f : fs)
         if (f.alive && f.team == parent.team && f.player == parent.player) ++aliveCount;

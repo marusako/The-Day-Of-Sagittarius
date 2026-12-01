@@ -34,8 +34,9 @@ const COLORREF kBtnFill = RGB(185, 35, 30);
 const COLORREF kBtnEdge = RGB(255, 100, 60);
 const COLORREF kBtnLitFill = RGB(255, 200, 60);  // 攻撃 ON のボタン（点灯）
 const COLORREF kBtnLitEdge = RGB(255, 245, 160);
-const COLORREF kMissileRing = RGB(255, 150, 60);   // ミサイルの射程円
-const COLORREF kLaserRing = RGB(110, 255, 150);    // レーザーの射程円
+const COLORREF kDisabledFill = RGB(60, 62, 76);    // 無効なボタン（グレー）
+const COLORREF kDisabledEdge = RGB(105, 108, 125);
+const COLORREF kDisabledText = RGB(140, 143, 160);
 const COLORREF kBgLit = RGB(18, 38, 90);           // 視界の内側の背景（明るい濃紺）
 const COLORREF kGridLit = RGB(0, 170, 200);        // 視界の内側のグリッド（明るいシアン）
 const COLORREF kRoundFill = RGB(200, 55, 30);
@@ -45,9 +46,22 @@ const COLORREF kPadOn = RGB(220, 190, 40);
 const COLORREF kMiniBg = RGB(5, 12, 30);
 const COLORREF kMiniScan = RGB(14, 30, 60);
 const double kGridStep = 200.0;                // グリッドの間隔（ワールド座標）
-const int kFleetIconSize = 9;                  // 艦隊アイコン（円錐）の大きさ（画面上で固定）
+const int kMinIconRadius = 2;                  // 艦隊・分隊の描画半径の下限（px）
 
 int roundi(double v) { return static_cast<int>(std::lround(v)); }
+
+// 艦隊・分隊の描画半径（ワールドの大きさ × ズーム。最小 kMinIconRadius px）。
+int iconRadius(const Fleet& f, double zoom) {
+    return std::max(kMinIconRadius, roundi((f.index >= 2 ? kSquadRadius : kFleetRadius) * zoom));
+}
+
+// ズーム倍率の表示（例 0.5 -> "×0.5"、0.25 -> "×0.25"）。
+std::wstring zoomText(double zoom) {
+    const int v = roundi(zoom * 100.0);
+    std::wstring t = L"\u00D7" + std::to_wstring(v / 100) + L"." + std::to_wstring((v / 10) % 10);
+    if (v % 10 != 0) t += std::to_wstring(v % 10);
+    return t;
+}
 
 void text(HDC dc, int x, int y, const std::wstring& s, COLORREF color) {
     SetTextColor(dc, color);
@@ -209,7 +223,13 @@ void drawSubLabel(HDC dc, int x, int y, int h, const wchar_t* label, HFONT font)
 }
 
 // 右上の角を切り落とした赤いボタン。pressed なら暗く・枠を内側へ・文字を 1px ずらす。
-void drawAngledButton(HDC dc, const RECT& r, const wchar_t* label, bool pressed, HFONT font, bool lit = false) {
+// disabled ならグレーで、押し込みも点灯もしない。
+void drawAngledButton(HDC dc, const RECT& r, const wchar_t* label, bool pressed, HFONT font, bool lit = false,
+                      bool disabled = false) {
+    if (disabled) {
+        pressed = false;
+        lit = false;
+    }
     const int cut = 7;
     const int l = r.left + (pressed ? 1 : 0);
     const int t = r.top + (pressed ? 1 : 0);
@@ -218,17 +238,22 @@ void drawAngledButton(HDC dc, const RECT& r, const wchar_t* label, bool pressed,
     POINT pts[5] = {{l, t}, {rr - cut, t}, {rr, t + cut}, {rr, b}, {l, b}};
     COLORREF fill = lit ? kBtnLitFill : kBtnFill;
     COLORREF edge = lit ? kBtnLitEdge : kBtnEdge;
+    if (disabled) {
+        fill = kDisabledFill;
+        edge = kDisabledEdge;
+    }
     fillPoly(dc, pts, 5, pressed ? darker(fill) : fill, pressed ? darker(edge) : edge, 2);
     SelectObject(dc, font);
     RECT tr = r;
     if (pressed) OffsetRect(&tr, 1, 1);
-    textCentered(dc, tr, label, lit ? RGB(60, 20, 0) : kWhite);
+    textCentered(dc, tr, label, disabled ? kDisabledText : (lit ? RGB(60, 20, 0) : kWhite));
 }
 
 // 丸ボタン（SPEED 用）。on（現在の速度）は黄色の塗りと太い縁。
-void drawRoundKey(HDC dc, const RECT& r, const std::wstring& label, bool on, HFONT font) {
-    const COLORREF fill = on ? kYellow : kRoundFill;
-    const COLORREF edge = on ? kOrangeLight : kBtnEdge;
+void drawRoundKey(HDC dc, const RECT& r, const std::wstring& label, bool on, HFONT font, bool disabled = false) {
+    if (disabled) on = false;
+    const COLORREF fill = disabled ? kDisabledFill : (on ? kYellow : kRoundFill);
+    const COLORREF edge = disabled ? kDisabledEdge : (on ? kOrangeLight : kBtnEdge);
     HPEN pen = CreatePen(PS_SOLID, on ? 3 : 1, edge);
     HBRUSH brush = CreateSolidBrush(fill);
     HGDIOBJ oldPen = SelectObject(dc, pen);
@@ -239,7 +264,7 @@ void drawRoundKey(HDC dc, const RECT& r, const std::wstring& label, bool on, HFO
     DeleteObject(pen);
     DeleteObject(brush);
     SelectObject(dc, font);
-    textCentered(dc, r, label, on ? RGB(90, 30, 0) : kWhite);
+    textCentered(dc, r, label, disabled ? kDisabledText : (on ? RGB(90, 30, 0) : kWhite));
 }
 
 // 十字パッドの 1 キー。青い角丸のキーに図形の三角（dir 0 上 1 下 2 左 3 右）。on で黄色寄りに点灯。
@@ -273,6 +298,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     int x = roundi(s.x);
     int y = roundi(s.y);
     COLORREF col = enemy ? kRed : (human ? kBlue : kAllyAi);
+    const int ir = iconRadius(f, cam.zoom);  // 艦隊・分隊の大きさ（ズーム連動）
 
     // 索敵円（選択中の味方の 1 本の実線と、中心を通る十字の細線。円の内側だけ）
     HPEN solid = CreatePen(PS_SOLID, 1, kSearchBlue);
@@ -285,16 +311,11 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
         LineTo(dc, x + r + 1, y);
         MoveToEx(dc, x, y - r, nullptr);
         LineTo(dc, x, y + r + 1);
-        // 射程円（ミサイルとレーザー。色を分ける）
-        HPEN missilePen = CreatePen(PS_SOLID, 1, kMissileRing);
-        SelectObject(dc, missilePen);
-        circle(dc, x, y, roundi(kMissileRange * cam.zoom));
-        HPEN laserPen = CreatePen(PS_SOLID, 1, kLaserRing);
-        SelectObject(dc, laserPen);
-        circle(dc, x, y, roundi(kShellRange * cam.zoom));
-        SelectObject(dc, solid);
-        DeleteObject(missilePen);
-        DeleteObject(laserPen);
+        // 射程円（ミサイルとレーザー。分隊は武装なし。色は索敵円と同じ 1 色）
+        if (f.index < 2) {
+            circle(dc, x, y, roundi(kMissileRange * cam.zoom));
+            circle(dc, x, y, roundi(kShellRange * cam.zoom));
+        }
         // 艦隊円（主艦隊のみ。分隊が出現し、集合で合体する範囲）
         if (f.index == 1) circle(dc, x, y, roundi(kFleetCircleRadius * cam.zoom));
     }
@@ -303,7 +324,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
         Vec2 d = worldToScreen(cam, f.dest);
         MoveToEx(dc, x, y, nullptr);
         LineTo(dc, roundi(d.x), roundi(d.y));
-        circle(dc, roundi(d.x), roundi(d.y), 4);
+        circle(dc, roundi(d.x), roundi(d.y), ir);
     }
     SelectObject(dc, oldPen);
     DeleteObject(solid);
@@ -314,9 +335,9 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     oldPen = SelectObject(dc, pen);
     SelectObject(dc, brush);
     if (f.index >= 2) {
-        circle(dc, x, y, 3);  // 分隊は円錐より小さい塗り点
+        circle(dc, x, y, ir);  // 分隊は円錐より小さい塗り点
     } else {
-        cone(dc, x, y, kFleetIconSize, f.heading);
+        cone(dc, x, y, ir, f.heading);
     }
     SelectObject(dc, oldBrush);
     SelectObject(dc, oldPen);
@@ -328,8 +349,8 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
         HPEN ring = CreatePen(PS_SOLID, 2, RGB(255, 0, 0));
         oldPen = SelectObject(dc, ring);
         oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-        circle(dc, x, y, 13);
-        circle(dc, x, y, 18);
+        circle(dc, x, y, roundi(ir * 1.45));
+        circle(dc, x, y, roundi(ir * 2.0));
         SelectObject(dc, oldBrush);
         SelectObject(dc, oldPen);
         DeleteObject(ring);
@@ -340,9 +361,10 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     std::string label = fleetLabel(f.player, f.index);
     if (f.player == 1 && isFlagship(f.index)) label += " (主艦隊)";  // 1-1（大将艦隊）だけ
     SelectObject(dc, labelFont);
-    text(dc, x + 12, y - 8, widen(label), enemy ? kLabelRed : kLabelBlue);
+    const int lx = x + std::max(12, ir + 4);  // 文字の大きさは固定。位置だけ図形の外へ
+    text(dc, lx, y - 8, widen(label), enemy ? kLabelRed : kLabelBlue);
     SelectObject(dc, normalFont);
-    text(dc, x + 12, y + 8, std::to_wstring(f.ships), col);
+    text(dc, lx, y + 8, std::to_wstring(f.ships), col);
 }
 
 void drawMap(HDC dc, const App& app, const Layout& lay) {
@@ -449,24 +471,26 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     SelectObject(dc, oldShellPen);
     DeleteObject(shellPen);
 
-    // 左上の情報 4 行
+    // 左上の情報 6 行（ズーム・経過・艦隊数・SPEED・MISSILE・LASER）
     if (app.selected >= 0) {
         const Fleet& sel = app.battle.fleets()[static_cast<size_t>(app.selected)];
-        int squadrons = 0;
-        for (const Fleet& f : app.battle.fleets()) {
-            if (f.alive && f.team == 0 && f.player == sel.player && f.index >= 2) ++squadrons;
-        }
-        int alive = 0;
+        const bool squad = sel.index >= 2;
+        int alive = 0;  // 艦隊 + 分隊
         for (const Fleet& f : app.battle.fleets()) {
             if (f.alive && f.team == sel.team && f.player == sel.player) ++alive;
         }
-        text(dc, 8, 6, widen(statusLine(sel, displayFleetName(sel, app.settings.fleetName))), kWhite);
-        text(dc, 8, 24, L"分隊 × " + std::to_wstring(squadrons), kWhite);
-        text(dc, 8, 42, L"艦隊 " + std::to_wstring(alive) + L" / " + std::to_wstring(kMaxFleets), kWhite);
-        text(dc, 8, 60, L"経過 " + widen(elapsedText(app.battle.elapsedSeconds())), kWhite);
-        text(dc, 8, 78, L"SPEED " + std::to_wstring(sel.speedLevel), kWhite);
-        text(dc, 8, 96, L"MISSILE " + std::to_wstring(sel.missiles), kWhite);
-        text(dc, 8, 114, L"LASER \u221E", kWhite);
+        std::wstring missile = L"\u2014";
+        std::wstring laser = L"\u2014";
+        if (!squad) {
+            missile = std::to_wstring(sel.missiles) + (weaponOn(app.missileOn, sel.id) ? L" ON" : L" OFF");
+            laser = weaponOn(app.laserOn, sel.id) ? L"ON" : L"OFF";
+        }
+        text(dc, 8, 6, zoomText(app.cam.zoom), kWhite);
+        text(dc, 8, 24, L"経過 " + widen(elapsedText(app.battle.elapsedSeconds())), kWhite);
+        text(dc, 8, 42, std::to_wstring(alive) + L" / " + std::to_wstring(kMaxFleets), kWhite);
+        text(dc, 8, 60, L"SPEED " + std::to_wstring(sel.speedLevel), kWhite);
+        text(dc, 8, 78, L"MISSILE " + missile, kWhite);
+        text(dc, 8, 96, L"LASER " + laser, kWhite);
     }
     // チート・SCAN の表示は右上（左上の情報とぶつからない位置）
     if (app.lockMain) text(dc, all.right - 80, 6, L"視点固定", kYellow);
@@ -528,7 +552,7 @@ void drawCondition(HDC dc, const App& app, const Layout& lay) {
     drawPanelBackground(dc, lay.condition);
     drawTitleBar(dc, lay.condition, L"CONDITION OF YOUR SIDE", app.panelFont);
     SelectObject(dc, app.panelFont);
-    const std::vector<int> ids = conditionFleetIds(app.battle);
+    const std::vector<int> ids = conditionFleetIds(app.battle, app.selected);
     const int total = static_cast<int>(ids.size());
     const int shown = conditionShownCount(lay, total);
     if (shown < total) {
@@ -579,12 +603,13 @@ void drawCommand(HDC dc, const App& app, const Layout& lay) {
     drawTitleBar(dc, lay.command, L"COMMAND", app.panelFont);
     HFONT f = app.panelFont;
     drawSectionHeader(dc, lay.attackHeader, L"ATTACK", f);
+    const bool squad = isSquadronSelected(app);  // 分隊の操作中は艦隊用のボタンをグレーにする
     const bool laserLit = app.selected >= 0 && weaponOn(app.laserOn, app.selected);
     const bool missileLit = app.selected >= 0 && weaponOn(app.missileOn, app.selected);
-    drawAngledButton(dc, lay.laserButton, L"LASER", app.pressedButton == 0, f, laserLit);
-    drawAngledButton(dc, lay.torpidButton, L"TORPID", app.pressedButton == 1, f, missileLit);
+    drawAngledButton(dc, lay.laserButton, L"LASER", app.pressedButton == 0, f, laserLit, squad);
+    drawAngledButton(dc, lay.torpidButton, L"TORPID", app.pressedButton == 1, f, missileLit, squad);
     drawSectionHeader(dc, lay.scoutHeader, L"SCOUT", f);
-    drawAngledButton(dc, lay.deployButton, L"DEPLOY", app.pressedButton == 2, f);
+    drawAngledButton(dc, lay.deployButton, L"DEPLOY", app.pressedButton == 2, f, false, squad);
     drawAngledButton(dc, lay.changeButton, L"CHANGE", app.pressedButton == 3, f);
     drawSectionHeader(dc, lay.moveHeader, L"MOVE", f);
     drawSubLabel(dc, lay.speedLabelX, lay.speedLabelY, 18, L"SPEED", f);
@@ -592,7 +617,7 @@ void drawCommand(HDC dc, const App& app, const Layout& lay) {
     int current = -1;
     if (app.selected >= 0) current = app.battle.fleets()[static_cast<size_t>(app.selected)].speedLevel;
     for (int i = 0; i < 5; ++i) {
-        drawRoundKey(dc, lay.speedButton[i], std::to_wstring(i), i == current, f);
+        drawRoundKey(dc, lay.speedButton[i], std::to_wstring(i), i == current, f, squad);
     }
 
     SelectObject(dc, f);

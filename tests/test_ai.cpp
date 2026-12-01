@@ -34,8 +34,10 @@ bool sameFleet(const Fleet& a, const Fleet& b) {
 
 // 味方の生きている艦隊すべてを、敵の射程内（距離 250）の見える位置まで動かす。
 void approachEnemy(Battle& b) {
+    // 重ならない仕様で押し離されないよう、艦隊ごとに 40 ずつ横にずらす。
+    int k = 0;
     for (const Fleet& f : b.fleets())
-        if (f.team == 0 && f.alive) CHECK(moveTo(b, f.id, Vec2{1500.0, 850.0}));
+        if (f.team == 0 && f.alive) CHECK(moveTo(b, f.id, Vec2{1500.0 + 40.0 * k++, 850.0}));
 }
 }  // namespace
 
@@ -146,7 +148,7 @@ TEST(ai_runAi_issues_no_missiles_when_nothing_visible) {
     runAi(b, 0, 1);
     CHECK_EQ(aliveMissiles(b), 0);
     for (const Fleet& f : b.fleets())
-        if (f.team == 0 && f.index == 1) CHECK_EQ(f.missiles, 30);  // 500 隻の偵察分隊は 0 発なので親の弾は減らない
+        if (f.team == 0 && f.index == 1) CHECK_EQ(f.missiles, 20);  // 500 隻の偵察分隊は 0 発なので親の弾は減らない
 }
 
 // ---- runAi: 見えている敵 ----
@@ -182,7 +184,7 @@ TEST(ai_runAi_fires_one_missile_per_fleet_when_in_range) {
         int d = mBefore[static_cast<size_t>(f.id)] - f.missiles;
         CHECK(d == 0 || d == 1);
     }
-    CHECK_EQ(F(b, 1).missiles, 30);  // 敵は撃っていない
+    CHECK_EQ(F(b, 1).missiles, 20);  // 敵は撃っていない
 }
 
 TEST(ai_runAi_respects_missile_cooldown) {
@@ -209,7 +211,7 @@ TEST(ai_runAi_cheating_enemy_sees_far_but_cannot_fire_out_of_range) {
     Battle b(c);  // 距離 kAllyBaseY - kEnemyBaseY で、team 1 からは見える
     runAi(b, 1, 1);
     CHECK_EQ(aliveMissiles(b), 0);
-    CHECK_EQ(F(b, 1).missiles, 60);  // 偵察分隊（500 隻）は 0 発なので親の弾は減らない
+    CHECK_EQ(F(b, 1).missiles, 40);  // 偵察分隊（500 隻）は 0 発なので親の弾は減らない
     for (const Fleet& f : b.fleets()) {
         if (f.team != 1) continue;
         CHECK(f.hasDest);

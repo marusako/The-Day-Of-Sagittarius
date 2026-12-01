@@ -187,7 +187,7 @@ Battle makeSquadrons() {
     Battle b(bloodyConfig());
     CHECK(b.splitSquadron(0, 2));
     CHECK(b.splitSquadron(1, 1));
-    CHECK(b.setSpeed(2, 1));
+    CHECK(!b.setSpeed(2, 1));
     CHECK(b.setDestination(3, Vec2{1234.5, 2222.25}));
     runSeconds(b, 2.0);
     CHECK(b.setDestination(0, Vec2{900.0, 3000.0}));  // 移動途中（hasDest）で止める

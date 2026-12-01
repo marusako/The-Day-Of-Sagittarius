@@ -11,7 +11,7 @@ constexpr int kAiCount = 1;
 const char* aiName(int index);
 
 struct SetupConfig {
-    int playersChoice = 2;  // 0:1v1 / 1:3v3 / 2:5v5
+    int playersChoice = 0;  // 0:1v1 / 1:3v3 / 2:5v5
     bool nagatoMode = false;
     int allyAi = 0;
     int enemyAi = 0;
