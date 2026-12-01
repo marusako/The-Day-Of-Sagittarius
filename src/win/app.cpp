@@ -167,17 +167,38 @@ void setSpeed(App& app, int level) {
     }
 }
 
-void torpid(App& app) {
+// 操作中の艦隊（Ctrl で味方の全艦隊）の武装 ON/OFF を切り替える。全員 ON なら OFF に、そうでなければ ON に。
+void toggleWeapon(App& app, std::vector<char>& on) {
+    std::vector<int> ids;
     if (nagatoCtrl(app)) {
-        orderAllTorpid(app.battle, kHumanTeam, kHumanPlayer);
+        for (const Fleet& f : app.battle.fleets())
+            if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer) ids.push_back(f.id);
     } else {
-        // orderTorpidFor は攻撃対象を指定できないので、各艦隊に orderTorpidAt を使う
-        for (int id : targetsOf(app)) orderTorpidAt(app.battle, id, app.targetId);
+        ids = targetsOf(app);
     }
+    if (ids.empty()) return;
+    bool allOn = true;
+    for (int id : ids) allOn = allOn && weaponOn(on, id);
+    if (on.size() < app.battle.fleets().size()) on.resize(app.battle.fleets().size(), 0);
+    for (int id : ids)
+        if (id >= 0 && id < static_cast<int>(on.size())) on[static_cast<size_t>(id)] = allOn ? 0 : 1;
 }
 
-void cannon(App& app) {
-    orderCannonFor(app.battle, targetsOf(app), app.targetId);
+void torpid(App& app) { toggleWeapon(app, app.missileOn); }
+
+void cannon(App& app) { toggleWeapon(app, app.laserOn); }
+
+// 攻撃 ON の味方艦隊に撃たせる（毎 tick）。
+void autoFireHuman(App& app) {
+    std::vector<int> lasers;
+    std::vector<int> missiles;
+    for (const Fleet& f : app.battle.fleets()) {
+        if (!f.alive || f.team != kHumanTeam || f.player != kHumanPlayer) continue;
+        if (weaponOn(app.laserOn, f.id)) lasers.push_back(f.id);
+        if (weaponOn(app.missileOn, f.id)) missiles.push_back(f.id);
+    }
+    if (lasers.empty() && missiles.empty()) return;
+    autoFireFor(app.battle, lasers, missiles, app.targetId);
 }
 
 void showNotice(App& app, const std::wstring& text) {
@@ -505,6 +526,8 @@ void startBattle(HWND hwnd, App& app) {
     app.config = toBattleConfig(app.setup);
     app.config.missileIntervalTicks = app.settings.missileInterval * kTicksPerSec / 10;
     app.battle = Battle(app.config);
+    app.laserOn.clear();
+    app.missileOn.clear();
     app.ai = std::make_unique<AiRunner>(app.setup);
     app.lastSquadronId = -1;
     app.lockMain = false;
@@ -564,6 +587,8 @@ void loadGame(HWND hwnd, App& app) {
     app.setup = d.setup;
     app.config = d.battle.config;
     app.battle = restored;
+    app.laserOn.clear();
+    app.missileOn.clear();
     app.ai = std::make_unique<AiRunner>(app.setup);
     app.selected = d.selectedFleetId;
     app.lastSquadronId = d.lastSquadronId;
@@ -697,8 +722,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         moveByWay(*app);
                     }
                     if (app->battle.winner() == -1) {
-                        if (app->battle.tickCount() % kAiIntervalTicks == 0)
-                            runAutoFire(app->battle, kHumanTeam, kHumanPlayer);  // 人間側のミサイルは自動
+                        autoFireHuman(*app);  // 攻撃 ON の艦隊だけが撃つ（CPU の AI は ai->update が常時攻撃）
                         if (app->ai) app->ai->update(app->battle);
                     }
                     app->battle.tick();

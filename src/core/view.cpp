@@ -250,6 +250,12 @@ void orderTorpidFor(Battle& b, const std::vector<int>& fleetIds) {
     for (int id : fleetIds) orderTorpid(b, id);
 }
 
+void autoFireFor(Battle& b, const std::vector<int>& laserFleetIds, const std::vector<int>& missileFleetIds,
+                 int targetId) {
+    for (int id : laserFleetIds) orderCannon(b, id, targetId);
+    for (int id : missileFleetIds) orderTorpidAt(b, id, targetId);
+}
+
 void orderCannonFor(Battle& b, const std::vector<int>& fleetIds, int targetId) {
     for (int id : fleetIds) orderCannon(b, id, targetId);
 }

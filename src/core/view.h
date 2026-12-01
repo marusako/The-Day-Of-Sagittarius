@@ -65,6 +65,9 @@ void followFleet(Camera& cam, const Battle& b, int fleetId);
 void orderMoveFor(Battle& b, const std::vector<int>& fleetIds, Vec2 dest);
 void setSpeedFor(Battle& b, const std::vector<int>& fleetIds, int level);
 void orderTorpidFor(Battle& b, const std::vector<int>& fleetIds);
+// 攻撃 ON の艦隊に撃たせる（毎 tick 呼ぶ）。targetId が撃てなければ最寄りの見える敵。撃てない艦隊は何もしない。
+void autoFireFor(Battle& b, const std::vector<int>& laserFleetIds, const std::vector<int>& missileFleetIds,
+                 int targetId);
 void orderCannonFor(Battle& b, const std::vector<int>& fleetIds, int targetId);
 // 主艦隊が含まれていれば同じ team・player の全分隊を、分隊だけならその分隊を集合させる。
 void orderGatherFor(Battle& b, const std::vector<int>& fleetIds);

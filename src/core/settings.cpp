@@ -89,9 +89,9 @@ const char* actionLabel(Action a) {
         case Action::SquadronSettings: return "分隊設定";
         case Action::SwitchMain: return "艦隊/分隊 切替";
         case Action::LockMain: return "視点を操作中の艦隊に固定";
-        case Action::Torpid: return "TORPID 誘導";
+        case Action::Torpid: return "ミサイル切替";
         case Action::SquadronGather: return "分隊集合";
-        case Action::Cannon: return "砲撃";
+        case Action::Cannon: return "レーザー切替";
     }
     return "";
 }

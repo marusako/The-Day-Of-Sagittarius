@@ -59,7 +59,7 @@ TEST(settings_action_labels) {
     const char* expect[kActionCount] = {"視点 上", "視点 下", "視点 左", "視点 右", "速度 0",
                                         "速度 1", "速度 2", "速度 3", "速度 4", "分隊発進",
                                         "分隊設定", "艦隊/分隊 切替", "視点を操作中の艦隊に固定",
-                                        "TORPID 誘導", "", "砲撃"};
+                                        "ミサイル切替", "", "レーザー切替"};
     for (int i = 0; i < kActionCount; ++i) {
         if (i == I(Action::SquadronGather)) {  // ラベルの文言はプランに無いので、空でないことだけ
             CHECK(std::string(actionLabel(Action::SquadronGather)).size() > 0);

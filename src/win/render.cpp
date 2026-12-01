@@ -32,6 +32,12 @@ const COLORREF kHeaderRedBg = RGB(90, 15, 25);     // COMMAND の見出し帯
 const COLORREF kHeaderRedLine = RGB(200, 40, 40);
 const COLORREF kBtnFill = RGB(185, 35, 30);
 const COLORREF kBtnEdge = RGB(255, 100, 60);
+const COLORREF kBtnLitFill = RGB(255, 200, 60);  // 攻撃 ON のボタン（点灯）
+const COLORREF kBtnLitEdge = RGB(255, 245, 160);
+const COLORREF kMissileRing = RGB(255, 150, 60);   // ミサイルの射程円
+const COLORREF kLaserRing = RGB(110, 255, 150);    // レーザーの射程円
+const COLORREF kBgLit = RGB(18, 38, 90);           // 視界の内側の背景（明るい濃紺）
+const COLORREF kGridLit = RGB(0, 170, 200);        // 視界の内側のグリッド（明るいシアン）
 const COLORREF kRoundFill = RGB(200, 55, 30);
 const COLORREF kPadFill = RGB(25, 80, 190);
 const COLORREF kPadEdge = RGB(120, 180, 255);
@@ -203,18 +209,20 @@ void drawSubLabel(HDC dc, int x, int y, int h, const wchar_t* label, HFONT font)
 }
 
 // 右上の角を切り落とした赤いボタン。pressed なら暗く・枠を内側へ・文字を 1px ずらす。
-void drawAngledButton(HDC dc, const RECT& r, const wchar_t* label, bool pressed, HFONT font) {
+void drawAngledButton(HDC dc, const RECT& r, const wchar_t* label, bool pressed, HFONT font, bool lit = false) {
     const int cut = 7;
     const int l = r.left + (pressed ? 1 : 0);
     const int t = r.top + (pressed ? 1 : 0);
     const int rr = r.right - 1 - (pressed ? 1 : 0);
     const int b = r.bottom - 1 - (pressed ? 1 : 0);
     POINT pts[5] = {{l, t}, {rr - cut, t}, {rr, t + cut}, {rr, b}, {l, b}};
-    fillPoly(dc, pts, 5, pressed ? darker(kBtnFill) : kBtnFill, pressed ? darker(kBtnEdge) : kBtnEdge, 2);
+    COLORREF fill = lit ? kBtnLitFill : kBtnFill;
+    COLORREF edge = lit ? kBtnLitEdge : kBtnEdge;
+    fillPoly(dc, pts, 5, pressed ? darker(fill) : fill, pressed ? darker(edge) : edge, 2);
     SelectObject(dc, font);
     RECT tr = r;
     if (pressed) OffsetRect(&tr, 1, 1);
-    textCentered(dc, tr, label, kWhite);
+    textCentered(dc, tr, label, lit ? RGB(60, 20, 0) : kWhite);
 }
 
 // 丸ボタン（SPEED 用）。on（現在の速度）は黄色の塗りと太い縁。
@@ -277,6 +285,16 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
         LineTo(dc, x + r + 1, y);
         MoveToEx(dc, x, y - r, nullptr);
         LineTo(dc, x, y + r + 1);
+        // 射程円（ミサイルとレーザー。色を分ける）
+        HPEN missilePen = CreatePen(PS_SOLID, 1, kMissileRing);
+        SelectObject(dc, missilePen);
+        circle(dc, x, y, roundi(kMissileRange * cam.zoom));
+        HPEN laserPen = CreatePen(PS_SOLID, 1, kLaserRing);
+        SelectObject(dc, laserPen);
+        circle(dc, x, y, roundi(kShellRange * cam.zoom));
+        SelectObject(dc, solid);
+        DeleteObject(missilePen);
+        DeleteObject(laserPen);
     }
     // 移動先
     if (human && f.hasDest) {
@@ -335,9 +353,20 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     all.bottom = m.bottom - m.top;
     FillRect(dc, &all, black);
 
+    // 視界円の和集合（味方の生きている全艦隊の索敵半径。isVisible と同じ半径）
+    HRGN sight = CreateRectRgn(0, 0, 0, 0);
+    for (const Fleet& f : app.battle.fleets()) {
+        if (!f.alive || f.team != kHumanTeam) continue;
+        Vec2 s = worldToScreen(app.cam, f.pos);
+        int r = roundi(searchRadiusFor(f.speedLevel) * app.cam.zoom);
+        HRGN e = CreateEllipticRgn(roundi(s.x) - r, roundi(s.y) - r, roundi(s.x) + r + 1, roundi(s.y) + r + 1);
+        CombineRgn(sight, sight, e, RGN_OR);
+        DeleteObject(e);
+    }
+
     // グリッド（ワールド座標で 200 ごと。マップの範囲の中だけ）
-    {
-        HPEN grid = CreatePen(PS_SOLID, 1, kGridCyan);
+    auto drawGrid = [&](COLORREF color) {
+        HPEN grid = CreatePen(PS_SOLID, 1, color);
         HGDIOBJ oldGrid = SelectObject(dc, grid);
         for (double gx = 0.0; gx <= kMapWidth; gx += kGridStep) {
             Vec2 a = worldToScreen(app.cam, Vec2{gx, 0.0});
@@ -353,7 +382,20 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         }
         SelectObject(dc, oldGrid);
         DeleteObject(grid);
+    };
+    drawGrid(kGridCyan);
+    {
+        // 視界の内側だけ、背景とグリッドを明るく描き直す（クリップ領域はデバイス座標なので、描画原点の分だけ動かす）
+        int clipSaved = SaveDC(dc);
+        OffsetRgn(sight, m.left, m.top);
+        ExtSelectClipRgn(dc, sight, RGN_AND);  // 既存のマップ矩形のクリップとの共通部分
+        HBRUSH lit = CreateSolidBrush(kBgLit);
+        FillRect(dc, &all, lit);
+        DeleteObject(lit);
+        drawGrid(kGridLit);
+        RestoreDC(dc, clipSaved);
     }
+    DeleteObject(sight);
 
     // マップの外枠
     Vec2 tl = worldToScreen(app.cam, Vec2{0.0, 0.0});
@@ -523,8 +565,10 @@ void drawCommand(HDC dc, const App& app, const Layout& lay) {
     drawTitleBar(dc, lay.command, L"COMMAND", app.panelFont);
     HFONT f = app.panelFont;
     drawSectionHeader(dc, lay.attackHeader, L"ATTACK", f);
-    drawAngledButton(dc, lay.laserButton, L"LASER", app.pressedButton == 0, f);
-    drawAngledButton(dc, lay.torpidButton, L"TORPID", app.pressedButton == 1, f);
+    const bool laserLit = app.selected >= 0 && weaponOn(app.laserOn, app.selected);
+    const bool missileLit = app.selected >= 0 && weaponOn(app.missileOn, app.selected);
+    drawAngledButton(dc, lay.laserButton, L"LASER", app.pressedButton == 0, f, laserLit);
+    drawAngledButton(dc, lay.torpidButton, L"TORPID", app.pressedButton == 1, f, missileLit);
     drawSectionHeader(dc, lay.scoutHeader, L"SCOUT", f);
     drawAngledButton(dc, lay.deployButton, L"DEPLOY", app.pressedButton == 2, f);
     drawAngledButton(dc, lay.changeButton, L"CHANGE", app.pressedButton == 3, f);

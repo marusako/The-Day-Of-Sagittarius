@@ -75,6 +75,8 @@ struct App {
     Vec2 grabWorld = {0.0, 0.0};  // つかんだ点のワールド座標
     int wayDir = -1;             // WAY ボタンを押している向き（0 上 1 下 2 左 3 右、-1 は押していない）
     int targetId = -1;           // 攻撃対象に選んだ敵艦隊（-1 は未選択）
+    std::vector<char> laserOn;    // 艦隊 id ごとのレーザー攻撃 ON（範囲外の id は OFF。戦闘開始・ロードで全 OFF）
+    std::vector<char> missileOn;  // 同じくミサイル攻撃 ON
     bool scan = false;           // チート scan: 敵を常に表示
     bool warpPending = false;    // チート warp: 次のマップ上のクリックで選択中の艦隊を移す
     CheatKeyBuffer cheatBuf;     // 対戦中の入力文字（"yuki" の検出用）
@@ -106,6 +108,11 @@ struct App {
     HWND warnLabel = nullptr;    // 合計が 100 でないときの赤字
     HWND startButton = nullptr;  // 「出撃」ボタン
 };
+
+// 艦隊 id の武装が ON か（範囲外は OFF）。
+inline bool weaponOn(const std::vector<char>& on, int id) {
+    return id >= 0 && id < static_cast<int>(on.size()) && on[static_cast<size_t>(id)] != 0;
+}
 
 // 画面の座標 (x, y) が矩形内なら true。
 bool inRect(const RECT& r, int x, int y);

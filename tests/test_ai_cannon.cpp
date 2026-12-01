@@ -52,10 +52,11 @@ TEST(ai_cannon_does_not_fire_when_enemy_not_visible_or_out_of_range) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));  // 距離 3200
     runAi(b, 1, 1);
     CHECK(b.shells().empty());
-    // 見えるが射程（350）の外: 距離 400、速度 0 の味方は索敵半径が広い…ではなく敵側を速度 0 にして見えるようにする
-    Battle c(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
-    CHECK(c.warpFleet(0, Vec2{1000.0, 800.0}));
-    CHECK(c.setSpeed(1, 0));
+    // 見えるが射程（600）の外: 距離 650。敵のチートで味方が見える
+    BattleConfig cc = makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0});
+    cc.enemyCheat = true;
+    Battle c(cc);
+    CHECK(c.warpFleet(0, Vec2{1000.0, 1050.0}));
     CHECK(c.isVisible(1, 0));
     runAi(c, 1, 1);
     CHECK(c.shells().empty());

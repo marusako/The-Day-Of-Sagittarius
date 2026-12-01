@@ -13,7 +13,7 @@ using namespace simtest;
 namespace {
 
 // 味方（team 0）は攻撃 100・動かない、敵（team 1）は防御 0。味方旗艦 id 0 を敵旗艦 id 1 (1000,400) の
-// 250 下 (1000,650) に置く。見えていて、砲撃の射程（350）にもミサイルの射程にも入っている。
+// 250 下 (1000,650) に置く。見えていて、砲撃の射程（600）にもミサイルの射程にも入っている。
 // 発射間隔はテストごとに決める（makeConfig の既定は 0 = 間隔なし）。
 Battle duel(int missileInterval = 0) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
@@ -48,7 +48,7 @@ int totalMissilesOf(const Battle& b, int team, int player) {
 
 TEST(cannon_tuning_constants) {
     CHECK(near(kShellSpeed, 400.0));
-    CHECK(near(kShellRange, 350.0));
+    CHECK(near(kShellRange, 600.0));
     CHECK(near(kShellHitRadius, 10.0));
     CHECK_EQ(kShellBaseDamage, 200);
     CHECK_EQ(kCannonIntervalTicks, 15);
@@ -235,14 +235,14 @@ TEST(fireCannon_cooldown_is_independent_of_missile_cooldown) {
     CHECK(!b.fireMissile(0, 1));
 }
 
-TEST(fireCannon_range_boundary_350_inclusive) {
+TEST(fireCannon_range_boundary_600_inclusive) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
     c.enemyCheat = true;  // 敵側から味方が見える（距離に依らず）
     Battle b(c);
-    CHECK(b.warpFleet(0, Vec2{1000.0, 750.0}));  // 距離 350
+    CHECK(b.warpFleet(0, Vec2{1000.0, 1000.0}));  // 距離 600
     CHECK(b.fireCannon(1, 0));
     Battle d(c);
-    CHECK(d.warpFleet(0, Vec2{1000.0, 751.0}));  // 距離 351
+    CHECK(d.warpFleet(0, Vec2{1000.0, 1001.0}));  // 距離 601
     CHECK(d.isVisible(1, 0));
     CHECK(!d.fireCannon(1, 0));
     CHECK(d.shells().empty());
@@ -251,7 +251,7 @@ TEST(fireCannon_range_boundary_350_inclusive) {
 
 TEST(fireCannon_requires_visibility_and_changes_nothing_on_failure) {
     Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
-    CHECK(b.warpFleet(0, Vec2{1000.0, 750.0}));  // 距離 350（射程内）だが見えない（索敵 300）
+    CHECK(b.warpFleet(0, Vec2{1000.0, 900.0}));  // 距離 500（射程内）だが見えない（索敵 300）
     CHECK(!b.isVisible(0, 1));
     Fleet f0 = F(b, 0), f1 = F(b, 1);
     CHECK(!b.fireCannon(0, 1));
@@ -401,10 +401,10 @@ TEST(shell_is_removed_after_range_when_it_misses) {
     Battle b = duel();
     CHECK(b.fireCannon(0, 1));
     CHECK(b.warpFleet(1, Vec2{1500.0, 400.0}));  // 撃ったあとに目標が逃げる。Shell は誘導されない
-    tickN(b, 25);  // 移動量 333.3 < 350
+    tickN(b, 44);  // 移動量 586.7 < 600
     CHECK_EQ(b.shells().size(), 1u);
     CHECK(b.shells()[0].alive);
-    tickN(b, 2);   // 27 tick で 360 >= 350
+    tickN(b, 2);   // 46 tick で 613 >= 600
     CHECK(b.shells().empty());
     CHECK_EQ(F(b, 1).ships, 15000);
 }
