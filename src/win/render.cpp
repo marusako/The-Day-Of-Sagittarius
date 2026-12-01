@@ -279,24 +279,18 @@ void drawPadKey(HDC dc, const RECT& r, int dir, bool on) {
 }
 
 void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool grouped, bool enemy, bool human,
-               bool target, HFONT labelFont, HFONT normalFont) {
+               bool target, bool showRange, HFONT labelFont, HFONT normalFont) {
     Vec2 s = worldToScreen(cam, f.pos);
     int x = roundi(s.x);
     int y = roundi(s.y);
     COLORREF col = enemy ? kRed : (human ? kBlue : kAllyAi);
     const int ir = iconRadius(f, cam.zoom);  // 艦隊・分隊の大きさ（ズーム連動）
 
-    // 索敵円（選択中の味方の 1 本の実線と、中心を通る十字の細線。円の内側だけ）
+    // 射程円と艦隊円（操作中の艦隊。分隊の操作中は親の艦隊に出す。視界は明るい塗りだけで輪郭は描かない）
     HPEN solid = CreatePen(PS_SOLID, 1, kSearchBlue);
     HGDIOBJ oldPen = SelectObject(dc, solid);
     HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-    if (!enemy && selected) {
-        int r = roundi(searchRadiusFor(f.speedLevel) * cam.zoom);
-        circle(dc, x, y, r);
-        MoveToEx(dc, x - r, y, nullptr);
-        LineTo(dc, x + r + 1, y);
-        MoveToEx(dc, x, y - r, nullptr);
-        LineTo(dc, x, y + r + 1);
+    if (!enemy && showRange) {
         // 射程円（ミサイルとレーザー。分隊は武装なし。色は索敵円と同じ 1 色）
         if (f.index < 2) {
             circle(dc, x, y, roundi(kMissileRange * cam.zoom));
@@ -437,13 +431,15 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         SelectObject(dc, oldSightPen);
         DeleteObject(sightPen);
     }
+    // 射程円・艦隊円を出す艦隊は 1 つだけ（操作中の艦隊。分隊なら親の艦隊）
+    const int rangeFleetId = parentFleetId(app.battle, app.selected);
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive) continue;
         if (f.team == 0) {
             drawFleet(dc, app.cam, f, f.id == app.selected, inGroup(app, f.id), false, f.player == kHumanPlayer, false,
-                      app.smallFont, app.font);
+                      f.id == rangeFleetId, app.smallFont, app.font);
         } else if (app.scan || app.battle.isVisible(0, f.id)) {
-            drawFleet(dc, app.cam, f, false, false, true, false, f.id == app.targetId, app.smallFont, app.font);
+            drawFleet(dc, app.cam, f, false, false, true, false, f.id == app.targetId, false, app.smallFont, app.font);
         }
     }
     for (const Missile& ms : app.battle.missiles()) {
@@ -483,7 +479,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         for (const Fleet& f : app.battle.fleets()) {
             if (f.alive && f.team == sel.team && f.player == sel.player) ++alive;
         }
-        const std::wstring missile = std::to_wstring(src.missiles) + (weaponOn(app.missileOn, src.id) ? L" ON" : L" OFF");
+        const std::wstring missile = std::to_wstring(src.missiles);
         const std::wstring laser = weaponOn(app.laserOn, src.id) ? L"ON" : L"OFF";
         text(dc, 8, 6, zoomText(app.cam.zoom), kWhite);
         text(dc, 8, 24, L"経過 " + widen(elapsedText(app.battle.elapsedSeconds())), kWhite);
@@ -610,9 +606,8 @@ void drawCommand(HDC dc, const App& app, const Layout& lay) {
     // 分隊の操作中は、ボタンの状態も親の艦隊のものを出す
     const int parentId = parentFleetId(app.battle, app.selected);
     const bool laserLit = parentId >= 0 && weaponOn(app.laserOn, parentId);
-    const bool missileLit = parentId >= 0 && weaponOn(app.missileOn, parentId);
     drawAngledButton(dc, lay.laserButton, L"LASER", app.pressedButton == 0, f, laserLit);
-    drawAngledButton(dc, lay.torpidButton, L"TORPID", app.pressedButton == 1, f, missileLit);
+    drawAngledButton(dc, lay.torpidButton, L"TORPID", app.pressedButton == 1, f);
     drawSectionHeader(dc, lay.scoutHeader, L"SCOUT", f);
     drawAngledButton(dc, lay.deployButton, L"DEPLOY", app.pressedButton == 2, f);
     drawAngledButton(dc, lay.changeButton, L"CHANGE", app.pressedButton == 3, f);

@@ -40,7 +40,7 @@ constexpr int kMenuSave = 109;
 constexpr int kMenuLoad = 110;
 constexpr int kMenuAbout = 111;
 
-// タイトル・出撃準備の部品の ID。
+// タイトル・出撃準備の部品の ID（出撃ボタンは IDOK）。
 constexpr int kIdOffline = 301;
 constexpr int kIdOnline = 302;
 constexpr int kIdExit = 304;
@@ -49,10 +49,9 @@ constexpr int kIdCheatOn = 314;
 constexpr int kIdCheatOff = 320;
 constexpr int kIdAllyAi = 315;
 constexpr int kIdEnemyAi = 316;
-constexpr int kIdStart = 324;
 constexpr int kIdResetAlloc = 325;  // 配分を初期値に戻す
 
-enum class Screen { Title, Setup, Battle };
+enum class Screen { Title, Battle };
 
 struct App {
     explicit App(const BattleConfig& c) : config(c), battle(c) {}
@@ -76,7 +75,6 @@ struct App {
     std::vector<int> wayFleets;  // WAY で動かしている艦隊・分隊の id（選択の切り替えで止める）
     int targetId = -1;           // 攻撃対象に選んだ敵艦隊（-1 は未選択）
     std::vector<char> laserOn;    // 艦隊 id ごとのレーザー攻撃 ON（範囲外の id は OFF。戦闘開始・ロードで全 OFF）
-    std::vector<char> missileOn;  // 同じくミサイル攻撃 ON
     bool scan = false;           // チート scan: 敵と敵の視界円を常に表示
     bool warpPending = false;    // チート warp: 次のマップ上のクリックで選択中の艦隊を移す
     CheatKeyBuffer cheatBuf;     // 対戦中の入力文字（"yuki" の検出用）
@@ -99,13 +97,8 @@ struct App {
     Screen screen = Screen::Title;
     Settings settings = defaultSettings();
     SetupConfig setup;
-    // タイトル・出撃準備の子ウィンドウ（画面を切り替えるときにまとめて壊す）。
+    // タイトルの子ウィンドウ（画面を切り替えるときにまとめて壊す）。
     std::vector<HWND> controls;
-    HWND trackbar[3] = {nullptr, nullptr, nullptr};
-    HWND valueLabel[3] = {nullptr, nullptr, nullptr};
-    HWND totalLabel = nullptr;
-    HWND warnLabel = nullptr;    // 合計が 100 でないときの赤字
-    HWND startButton = nullptr;  // 「出撃」ボタン
 };
 
 // 艦隊 id の武装が ON か（範囲外は OFF）。
@@ -128,14 +121,9 @@ std::string narrow(const std::wstring& s);
 // --- screens.cpp: タイトル・出撃準備 ---
 void destroyScreenControls(App& app);
 void createTitleControls(HWND hwnd, App& app);
-void createSetupControls(HWND hwnd, App& app);
 void drawTitle(HDC dc, const App& app, int clientW, int clientH);
-// 出撃準備の 2 つの枠と見出しを描く（vpW, vpH はゲーム画面の大きさ）。
-void drawSetupFrames(HDC dc, const App& app, int vpW, int vpH);
-// 出撃準備の部品（ラジオ・チェック・コンボ）の通知。src は通知元の部品。
-void handleSetupCommand(App& app, int id, int code, HWND src);
-// トラックバーの操作。src は通知元のトラックバー。
-void handleSetupScroll(App& app, HWND src);
+// 出撃準備のダイアログ（モーダル）。app.setup を直接書き換える。「出撃」で true、閉じる・Esc・右クリックで false。
+bool showSetupDialog(HWND owner, App& app);
 
 // --- settings_dialog.cpp ---
 // 設定ダイアログ。OK / 適用のたびに settings へ書き込んでファイルへ保存する。OK で true。

@@ -194,20 +194,27 @@ void setSpeed(App& app, int level) {
     }
 }
 
-// 操作中の艦隊（Ctrl で味方の全艦隊）の武装 ON/OFF を切り替える。全員 ON なら OFF に、そうでなければ ON に。
-void toggleWeapon(App& app, std::vector<char>& on) {
+// 武装の操作対象の艦隊 id。Ctrl（チート ON）で味方の全艦隊、そうでなければ操作中の艦隊（分隊なら親）。
+std::vector<int> weaponTargetsOf(const App& app) {
     std::vector<int> ids;
     if (nagatoCtrl(app)) {
         for (const Fleet& f : app.battle.fleets())
             if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer && isFlagship(f.index)) ids.push_back(f.id);
     } else {
-        // 味方 CPU は常時攻撃なので、ON/OFF の対象は自分の艦隊だけ
+        // 味方 CPU は常時攻撃なので、操作の対象は自分の艦隊だけ
         for (int id : fleetTargetsOf(app)) {
             const Fleet& f = app.battle.fleets()[static_cast<size_t>(id)];
             if (f.player == kHumanPlayer) ids.push_back(id);
         }
     }
+    return ids;
+}
+
+// レーザーの ON/OFF を切り替える。全員 ON なら OFF に、そうでなければ ON に。
+void cannon(App& app) {
+    const std::vector<int> ids = weaponTargetsOf(app);
     if (ids.empty()) return;
+    std::vector<char>& on = app.laserOn;
     bool allOn = true;
     for (int id : ids) allOn = allOn && weaponOn(on, id);
     if (on.size() < app.battle.fleets().size()) on.resize(app.battle.fleets().size(), 0);
@@ -215,22 +222,23 @@ void toggleWeapon(App& app, std::vector<char>& on) {
         if (id >= 0 && id < static_cast<int>(on.size())) on[static_cast<size_t>(id)] = allOn ? 0 : 1;
 }
 
-void torpid(App& app) { toggleWeapon(app, app.missileOn); }
+// ミサイルは単発。押すたびに、今の標的（なければ最寄りの視界内の敵）へ 1 発ずつ撃つ（間隔は core が見る）。
+void torpid(App& app) {
+    const std::vector<int> ids = weaponTargetsOf(app);
+    if (ids.empty()) return;
+    autoFireFor(app.battle, {}, ids, app.targetId);
+}
 
-void cannon(App& app) { toggleWeapon(app, app.laserOn); }
-
-// 攻撃 ON の味方艦隊に撃たせる（毎 tick）。
+// レーザー ON の味方艦隊に撃たせる（毎 tick）。
 void autoFireHuman(App& app) {
     std::vector<int> lasers;
-    std::vector<int> missiles;
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive || f.team != kHumanTeam || f.player != kHumanPlayer) continue;
         if (!isFlagship(f.index)) continue;  // 武装を持つのは艦隊だけ
         if (weaponOn(app.laserOn, f.id)) lasers.push_back(f.id);
-        if (weaponOn(app.missileOn, f.id)) missiles.push_back(f.id);
     }
-    if (lasers.empty() && missiles.empty()) return;
-    autoFireFor(app.battle, lasers, missiles, app.targetId);
+    if (lasers.empty()) return;
+    autoFireFor(app.battle, lasers, {}, app.targetId);
 }
 
 void showNotice(App& app, const std::wstring& text) {
@@ -556,7 +564,6 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     app.cheatBuf.clear();
     if (app.mainMenu) EnableMenuItem(app.mainMenu, kMenuRestart, MF_BYCOMMAND | (next == Screen::Battle ? MF_ENABLED : MF_GRAYED));
     if (next == Screen::Title) createTitleControls(hwnd, app);
-    if (next == Screen::Setup) createSetupControls(hwnd, app);
     if (next == Screen::Battle) {
         SetFocus(hwnd);
         startBgm(effectiveVolumePercent(app.settings.masterVolume, app.settings.bgmVolume));  // 再生中なら何もしない
@@ -575,7 +582,6 @@ void startBattle(HWND hwnd, App& app) {
     app.config.missileIntervalTicks = app.settings.missileInterval * kTicksPerSec / 10;
     app.battle = Battle(app.config);
     app.laserOn.clear();
-    app.missileOn.clear();
     app.ai = std::make_unique<AiRunner>(app.setup);
     app.lastSquadronId = -1;
     app.lockMain = false;
@@ -637,7 +643,6 @@ void loadGame(HWND hwnd, App& app) {
     app.config = d.battle.config;
     app.battle = restored;
     app.laserOn.clear();
-    app.missileOn.clear();
     app.ai = std::make_unique<AiRunner>(app.setup);
     app.selected = d.selectedFleetId;
     app.lastSquadronId = d.lastSquadronId;
@@ -650,10 +655,8 @@ void loadGame(HWND hwnd, App& app) {
     fixSelection(app);
 }
 
-void onCommand(HWND hwnd, App& app, WPARAM wp, LPARAM lp) {
+void onCommand(HWND hwnd, App& app, WPARAM wp) {
     int id = static_cast<int>(LOWORD(wp));
-    int code = static_cast<int>(HIWORD(wp));
-    HWND src = reinterpret_cast<HWND>(lp);
     switch (id) {
         case kMenuExit:
         case kIdExit:
@@ -692,18 +695,15 @@ void onCommand(HWND hwnd, App& app, WPARAM wp, LPARAM lp) {
             return;
         }
         case kIdOffline:
-            if (app.screen == Screen::Title) showScreen(hwnd, app, Screen::Setup);
+            // 出撃準備はタイトルの上にモーダルのダイアログで出す。「出撃」で対戦開始
+            if (app.screen == Screen::Title && showSetupDialog(hwnd, app)) startBattle(hwnd, app);
             return;
         case kIdOnline:
             MessageBoxW(hwnd, L"準備中です", kTitle, MB_OK | MB_ICONINFORMATION);
             return;
-        case kIdStart:
-            if (app.screen == Screen::Setup && isValidAllocation(app.setup.allocation)) startBattle(hwnd, app);
-            return;
         default:
             break;
     }
-    if (app.screen == Screen::Setup) handleSetupCommand(app, id, code, src);
 }
 
 void onPaint(HWND hwnd, App& app) {
@@ -721,7 +721,6 @@ void onPaint(HWND hwnd, App& app) {
         RECT all = {0, 0, w, h};
         FillRect(mem, &all, GetSysColorBrush(COLOR_BTNFACE));
         if (app.screen == Screen::Title) drawTitle(mem, app, w, h);
-        if (app.screen == Screen::Setup) drawSetupFrames(mem, app, w, h);
     }
     BitBlt(dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
     SelectObject(mem, oldBmp);
@@ -765,7 +764,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     pruneGroup(*app);
                     if (app->battle.winner() == -1 && app->dragMove) dragMoveToCursor(hwnd, *app);
                     if (app->battle.winner() == -1) {
-                        autoFireHuman(*app);  // 攻撃 ON の艦隊だけが撃つ（CPU の AI は ai->update が常時攻撃）
+                        autoFireHuman(*app);  // レーザー ON の艦隊だけが撃つ（CPU の AI は ai->update が常時攻撃）
                         if (app->ai) app->ai->update(app->battle);
                     }
                     app->battle.tick();
@@ -780,14 +779,6 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;
-        case WM_CTLCOLORSTATIC: {
-            // 説明文などのラベルの背景を、画面の灰色に合わせる。
-            HDC cdc = reinterpret_cast<HDC>(wp);
-            SetBkColor(cdc, GetSysColor(COLOR_BTNFACE));
-            const bool warn = app && app->warnLabel && reinterpret_cast<HWND>(lp) == app->warnLabel;
-            SetTextColor(cdc, warn ? RGB(220, 0, 0) : GetSysColor(COLOR_WINDOWTEXT));
-            return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_BTNFACE));
-        }
         case WM_ERASEBKGND:
             if (app) return 1;  // 全面を WM_PAINT で塗る
             break;
@@ -897,10 +888,6 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             DestroyWindow(hwnd);
             return 0;
         case WM_RBUTTONDOWN:
-            if (app && app->screen == Screen::Setup) {
-                showScreen(hwnd, *app, Screen::Title);  // 一つ前の画面へ
-                return 0;
-            }
             if (app && app->screen == Screen::Battle && app->battle.winner() != -1) {
                 startBattle(hwnd, *app);  // 終了後の右クリック: 同じ出撃設定で再戦
                 return 0;
@@ -932,13 +919,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_COMMAND:
             if (app) {
-                onCommand(hwnd, *app, wp, lp);
+                onCommand(hwnd, *app, wp);
                 return 0;
             }
             break;
-        case WM_HSCROLL:
-            if (app && app->screen == Screen::Setup) handleSetupScroll(*app, reinterpret_cast<HWND>(lp));
-            return 0;
         case WM_DESTROY:
             KillTimer(hwnd, kTimerId);
             stopBgm();
@@ -1036,7 +1020,7 @@ int runApp(HINSTANCE inst, int showCmd) {
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-        // タイトル・出撃準備では Tab・Enter などで部品を操作できるようにする。
+        // タイトルでは Tab・Enter などで部品を操作できるようにする。
         if (app.screen != Screen::Battle && IsDialogMessageW(hwnd, &msg)) continue;
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
