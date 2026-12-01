@@ -114,15 +114,6 @@ void onActivateApp(HWND hwnd, App& app, bool active) {
     }
 }
 
-std::vector<int> conditionFleetIds(const Battle& b) {
-    std::vector<int> ids;
-    for (const Fleet& f : b.fleets())
-        if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer) ids.push_back(f.id);
-    for (const Fleet& f : b.fleets())
-        if (f.alive && f.team == kHumanTeam && f.player != kHumanPlayer) ids.push_back(f.id);
-    return ids;
-}
-
 // 艦隊を選ぶ。分隊なら SwitchMain の戻り先として覚える。
 void selectFleet(App& app, int id) {
     app.selected = id;
@@ -941,6 +932,15 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 }  // namespace
+
+std::vector<int> conditionFleetIds(const Battle& b) {
+    std::vector<int> ids;
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer) ids.push_back(f.id);
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.team == kHumanTeam && f.player != kHumanPlayer) ids.push_back(f.id);
+    return ids;
+}
 
 bool inRect(const RECT& r, int x, int y) { return x >= r.left && x < r.right && y >= r.top && y < r.bottom; }
 
