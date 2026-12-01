@@ -1,6 +1,7 @@
 #include "app.h"
 
 #include <algorithm>
+#include <cmath>
 #include <initializer_list>
 #include <string>
 
@@ -22,22 +23,22 @@ constexpr int kTabH = 32;          // 上部のタブ（OFFLINE / ONLINE）の�
 constexpr int kDlgClientH = 448 + kTabH;
 constexpr int kStartY = 372;       // 「出撃」ボタンの上端（部品の原点から）
 
-// タイトルのパネルとボタンの寸法
-constexpr int kTitlePanelPad = 18;
-constexpr int kTitleBtnW = 244;
-constexpr int kTitleBtnH = 46;
-constexpr int kTitleBtnGap = 10;
-constexpr COLORREF kTitlePanelColor = RGB(78, 98, 128);
+// タイトルのパネルとボタンの寸法（原作のタイトル画面の写真に合わせた、小さな灰青の四角）
+constexpr int kTitlePanelPad = 12;
+constexpr int kTitleBtnW = 112;
+constexpr int kTitleBtnH = 38;
+constexpr int kTitleBtnGap = 6;
+constexpr COLORREF kTitlePanelColor = RGB(86, 106, 144);
 
-// 中央下の角丸パネルの矩形（クライアントの大きさから決めるので、どの大きさでも中央に収まる）
+// 中央の灰青のパネルの矩形。上端は画面の高さの 61%（800×600 なら y=366）。
 RECT titlePanel(int w, int h) {
     const int pw = kTitleBtnW + kTitlePanelPad * 2;
     const int ph = kTitleBtnH * 3 + kTitleBtnGap * 2 + kTitlePanelPad * 2;
     RECT r;
     r.left = (w - pw) / 2;
     r.right = r.left + pw;
-    r.bottom = h - 52;
-    r.top = r.bottom - ph;
+    r.top = h * 61 / 100;
+    r.bottom = r.top + ph;
     return r;
 }
 
@@ -280,88 +281,170 @@ void createTitleControls(HWND hwnd, App& app) {
     }
 }
 
-void drawTitle(HDC dc, const App& app, int clientW, int clientH) {
-    // 背景: 黒から濃紺への縦グラデーション
-    for (int y = 0; y < clientH; ++y) {
-        const int t = y * 255 / std::max(1, clientH - 1);
-        HBRUSH br = CreateSolidBrush(RGB(t * 6 / 255, t * 14 / 255, 8 + t * 52 / 255));
-        RECT row = {0, y, clientW, y + 1};
-        FillRect(dc, &row, br);
-        DeleteObject(br);
+namespace {
+
+// 星雲の背景（紺の地に青と茶のぼんやりした雲）。大きさが変わったときだけ作り直す。
+HBITMAP makeNebula(HDC dc, int w, int h) {
+    BITMAPINFO bi = {};
+    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = w;
+    bi.bmiHeader.biHeight = -h;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    void* bits = nullptr;
+    HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (!bmp || !bits) return bmp;
+    struct Blob {
+        double x, y, rx, ry;  // 中心と広がり（画面に対する割合）
+        int r, g, b;          // 足す色
+    };
+    const Blob blobs[] = {
+        {0.18, 0.62, 0.30, 0.22, 10, 34, 70},  {0.72, 0.30, 0.28, 0.20, 8, 30, 66},  {0.50, 0.78, 0.35, 0.18, 14, 44, 86},
+        {0.88, 0.70, 0.22, 0.20, 10, 36, 76},  {0.10, 0.20, 0.20, 0.18, 34, 22, 20}, {0.62, 0.12, 0.26, 0.14, 38, 26, 22},
+        {0.35, 0.40, 0.18, 0.16, 30, 20, 18},  {0.92, 0.15, 0.16, 0.20, 30, 20, 18}, {0.45, 0.55, 0.22, 0.14, 12, 40, 80},
+    };
+    unsigned int* px = static_cast<unsigned int*>(bits);
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            double r = 4, g = 9, b = 20;  // 地の色
+            const double fx = static_cast<double>(x) / w;
+            const double fy = static_cast<double>(y) / h;
+            for (const Blob& bl : blobs) {
+                const double dx = (fx - bl.x) / bl.rx;
+                const double dy = (fy - bl.y) / bl.ry;
+                const double k = std::exp(-(dx * dx + dy * dy));
+                r += bl.r * k;
+                g += bl.g * k;
+                b += bl.b * k;
+            }
+            const int ir = std::min(255, static_cast<int>(r));
+            const int ig = std::min(255, static_cast<int>(g));
+            const int ib = std::min(255, static_cast<int>(b));
+            px[y * w + x] = (static_cast<unsigned int>(ir) << 16) | (static_cast<unsigned int>(ig) << 8) |
+                            static_cast<unsigned int>(ib);
+        }
     }
-    // 星: 固定シードの線形合同法で、毎回同じ位置・明るさ
+    return bmp;
+}
+
+// 発光する文字: 同じ文字をずらして濃い青から順に重ね、最後に淡い青白で描く。
+void drawGlowText(HDC dc, const wchar_t* text, HFONT font, int left, int centerY, int height, COLORREF fill) {
+    struct Glow {
+        int radius;
+        COLORREF color;
+    };
+    const Glow glows[3] = {{6, RGB(14, 34, 96)}, {4, RGB(32, 78, 170)}, {2, RGB(84, 140, 226)}};
+    const int dirs[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, -1}, {1, -1}, {-1, 1}};
+    HGDIOBJ oldFont = SelectObject(dc, font);
+    const int top = centerY - height / 2;
+    for (const Glow& g : glows) {
+        SetTextColor(dc, g.color);
+        for (const auto& d : dirs) {
+            RECT r = {left + d[0] * g.radius, top + d[1] * g.radius, left + 1200 + d[0] * g.radius,
+                      top + height + d[1] * g.radius};
+            DrawTextW(dc, text, -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+        }
+    }
+    SetTextColor(dc, fill);
+    RECT r = {left, top, left + 1200, top + height};
+    DrawTextW(dc, text, -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+    SelectObject(dc, oldFont);
+}
+
+HFONT titleFont(int height) {
+    return CreateFontW(height, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                       CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_ROMAN, L"Times New Roman");
+}
+
+}  // namespace
+
+void drawTitle(HDC dc, const App& app, int clientW, int clientH) {
+    // 背景: 紺の地に青と茶の星雲
+    static HBITMAP nebula = nullptr;
+    static int nebW = 0, nebH = 0;
+    if (!nebula || nebW != clientW || nebH != clientH) {
+        if (nebula) DeleteObject(nebula);
+        nebula = makeNebula(dc, clientW, clientH);
+        nebW = clientW;
+        nebH = clientH;
+    }
+    if (nebula) {
+        HDC src = CreateCompatibleDC(dc);
+        HGDIOBJ old = SelectObject(src, nebula);
+        BitBlt(dc, 0, 0, clientW, clientH, src, 0, 0, SRCCOPY);
+        SelectObject(src, old);
+        DeleteDC(src);
+    }
+
+    // 星: 固定シードで毎回同じ位置。半分は数か所の群れにかたまる（原作の星のかたまり）。
     unsigned int seed = 20240611u;
     auto next = [&seed]() {
         seed = seed * 1664525u + 1013904223u;
         return seed >> 8;
     };
+    const int clusters[6][2] = {{clientW * 14 / 100, clientH * 30 / 100}, {clientW * 78 / 100, clientH * 24 / 100},
+                                {clientW * 22 / 100, clientH * 70 / 100}, {clientW * 70 / 100, clientH * 66 / 100},
+                                {clientW * 88 / 100, clientH * 88 / 100}, {clientW * 50 / 100, clientH * 40 / 100}};
     HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(DC_BRUSH));
     HGDIOBJ oldPen = SelectObject(dc, GetStockObject(NULL_PEN));
-    for (int i = 0; i < 170; ++i) {
-        const int x = static_cast<int>(next() % static_cast<unsigned>(std::max(1, clientW)));
-        const int y = static_cast<int>(next() % static_cast<unsigned>(std::max(1, clientH)));
-        const int b = 80 + static_cast<int>(next() % 176u);
-        const int size = b > 240 ? 3 : (b > 200 ? 2 : 1);
-        SetDCBrushColor(dc, RGB(b, b, std::min(255, b + 25)));
+    for (int i = 0; i < 260; ++i) {
+        int x, y;
+        if (i % 2 == 0) {
+            const auto& c = clusters[next() % 6u];
+            x = c[0] + static_cast<int>(next() % 91u) - 45 + static_cast<int>(next() % 51u) - 25;
+            y = c[1] + static_cast<int>(next() % 71u) - 35 + static_cast<int>(next() % 41u) - 20;
+        } else {
+            x = static_cast<int>(next() % static_cast<unsigned>(std::max(1, clientW)));
+            y = static_cast<int>(next() % static_cast<unsigned>(std::max(1, clientH)));
+        }
+        const int b = 110 + static_cast<int>(next() % 146u);
+        const int size = b > 245 ? 3 : (b > 200 ? 2 : 1);
+        SetDCBrushColor(dc, RGB(b, b, std::min(255, b + 20)));
         Rectangle(dc, x, y, x + size + 1, y + size + 1);  // NULL_PEN なので size 四方に塗られる
     }
     SelectObject(dc, oldPen);
     SelectObject(dc, oldBrush);
 
-    // ロゴ: 2 行。同じ文字をずらして薄い青で重ね、最後に白で描く（発光）
-    HFONT logo1 = CreateFontW(52, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                              CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_ROMAN, L"Times New Roman");
-    HFONT logo2 = CreateFontW(88, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                              CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_ROMAN, L"Times New Roman");
+    // ロゴ: 「THE DAY OF」は左上、「SAGITTARIUS」はその右下にずらし、下に金色の「III」（原作の配置）
     SetBkMode(dc, TRANSPARENT);
-    struct Line {
-        const wchar_t* text;
-        HFONT font;
-        int top;
-        int height;
-    };
-    const int top = std::max(20, clientH / 8);
-    const Line lines[2] = {{L"THE DAY OF", logo1, top, 60}, {L"SAGITTARIUS", logo2, top + 62, 100}};
-    struct Glow {
-        int radius;
-        COLORREF color;
-    };
-    const Glow glows[3] = {{6, RGB(16, 32, 96)}, {4, RGB(36, 72, 160)}, {2, RGB(90, 150, 230)}};
-    const int dirs[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, -1}, {1, -1}, {-1, 1}};
-    for (const Line& ln : lines) {
-        HGDIOBJ oldFont = SelectObject(dc, ln.font);
-        for (const Glow& g : glows) {
-            SetTextColor(dc, g.color);
-            for (const auto& d : dirs) {
-                RECT r = {d[0] * g.radius, ln.top + d[1] * g.radius, clientW + d[0] * g.radius,
-                          ln.top + ln.height + d[1] * g.radius};
-                DrawTextW(dc, ln.text, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
-            }
-        }
-        SetTextColor(dc, RGB(230, 244, 255));
-        RECT r = {0, ln.top, clientW, ln.top + ln.height};
-        DrawTextW(dc, ln.text, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+    HFONT f1 = titleFont(40);
+    HFONT f2 = titleFont(69);
+    HFONT f3 = titleFont(64);
+    drawGlowText(dc, L"THE DAY OF", f1, clientW * 13 / 100, clientH * 26 / 100, 56, RGB(220, 238, 255));
+    drawGlowText(dc, L"SAGITTARIUS", f2, clientW * 215 / 1000, clientH * 35 / 100, 90, RGB(220, 238, 255));
+    DeleteObject(f1);
+    DeleteObject(f2);
+    {
+        // III: 金色。影を右下にずらして立体感を出す。
+        HGDIOBJ oldFont = SelectObject(dc, f3);
+        const int top = clientH * 475 / 1000 - 40;
+        RECT sh = {2, top + 2, clientW + 2, top + 80};
+        SetTextColor(dc, RGB(90, 56, 20));
+        DrawTextW(dc, L"III", -1, &sh, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+        RECT hi = {0, top, clientW, top + 80};
+        SetTextColor(dc, RGB(226, 184, 100));
+        DrawTextW(dc, L"III", -1, &hi, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
         SelectObject(dc, oldFont);
+        DeleteObject(f3);
     }
-    DeleteObject(logo1);
-    DeleteObject(logo2);
 
-    // 中央下の灰青の角丸パネル（ボタンはこの上に重なる）
+    // 中央の灰青の四角（ボタンはこの上に重なる）
     const RECT p = titlePanel(clientW, clientH);
-    HPEN pen = CreatePen(PS_SOLID, 2, RGB(150, 172, 204));
+    HPEN pen = CreatePen(PS_SOLID, 1, RGB(120, 140, 176));
     HBRUSH brush = CreateSolidBrush(kTitlePanelColor);
     oldPen = SelectObject(dc, pen);
     oldBrush = SelectObject(dc, brush);
-    RoundRect(dc, p.left, p.top, p.right, p.bottom, 24, 24);
+    RoundRect(dc, p.left, p.top, p.right, p.bottom, 8, 8);
     SelectObject(dc, oldPen);
     SelectObject(dc, oldBrush);
     DeleteObject(pen);
     DeleteObject(brush);
 
-    // 注記
+    // 注記（原作の © の位置）
     HGDIOBJ oldFont = SelectObject(dc, app.font);
-    SetTextColor(dc, RGB(130, 145, 175));
-    RECT note = {0, clientH - 40, clientW, clientH - 12};
+    SetTextColor(dc, RGB(190, 200, 220));
+    RECT note = {0, clientH * 95 / 100 - 10, clientW, clientH * 95 / 100 + 10};
     DrawTextW(dc, L"ファンメイド・非公式の作品です", -1, &note, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     SelectObject(dc, oldFont);
 }
@@ -370,28 +453,36 @@ void drawTitleButton(const DRAWITEMSTRUCT& di, const App& app) {
     if (di.CtlType != ODT_BUTTON) return;
     const bool hot = static_cast<int>(di.CtlID) == app.hotButton;
     const bool down = (di.itemState & ODS_SELECTED) != 0;
+    // 原作のように枠のない文字だけのボタン。地はパネルと同じ色で、触れると少し明るく、文字が金色になる。
     COLORREF bg = kTitlePanelColor;
-    COLORREF fg = RGB(205, 220, 240);
+    COLORREF fg = RGB(240, 244, 255);
     if (hot) {
-        bg = RGB(118, 140, 176);
-        fg = RGB(255, 255, 255);
+        bg = RGB(102, 124, 164);
+        fg = RGB(255, 226, 150);
     }
-    if (down) bg = RGB(58, 74, 100);
+    if (down) bg = RGB(66, 84, 118);
     HBRUSH br = CreateSolidBrush(bg);
     FillRect(di.hDC, &di.rcItem, br);
     DeleteObject(br);
     wchar_t text[32] = {};
     GetWindowTextW(di.hwndItem, text, 32);
-    HGDIOBJ oldFont = SelectObject(di.hDC, app.midFont);
+    HFONT f = titleFont(26);
+    HGDIOBJ oldFont = SelectObject(di.hDC, f);
     SetBkMode(di.hDC, TRANSPARENT);
-    SetTextColor(di.hDC, fg);
     RECT r = di.rcItem;
+    if (down) OffsetRect(&r, 1, 1);
+    RECT sh = r;
+    OffsetRect(&sh, 1, 1);
+    SetTextColor(di.hDC, RGB(30, 40, 66));
+    DrawTextW(di.hDC, text, -1, &sh, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    SetTextColor(di.hDC, fg);
     DrawTextW(di.hDC, text, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     SelectObject(di.hDC, oldFont);
+    DeleteObject(f);
     if ((di.itemState & ODS_FOCUS) != 0) {
-        RECT f = di.rcItem;
-        InflateRect(&f, -3, -3);
-        DrawFocusRect(di.hDC, &f);
+        RECT fr = di.rcItem;
+        InflateRect(&fr, -3, -3);
+        DrawFocusRect(di.hDC, &fr);
     }
 }
 
