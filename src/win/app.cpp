@@ -638,13 +638,15 @@ void saveGame(HWND hwnd, const App& app) {
         MessageBoxW(hwnd, L"セーブデータを書き込めませんでした", kTitle, MB_OK | MB_ICONERROR);
 }
 
-void loadGame(HWND hwnd, App& app) {
+// fromTitle: タイトルの LOAD から呼ぶとき true（確認文が変わる）。
+void loadGame(HWND hwnd, App& app, bool fromTitle = false) {
     if (!saveFileExists()) {
         MessageBoxW(hwnd, L"セーブデータがありません", kTitle, MB_OK | MB_ICONINFORMATION);
         return;
     }
-    if (MessageBoxW(hwnd, L"セーブデータを読み込んで対戦を再開しますか？（今の画面の内容は失われます）", kTitle,
-                    MB_OKCANCEL | MB_ICONQUESTION) != IDOK)
+    const wchar_t* ask = fromTitle ? L"セーブデータを読み込んで対戦を始めますか？"
+                                   : L"セーブデータを読み込んで対戦を再開しますか？（今の画面の内容は失われます）";
+    if (MessageBoxW(hwnd, ask, kTitle, MB_OKCANCEL | MB_ICONQUESTION) != IDOK)
         return;
     std::string text;
     if (!readSaveFile(text)) {
@@ -717,12 +719,12 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
             MessageBoxW(hwnd, t.c_str(), kTitle, MB_OK | MB_ICONINFORMATION);
             return;
         }
-        case kIdOffline:
+        case kIdStart:
             // 出撃準備はタイトルの上にモーダルのダイアログで出す。「出撃」で対戦開始
             if (app.screen == Screen::Title && showSetupDialog(hwnd, app)) startBattle(hwnd, app);
             return;
-        case kIdOnline:
-            MessageBoxW(hwnd, L"準備中です", kTitle, MB_OK | MB_ICONINFORMATION);
+        case kIdLoad:
+            if (app.screen == Screen::Title) loadGame(hwnd, app, true);
             return;
         default:
             break;
@@ -800,8 +802,16 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 panByKeys(hwnd, *app);
                 InvalidateRect(hwnd, nullptr, FALSE);
+            } else if (app && wp == kTimerId && app->screen == Screen::Title) {
+                updateTitleHover(hwnd, *app);
             }
             return 0;
+        case WM_DRAWITEM:
+            if (app && lp && reinterpret_cast<const DRAWITEMSTRUCT*>(lp)->CtlType == ODT_BUTTON) {
+                drawTitleButton(*reinterpret_cast<const DRAWITEMSTRUCT*>(lp), *app);
+                return TRUE;
+            }
+            break;
         case WM_ERASEBKGND:
             if (app) return 1;  // 全面を WM_PAINT で塗る
             break;

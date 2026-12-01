@@ -41,8 +41,8 @@ constexpr int kMenuLoad = 110;
 constexpr int kMenuAbout = 111;
 
 // タイトル・出撃準備の部品の ID（出撃ボタンは IDOK）。
-constexpr int kIdOffline = 301;
-constexpr int kIdOnline = 302;
+constexpr int kIdStart = 301;
+constexpr int kIdLoad = 302;
 constexpr int kIdExit = 304;
 constexpr int kIdPlayers0 = 311;  // 311..313 が 1v1 / 3v3 / 5v5
 constexpr int kIdCheatOn = 314;
@@ -50,6 +50,8 @@ constexpr int kIdCheatOff = 320;
 constexpr int kIdAllyAi = 315;
 constexpr int kIdEnemyAi = 316;
 constexpr int kIdResetAlloc = 325;  // 配分を初期値に戻す
+constexpr int kIdSetupTab = 340;    // 出撃準備のタブ（OFFLINE / ONLINE）
+constexpr int kIdOnlineText = 341;  // ONLINE ページの「準備中」表示
 
 enum class Screen { Title, Battle };
 
@@ -99,6 +101,7 @@ struct App {
     SetupConfig setup;
     // タイトルの子ウィンドウ（画面を切り替えるときにまとめて壊す）。
     std::vector<HWND> controls;
+    int hotButton = 0;  // マウスが乗っているタイトルのボタンの ID（なければ 0）
 };
 
 // 艦隊 id の武装が ON か（範囲外は OFF）。
@@ -122,6 +125,10 @@ std::string narrow(const std::wstring& s);
 void destroyScreenControls(App& app);
 void createTitleControls(HWND hwnd, App& app);
 void drawTitle(HDC dc, const App& app, int clientW, int clientH);
+// タイトルのオーナードローのボタンを描く（WM_DRAWITEM から）。
+void drawTitleButton(const DRAWITEMSTRUCT& di, const App& app);
+// マウスが乗っているタイトルのボタンを調べ、変わったら描き直す（タイマーから）。
+void updateTitleHover(HWND hwnd, App& app);
 // 出撃準備のダイアログ（モーダル）。app.setup を直接書き換える。「出撃」で true、閉じる・Esc・右クリックで false。
 bool showSetupDialog(HWND owner, App& app);
 

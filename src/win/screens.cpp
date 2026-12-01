@@ -1,6 +1,7 @@
 #include "app.h"
 
 #include <algorithm>
+#include <initializer_list>
 #include <string>
 
 #include "core/rules.h"
@@ -17,8 +18,28 @@ constexpr int kIdTotal = 333;      // 「合計 N」
 constexpr int kDlgMargin = 10;     // ダイアログのクライアント領域の余白
 constexpr int kDlgContentW = 480;  // 部品を置く幅
 constexpr int kDlgClientW = kDlgContentW + kDlgMargin * 2;
-constexpr int kDlgClientH = 448;
-constexpr int kStartY = 372;       // 「出撃」ボタンの上端（余白を除く）
+constexpr int kTabH = 32;          // 上部のタブ（OFFLINE / ONLINE）の高さ
+constexpr int kDlgClientH = 448 + kTabH;
+constexpr int kStartY = 372;       // 「出撃」ボタンの上端（部品の原点から）
+
+// タイトルのパネルとボタンの寸法
+constexpr int kTitlePanelPad = 18;
+constexpr int kTitleBtnW = 244;
+constexpr int kTitleBtnH = 46;
+constexpr int kTitleBtnGap = 10;
+constexpr COLORREF kTitlePanelColor = RGB(78, 98, 128);
+
+// 中央下の角丸パネルの矩形（クライアントの大きさから決めるので、どの大きさでも中央に収まる）
+RECT titlePanel(int w, int h) {
+    const int pw = kTitleBtnW + kTitlePanelPad * 2;
+    const int ph = kTitleBtnH * 3 + kTitleBtnGap * 2 + kTitlePanelPad * 2;
+    RECT r;
+    r.left = (w - pw) / 2;
+    r.right = r.left + pw;
+    r.bottom = h - 52;
+    r.top = r.bottom - ph;
+    return r;
+}
 
 HWND createChild(HWND parent, const wchar_t* cls, const wchar_t* text, DWORD style, int x, int y, int w, int h,
                  int id, HFONT font) {
@@ -49,13 +70,42 @@ void refreshAllocation(HWND dlg, const App& app) {
     }
     const StatusAllocation& a = app.setup.allocation;
     SetDlgItemTextW(dlg, kIdTotal, (L"合計 " + std::to_wstring(a.speed + a.defense + a.attack)).c_str());
-    EnableWindow(GetDlgItem(dlg, IDOK), isValidAllocation(a) ? TRUE : FALSE);
+    // ONLINE ページを見ている間は出撃できない
+    HWND tab = GetDlgItem(dlg, kIdSetupTab);
+    const bool offlinePage = !tab || TabCtrl_GetCurSel(tab) == 0;
+    EnableWindow(GetDlgItem(dlg, IDOK), (isValidAllocation(a) && offlinePage) ? TRUE : FALSE);
+}
+
+// タブの選択に合わせて部品を出し分ける。OFFLINE ページ = タブと出撃ボタン以外の部品、ONLINE ページ = 準備中の文だけ。
+void showSetupPage(HWND dlg, const App& app) {
+    HWND tab = GetDlgItem(dlg, kIdSetupTab);
+    const bool offline = !tab || TabCtrl_GetCurSel(tab) == 0;
+    for (HWND c = GetWindow(dlg, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT)) {
+        const int id = GetDlgCtrlID(c);
+        if (id == kIdSetupTab || id == IDOK) continue;
+        ShowWindow(c, (id == kIdOnlineText) != offline ? SW_SHOW : SW_HIDE);
+    }
+    refreshAllocation(dlg, app);
 }
 
 void createSetupControls(HWND dlg, App& app) {
     const int ox = kDlgMargin;
-    const int oy = kDlgMargin;
+    const int oy = kDlgMargin + kTabH;  // タブの下から部品を置く
     HFONT f = app.font;
+
+    HWND tab = createChild(dlg, WC_TABCONTROLW, L"", TCS_TABS | WS_TABSTOP | WS_GROUP, ox, kDlgMargin, kDlgContentW,
+                           kTabH - 4, kIdSetupTab, f);
+    if (tab) {
+        const wchar_t* tabNames[2] = {L"OFFLINE", L"ONLINE"};
+        for (int i = 0; i < 2; ++i) {
+            TCITEMW item = {};
+            item.mask = TCIF_TEXT;
+            item.pszText = const_cast<wchar_t*>(tabNames[i]);
+            SendMessageW(tab, TCM_INSERTITEMW, static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(&item));
+        }
+    }
+    createChild(dlg, L"STATIC", L"ONLINE 対戦は準備中です", SS_CENTER, ox, oy + 120, kDlgContentW, 40, kIdOnlineText,
+                app.midFont);
     const int sy = oy + 200;  // 枠「ステータス」の上端
 
     // 2 つの枠（先に作って、中の部品を上に重ねる）
@@ -115,7 +165,7 @@ void createSetupControls(HWND dlg, App& app) {
 
     createChild(dlg, L"BUTTON", L"出撃", BS_DEFPUSHBUTTON | WS_TABSTOP | WS_GROUP, ox, oy + kStartY, kDlgContentW, 56,
                 IDOK, app.midFont);
-    refreshAllocation(dlg, app);
+    showSetupPage(dlg, app);  // OFFLINE ページを表示（ONLINE の文は隠す）
 }
 
 // ラジオ・コンボ・リセットの通知。
@@ -177,6 +227,12 @@ INT_PTR CALLBACK setupDialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             SetTextColor(cdc, over ? RGB(220, 0, 0) : GetSysColor(COLOR_WINDOWTEXT));
             return reinterpret_cast<INT_PTR>(GetSysColorBrush(COLOR_BTNFACE));
         }
+        case WM_NOTIFY: {
+            const NMHDR* nh = reinterpret_cast<const NMHDR*>(lp);
+            if (app && nh && nh->idFrom == static_cast<UINT_PTR>(kIdSetupTab) && nh->code == TCN_SELCHANGE)
+                showSetupPage(dlg, *app);
+            return TRUE;
+        }
         case WM_HSCROLL:
             handleSetupScroll(dlg, *app, reinterpret_cast<HWND>(lp));
             return TRUE;
@@ -212,33 +268,150 @@ void destroyScreenControls(App& app) {
 }
 
 void createTitleControls(HWND hwnd, App& app) {
-    const int w = kGameScreenWidth;
-    const int h = kGameScreenHeight;
-    const int bw = 260;
-    const int bh = 48;
-    const int gap = 14;
-    int x = (w - bw) / 2;
-    int y = std::max(h / 6 + 110, 120);
-    const wchar_t* labels[3] = {L"OFFLINE", L"ONLINE", L"EXIT"};
-    const int ids[3] = {kIdOffline, kIdOnline, kIdExit};
+    app.hotButton = 0;
+    const RECT p = titlePanel(kGameScreenWidth, kGameScreenHeight);
+    const wchar_t* labels[3] = {L"START", L"LOAD", L"EXIT"};
+    const int ids[3] = {kIdStart, kIdLoad, kIdExit};
     for (int i = 0; i < 3; ++i) {
-        DWORD style = BS_PUSHBUTTON | WS_TABSTOP | (i == 0 ? WS_GROUP : 0);
-        makeChild(hwnd, app, L"BUTTON", labels[i], style, x, y + i * (bh + gap), bw, bh, ids[i], app.midFont);
+        DWORD style = BS_OWNERDRAW | WS_TABSTOP | (i == 0 ? WS_GROUP : 0);
+        makeChild(hwnd, app, L"BUTTON", labels[i], style, p.left + kTitlePanelPad,
+                  p.top + kTitlePanelPad + i * (kTitleBtnH + kTitleBtnGap), kTitleBtnW, kTitleBtnH, ids[i],
+                  app.midFont);
     }
 }
 
 void drawTitle(HDC dc, const App& app, int clientW, int clientH) {
-    HGDIOBJ old = SelectObject(dc, app.bigFont);
+    // 背景: 黒から濃紺への縦グラデーション
+    for (int y = 0; y < clientH; ++y) {
+        const int t = y * 255 / std::max(1, clientH - 1);
+        HBRUSH br = CreateSolidBrush(RGB(t * 6 / 255, t * 14 / 255, 8 + t * 52 / 255));
+        RECT row = {0, y, clientW, y + 1};
+        FillRect(dc, &row, br);
+        DeleteObject(br);
+    }
+    // 星: 固定シードの線形合同法で、毎回同じ位置・明るさ
+    unsigned int seed = 20240611u;
+    auto next = [&seed]() {
+        seed = seed * 1664525u + 1013904223u;
+        return seed >> 8;
+    };
+    HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(DC_BRUSH));
+    HGDIOBJ oldPen = SelectObject(dc, GetStockObject(NULL_PEN));
+    for (int i = 0; i < 170; ++i) {
+        const int x = static_cast<int>(next() % static_cast<unsigned>(std::max(1, clientW)));
+        const int y = static_cast<int>(next() % static_cast<unsigned>(std::max(1, clientH)));
+        const int b = 80 + static_cast<int>(next() % 176u);
+        const int size = b > 240 ? 3 : (b > 200 ? 2 : 1);
+        SetDCBrushColor(dc, RGB(b, b, std::min(255, b + 25)));
+        Rectangle(dc, x, y, x + size + 1, y + size + 1);  // NULL_PEN なので size 四方に塗られる
+    }
+    SelectObject(dc, oldPen);
+    SelectObject(dc, oldBrush);
+
+    // ロゴ: 2 行。同じ文字をずらして薄い青で重ね、最後に白で描く（発光）
+    HFONT logo1 = CreateFontW(52, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                              CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_ROMAN, L"Times New Roman");
+    HFONT logo2 = CreateFontW(88, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                              CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_ROMAN, L"Times New Roman");
     SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, RGB(20, 20, 40));
-    RECT r;
-    r.left = 0;
-    r.right = clientW;
-    r.top = clientH / 6;
-    r.bottom = r.top + 70;
-    const wchar_t title[] = L"The Day of Sagittarius";
-    DrawTextW(dc, title, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    SelectObject(dc, old);
+    struct Line {
+        const wchar_t* text;
+        HFONT font;
+        int top;
+        int height;
+    };
+    const int top = std::max(20, clientH / 8);
+    const Line lines[2] = {{L"THE DAY OF", logo1, top, 60}, {L"SAGITTARIUS", logo2, top + 62, 100}};
+    struct Glow {
+        int radius;
+        COLORREF color;
+    };
+    const Glow glows[3] = {{6, RGB(16, 32, 96)}, {4, RGB(36, 72, 160)}, {2, RGB(90, 150, 230)}};
+    const int dirs[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, -1}, {1, -1}, {-1, 1}};
+    for (const Line& ln : lines) {
+        HGDIOBJ oldFont = SelectObject(dc, ln.font);
+        for (const Glow& g : glows) {
+            SetTextColor(dc, g.color);
+            for (const auto& d : dirs) {
+                RECT r = {d[0] * g.radius, ln.top + d[1] * g.radius, clientW + d[0] * g.radius,
+                          ln.top + ln.height + d[1] * g.radius};
+                DrawTextW(dc, ln.text, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+            }
+        }
+        SetTextColor(dc, RGB(230, 244, 255));
+        RECT r = {0, ln.top, clientW, ln.top + ln.height};
+        DrawTextW(dc, ln.text, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+        SelectObject(dc, oldFont);
+    }
+    DeleteObject(logo1);
+    DeleteObject(logo2);
+
+    // 中央下の灰青の角丸パネル（ボタンはこの上に重なる）
+    const RECT p = titlePanel(clientW, clientH);
+    HPEN pen = CreatePen(PS_SOLID, 2, RGB(150, 172, 204));
+    HBRUSH brush = CreateSolidBrush(kTitlePanelColor);
+    oldPen = SelectObject(dc, pen);
+    oldBrush = SelectObject(dc, brush);
+    RoundRect(dc, p.left, p.top, p.right, p.bottom, 24, 24);
+    SelectObject(dc, oldPen);
+    SelectObject(dc, oldBrush);
+    DeleteObject(pen);
+    DeleteObject(brush);
+
+    // 注記
+    HGDIOBJ oldFont = SelectObject(dc, app.font);
+    SetTextColor(dc, RGB(130, 145, 175));
+    RECT note = {0, clientH - 40, clientW, clientH - 12};
+    DrawTextW(dc, L"ファンメイド・非公式の作品です", -1, &note, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    SelectObject(dc, oldFont);
+}
+
+void drawTitleButton(const DRAWITEMSTRUCT& di, const App& app) {
+    if (di.CtlType != ODT_BUTTON) return;
+    const bool hot = static_cast<int>(di.CtlID) == app.hotButton;
+    const bool down = (di.itemState & ODS_SELECTED) != 0;
+    COLORREF bg = kTitlePanelColor;
+    COLORREF fg = RGB(205, 220, 240);
+    if (hot) {
+        bg = RGB(118, 140, 176);
+        fg = RGB(255, 255, 255);
+    }
+    if (down) bg = RGB(58, 74, 100);
+    HBRUSH br = CreateSolidBrush(bg);
+    FillRect(di.hDC, &di.rcItem, br);
+    DeleteObject(br);
+    wchar_t text[32] = {};
+    GetWindowTextW(di.hwndItem, text, 32);
+    HGDIOBJ oldFont = SelectObject(di.hDC, app.midFont);
+    SetBkMode(di.hDC, TRANSPARENT);
+    SetTextColor(di.hDC, fg);
+    RECT r = di.rcItem;
+    DrawTextW(di.hDC, text, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    SelectObject(di.hDC, oldFont);
+    if ((di.itemState & ODS_FOCUS) != 0) {
+        RECT f = di.rcItem;
+        InflateRect(&f, -3, -3);
+        DrawFocusRect(di.hDC, &f);
+    }
+}
+
+void updateTitleHover(HWND hwnd, App& app) {
+    int hot = 0;
+    POINT pt;
+    if (GetCursorPos(&pt)) {
+        HWND h = WindowFromPoint(pt);
+        if (h && GetParent(h) == hwnd) {
+            const int id = GetDlgCtrlID(h);
+            if (id == kIdStart || id == kIdLoad || id == kIdExit) hot = id;
+        }
+    }
+    if (hot == app.hotButton) return;
+    const int old = app.hotButton;
+    app.hotButton = hot;
+    for (int id : {old, hot}) {
+        HWND b = id ? GetDlgItem(hwnd, id) : nullptr;
+        if (b) InvalidateRect(b, nullptr, FALSE);
+    }
 }
 
 bool showSetupDialog(HWND owner, App& app) {
