@@ -26,6 +26,22 @@ constexpr int kActionCount = 16;
 // 設定画面に出す日本語名（UTF-8）。
 const char* actionLabel(Action a);
 
+// 時代フィルター（開発タブで調整）。強さは 0..100。
+struct FilterSettings {
+    bool title;      // タイトル画面にかける
+    bool battle;     // 戦闘画面にかける
+    int blur;        // 横ぼかし
+    int shift;       // 色ずれ
+    int block;       // ブロック劣化
+    int grain;       // ざらつき・色の段差
+    int dirt;        // 汚れ（シミ・ほこり）
+    int scan;        // 走査線
+    int vignette;    // 四隅の暗がり
+    int highlight;   // ハイライト（タイトルのみ）
+};
+
+FilterSettings defaultFilterSettings();
+
 struct Settings {
     int keys[kActionCount];  // Windows の仮想キーコード
     int masterVolume;        // 0..10
@@ -34,6 +50,7 @@ struct Settings {
     std::string fleetName;  // UTF-8
     bool fullscreen;        // true ならフルスクリーンで起動
     int missileInterval;    // ミサイルの攻撃間隔（10 分の 1 秒単位、5..100）
+    FilterSettings filter;
 };
 
 Settings defaultSettings();

@@ -65,6 +65,16 @@ bool parseInt(const std::string& s, int& out) {
     return true;
 }
 
+const int kFilterItemCount = 8;
+const char* const kFilterItemNames[kFilterItemCount] = {"blur", "shift", "block", "grain",
+                                                        "dirt", "scan", "vignette", "highlight"};
+
+int& filterItem(FilterSettings& f, int i) {
+    int* p[kFilterItemCount] = {&f.blur, &f.shift, &f.block, &f.grain, &f.dirt, &f.scan, &f.vignette, &f.highlight};
+    return *p[i];
+}
+int filterItem(const FilterSettings& f, int i) { return filterItem(const_cast<FilterSettings&>(f), i); }
+
 bool keysUnique(const Settings& s) {
     for (int i = 0; i < kActionCount; ++i)
         for (int j = i + 1; j < kActionCount; ++j)
@@ -96,6 +106,14 @@ const char* actionLabel(Action a) {
     return "";
 }
 
+FilterSettings defaultFilterSettings() {
+    FilterSettings f;
+    f.title = true;
+    f.battle = true;
+    f.blur = f.shift = f.block = f.grain = f.dirt = f.scan = f.vignette = f.highlight = 90;
+    return f;
+}
+
 Settings defaultSettings() {
     Settings s;
     const int k[kActionCount] = {0x57, 0x53, 0x41, 0x44, 0x31, 0x32, 0x33, 0x34,
@@ -107,6 +125,7 @@ Settings defaultSettings() {
     s.fleetName = kDefaultFleetName;
     s.fullscreen = false;
     s.missileInterval = kDefaultMissileInterval;
+    s.filter = defaultFilterSettings();
     return s;
 }
 
@@ -169,6 +188,11 @@ std::string serializeSettings(const Settings& s) {
     t += "fleetName=" + clampFleetName(s.fleetName) + "\n";
     t += std::string("display.fullscreen=") + (s.fullscreen ? "1" : "0") + "\n";
     t += "combat.missileInterval=" + std::to_string(clampInt(s.missileInterval, kMinMissileInterval, kMaxMissileInterval)) + "\n";
+    const FilterSettings& f = s.filter;
+    t += std::string("filter.title=") + (f.title ? "1" : "0") + "\n";
+    t += std::string("filter.battle=") + (f.battle ? "1" : "0") + "\n";
+    for (int i = 0; i < kFilterItemCount; ++i)
+        t += std::string("filter.") + kFilterItemNames[i] + "=" + std::to_string(clampInt(filterItem(f, i), 0, 100)) + "\n";
     return t;
 }
 
@@ -209,6 +233,16 @@ Settings parseSettings(const std::string& text) {
             if (value == "1") r.fullscreen = true;
         } else if (name == "combat.missileInterval") {
             if (parseInt(value, v)) r.missileInterval = clampInt(v, kMinMissileInterval, kMaxMissileInterval);
+        } else if (name == "filter.title") {
+            if (value == "0") r.filter.title = false;
+            if (value == "1") r.filter.title = true;
+        } else if (name == "filter.battle") {
+            if (value == "0") r.filter.battle = false;
+            if (value == "1") r.filter.battle = true;
+        } else if (name.compare(0, 7, "filter.") == 0) {
+            std::string item = name.substr(7);
+            for (int i = 0; i < kFilterItemCount; ++i)
+                if (item == kFilterItemNames[i] && parseInt(value, v)) filterItem(r.filter, i) = clampInt(v, 0, 100);
         } else if (name == "fleetName") {
             r.fleetName = clampFleetName(value);
         }

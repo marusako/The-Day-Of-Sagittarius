@@ -1,4 +1,5 @@
 #include "app.h"
+#include "filter.h"
 
 #include <windowsx.h>
 
@@ -719,6 +720,8 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
         case kMenuSettings:
             showSettingsDialog(hwnd, app.settings);
             setBgmVolume(effectiveVolumePercent(app.settings.masterVolume, app.settings.bgmVolume));
+            // フィルターの設定が変わっていても映るように、タイトルのボタンごと描き直す
+            RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
             return;
         case kMenuDisplay:
             windowSettings(hwnd, app);
@@ -754,10 +757,32 @@ void onPaint(HWND hwnd, App& app) {
     const int h = kGameScreenHeight;
     // 同じ大きさのバッファに描いて、まとめて転送する。
     HDC mem = CreateCompatibleDC(dc);
-    HBITMAP bmp = CreateCompatibleBitmap(dc, w, h);
+    // 戦闘画面は、画素を直接処理できる DIB セクションに描く（毎フレーム作り直さず使い回す）。
+    static HBITMAP battleBmp = nullptr;
+    static void* battleBits = nullptr;
+    static int battleW = 0, battleH = 0;
+    HBITMAP bmp = nullptr;
+    bool ownBmp = true;
+    if (app.screen == Screen::Battle) {
+        if (!battleBmp || battleW != w || battleH != h) {
+            if (battleBmp) DeleteObject(battleBmp);
+            battleBmp = createDibSection32(dc, w, h, &battleBits);
+            battleW = w;
+            battleH = h;
+        }
+        if (battleBmp) {
+            bmp = battleBmp;
+            ownBmp = false;
+        }
+    }
+    if (!bmp) bmp = CreateCompatibleBitmap(dc, w, h);
     HGDIOBJ oldBmp = SelectObject(mem, bmp);
     if (app.screen == Screen::Battle) {
         renderBattle(mem, app, computeLayout(w, h), w, h);
+        if (!ownBmp && app.settings.filter.battle) {
+            GdiFlush();  // GDI の描画を終わらせてから、画素を直接処理する
+            applyBattleFilter(static_cast<unsigned int*>(battleBits), w, h, app.settings.filter);
+        }
     } else {
         RECT all = {0, 0, w, h};
         FillRect(mem, &all, GetSysColorBrush(COLOR_BTNFACE));
@@ -765,7 +790,7 @@ void onPaint(HWND hwnd, App& app) {
     }
     BitBlt(dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
     SelectObject(mem, oldBmp);
-    DeleteObject(bmp);
+    if (ownBmp) DeleteObject(bmp);
     DeleteDC(mem);
     EndPaint(hwnd, &ps);
 }

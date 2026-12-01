@@ -9,6 +9,7 @@
 
 #include "core/rules.h"
 #include "dialog_template.h"
+#include "filter.h"
 
 namespace tdos {
 namespace win {
@@ -28,7 +29,6 @@ constexpr int kStartY = 372;       // 「出撃」ボタンの上端（部品の
 // タイトルの四角とボタンの位置（原作の写真から測った割合。画面の左右中央にそろえる）
 constexpr int kTitleBtnH = 38;
 constexpr COLORREF kTitlePanelColor = RGB(86, 106, 144);
-constexpr double kTitleFilterAmount = 0.9;  // 時代フィルターの強さ（Artifact で決めた値）
 
 // 中央の灰青の四角。幅は画面の 14.5%、上端は 61%、高さは 24.5%。
 RECT titlePanel(int w, int h) {
@@ -371,8 +371,8 @@ void fillTextShape(HDC dc, const wchar_t* text, int x, int baseline, int y0, int
 }
 
 // 発光する文字: 同じ文字をずらして濃い青から順に重ね、淡い青白で描き、上端に照り返しを足す。
-// cy は文字の縦中心（em の真ん中）、align は TA_LEFT か TA_CENTER。
-void drawGlowText(HDC dc, const wchar_t* text, int emPx, int x, int cy, UINT align, int spacing, int clientW) {
+// cy は文字の縦中心（em の真ん中）、align は TA_LEFT か TA_CENTER。hk はハイライトの強さ（1.0 が強さ 90）。
+void drawGlowText(HDC dc, const wchar_t* text, int emPx, int x, int cy, UINT align, int spacing, int clientW, double hk) {
     HFONT font = titleFont(emPx);
     HGDIOBJ oldFont = SelectObject(dc, font);
     SetTextAlign(dc, align | TA_BASELINE);
@@ -396,7 +396,7 @@ void drawGlowText(HDC dc, const wchar_t* text, int emPx, int x, int cy, UINT ali
     TextOutW(dc, x, baseline, text, static_cast<int>(len));
     // 上端の照り返し（cy-30 で最も強く、cy+4 で消える）
     fillTextShape(dc, text, x, baseline - 1, cy - 30, cy + 4, 0, clientW, [&](int y) {
-        const double alpha = 0.55 * (1.0 - static_cast<double>(y - (cy - 30)) / 34.0);
+        const double alpha = 0.55 * hk * (1.0 - static_cast<double>(y - (cy - 30)) / 34.0);
         return lerpColor(fill, RGB(255, 255, 255), alpha);
     });
     SetTextCharacterExtra(dc, 0);
@@ -452,9 +452,10 @@ void drawTitleScene(HDC dc, const App& app, int clientW, int clientH, int hotId)
     SelectObject(dc, oldBrush);
 
     SetBkMode(dc, TRANSPARENT);
+    const double hk = app.settings.filter.highlight / 90.0;  // ハイライトの強さ（1.0 が既定の強さ 90）
     // ロゴ: 「THE DAY OF」は左上、「SAGITTARIUS」は左右中央
-    drawGlowText(dc, L"THE DAY OF", 40, clientW * 13 / 100, clientH * 235 / 1000, TA_LEFT, 1, clientW);
-    drawGlowText(dc, L"SAGITTARIUS", 70, clientW / 2, clientH * 325 / 1000, TA_CENTER, 2, clientW);
+    drawGlowText(dc, L"THE DAY OF", 40, clientW * 13 / 100, clientH * 235 / 1000, TA_LEFT, 1, clientW, hk);
+    drawGlowText(dc, L"SAGITTARIUS", 70, clientW / 2, clientH * 325 / 1000, TA_CENTER, 2, clientW, hk);
 
     // III: 金色。影を右下にずらし、上から下へ明るい金→暗い金のグラデーション
     {
@@ -467,7 +468,7 @@ void drawTitleScene(HDC dc, const App& app, int clientW, int clientH, int hotId)
         TextOutW(dc, clientW / 2 + 2, baseline + 2, L"III", 3);
         fillTextShape(dc, L"III", clientW / 2, baseline, iy - 34, iy + 34, 0, clientW, [&](int y) {
             const double t = static_cast<double>(y - (iy - 34)) / 68.0;
-            return t < 0.5 ? lerpColor(RGB(255, 240, 184), RGB(217, 168, 78), t * 2.0)
+            return t < 0.5 ? lerpColor(lerpColor(RGB(217, 168, 78), RGB(255, 240, 184), hk), RGB(217, 168, 78), t * 2.0)
                            : lerpColor(RGB(217, 168, 78), RGB(168, 116, 42), (t - 0.5) * 2.0);
         });
         SelectObject(dc, oldFont);
@@ -491,10 +492,10 @@ void drawTitleScene(HDC dc, const App& app, int clientW, int clientH, int hotId)
         SaveDC(dc);
         SelectClipRgn(dc, rg);
         for (int y = p.top; y < p.top + hh; ++y)
-            fillRow(dc, p.left, p.right, y, lerpColor(kTitlePanelColor, RGB(255, 255, 255), 0.22 * (1.0 - static_cast<double>(y - p.top) / hh)));
+            fillRow(dc, p.left, p.right, y, lerpColor(kTitlePanelColor, RGB(255, 255, 255), 0.22 * hk * (1.0 - static_cast<double>(y - p.top) / hh)));
         RestoreDC(dc, -1);
         DeleteObject(rg);
-        fillRow(dc, p.left + 8, p.right - 8, p.top + 1, lerpColor(kTitlePanelColor, RGB(255, 255, 255), 0.35));
+        fillRow(dc, p.left + 8, p.right - 8, p.top + 1, lerpColor(kTitlePanelColor, RGB(255, 255, 255), 0.35 * hk));
     }
 
     // START / LOAD / EXIT: 各ボタンの矩形の左右中央。文字の高さ（大文字）が矩形の縦中央に来るようにする。
@@ -534,141 +535,32 @@ void drawTitleScene(HDC dc, const App& app, int clientW, int clientH, int hotId)
     SelectObject(dc, oldFont);
 }
 
-double hash01(int x, int y) {
-    unsigned int h = static_cast<unsigned int>(x) * 374761393u + static_cast<unsigned int>(y) * 668265263u;
-    h = (h ^ (h >> 13)) * 1274126177u;
-    h ^= h >> 16;
-    return (h & 0xFFFFFFu) / 16777216.0;
-}
-
-int clamp255(double v) { return v < 0 ? 0 : (v > 255 ? 255 : static_cast<int>(v + 0.5)); }
-
-// 平成初期のディスプレイをカメラで撮ったような質感。px は 0x00RRGGBB の W×H、a は強さ（0〜1）。
-void applyTitleFilter(unsigned int* px, int W, int H, double a) {
-    auto ch = [](unsigned int v, int c) { return static_cast<int>((v >> (16 - 8 * c)) & 255u); };
-    auto pack = [](int r, int g, int b) {
-        return (static_cast<unsigned int>(r) << 16) | (static_cast<unsigned int>(g) << 8) | static_cast<unsigned int>(b);
-    };
-    const size_t n = static_cast<size_t>(W) * H;
-    std::vector<unsigned int> tmp(px, px + n);
-    // 横方向のぼかし
-    const double wx = 0.35 * a;
-    for (int y = 1; y < H - 1; ++y)
-        for (int x = 1; x < W - 1; ++x) {
-            const size_t i = static_cast<size_t>(y) * W + x;
-            int c[3];
-            for (int k = 0; k < 3; ++k) c[k] = clamp255(ch(tmp[i], k) * (1 - 2 * wx) + (ch(tmp[i - 1], k) + ch(tmp[i + 1], k)) * wx);
-            px[i] = pack(c[0], c[1], c[2]);
-        }
-    // 赤を右へ、青を左へずらす
-    tmp.assign(px, px + n);
-    const int sh = static_cast<int>(1 + a * 1.5 + 0.5);
-    for (int y = 0; y < H; ++y)
-        for (int x = sh; x < W - sh; ++x) {
-            const size_t i = static_cast<size_t>(y) * W + x;
-            px[i] = pack(ch(tmp[i - sh], 0), ch(tmp[i], 1), ch(tmp[i + sh], 2));
-        }
-    // 8×8 のブロック状の劣化
-    const double bk = 0.18 * a;
-    for (int by = 0; by + 8 <= H; by += 8)
-        for (int bx = 0; bx + 8 <= W; bx += 8) {
-            double s[3] = {0, 0, 0};
-            for (int y = 0; y < 8; ++y)
-                for (int x = 0; x < 8; ++x)
-                    for (int k = 0; k < 3; ++k) s[k] += ch(px[static_cast<size_t>(by + y) * W + bx + x], k);
-            for (int y = 0; y < 8; ++y)
-                for (int x = 0; x < 8; ++x) {
-                    unsigned int& v = px[static_cast<size_t>(by + y) * W + bx + x];
-                    int c[3];
-                    for (int k = 0; k < 3; ++k) c[k] = clamp255(ch(v, k) * (1 - bk) + s[k] / 64.0 * bk);
-                    v = pack(c[0], c[1], c[2]);
-                }
-        }
-    // ざらつきと色の段差
-    const int q = std::max(2, static_cast<int>(256.0 / (8 + (1 - a) * 56) + 0.5));
-    for (int y = 0; y < H; ++y)
-        for (int x = 0; x < W; ++x) {
-            unsigned int& v = px[static_cast<size_t>(y) * W + x];
-            const double nz = (hash01(x, y) - 0.5) * 30 * a;
-            int c[3] = {clamp255(ch(v, 0) + nz), clamp255(ch(v, 1) + nz), clamp255(ch(v, 2) + nz * 0.9)};
-            for (int k = 0; k < 3; ++k) c[k] = clamp255(static_cast<int>(c[k] / static_cast<double>(q) + 0.5) * q);
-            v = pack(c[0], c[1], c[2]);
-        }
-    // 汚れ: 茶色のシミとほこり
-    unsigned int seed = 9u;
-    auto rnd = [&seed]() {
-        seed = seed * 1664525u + 1013904223u;
-        return (seed >> 8) / 16777216.0;
-    };
-    auto blend = [&](int x, int y, int r, int g, int b, double al) {
-        if (x < 0 || y < 0 || x >= W || y >= H) return;
-        unsigned int& v = px[static_cast<size_t>(y) * W + x];
-        v = pack(clamp255(ch(v, 0) * (1 - al) + r * al), clamp255(ch(v, 1) * (1 - al) + g * al),
-                 clamp255(ch(v, 2) * (1 - al) + b * al));
-    };
-    for (int k = 0; k < 5; ++k) {
-        const double cx = rnd() * W, cy = rnd() * H, rad = 50 + rnd() * 100;
-        for (int y = static_cast<int>(cy - rad); y <= static_cast<int>(cy + rad); ++y)
-            for (int x = static_cast<int>(cx - rad); x <= static_cast<int>(cx + rad); ++x) {
-                const double d = std::sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
-                if (d < rad) blend(x, y, 120, 90, 50, 0.18 * a * (1 - d / rad));
-            }
-    }
-    const int dust = static_cast<int>(120 * a + 0.5);
-    for (int k = 0; k < dust; ++k) {
-        const bool light = rnd() < 0.6;
-        const int x0 = static_cast<int>(rnd() * W), y0 = static_cast<int>(rnd() * H);
-        const double s = 1 + rnd() * 2;
-        const int sw = std::max(1, static_cast<int>(s)), shh = std::max(1, static_cast<int>(s * (0.5 + rnd())));
-        for (int y = 0; y < shh; ++y)
-            for (int x = 0; x < sw; ++x)
-                if (light) blend(x0 + x, y0 + y, 235, 235, 225, 0.6);
-                else blend(x0 + x, y0 + y, 5, 5, 5, 0.6);
-    }
-    // 走査線と四隅の暗がり
-    for (int y = 0; y < H; ++y)
-        for (int x = 0; x < W; ++x) {
-            double dark = 0;
-            if (y % 3 == 0) dark = 0.10 * a;
-            const double d = std::sqrt((x - W / 2.0) * (x - W / 2.0) + (y - H / 2.0) * (y - H / 2.0));
-            const double t = std::max(0.0, std::min(1.0, (d - 0.38 * H) / (0.52 * H)));
-            dark = 1 - (1 - dark) * (1 - 0.6 * a * t);
-            if (dark <= 0) continue;
-            unsigned int& v = px[static_cast<size_t>(y) * W + x];
-            v = pack(clamp255(ch(v, 0) * (1 - dark)), clamp255(ch(v, 1) * (1 - dark)), clamp255(ch(v, 2) * (1 - dark)));
-        }
-}
-
 // フィルターをかけ終えた絵を、光るボタンごとに（なし・START・LOAD・EXIT）1 枚ずつ作って使い回す。
 HBITMAP titleVariant(HDC ref, const App& app, int w, int h) {
     static HBITMAP cache[4] = {};
     static int cw = 0, chh = 0;
-    if (cw != w || chh != h) {
+    static FilterSettings cachedFilter = defaultFilterSettings();
+    const FilterSettings& fs = app.settings.filter;
+    if (cw != w || chh != h || !filterEqual(cachedFilter, fs)) {
         for (HBITMAP& b : cache) {
             if (b) DeleteObject(b);
             b = nullptr;
         }
         cw = w;
         chh = h;
+        cachedFilter = fs;
     }
     const int hot = app.hotButton;
     const int idx = hot == kIdStart ? 1 : (hot == kIdLoad ? 2 : (hot == kIdExit ? 3 : 0));
     if (cache[idx]) return cache[idx];
-    BITMAPINFO bi = {};
-    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bi.bmiHeader.biWidth = w;
-    bi.bmiHeader.biHeight = -h;
-    bi.bmiHeader.biPlanes = 1;
-    bi.bmiHeader.biBitCount = 32;
-    bi.bmiHeader.biCompression = BI_RGB;
     void* bits = nullptr;
-    HBITMAP bmp = CreateDIBSection(ref, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-    if (!bmp || !bits) return nullptr;
+    HBITMAP bmp = createDibSection32(ref, w, h, &bits);
+    if (!bmp) return nullptr;
     HDC mem = CreateCompatibleDC(ref);
     HGDIOBJ old = SelectObject(mem, bmp);
     drawTitleScene(mem, app, w, h, hot);
     GdiFlush();
-    applyTitleFilter(static_cast<unsigned int*>(bits), w, h, kTitleFilterAmount);
+    if (fs.title) applyTitleFilter(static_cast<unsigned int*>(bits), w, h, fs);
     SelectObject(mem, old);
     DeleteDC(mem);
     cache[idx] = bmp;

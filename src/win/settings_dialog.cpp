@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "core/version.h"
+#include "filter.h"
 #include "updater.h"
 
 namespace tdos {
@@ -19,7 +20,16 @@ constexpr int kIdVolume0 = 420;  // 420..422 が マスター / BGM / SE
 constexpr int kIdName = 430;
 constexpr int kIdUpdate = 431;
 constexpr int kIdInterval = 432;
+#ifdef TDOS_DEV_FEATURES
+constexpr int kIdFilterTitle = 440;
+constexpr int kIdFilterBattle = 441;
+constexpr int kIdFilterTrack0 = 450;  // 450..457 が ぼかし / 色ずれ / ブロック劣化 / ざらつき / 汚れ / 走査線 / 四隅 / ハイライト
+constexpr int kIdFilterReset = 460;
+constexpr int kFilterItems = 8;
+constexpr int kPageCount = 5;  // 5 つ目の「開発」は開発版のビルドだけ
+#else
 constexpr int kPageCount = 4;
+#endif
 
 struct DlgState {
     Settings* target = nullptr;
@@ -36,6 +46,13 @@ struct DlgState {
     HWND intervalLabel = nullptr;
     HWND mouseNote = nullptr;  // キー配置ページの灰色の説明行
     std::vector<HWND> pages[kPageCount];
+#ifdef TDOS_DEV_FEATURES
+    FilterSettings savedFilter;  // 最後に保存した（開いたときの）フィルター設定。キャンセルで戻す
+    HWND filterTitle = nullptr;
+    HWND filterBattle = nullptr;
+    HWND filterTrack[kFilterItems] = {};
+    HWND filterValue[kFilterItems] = {};
+#endif
 };
 
 // ---- キー入力の受付（「変更」を押したあと、次に押したキーを取る小さなウィンドウ） ----
@@ -238,12 +255,53 @@ void changeSelectedKey(HWND dlg, DlgState& st) {
     SendMessageW(st.list, LB_SETCURSEL, static_cast<WPARAM>(sel), 0);
 }
 
+#ifdef TDOS_DEV_FEATURES
+int& filterRef(FilterSettings& f, int i) {
+    switch (i) {
+        case 0: return f.blur;
+        case 1: return f.shift;
+        case 2: return f.block;
+        case 3: return f.grain;
+        case 4: return f.dirt;
+        case 5: return f.scan;
+        case 6: return f.vignette;
+        default: return f.highlight;
+    }
+}
+
+void refreshFilter(DlgState& st) {
+    SendMessageW(st.filterTitle, BM_SETCHECK, st.work.filter.title ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st.filterBattle, BM_SETCHECK, st.work.filter.battle ? BST_CHECKED : BST_UNCHECKED, 0);
+    for (int i = 0; i < kFilterItems; ++i) {
+        const int v = filterRef(st.work.filter, i);
+        if (static_cast<int>(SendMessageW(st.filterTrack[i], TBM_GETPOS, 0, 0)) != v)
+            SendMessageW(st.filterTrack[i], TBM_SETPOS, TRUE, v);
+        SetWindowTextW(st.filterValue[i], std::to_wstring(v).c_str());
+    }
+}
+
+// 本体の画面（タイトル・戦闘）を描き直させる。
+void redrawOwner(HWND dlg) {
+    HWND owner = GetWindow(dlg, GW_OWNER);
+    if (owner) RedrawWindow(owner, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+}
+
+// 変更を画面にすぐ反映する（保存は OK / 適用のとき）。
+void pushFilter(HWND dlg, DlgState& st) {
+    st.target->filter = st.work.filter;
+    redrawOwner(dlg);
+}
+#endif
+
 void applySettings(HWND dlg, DlgState& st) {
     wchar_t buf[128] = {};
     GetWindowTextW(st.nameEdit, buf, 128);
     st.work.fleetName = clampFleetName(narrow(buf));
     SetWindowTextW(st.nameEdit, widen(st.work.fleetName).c_str());
     *st.target = st.work;
+#ifdef TDOS_DEV_FEATURES
+    st.savedFilter = st.work.filter;
+#endif
     if (!saveSettings(*st.target)) {
         MessageBoxW(dlg, L"設定ファイルを保存できませんでした。", L"設定", MB_OK | MB_ICONWARNING);
     }
@@ -265,7 +323,12 @@ void buildDialog(HWND dlg, DlgState& st) {
     tabRect.bottom = ch - 52;
     st.tab = mk(dlg, st, -1, WC_TABCONTROLW, L"", WS_TABSTOP | WS_CLIPSIBLINGS, tabRect.left, tabRect.top,
                 tabRect.right - tabRect.left, tabRect.bottom - tabRect.top, kIdTab);
-    const wchar_t* tabNames[kPageCount] = {L"キー配置", L"音量", L"その他", L"クレジット"};
+    const wchar_t* tabNames[kPageCount] = {L"キー配置", L"音量", L"その他", L"クレジット"
+#ifdef TDOS_DEV_FEATURES
+                                           ,
+                                           L"開発"
+#endif
+    };
     for (int i = 0; i < kPageCount; ++i) {
         TCITEMW item = {};
         item.mask = TCIF_TEXT;
@@ -334,6 +397,29 @@ void buildDialog(HWND dlg, DlgState& st) {
        L"原作の権利者・関係者とは一切関係ありません。",
        SS_LEFT, px + 10, py + 20, pw - 20, ph - 30, 0);
 
+#ifdef TDOS_DEV_FEATURES
+    // ページ 4: 開発（時代フィルターの調整）
+    st.filterTitle = mk(dlg, st, 4, L"BUTTON", L"タイトル画面にかける", BS_AUTOCHECKBOX | WS_TABSTOP, px + 10, py + 8,
+                        200, 22, kIdFilterTitle);
+    st.filterBattle = mk(dlg, st, 4, L"BUTTON", L"戦闘画面にかける", BS_AUTOCHECKBOX | WS_TABSTOP, px + 220, py + 8,
+                         200, 22, kIdFilterBattle);
+    const wchar_t* filterNames[kFilterItems] = {L"ぼかし",       L"色ずれ",
+                                                L"ブロック劣化", L"ざらつき・色の段差",
+                                                L"汚れ（シミ・ほこり）", L"走査線",
+                                                L"四隅の暗がり", L"ハイライト（タイトルのみ）"};
+    for (int i = 0; i < kFilterItems; ++i) {
+        const int y = py + 38 + i * 26;
+        mk(dlg, st, 4, L"STATIC", filterNames[i], SS_LEFT, px + 10, y + 4, 190, 20, 0);
+        st.filterTrack[i] = mk(dlg, st, 4, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, px + 205, y,
+                               pw - 205 - 50, 24, kIdFilterTrack0 + i);
+        SendMessageW(st.filterTrack[i], TBM_SETRANGE, TRUE, MAKELONG(0, 100));
+        SendMessageW(st.filterTrack[i], TBM_SETPAGESIZE, 0, 10);
+        st.filterValue[i] = mk(dlg, st, 4, L"STATIC", L"", SS_LEFT, px + pw - 42, y + 4, 36, 20, 0);
+    }
+    mk(dlg, st, 4, L"BUTTON", L"初期値に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + ph - 34, 120, 26,
+       kIdFilterReset);
+#endif
+
     // 下のボタン
     const int by = ch - 38;
     mk(dlg, st, -1, L"BUTTON", L"適用", BS_PUSHBUTTON | WS_TABSTOP, cw - 8 - 90, by, 90, 28, kIdApply);
@@ -345,6 +431,9 @@ void buildDialog(HWND dlg, DlgState& st) {
     refreshKeyList(st);
     refreshVolume(st);
     refreshInterval(st);
+#ifdef TDOS_DEV_FEATURES
+    refreshFilter(st);
+#endif
     const int tab = std::max(0, std::min(kPageCount - 1, st.initialTab));
     TabCtrl_SetCurSel(st.tab, tab);
     showPage(st, tab);
@@ -380,6 +469,16 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                 st->work.missileInterval = std::max(1, std::min(20, pos)) * 5;
                 refreshInterval(*st);
             }
+#ifdef TDOS_DEV_FEATURES
+            for (int i = 0; i < kFilterItems; ++i) {
+                if (src == st->filterTrack[i]) {
+                    int pos = static_cast<int>(SendMessageW(src, TBM_GETPOS, 0, 0));
+                    filterRef(st->work.filter, i) = std::max(0, std::min(100, pos));
+                    refreshFilter(*st);
+                    pushFilter(dlg, *st);
+                }
+            }
+#endif
             for (int i = 0; i < 3; ++i) {
                 if (src == st->trackbar[i]) {
                     int pos = static_cast<int>(SendMessageW(src, TBM_GETPOS, 0, 0));
@@ -397,9 +496,25 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                 applySettings(dlg, *st);
                 EndDialog(dlg, IDOK);
             } else if (id == IDCANCEL) {
+#ifdef TDOS_DEV_FEATURES
+                if (!filterEqual(st->target->filter, st->savedFilter)) {
+                    st->target->filter = st->savedFilter;  // 試しに反映していた分を戻す
+                    redrawOwner(dlg);
+                }
+#endif
                 EndDialog(dlg, IDCANCEL);
             } else if (id == kIdApply) {
                 applySettings(dlg, *st);
+#ifdef TDOS_DEV_FEATURES
+            } else if (id == kIdFilterTitle || id == kIdFilterBattle) {
+                const bool on = SendMessageW(reinterpret_cast<HWND>(lp), BM_GETCHECK, 0, 0) == BST_CHECKED;
+                (id == kIdFilterTitle ? st->work.filter.title : st->work.filter.battle) = on;
+                pushFilter(dlg, *st);
+            } else if (id == kIdFilterReset) {
+                st->work.filter = defaultFilterSettings();
+                refreshFilter(*st);
+                pushFilter(dlg, *st);
+#endif
             } else if (id == kIdUpdate) {
                 HWND mainWnd = GetWindow(dlg, GW_OWNER);
                 if (manualUpdateCheck(dlg, mainWnd ? mainWnd : dlg)) EndDialog(dlg, IDCANCEL);  // 再起動する
@@ -459,6 +574,9 @@ bool showSettingsDialog(HWND owner, Settings& settings, int initialTab) {
     st.initialTab = initialTab;
     st.target = &settings;
     st.work = settings;
+#ifdef TDOS_DEV_FEATURES
+    st.savedFilter = settings.filter;
+#endif
     std::vector<DWORD> tmpl = makeTemplate();
     INT_PTR r = DialogBoxIndirectParamW(GetModuleHandleW(nullptr), reinterpret_cast<const DLGTEMPLATE*>(tmpl.data()),
                                         owner, settingsProc, reinterpret_cast<LPARAM>(&st));
