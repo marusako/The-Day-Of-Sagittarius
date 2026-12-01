@@ -31,7 +31,8 @@ bool fleetEq(const Fleet& a, const Fleet& b) {
 
 bool missileEq(const Missile& a, const Missile& b) {
     return a.team == b.team && a.pos.x == b.pos.x && a.pos.y == b.pos.y &&
-           a.targetFleetId == b.targetFleetId && a.alive == b.alive;
+           a.targetFleetId == b.targetFleetId && a.alive == b.alive && a.heading == b.heading &&
+           a.lost == b.lost && a.travelled == b.travelled;
 }
 
 bool shellEq(const Shell& a, const Shell& b) {
@@ -188,9 +189,9 @@ Battle makeSquadrons() {
     CHECK(b.splitSquadron(0, 2));
     CHECK(b.splitSquadron(1, 1));
     CHECK(!b.setSpeed(2, 1));
-    CHECK(b.setDestination(3, Vec2{1234.5, 2222.25}));
+    CHECK(b.setDestination(3, Vec2{1734.5, 2422.25}));
     runSeconds(b, 2.0);
-    CHECK(b.setDestination(0, Vec2{900.0, 3000.0}));  // 移動途中（hasDest）で止める
+    CHECK(b.setDestination(0, Vec2{1400.0, 4800.0}));  // 移動途中（hasDest）で止める
     b.tick();
     return b;
 }
@@ -232,13 +233,13 @@ Battle makeCheat() {
     BattleConfig c = fastConfig();
     c.enemyCheat = true;
     Battle b(c);
-    CHECK(b.setDestination(0, Vec2{700.0, 2000.0}));
+    CHECK(b.setDestination(0, Vec2{1200.0, 2200.0}));
     runSeconds(b, 3.0);
     return b;
 }
 Battle make5v5() {
     Battle b(makeConfig(5, StatusAllocation{30, 30, 40}, StatusAllocation{50, 20, 30}));
-    for (int i = 0; i < 5; ++i) CHECK(b.setDestination(i, Vec2{500.0 + 300.0 * i, 1500.0}));
+    for (int i = 0; i < 5; ++i) CHECK(b.setDestination(i, Vec2{500.0 + 300.0 * i, 1700.0}));
     CHECK(b.setSpeed(2, 2));
     runSeconds(b, 5.0);
     CHECK(b.splitSquadron(0, 1));
@@ -604,7 +605,7 @@ TEST(save_parse_rejects_wrong_first_line) {
     expectParseFails("先頭行が空", restAfterFirstLine(f.text));
     expectParseFails("先頭行を削った", restAfterFirstLine(f.text).substr(1));
     expectParseFails("設定ファイルの内容", "format=2\nvolume.master=5\n");
-    CHECK(firstLine(f.text) == "TDOS-SAVE 4" || firstLine(f.text) == "TDOS-SAVE 4\r");
+    CHECK(firstLine(f.text) == "TDOS-SAVE 5" || firstLine(f.text) == "TDOS-SAVE 5\r");
 }
 
 TEST(save_parse_rejects_other_version) {
@@ -770,10 +771,10 @@ TEST(save_parse_failure_then_success_overwrites_out) {
 
 // ---- 段階 16: 版 2 → 段階 20: 版 3 ----
 
-TEST(save_first_line_is_version_4) {
+TEST(save_first_line_is_version_5) {
     Battle a = makeFought();
     std::string t = serializeSave(mkSave(a.snapshot()));
-    CHECK(t.rfind("TDOS-SAVE 4\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 5\n", 0) == 0);
 }
 
 TEST(save_version1_is_rejected_with_old_format_message) {
@@ -814,7 +815,7 @@ TEST(save_version3_is_rejected_with_old_format_message) {
 TEST(save_heading_and_gathering_roundtrip_via_snapshot_and_text) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
     CHECK(b.splitSquadron(0, 1));  // id 2
-    CHECK(b.warpFleet(2, Vec2{1000.0, 2000.0}));
+    CHECK(b.warpFleet(2, Vec2{1500.0, 2200.0}));
     CHECK(b.setDestination(0, Vec2{kMapWidth / 2.0 + 500.0, kAllyBaseY - 600.0}));
     CHECK(b.orderGather(2));
     runSeconds(b, 1.0);

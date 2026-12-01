@@ -12,7 +12,7 @@ using namespace tdos;
 using namespace simtest;
 
 TEST(squads_constants) {
-    CHECK(near(kFleetCircleRadius, 150.0));
+    CHECK(near(kFleetCircleRadius, 100.0));
     CHECK_EQ(kMaxFleets, 20);
 }
 
@@ -81,7 +81,7 @@ TEST(squads_split_rejects_dead_parent) {
 
 TEST(squads_spawn_inside_parent_circle_and_dest_equals_pos) {
     Battle b(fastConfig());
-    CHECK(b.warpFleet(0, Vec2{1500.0, 2500.0}));
+    CHECK(b.warpFleet(0, Vec2{2000.0, 2700.0}));
     CHECK(b.splitSquadron(0, 10));
     for (int id = 2; id < 12; ++id) {
         CHECK(dist(F(b, id).pos, F(b, 0).pos) <= kFleetCircleRadius + 1e-6);

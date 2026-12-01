@@ -4,13 +4,13 @@ namespace tdos {
 
 // 推測の初期値。数値の調整はここだけで行う。
 constexpr int kTicksPerSec = 30;
-constexpr double kMapWidth = 3000.0;
-constexpr double kMapHeight = 6000.0;
+constexpr double kMapWidth = 4000.0;
+constexpr double kMapHeight = 8000.0;
 constexpr double kEnemyBaseY = kMapHeight * 0.1;  // 敵の本拠（初期位置）の y
 constexpr double kAllyBaseY = kMapHeight * 0.9;   // 味方の本拠（初期位置）の y
 constexpr double kSearchRadius = 300.0;
-constexpr double kSearchSlowBonusPerLevel = 0.1;
-constexpr double kMissileRange = 500.0;
+constexpr double kSearchSlowBonusPerLevel = 1.0 / 12.0;
+constexpr double kMissileRange = 900.0;
 constexpr double kMissileSpeed = 200.0;
 constexpr double kMissileHitRadius = 6.0;
 constexpr int kMissilesPerFullFleet = 20;
@@ -20,7 +20,7 @@ constexpr double kZoomMin = 0.1;
 constexpr double kZoomMax = 1.0;
 constexpr double kZoomStep = 0.1;
 constexpr double kShellSpeed = 400.0;  // 砲撃の弾の速さ（/秒）。ミサイルより速い
-constexpr double kShellRange = 600.0;  // レーザーの射程。ミサイル(500)より長い。火力・CT・速さの関係は tests/test_weapons.cpp で固定
+constexpr double kShellRange = 500.0;  // レーザーの射程（直径 5 マス）。火力・CT・速さの関係は tests/test_weapons.cpp で固定
 constexpr double kShellHitRadius = 10.0;
 constexpr int kShellBaseDamage = 100;
 constexpr int kCannonIntervalTicks = 15;
@@ -29,10 +29,10 @@ constexpr int kAiIntervalTicks = 10;
 constexpr int kAiScoutCount = 3;
 constexpr int kMissileMinShips = 1000;  // これ未満の隻数の艦隊はミサイルを持たない
 constexpr double kGridStep = 200.0;           // グリッドの 1 マス（ワールド座標）。円の大きさはマス数で決める
-constexpr double kMissileLostTurnRate = 0.25;  // 視界を外れたミサイルが回れる角速度（rad/秒）。速度 2 は当たり、速度 4 は避けられる程度（仮）
-constexpr double kMissileMaxTravel = 1800.0;   // ミサイルの最大飛距離（射程の 2 倍）。超えたら消える
+constexpr double kMissileLostTurnRate = 1.0;  // 視界を外れたミサイルが回れる角速度（rad/秒）。速度 2 は当たり、速度 4 で横へ動く目標は外れる（仮。tests の rev8_ の場面で調整）
+constexpr double kMissileMaxTravel = 560.0;   // 誘導が弱まった（lost）ミサイルの最大飛距離。超えたら消える（仮。実機で調整）
 constexpr double kFleetRadius = 20.0;   // 艦隊の大きさ（重ならない距離の半分）
 constexpr double kSquadRadius = 6.0;    // 分隊の大きさ
-constexpr double kFleetCircleRadius = 150.0;  // 艦隊円の半径。分隊はこの中に出現し、集合した分隊がここに入ると合体する
+constexpr double kFleetCircleRadius = 100.0;  // 艦隊円の半径。分隊はこの中に出現し、集合した分隊がここに入ると合体する
 
 }  // namespace tdos

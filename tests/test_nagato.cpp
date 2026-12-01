@@ -72,9 +72,9 @@ TEST(nagato_enemyCheat_team0_visibility_unchanged) {
     Battle b(cheatConfig(1, true));
     CHECK(!b.isVisible(0, 1));  // 遠い敵は team 0 には見えない
     Battle c(cheatConfig(1, false));
-    CHECK(moveTo(c, 0, Vec2{1500.0, 850.0}));
+    CHECK(moveTo(c, 0, Vec2{2000.0, 1050.0}));
     Battle d(cheatConfig(1, true));
-    CHECK(moveTo(d, 0, Vec2{1500.0, 850.0}));
+    CHECK(moveTo(d, 0, Vec2{2000.0, 1050.0}));
     CHECK_EQ(c.isVisible(0, 1), d.isVisible(0, 1));
     CHECK(d.isVisible(0, 1));
 }
@@ -170,7 +170,7 @@ TEST(nagato_nextPlayerFleetId_none_gives_minus_one) {
 TEST(nagato_nextPlayerFleetId_skips_dead) {
     Battle b(makeConfig(1, StatusAllocation{50, 0, 50}, StatusAllocation{0, 0, 100}));
     CHECK(b.splitSquadron(0, 2));  // 味方 id 0, 2, 3
-    CHECK(moveTo(b, 2, Vec2{1500.0, 900.0}));
+    CHECK(moveTo(b, 2, Vec2{2000.0, 1100.0}));
     for (int i = 0; i < 40 && F(b, 2).alive; ++i) {
         b.fireMissile(1, 2);
         runSeconds(b, 3.0);
@@ -199,7 +199,7 @@ TEST(nagato_orderAllDestination_sets_all_alive_fleets_of_player_only) {
 TEST(nagato_orderAllDestination_does_not_count_dead) {
     Battle b(makeConfig(1, StatusAllocation{50, 0, 50}, StatusAllocation{0, 0, 100}));
     CHECK(b.splitSquadron(0, 2));
-    CHECK(moveTo(b, 2, Vec2{1500.0, 900.0}));
+    CHECK(moveTo(b, 2, Vec2{2000.0, 1100.0}));
     for (int i = 0; i < 40 && F(b, 2).alive; ++i) {
         b.fireMissile(1, 2);
         runSeconds(b, 3.0);
@@ -228,7 +228,7 @@ TEST(nagato_orderAllSpeed_sets_all_alive_fleets_of_player_only) {
 
 TEST(nagato_orderAllTorpid_counts_fleets_that_fired) {
     Battle b(fastConfig());
-    CHECK(moveTo(b, 0, Vec2{1500.0, 850.0}));
+    CHECK(moveTo(b, 0, Vec2{2000.0, 1050.0}));
     CHECK(b.splitSquadron(0, 2));  // 分隊（各 2 発）は旗艦と同じ位置
     std::vector<int> before;
     for (const Fleet& f : b.fleets()) before.push_back(f.missiles);

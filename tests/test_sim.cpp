@@ -11,10 +11,10 @@ using namespace simtest;
 
 TEST(tuning_constants) {
     CHECK_EQ(kTicksPerSec, 30);
-    CHECK(near(kMapWidth, 3000.0));
-    CHECK(near(kMapHeight, 6000.0));
+    CHECK(near(kMapWidth, 4000.0));
+    CHECK(near(kMapHeight, 8000.0));
     CHECK(near(kSearchRadius, 300.0));
-    CHECK(near(kMissileRange, 500.0));
+    CHECK(near(kMissileRange, 900.0));
     CHECK(near(kMissileSpeed, 200.0));
     CHECK(near(kMissileHitRadius, 6.0));
     CHECK_EQ(kMissilesPerFullFleet, 20);
@@ -228,8 +228,8 @@ TEST(position_stays_inside_map_while_moving_to_clamped_dest) {
 
 TEST(setDestination_unknown_fleet_is_false) {
     Battle b(BattleConfig{});
-    CHECK(!b.setDestination(-1, Vec2{1.0, 1.0}));
-    CHECK(!b.setDestination(99, Vec2{1.0, 1.0}));
+    CHECK(!b.setDestination(-1, Vec2{501.0, 201.0}));
+    CHECK(!b.setDestination(99, Vec2{501.0, 201.0}));
     CHECK(!b.setSpeed(-1, 2));
     CHECK(!b.setSpeed(99, 2));
 }
@@ -268,7 +268,7 @@ TEST(setSpeed_clamps_and_stores) {
 
 TEST(speed_level_changes_step_and_zero_stops) {
     Battle b(BattleConfig{});
-    b.setDestination(0, Vec2{kMapWidth / 2.0, 2000.0});
+    b.setDestination(0, Vec2{kMapWidth / 2.0, 2200.0});
     b.setSpeed(0, 2);
     b.tick();
     CHECK(near(F(b, 0).pos.y, kAllyBaseY - fleetSpeed(2, 34) / kTicksPerSec));
@@ -281,8 +281,8 @@ TEST(speed_level_changes_step_and_zero_stops) {
 
 TEST(speed_stat_comes_from_each_teams_allocation) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 50, 50}));
-    b.setDestination(0, Vec2{kMapWidth / 2.0, 3000.0});
-    b.setDestination(1, Vec2{kMapWidth / 2.0, 1000.0});
+    b.setDestination(0, Vec2{kMapWidth / 2.0, 4800.0});
+    b.setDestination(1, Vec2{kMapWidth / 2.0, 1200.0});
     b.tick();
     CHECK(near(kAllyBaseY - F(b, 0).pos.y, fleetSpeed(4, 100) / kTicksPerSec));
     CHECK(near(F(b, 1).pos.y - kEnemyBaseY, fleetSpeed(4, 0) / kTicksPerSec));
@@ -362,9 +362,9 @@ TEST(warpFleet_invalid_ids_return_false_and_change_nothing) {
     Vec2 p0 = F(b, 0).pos;
     Vec2 p1 = F(b, 1).pos;
     int tick = b.tickCount();
-    CHECK(!b.warpFleet(-1, Vec2{500.0, 500.0}));
-    CHECK(!b.warpFleet(2, Vec2{500.0, 500.0}));  // 艦隊は 2 つだけ
-    CHECK(!b.warpFleet(99, Vec2{500.0, 500.0}));
+    CHECK(!b.warpFleet(-1, Vec2{1000.0, 700.0}));
+    CHECK(!b.warpFleet(2, Vec2{1000.0, 700.0}));  // 艦隊は 2 つだけ
+    CHECK(!b.warpFleet(99, Vec2{1000.0, 700.0}));
     CHECK(near(F(b, 0).pos.x, p0.x) && near(F(b, 0).pos.y, p0.y));
     CHECK(near(F(b, 1).pos.x, p1.x) && near(F(b, 1).pos.y, p1.y));
     CHECK_EQ(b.fleets().size(), 2u);
@@ -376,7 +376,7 @@ TEST(warpFleet_dead_fleet_returns_false_and_changes_nothing) {
     CHECK(b.splitSquadron(0, 2));  // 味方 id 2, 3
     CHECK(warpTestKill(b, 3));
     Fleet before = F(b, 3);
-    CHECK(!b.warpFleet(3, Vec2{100.0, 100.0}));
+    CHECK(!b.warpFleet(3, Vec2{600.0, 300.0}));
     CHECK(!F(b, 3).alive);
     CHECK(near(F(b, 3).pos.x, before.pos.x));
     CHECK(near(F(b, 3).pos.y, before.pos.y));
@@ -397,7 +397,7 @@ TEST(warpFleet_does_not_touch_other_fleets_missiles_or_tick) {
     int alive = aliveMissiles(b);
     int tick = b.tickCount();
 
-    CHECK(b.warpFleet(2, Vec2{1500.0, 3000.0}));
+    CHECK(b.warpFleet(2, Vec2{2000.0, 4800.0}));
 
     CHECK_EQ(b.fleets().size(), fleets.size());
     for (size_t i = 0; i < fleets.size(); ++i) {

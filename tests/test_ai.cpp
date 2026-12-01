@@ -37,7 +37,7 @@ void approachEnemy(Battle& b) {
     // 重ならない仕様で押し離されないよう、艦隊ごとに 40 ずつ横にずらす。
     int k = 0;
     for (const Fleet& f : b.fleets())
-        if (f.team == 0 && f.alive) CHECK(moveTo(b, f.id, Vec2{1500.0 + 40.0 * k++, 850.0}));
+        if (f.team == 0 && f.alive) CHECK(moveTo(b, f.id, Vec2{kMapWidth / 2.0 + 40.0 * k++, kEnemyBaseY + 250.0}));
 }
 }  // namespace
 
@@ -253,7 +253,7 @@ TEST(ai_runAi_out_of_missiles_does_not_crash_or_go_negative) {
 TEST(ai_runAi_ignores_dead_fleets) {
     Battle b(makeConfig(1, StatusAllocation{50, 0, 50}, StatusAllocation{0, 0, 100}));
     CHECK(b.splitSquadron(0, 2));  // 味方 id 0, 2, 3
-    CHECK(moveTo(b, 2, Vec2{1500.0, 900.0}));
+    CHECK(moveTo(b, 2, Vec2{2000.0, 1100.0}));
     for (int i = 0; i < 40 && F(b, 2).alive; ++i) {
         b.fireMissile(1, 2);
         runSeconds(b, 3.0);

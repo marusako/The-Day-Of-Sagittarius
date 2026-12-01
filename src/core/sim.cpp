@@ -55,8 +55,6 @@ Vec2 spawnInCircle(Vec2 center, int tick, int parentId, int squadIndex, int tria
     return Vec2{center.x + r * std::cos(angle), center.y + r * std::sin(angle)};
 }
 
-double bodyRadius(const Fleet& f) { return f.index >= 2 ? kSquadRadius : kFleetRadius; }
-
 // 分隊の速度は 4 固定（移動先あり・集合中）、停止中だけ 0。
 void applySquadSpeed(Fleet& f) {
     if (f.index >= 2) f.speedLevel = (f.hasDest || f.gathering) ? kMaxSpeed : 0;
@@ -95,6 +93,13 @@ Battle::Battle(const BattleConfig& config) : config_(config) {
     }
 }
 
+void Battle::setEnemyCheat(bool on) {
+    config_.enemyCheat = on;
+    if (on) return;
+    for (Fleet& f : fleets_)
+        if (f.team == 1) f.missiles = std::min(f.missiles, kMissilesPerFullFleet);
+}
+
 BattleSnapshot Battle::snapshot() const {
     BattleSnapshot s;
     s.config = config_;
@@ -130,6 +135,7 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
         if (m.team != 0 && m.team != 1) return false;
         if (m.targetFleetId < 0 || m.targetFleetId >= count) return false;
         if (!std::isfinite(m.pos.x) || !std::isfinite(m.pos.y)) return false;
+        if (!std::isfinite(m.heading) || !std::isfinite(m.travelled) || m.travelled < 0.0) return false;
     }
     for (const Shell& sh : s.shells) {
         if (sh.team != 0 && sh.team != 1) return false;
@@ -200,30 +206,49 @@ void Battle::moveFleets() {
     separateFleets();
 }
 
-// 生きている艦隊・分隊同士が重ならないように、中心を結ぶ線上で押し離す。
+// 自分の分隊以外の艦隊・分隊は、他人の艦隊円（生きている index 1 を中心）の内側に入れない。
+// 内側なら縁まで放射状に押し出す。主艦隊同士は半分ずつ押し合う。
 void Battle::separateFleets() {
+    const double R = kFleetCircleRadius;
     for (int iter = 0; iter < 8; ++iter) {
         bool moved = false;
         for (size_t i = 0; i < fleets_.size(); ++i) {
-            if (!fleets_[i].alive) continue;
-            for (size_t j = i + 1; j < fleets_.size(); ++j) {
-                if (!fleets_[j].alive) continue;
-                Fleet& a = fleets_[i];
-                Fleet& b = fleets_[j];
-                const double need = bodyRadius(a) + bodyRadius(b);
-                double dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y;
+            for (size_t j = 0; j < fleets_.size(); ++j) {
+                if (i == j) continue;
+                Fleet& o = fleets_[i];  // 円の持ち主（生きている index 1）
+                Fleet& f = fleets_[j];
+                if (!o.alive || !f.alive || o.index != 1) continue;
+                if (o.team == f.team && o.player == f.player) continue;
+                const bool bothMain = f.index == 1;
+                if (bothMain && j < i) continue;  // 主艦隊同士は 1 組 1 回
+                double dx = f.pos.x - o.pos.x, dy = f.pos.y - o.pos.y;
                 double d = std::sqrt(dx * dx + dy * dy);
-                if (d >= need) continue;
+                if (d >= R) continue;
                 if (d < 1e-9) {
-                    const double ang = hashUnit(static_cast<unsigned>(a.id), static_cast<unsigned>(b.id), 0, 3) * 2.0 * 3.14159265358979323846;
+                    const double ang = hashUnit(static_cast<unsigned>(o.id), static_cast<unsigned>(f.id), 0, 3) * 2.0 * kPi;
                     dx = std::cos(ang);
                     dy = std::sin(ang);
                     d = 1.0;
+                    // 同位置: 単位ベクトルを向きとして使う（実際の距離は 0）
+                    const double push = R - 0.0 + 1e-9;
+                    const double ux = dx / d, uy = dy / d;
+                    if (bothMain) {
+                        o.pos = clampToMap(Vec2{o.pos.x - ux * push / 2.0, o.pos.y - uy * push / 2.0});
+                        f.pos = clampToMap(Vec2{f.pos.x + ux * push / 2.0, f.pos.y + uy * push / 2.0});
+                    } else {
+                        f.pos = clampToMap(Vec2{f.pos.x + ux * push, f.pos.y + uy * push});
+                    }
+                    moved = true;
+                    continue;
                 }
-                const double push = (need - d) / 2.0 + 1e-6;
+                const double push = R - d + 1e-9;
                 const double ux = dx / d, uy = dy / d;
-                a.pos = clampToMap(Vec2{a.pos.x - ux * push, a.pos.y - uy * push});
-                b.pos = clampToMap(Vec2{b.pos.x + ux * push, b.pos.y + uy * push});
+                if (bothMain) {
+                    o.pos = clampToMap(Vec2{o.pos.x - ux * push / 2.0, o.pos.y - uy * push / 2.0});
+                    f.pos = clampToMap(Vec2{f.pos.x + ux * push / 2.0, f.pos.y + uy * push / 2.0});
+                } else {
+                    f.pos = clampToMap(Vec2{f.pos.x + ux * push, f.pos.y + uy * push});
+                }
                 moved = true;
             }
         }
@@ -267,6 +292,7 @@ void Battle::moveMissiles() {
             continue;
         }
         Fleet& t = fleets_[static_cast<size_t>(m.targetFleetId)];
+        if (!m.lost && !isVisible(m.team, m.targetFleetId)) m.lost = true;
         double d = distance(m.pos, t.pos);
         if (d <= kMissileHitRadius || d <= step) {
             m.pos = t.pos;
@@ -277,10 +303,24 @@ void Battle::moveMissiles() {
                 t.alive = false;
             }
             recordHit(t);
+            continue;
+        }
+        const double want = std::atan2(t.pos.y - m.pos.y, t.pos.x - m.pos.x);
+        if (m.lost) {
+            const double maxTurn = kMissileLostTurnRate / kTicksPerSec;
+            double diff = std::fmod(want - m.heading, 2.0 * kPi);
+            if (diff > kPi) diff -= 2.0 * kPi;
+            if (diff < -kPi) diff += 2.0 * kPi;
+            m.heading += clampd(diff, -maxTurn, maxTurn);
+            m.pos.x += std::cos(m.heading) * step;
+            m.pos.y += std::sin(m.heading) * step;
         } else {
+            m.heading = want;
             m.pos.x += (t.pos.x - m.pos.x) / d * step;
             m.pos.y += (t.pos.y - m.pos.y) / d * step;
         }
+        m.travelled += step;
+        if (m.lost && m.travelled > kMissileMaxTravel) m.alive = false;  // 誘導が弱まったミサイルだけ、飛距離の上限で消える
     }
 }
 
@@ -390,7 +430,9 @@ bool Battle::fireMissile(int fleetId, int targetFleetId) {
     if (!isVisible(me.team, targetFleetId) || distance(me.pos, t.pos) > kMissileRange) return false;
     --me.missiles;
     me.missileCooldown = std::max(0, config_.missileIntervalTicks);
-    missiles_.push_back(Missile{me.team, me.pos, targetFleetId, true});
+    Missile nm{me.team, me.pos, targetFleetId, true};
+    nm.heading = std::atan2(t.pos.y - me.pos.y, t.pos.x - me.pos.x);
+    missiles_.push_back(nm);
     events_.push_back(BattleEvent{BattleEventType::MissileFired, me.team, fleetId});
     return true;
 }
@@ -459,12 +501,12 @@ bool Battle::splitSquadron(int fleetId, int count) {
         s.gathering = false;
         s.ordered = false;
         s.speedLevel = 0;
-        for (int trial = 0; trial < 32; ++trial) {  // ほかと重ならない最初の点（なければ最後の候補）
+        for (int trial = 0; trial < 32; ++trial) {  // 他人の艦隊円の外の最初の点（なければ最後の候補）
             s.pos = spawnInCircle(parent.pos, tickCount_, parent.id, s.index, trial);
             bool clear = true;
             for (const Fleet& o : fleets_) {
-                if (!o.alive) continue;
-                if (distance(o.pos, s.pos) < bodyRadius(o) + kSquadRadius) { clear = false; break; }
+                if (!o.alive || o.index != 1 || (o.team == parent.team && o.player == parent.player)) continue;
+                if (distance(o.pos, s.pos) < kFleetCircleRadius) { clear = false; break; }
             }
             if (clear) break;
         }

@@ -14,13 +14,13 @@ namespace {
 Battle oneSquad() {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));
-    CHECK(b.warpFleet(2, Vec2{1000.0, 2000.0}));
+    CHECK(b.warpFleet(2, Vec2{1500.0, 2200.0}));
     return b;
 }
 
 }  // namespace
 
-TEST(gather_constants) { CHECK(near(kFleetCircleRadius, 150.0)); }
+TEST(gather_constants) { CHECK(near(kFleetCircleRadius, 100.0)); }
 
 TEST(gather_default_is_false) {
     Battle b = oneSquad();
@@ -82,7 +82,7 @@ TEST(gather_squadron_dest_is_main_position_and_it_moves_toward_it) {
 
 TEST(gather_squadron_chases_a_moving_main) {
     Battle b = oneSquad();
-    CHECK(b.setDestination(0, Vec2{1800.0, kAllyBaseY}));
+    CHECK(b.setDestination(0, Vec2{2300.0, kAllyBaseY}));
     CHECK(b.orderGather(2));
     const double tol = 2.0 * fleetSpeed(4, 100) / kTicksPerSec + 1e-6;  // 主艦隊の 1〜2 tick ぶんの移動
     for (int i = 0; i < 5 * kTicksPerSec; ++i) {
@@ -121,8 +121,8 @@ TEST(gather_full_trip_ends_in_merge_and_main_is_unchanged) {
 TEST(gather_two_squadrons_both_merge) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 2));  // id 2, 3
-    CHECK(b.warpFleet(2, Vec2{1000.0, 3000.0}));
-    CHECK(b.warpFleet(3, Vec2{1000.0, 3200.0}));
+    CHECK(b.warpFleet(2, Vec2{1500.0, 4800.0}));
+    CHECK(b.warpFleet(3, Vec2{1500.0, 5000.0}));
     CHECK(b.orderGather(2));
     CHECK(b.orderGather(3));
     for (int i = 0; i < 120 * kTicksPerSec && (F(b, 2).alive || F(b, 3).alive); ++i) b.tick();
@@ -134,11 +134,11 @@ TEST(gather_two_squadrons_both_merge) {
 TEST(gather_cleared_by_move_order) {
     Battle b = oneSquad();
     CHECK(b.orderGather(2));
-    CHECK(b.setDestination(2, Vec2{500.0, 2000.0}));
+    CHECK(b.setDestination(2, Vec2{1000.0, 2200.0}));
     CHECK(!F(b, 2).gathering);
     b.tick();
-    CHECK(near(F(b, 2).dest.x, 500.0));
-    CHECK(near(F(b, 2).dest.y, 2000.0));
+    CHECK(near(F(b, 2).dest.x, 1000.0));
+    CHECK(near(F(b, 2).dest.y, 2200.0));
 }
 
 TEST(gather_stops_in_place_when_main_dies) {

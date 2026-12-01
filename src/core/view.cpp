@@ -297,9 +297,12 @@ std::string splitFailureReason(const Battle& b, int fleetId, int count) {
 }
 
 int parentFleetId(const Battle& b, int id) {
-    (void)b;
-    (void)id;
-    return -1;  // 仮（実装は段階 30）
+    if (id < 0 || id >= static_cast<int>(b.fleets().size())) return -1;
+    const Fleet& f = b.fleets()[static_cast<size_t>(id)];
+    if (f.index == 1) return f.alive ? id : -1;
+    for (const Fleet& m : b.fleets())
+        if (m.alive && m.index == 1 && m.team == f.team && m.player == f.player) return m.id;
+    return -1;
 }
 
 std::string elapsedText(int seconds) {

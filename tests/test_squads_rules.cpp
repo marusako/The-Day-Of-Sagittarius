@@ -21,9 +21,7 @@ Battle cheatBattle() {
 
 TEST(rules28_defaults_and_constants) {
     CHECK_EQ(SetupConfig{}.playersChoice, 0);
-    CHECK(near(kFleetCircleRadius, 150.0));
-    CHECK(near(kFleetRadius, 20.0));
-    CHECK(near(kSquadRadius, 6.0));
+    CHECK(near(kFleetCircleRadius, 100.0));
     CHECK_EQ(kMissilesPerFullFleet, 20);
 }
 
@@ -108,72 +106,10 @@ TEST(rules28_firepower) {
     CHECK_EQ(shellDamage(40, 30), 112);
     CHECK(shellDamage(40, 30) < missileDamage(40, 30));
     CHECK(kShellSpeed > kMissileSpeed);
-    CHECK(kShellRange > kMissileRange);
+    CHECK(kShellRange < kMissileRange);
     CHECK(kCannonIntervalTicks < kDefaultMissileIntervalTicks);
     CHECK(18 * missileDamage(40, 30) >= 15000);
     CHECK(17 * missileDamage(40, 30) < 15000);
-}
-
-TEST(rules28_fleets_do_not_overlap_after_tick_enemy_and_ally) {
-    Battle b(fastConfig());
-    CHECK(b.warpFleet(0, F(b, 1).pos));  // 敵と同位置
-    b.tick();
-    CHECK(dist(F(b, 0).pos, F(b, 1).pos) >= 2 * kFleetRadius - 1e-6);
-}
-
-TEST(rules28_fleets_pushed_apart_along_center_line) {
-    Battle b(fastConfig());
-    Vec2 p{kMapWidth / 2.0, kMapHeight / 2.0};
-    CHECK(b.warpFleet(0, p));
-    CHECK(b.warpFleet(1, Vec2{p.x + 10.0, p.y}));
-    for (int i = 0; i < 3; ++i) b.tick();
-    CHECK(dist(F(b, 0).pos, F(b, 1).pos) >= 2 * kFleetRadius - 1e-6);
-    CHECK(near(F(b, 0).pos.y, p.y, 1e-6));  // 中心を結ぶ線上
-    CHECK(near(F(b, 1).pos.y, p.y, 1e-6));
-}
-
-TEST(rules28_same_position_is_resolved_deterministically) {
-    Battle a(fastConfig()), c(fastConfig());
-    Vec2 p{kMapWidth / 2.0, kMapHeight / 2.0};
-    for (Battle* b : {&a, &c}) {
-        CHECK(b->warpFleet(0, p));
-        CHECK(b->warpFleet(1, p));
-        for (int i = 0; i < 3; ++i) b->tick();
-        CHECK(dist(F(*b, 0).pos, F(*b, 1).pos) >= 2 * kFleetRadius - 1e-6);
-    }
-    CHECK(near(F(a, 0).pos.x, F(c, 0).pos.x) && near(F(a, 0).pos.y, F(c, 0).pos.y));
-    CHECK(near(F(a, 1).pos.x, F(c, 1).pos.x) && near(F(a, 1).pos.y, F(c, 1).pos.y));
-}
-
-TEST(rules28_squadrons_do_not_overlap_each_other_or_fleets) {
-    Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 3));  // id 2..4
-    Vec2 p{kMapWidth / 2.0, kMapHeight / 2.0};
-    for (int id = 2; id <= 4; ++id) CHECK(b.warpFleet(id, p));
-    CHECK(b.warpFleet(0, p));
-    for (int i = 0; i < 5; ++i) b.tick();
-    const double rf = kFleetRadius, rs = kSquadRadius;
-    for (const Fleet& x : b.fleets())
-        for (const Fleet& y : b.fleets()) {
-            if (x.id >= y.id || !x.alive || !y.alive) continue;
-            double rx = x.index >= 2 ? rs : rf, ry = y.index >= 2 ? rs : rf;
-            CHECK(dist(x.pos, y.pos) >= rx + ry - 1e-6);
-        }
-}
-
-TEST(rules28_launch_positions_do_not_overlap) {
-    Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 19));
-    const double rf = kFleetRadius, rs = kSquadRadius;
-    for (const Fleet& x : b.fleets())
-        for (const Fleet& y : b.fleets()) {
-            if (x.id >= y.id || x.team != 0) continue;
-            if (y.team != 0) continue;
-            double rx = x.index >= 2 ? rs : rf, ry = y.index >= 2 ? rs : rf;
-            CHECK(dist(x.pos, y.pos) >= rx + ry - 1e-6);
-        }
-    for (const Fleet& f : b.fleets())
-        if (f.index >= 2) CHECK(dist(f.pos, F(b, 0).pos) <= kFleetCircleRadius + 1e-6);
 }
 
 TEST(rules28_merge_still_works_by_circle_radius) {

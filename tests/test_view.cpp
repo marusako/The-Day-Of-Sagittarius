@@ -43,7 +43,7 @@ Fleet mkFleet(int team, int player, int index, int ships, int speed, int missile
 
 // 味方の分隊 id を敵（id 1）に近づけて撃破する。撃破できたら true。
 bool killSquadron(Battle& b, int id) {
-    if (!moveTo(b, id, Vec2{1500.0, 900.0})) return false;
+    if (!moveTo(b, id, Vec2{2000.0, 1100.0})) return false;
     for (int i = 0; i < 40 && F(b, id).alive; ++i) {
         b.fireMissile(1, id);
         runSeconds(b, 3.0);
@@ -254,7 +254,7 @@ TEST(view_minimapToWorld_clamps_outside_values) {
 
 TEST(view_orderTorpid_fires_at_nearest_visible_enemy) {
     Battle b(fastConfig());
-    CHECK(moveTo(b, 0, Vec2{1500.0, 900.0}));
+    CHECK(moveTo(b, 0, Vec2{2000.0, 1100.0}));
     CHECK_EQ(b.nearestVisibleEnemy(0), 1);
     int before = F(b, 0).missiles;
     CHECK(orderTorpid(b, 0));
@@ -266,7 +266,7 @@ TEST(view_orderTorpid_fires_at_nearest_visible_enemy) {
 
 TEST(view_orderTorpid_works_for_enemy_side_too) {
     Battle b(fastConfig());
-    CHECK(moveTo(b, 0, Vec2{1500.0, 900.0}));
+    CHECK(moveTo(b, 0, Vec2{2000.0, 1100.0}));
     int before = F(b, 1).missiles;
     CHECK(orderTorpid(b, 1));
     CHECK_EQ(F(b, 1).missiles, before - 1);
@@ -283,7 +283,7 @@ TEST(view_orderTorpid_fails_without_visible_target) {
 
 TEST(view_orderTorpid_fails_when_out_of_missiles) {
     Battle b(fastConfig());
-    CHECK(moveTo(b, 0, Vec2{1500.0, 900.0}));
+    CHECK(moveTo(b, 0, Vec2{2000.0, 1100.0}));
     for (int i = 0; i < 100 && F(b, 0).missiles > 0; ++i) CHECK(orderTorpid(b, 0));
     CHECK_EQ(F(b, 0).missiles, 0);
     int shots = aliveMissiles(b);
@@ -293,7 +293,7 @@ TEST(view_orderTorpid_fails_when_out_of_missiles) {
 
 TEST(view_orderTorpid_fails_for_invalid_id) {
     Battle b(fastConfig());
-    CHECK(moveTo(b, 0, Vec2{1500.0, 900.0}));
+    CHECK(moveTo(b, 0, Vec2{2000.0, 1100.0}));
     CHECK(!orderTorpid(b, -1));
     CHECK(!orderTorpid(b, 99));
     CHECK_EQ(aliveMissiles(b), 0);
@@ -390,7 +390,7 @@ TEST(view_conditionRow_exact_no_flagship_mark) {
 namespace {
 // 敵（id 1）が味方の旗艦（id 0）を撃破する。1 対 1 の killConfig 用。撃破できたら true。
 bool killAllyFlagship(Battle& b) {
-    if (!moveTo(b, 0, Vec2{1500.0, 800.0})) return false;
+    if (!moveTo(b, 0, Vec2{2000.0, 1000.0})) return false;
     for (int i = 0; i < 40 && F(b, 0).alive; ++i) {
         b.fireMissile(1, 0);
         runSeconds(b, 3.0);
@@ -524,10 +524,10 @@ TEST(view_toggleMain_only_considers_the_given_player) {
 
 TEST(view_followFleet_centers_camera_on_alive_fleet) {
     Battle b(killConfig());
-    CHECK(moveTo(b, 0, Vec2{1200.0, 3000.0}));
+    CHECK(moveTo(b, 0, Vec2{1700.0, 4800.0}));
     Camera c = makeCam(Vec2{300.0, 300.0}, 0.75, 640, 480);
     followFleet(c, b, 0);
-    CHECK(nearV(c.center, Vec2{1200.0, 3000.0}));
+    CHECK(nearV(c.center, F(b, 0).pos));
     CHECK(near(c.zoom, 0.75));
     CHECK_EQ(c.viewW, 640);
     CHECK_EQ(c.viewH, 480);
@@ -538,13 +538,13 @@ TEST(view_followFleet_centers_camera_on_alive_fleet) {
 TEST(view_followFleet_can_follow_a_squadron_and_its_movement) {
     Battle b(killConfig());
     CHECK(b.splitSquadron(0, 1));  // id 2
-    CHECK(moveTo(b, 2, Vec2{800.0, 2000.0}));
+    CHECK(moveTo(b, 2, Vec2{1300.0, 2200.0}));
     Camera c = makeCam(Vec2{999.0, 999.0}, 1.0);
     followFleet(c, b, 2);
     CHECK(nearV(c.center, F(b, 2).pos));
-    CHECK(moveTo(b, 2, Vec2{900.0, 2500.0}));
+    CHECK(moveTo(b, 2, Vec2{1400.0, 2700.0}));
     followFleet(c, b, 2);
-    CHECK(nearV(c.center, Vec2{900.0, 2500.0}));
+    CHECK(nearV(c.center, F(b, 2).pos));
 }
 
 TEST(view_followFleet_uses_given_fleet_id) {
@@ -875,7 +875,7 @@ namespace {
 // 味方（team 0）の艦隊 0 を敵 1 の近くへ動かした 1 対 1。敵の艦隊 1 は (1000,400)、味方は (1000,700)。
 Battle visibleDuel() {
     Battle b(fastConfig());
-    CHECK(moveTo(b, 0, Vec2{1500.0, 900.0}));
+    CHECK(moveTo(b, 0, Vec2{2000.0, 1100.0}));
     return b;
 }
 
@@ -943,9 +943,9 @@ TEST(pickEnemy_excludes_dead_enemy) {
 TEST(pickEnemy_picks_nearest_of_several) {
     // 敵（team 1）から見て、味方 id 0 と分隊 id 2 が 40 離れて並ぶ。
     Battle b(fastConfig());
-    CHECK(moveTo(b, 0, Vec2{1500.0, 800.0}));
+    CHECK(moveTo(b, 0, Vec2{2000.0, 1000.0}));
     CHECK(b.splitSquadron(0, 1));  // id 2
-    CHECK(moveTo(b, 2, Vec2{1540.0, 800.0}));
+    CHECK(moveTo(b, 2, Vec2{2040.0, 1000.0}));
     CHECK(b.isVisible(1, 0));
     CHECK(b.isVisible(1, 2));
     Camera cam = camOn(Vec2{1020.0, 600.0});
@@ -981,9 +981,9 @@ namespace {
 // 分隊 id 2 は (1000,650) で距離 250（最寄り）。どちらも見えていて射程内。
 Battle twoTargets() {
     Battle b(fastConfig());
-    CHECK(moveTo(b, 0, Vec2{1500.0, 900.0}));
+    CHECK(moveTo(b, 0, Vec2{2000.0, 1100.0}));
     CHECK(b.splitSquadron(0, 1));  // id 2
-    CHECK(moveTo(b, 2, Vec2{1500.0, 850.0}));
+    CHECK(moveTo(b, 2, Vec2{2000.0, 1050.0}));
     CHECK(b.isVisible(1, 0));
     CHECK(b.isVisible(1, 2));
     CHECK_EQ(b.nearestVisibleEnemy(1), 2);
@@ -1030,7 +1030,7 @@ TEST(orderTorpidAt_invalid_ids_fall_back_to_nearest) {
 
 TEST(orderTorpidAt_invisible_target_falls_back_to_nearest) {
     Battle b = twoTargets();
-    CHECK(moveTo(b, 0, Vec2{1500.0, 1400.0}));  // 敵 1 から 800。見えない
+    CHECK(moveTo(b, 0, Vec2{2000.0, 1600.0}));  // 敵 1 から 800。見えない
     CHECK(!b.isVisible(1, 0));
     CHECK(b.isVisible(1, 2));
     int before = F(b, 1).missiles;
@@ -1041,7 +1041,7 @@ TEST(orderTorpidAt_invisible_target_falls_back_to_nearest) {
 
 TEST(orderTorpidAt_out_of_range_target_falls_back_to_nearest) {
     Battle b = twoTargets();
-    CHECK(moveTo(b, 0, Vec2{1500.0, 1150.0}));  // 距離 550（射程 500 の外）
+    CHECK(moveTo(b, 0, Vec2{2000.0, 1350.0}));  // 距離 550（射程 500 の外）
     CHECK(!b.fireMissile(1, 0));
     int before = F(b, 1).missiles;
     CHECK(orderTorpidAt(b, 1, 0));
@@ -1162,7 +1162,7 @@ TEST(camera_clamp_zoom_out_never_exposes_outside_of_map_on_fitting_axes) {
     }
     CHECK_EQ(c.zoom, 0.1);
     CHECK(near(c.center.x, kMapWidth / 2.0, 1e-9));
-    CHECK(near(c.center.y, kMapHeight / 2.0, 1e-9));
+    CHECK(near(c.center.y, 300.0 / 0.1, 1e-6));  // 高さ 8000 は 3000 に収まらないので下限（上端）
 }
 
 TEST(camera_clamp_follows_other_view_size) {
@@ -1221,7 +1221,7 @@ namespace {
 // 味方 id 0 を (1000, 600) へ（敵 id 1 の (1000,400) まで 200: 見えて、射程 350 以内）。
 Battle cannonDuel() {
     Battle b(fastConfig());
-    CHECK(b.warpFleet(0, Vec2{1500.0, 800.0}));
+    CHECK(b.warpFleet(0, Vec2{2000.0, 1000.0}));
     return b;
 }
 }  // namespace
@@ -1255,8 +1255,8 @@ TEST(orderCannon_nearest_is_chosen_among_visible_enemies_in_range) {
     // 敵 id 1 は (1000,400)。分隊を作って (600,400) と (1000,550) へ動かし、味方旗艦から見て最も近いものへ撃つ。
     Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
     CHECK(b.splitSquadron(1, 1));  // 敵の分隊 id 2
-    CHECK(b.warpFleet(2, Vec2{1500.0, 750.0}));
-    CHECK(b.warpFleet(0, Vec2{1500.0, 900.0}));  // 旗艦 id 1 は (1000,400): 300、分隊 id 2: 150
+    CHECK(b.warpFleet(2, Vec2{2000.0, 950.0}));
+    CHECK(b.warpFleet(0, Vec2{2000.0, 1100.0}));  // 旗艦 id 1 は (1000,400): 300、分隊 id 2: 150
     CHECK(orderCannon(b, 0, -1));
     CHECK_EQ(b.shells().size(), 1u);
     CHECK(near(b.shells()[0].dir.x, 0.0, 1e-9));
@@ -1272,10 +1272,10 @@ TEST(orderCannon_out_of_range_target_falls_back_to_nearest_in_range) {
     Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
     CHECK(b.splitSquadron(1, 1));  // id 2
     CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 3
-    CHECK(b.warpFleet(2, Vec2{1500.0, 1100.0}));
-    CHECK(b.warpFleet(0, Vec2{1500.0, 1200.0}));
-    CHECK(b.warpFleet(1, Vec2{1500.0, 500.0}));  // 旗艦 id 1 は距離 700（射程外）
-    CHECK(b.warpFleet(3, Vec2{1500.0, 900.0}));
+    CHECK(b.warpFleet(2, Vec2{2000.0, 1300.0}));
+    CHECK(b.warpFleet(0, Vec2{2000.0, 1400.0}));
+    CHECK(b.warpFleet(1, Vec2{2000.0, 700.0}));  // 旗艦 id 1 は距離 700（射程外）
+    CHECK(b.warpFleet(3, Vec2{2000.0, 1100.0}));
     CHECK_EQ(F(b, 3).speedLevel, 0);  // 分隊は速度 0 で出る。速度 0 は索敵半径が広い（420）ので、旗艦（距離 400）が見える
     CHECK(b.isVisible(0, 1));
     CHECK(!b.fireCannon(0, 1));
@@ -1295,7 +1295,7 @@ TEST(orderCannon_invisible_target_falls_back_but_nothing_to_shoot_gives_false) {
 
 TEST(orderCannon_visible_but_beyond_range_gives_false) {
     Battle b(fastConfig());
-    CHECK(b.warpFleet(0, Vec2{1500.0, 1000.0}));  // 距離 400: 見えない（300 超）
+    CHECK(b.warpFleet(0, Vec2{2000.0, 1200.0}));  // 距離 400: 見えない（300 超）
     CHECK(!orderCannon(b, 0, 1));
     Battle c(fastConfig());
     c.setEnemyCheat(true);  // 敵側が見える。距離 3200 は射程外

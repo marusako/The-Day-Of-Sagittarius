@@ -140,9 +140,10 @@ int count(Reader& r, const char* name) {
 
 SaveData readAll(const std::string& text) {
     Reader r(text);
-    if (r.current() == "TDOS-SAVE 1" || r.current() == "TDOS-SAVE 2" || r.current() == "TDOS-SAVE 3")
+    if (r.current() == "TDOS-SAVE 1" || r.current() == "TDOS-SAVE 2" || r.current() == "TDOS-SAVE 3" ||
+        r.current() == "TDOS-SAVE 4")
         Reader::fail("旧形式のセーブデータです（この版では読めません）");
-    if (r.current() != "TDOS-SAVE 4") Reader::fail("セーブデータではないか、版数が違います");
+    if (r.current() != "TDOS-SAVE 5") Reader::fail("セーブデータではないか、版数が違います");
     r.advance();
 
     SaveData d;
@@ -195,12 +196,15 @@ SaveData readAll(const std::string& text) {
     int nm = count(r, "missiles");
     b.missiles.reserve(static_cast<size_t>(nm));
     for (int i = 0; i < nm; ++i) {
-        auto t = r.line("missile", 5);
+        auto t = r.line("missile", 8);
         Missile m{};
         m.team = toInt(t[0]);
         m.pos = Vec2{toReal(t[1]), toReal(t[2])};
         m.targetFleetId = toInt(t[3]);
         m.alive = toBool(t[4]);
+        m.heading = toReal(t[5]);
+        m.lost = toBool(t[6]);
+        m.travelled = toReal(t[7]);
         b.missiles.push_back(m);
     }
     int ns = count(r, "shells");
@@ -227,7 +231,7 @@ SaveData readAll(const std::string& text) {
 }  // namespace
 
 std::string serializeSave(const SaveData& d) {
-    std::string s = "TDOS-SAVE 4\n";
+    std::string s = "TDOS-SAVE 5\n";
     Line(s, "setup.playersChoice").i(d.setup.playersChoice).end();
     Line(s, "setup.nagatoMode").i(d.setup.nagatoMode ? 1 : 0).end();
     Line(s, "setup.allyAi").i(d.setup.allyAi).end();
@@ -256,7 +260,7 @@ std::string serializeSave(const SaveData& d) {
     }
     Line(s, "missiles").i(static_cast<long long>(b.missiles.size())).end();
     for (const Missile& m : b.missiles)
-        Line(s, "missile").i(m.team).r(m.pos.x).r(m.pos.y).i(m.targetFleetId).i(m.alive ? 1 : 0).end();
+        Line(s, "missile").i(m.team).r(m.pos.x).r(m.pos.y).i(m.targetFleetId).i(m.alive ? 1 : 0).r(m.heading).i(m.lost ? 1 : 0).r(m.travelled).end();
     Line(s, "shells").i(static_cast<long long>(b.shells.size())).end();
     for (const Shell& sh : b.shells)
         Line(s, "shell").i(sh.team).r(sh.pos.x).r(sh.pos.y).r(sh.dir.x).r(sh.dir.y).r(sh.travelled).i(sh.alive ? 1 : 0).end();

@@ -17,9 +17,9 @@ Battle twoPlayersWithSquads() {
     Battle b(makeConfig(2, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
     CHECK(b.splitSquadron(0, 2));  // id 4, 5
     CHECK(b.splitSquadron(1, 1));  // id 6
-    CHECK(b.warpFleet(4, Vec2{1500.0, 2200.0}));
-    CHECK(b.warpFleet(5, Vec2{1700.0, 2200.0}));
-    CHECK(b.warpFleet(6, Vec2{1000.0, 2200.0}));
+    CHECK(b.warpFleet(4, Vec2{2000.0, 2400.0}));
+    CHECK(b.warpFleet(5, Vec2{2200.0, 2400.0}));
+    CHECK(b.warpFleet(6, Vec2{1500.0, 2400.0}));
     return b;
 }
 
@@ -27,9 +27,9 @@ Battle twoPlayersWithSquads() {
 Battle duelWithSquads() {
     Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
     CHECK(b.splitSquadron(0, 2));
-    CHECK(b.warpFleet(0, Vec2{1500.0, 850.0}));
-    CHECK(b.warpFleet(2, Vec2{1500.0, 850.0}));
-    CHECK(b.warpFleet(3, Vec2{1500.0, 850.0}));
+    CHECK(b.warpFleet(0, Vec2{2000.0, 1050.0}));
+    CHECK(b.warpFleet(2, Vec2{2000.0, 1050.0}));
+    CHECK(b.warpFleet(3, Vec2{2000.0, 1050.0}));
     return b;
 }
 }  // namespace
