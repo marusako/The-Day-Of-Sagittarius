@@ -296,6 +296,12 @@ std::string splitFailureReason(const Battle& b, int fleetId, int count) {
     return "";
 }
 
+int parentFleetId(const Battle& b, int id) {
+    (void)b;
+    (void)id;
+    return -1;  // 仮（実装は段階 30）
+}
+
 std::string elapsedText(int seconds) {
     if (seconds < 0) seconds = 0;
     int m = seconds / 60;

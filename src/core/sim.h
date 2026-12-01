@@ -35,6 +35,9 @@ struct Missile {
     Vec2 pos;
     int targetFleetId;
     bool alive;
+    double heading = 0.0;    // 進行方向（ラジアン）。lost の間の旋回に使う
+    bool lost = false;       // 目標が撃った側の視界の外に一度でも出たら true（以後、旋回に上限がつく）
+    double travelled = 0.0;  // 飛んだ距離。kMissileMaxTravel を超えたら消える
 };
 
 // 砲撃の弾。誘導せず、dir（単位ベクトル）へ直進する。

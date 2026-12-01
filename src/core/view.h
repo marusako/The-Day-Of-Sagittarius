@@ -74,6 +74,9 @@ void orderGatherFor(Battle& b, const std::vector<int>& fleetIds);
 // splitSquadron が成功する条件なら空文字、失敗するなら理由（日本語）。
 std::string splitFailureReason(const Battle& b, int fleetId, int count);
 
+// 艦隊用の命令の向かう先。id が index 1 ならそのまま、分隊なら同じ team・player の生きている index 1 の id。無効・親が死亡なら -1。
+int parentFleetId(const Battle& b, int id);
+
 // ゲーム画面の大きさ（4:3 固定）。標準ウィンドウのクライアント領域・フルスクリーンの解像度。
 inline constexpr int kGameScreenWidth = 800;
 inline constexpr int kGameScreenHeight = 600;
