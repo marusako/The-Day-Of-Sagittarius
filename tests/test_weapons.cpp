@@ -11,6 +11,12 @@ using namespace tdos;
 using namespace simtest;
 
 namespace {
+bool noBeams(const Battle& b) {
+    for (const Fleet& f : b.fleets())
+        if (f.beamTarget != -1) return false;
+    return true;
+}
+
 using Ids = std::vector<int>;
 
 // 味方（攻撃 100）と敵（防御 0）。発射間隔なし。
@@ -40,20 +46,18 @@ Battle squads(int interval = 0) {
 // ---- 定数 ----
 
 TEST(weapons_laser_range_is_900_and_other_constants_unchanged) {
-    CHECK(near(kShellRange, 900.0));
-    CHECK(near(kShellSpeed, 400.0));
-    CHECK_EQ(kShellBaseDamage, 100);
+    CHECK(near(kLaserRange, 900.0));
+    CHECK_EQ(kLaserBaseDamage, 100);
     CHECK_EQ(kCannonIntervalTicks, 8);
     CHECK(near(kMissileRange, 600.0));
     CHECK(near(kMissileSpeed, 200.0));
 }
 
 TEST(weapons_laser_vs_missile_relations) {
-    CHECK(kShellBaseDamage < kMissileBaseDamage);                 // 火力 レーザー < ミサイル
-    CHECK(shellDamage(50, 50) < missileDamage(50, 50));
-    CHECK(kShellRange > kMissileRange);                           // 射程 レーザー > ミサイル（段階 33 で再び入れ替え）
+    CHECK(kLaserBaseDamage < kMissileBaseDamage);                 // 火力 レーザー < ミサイル
+    CHECK(laserDamage(50, 50) < missileDamage(50, 50));
+    CHECK(kLaserRange > kMissileRange);                           // 射程 レーザー > ミサイル（段階 33 で再び入れ替え）
     CHECK(kCannonIntervalTicks < kDefaultMissileIntervalTicks);   // CT レーザー < ミサイル
-    CHECK(kShellSpeed > kMissileSpeed);                           // 速さ レーザー > ミサイル
 }
 
 // ---- fireCannon の射程 ----
@@ -63,7 +67,7 @@ TEST(weapons_fireCannon_succeeds_for_visible_enemy_between_350_and_900) {
         Battle b = farDuel(d);
         CHECK(b.isVisible(0, 1));
         CHECK(b.fireCannon(0, 1));
-        CHECK_EQ(b.shells().size(), 1u);
+        CHECK_EQ(F(b, 0).beamTarget, 1);
         CHECK_EQ(F(b, 0).cannonCooldown, kCannonIntervalTicks);
     }
 }
@@ -73,7 +77,7 @@ TEST(weapons_fireCannon_fails_beyond_900_and_changes_nothing) {
         Battle b = farDuel(d);
         CHECK(b.isVisible(0, 1));
         CHECK(!b.fireCannon(0, 1));
-        CHECK(b.shells().empty());
+        CHECK(noBeams(b));
         CHECK_EQ(F(b, 0).cannonCooldown, 0);
     }
 }
@@ -84,7 +88,7 @@ TEST(autoFireFor_empty_lists_fire_nothing) {
     Battle b = squads();
     autoFireFor(b, Ids{}, Ids{}, 1);
     autoFireFor(b, Ids{}, Ids{}, -1);
-    CHECK(b.shells().empty());
+    CHECK(noBeams(b));
     CHECK_EQ(aliveMissiles(b), 0);
     for (const Fleet& f : b.fleets()) CHECK_EQ(f.cannonCooldown, 0);
 }
@@ -93,8 +97,7 @@ TEST(autoFireFor_laser_only) {
     Battle b = squads();
     int m0 = F(b, 0).missiles;
     autoFireFor(b, Ids{0}, Ids{}, 1);
-    CHECK_EQ(b.shells().size(), 1u);
-    CHECK_EQ(b.shells()[0].team, 0);
+    CHECK_EQ(F(b, 0).beamTarget, 1);
     CHECK_EQ(aliveMissiles(b), 0);
     CHECK_EQ(F(b, 0).missiles, m0);
     CHECK_EQ(F(b, 0).cannonCooldown, kCannonIntervalTicks);
@@ -105,7 +108,7 @@ TEST(autoFireFor_missile_only) {
     Battle b = squads();
     int m0 = F(b, 0).missiles;
     autoFireFor(b, Ids{}, Ids{0, 2}, 1);
-    CHECK(b.shells().empty());
+    CHECK(noBeams(b));
     CHECK_EQ(aliveMissiles(b), 1);  // 分隊は撃てない
     CHECK_EQ(F(b, 0).missiles, m0 - 1);
     CHECK_EQ(F(b, 2).missiles, 0);
@@ -116,7 +119,7 @@ TEST(autoFireFor_both_lists_fire_both_weapons) {
     Battle b = squads();
     int c2 = F(b, 2).cannonCooldown, c3 = F(b, 3).cannonCooldown;
     autoFireFor(b, Ids{0, 2}, Ids{0, 3}, 1);  // 旗艦は両方。分隊 2、3 は入れても撃てない
-    CHECK_EQ(b.shells().size(), 1u);
+    CHECK_EQ(F(b, 0).beamTarget, 1);
     CHECK_EQ(aliveMissiles(b), 1);
     CHECK_EQ(F(b, 0).cannonCooldown, kCannonIntervalTicks);
     CHECK_EQ(F(b, 2).cannonCooldown, c2);
@@ -139,9 +142,7 @@ Battle twoTargets() {
 TEST(autoFireFor_target_id_is_preferred_over_nearest) {
     Battle b = twoTargets();
     autoFireFor(b, Ids{0}, Ids{0}, 1);
-    CHECK_EQ(b.shells().size(), 1u);
-    CHECK(near(b.shells()[0].dir.x, 0.0, 1e-9));  // 旗艦（真上）へ
-    CHECK(near(b.shells()[0].dir.y, -1.0, 1e-9));
+    CHECK_EQ(F(b, 0).beamTarget, 1);  // 指定した旗艦へ
     CHECK_EQ(aliveMissiles(b), 1);
     CHECK_EQ(b.missiles().back().targetFleetId, 1);
 }
@@ -149,8 +150,7 @@ TEST(autoFireFor_target_id_is_preferred_over_nearest) {
 TEST(autoFireFor_minus1_uses_nearest_visible_enemy) {
     Battle b = twoTargets();
     autoFireFor(b, Ids{0}, Ids{0}, -1);
-    CHECK_EQ(b.shells().size(), 1u);
-    CHECK(b.shells()[0].dir.x > 0.5);  // 斜め右上の分隊へ
+    CHECK_EQ(F(b, 0).beamTarget, 2);  // 最寄りの分隊へ
     CHECK_EQ(aliveMissiles(b), 1);
     CHECK_EQ(b.missiles().back().targetFleetId, 2);
 }
@@ -158,19 +158,19 @@ TEST(autoFireFor_minus1_uses_nearest_visible_enemy) {
 TEST(autoFireFor_unshootable_target_falls_back_to_nearest) {
     Battle b = twoTargets();
     autoFireFor(b, Ids{0}, Ids{0}, 99);  // 存在しない目標
-    CHECK_EQ(b.shells().size(), 1u);
+    CHECK_EQ(F(b, 0).beamTarget, 2);
     CHECK_EQ(b.missiles().back().targetFleetId, 2);
 }
 
 TEST(autoFireFor_respects_cooldowns) {
     Battle b = squads(60);
     autoFireFor(b, Ids{0}, Ids{0}, 1);
-    CHECK_EQ(b.shells().size(), 1u);
+    CHECK_EQ(F(b, 0).beamTarget, 1);
     CHECK_EQ(aliveMissiles(b), 1);
     int m0 = F(b, 0).missiles;
     autoFireFor(b, Ids{0}, Ids{0}, 1);
     autoFireFor(b, Ids{0}, Ids{0}, 1);
-    CHECK_EQ(b.shells().size(), 1u);
+    CHECK_EQ(F(b, 0).beamTarget, 1);
     CHECK_EQ(aliveMissiles(b), 1);
     CHECK_EQ(F(b, 0).missiles, m0);
     for (int i = 0; i < kCannonIntervalTicks; ++i) b.tick();  // レーザーだけ先に回復
@@ -190,18 +190,19 @@ TEST(autoFireFor_ignores_dead_and_invalid_ids) {
     Battle r(BattleConfig{});
     CHECK(Battle::fromSnapshot(s, r));
     autoFireFor(r, Ids{2, -1, 99, 0}, Ids{2, -5, 1000, 0}, 1);
-    CHECK_EQ(r.shells().size(), 1u);   // 生きている id 0 だけ
+    CHECK_EQ(F(r, 0).beamTarget, 1);   // 生きている id 0 だけ
+    CHECK_EQ(F(r, 2).beamTarget, -1);
     CHECK_EQ(aliveMissiles(r), 1);
     CHECK_EQ(F(r, 2).cannonCooldown, 0);
     CHECK(!F(r, 2).alive);
     autoFireFor(r, Ids{-1, 99}, Ids{-1, 99}, -1);  // 無効 id だけなら何も起きない
-    CHECK_EQ(r.shells().size(), 1u);
+    CHECK_EQ(F(r, 0).beamTarget, 1);
 }
 
 TEST(autoFireFor_no_visible_enemy_fires_nothing) {
     Battle b(cfg());  // 距離 3200
     autoFireFor(b, Ids{0}, Ids{0}, 1);
     autoFireFor(b, Ids{0}, Ids{0}, -1);
-    CHECK(b.shells().empty());
+    CHECK(noBeams(b));
     CHECK_EQ(aliveMissiles(b), 0);
 }

@@ -27,23 +27,21 @@ TEST(ai_cannon_fires_at_visible_enemy_in_range_even_without_missiles) {
     Battle b = duelEnemyNoMissiles();
     runAi(b, 1, 1);
     CHECK_EQ(aliveMissiles(b), 0);
-    CHECK(!b.shells().empty());
-    CHECK_EQ(b.shells().back().team, 1);
+    CHECK_EQ(F(b, 1).beamTarget, 0);  // 線がつながる
     CHECK(F(b, 1).cannonCooldown > 0);
-    // 目標（真下 = +y）へ向かう
-    CHECK(near(b.shells().back().dir.x, 0.0, 1e-6));
-    CHECK(near(b.shells().back().dir.y, 1.0, 1e-6));
+    CHECK(F(b, 0).ships < 15000);
 }
 
 TEST(ai_cannon_respects_cooldown) {
     Battle b = duelEnemyNoMissiles();
     runAi(b, 1, 1);
-    size_t n = b.shells().size();
-    CHECK(n >= 1);
+    CHECK_EQ(F(b, 1).beamTarget, 0);
+    int ships = F(b, 0).ships;
     runAi(b, 1, 1);
     runAi(b, 1, 1);
-    CHECK_EQ(b.shells().size(), n);
+    CHECK_EQ(F(b, 0).ships, ships);  // 同じ tick に何度呼んでも増えない
     for (int i = 0; i < kCannonIntervalTicks; ++i) b.tick();
+    CHECK(F(b, 0).ships < ships);  // 線が続いて 8 tick 後に次のダメージ
     runAi(b, 1, 1);
     CHECK(F(b, 1).cannonCooldown > 0);
 }
@@ -51,7 +49,7 @@ TEST(ai_cannon_respects_cooldown) {
 TEST(ai_cannon_does_not_fire_when_enemy_not_visible_or_out_of_range) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));  // 距離 3200
     runAi(b, 1, 1);
-    CHECK(b.shells().empty());
+    CHECK_EQ(F(b, 1).beamTarget, -1);
     // 見えるが射程（900）の外: 距離 950。敵のチートで味方が見える
     BattleConfig cc = makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0});
     cc.enemyCheat = true;
@@ -59,7 +57,8 @@ TEST(ai_cannon_does_not_fire_when_enemy_not_visible_or_out_of_range) {
     CHECK(c.warpFleet(0, Vec2{2500.0, 1950.0}));
     CHECK(c.isVisible(1, 0));
     runAi(c, 1, 1);
-    CHECK(c.shells().empty());
+    CHECK_EQ(F(c, 1).beamTarget, -1);
+    CHECK_EQ(F(c, 0).ships, 15000);
 }
 
 TEST(ai_cannon_targets_nearest_visible_enemy) {
@@ -72,10 +71,7 @@ TEST(ai_cannon_targets_nearest_visible_enemy) {
     Battle r(BattleConfig{});
     CHECK(Battle::fromSnapshot(s, r));
     runAi(r, 1, 1);
-    CHECK(!r.shells().empty());
-    // 最寄り = 分隊 (1000,550)。真下へ撃つ（旗艦 (1200,650) なら dir.x が正になる）
-    CHECK(near(r.shells().back().dir.x, 0.0, 1e-6));
-    CHECK(near(r.shells().back().dir.y, 1.0, 1e-6));
+    CHECK_EQ(F(r, 1).beamTarget, 2);  // 最寄り = 分隊 id 2（旗艦 id 0 ではない）
 }
 
 TEST(ai_cannon_squadrons_do_not_fire) {
@@ -92,7 +88,8 @@ TEST(ai_cannon_squadrons_do_not_fire) {
     CHECK(Battle::fromSnapshot(s, r));
     b = r;
     runAi(b, 1, 1);
-    CHECK_EQ(b.shells().size(), 1u);  // 撃つのは敵旗艦だけ。分隊は撃たない
+    CHECK_EQ(F(b, 1).beamTarget, 0);  // 撃つのは敵旗艦だけ。分隊は撃たない
+    for (int id = 2; id < 2 + kAiScoutCount; ++id) CHECK_EQ(F(b, id).beamTarget, -1);
     CHECK_EQ(aliveMissiles(b), 0);
 }
 
@@ -113,6 +110,26 @@ TEST(ai_human_side_autoFire_still_missiles_only) {
     Battle b = duelEnemyNoMissiles();
     CHECK(b.warpFleet(1, Vec2{2500.0, 1000.0}));
     runAutoFire(b, 0, 1);
-    CHECK(b.shells().empty());
+    CHECK_EQ(F(b, 0).beamTarget, -1);  // 人間側の autoFire はレーザーを撃たない
     CHECK_EQ(aliveMissiles(b), 1);
+}
+
+TEST(ai_beam_keeps_reducing_the_enemy_without_further_calls_and_can_decide_the_battle) {
+    Battle b = duelEnemyNoMissiles();
+    runAi(b, 1, 1);
+    CHECK_EQ(F(b, 1).beamTarget, 0);
+    const int hit = laserDamage(0, 0);
+    const int after1 = F(b, 0).ships;
+    CHECK_EQ(after1, 15000 - hit);
+    // runAi を呼ばなくても、線がつながっている間は 8 tick ごとに減る
+    for (int i = 0; i < kCannonIntervalTicks * 5; ++i) b.tick();
+    CHECK_EQ(F(b, 0).ships, after1 - 5 * hit);
+    // 以後 CPU が 10 tick ごとに判断しても、線で敵を倒し切れる（15000 / 100 = 150 回 = 1200 tick）
+    for (int i = 0; i < 90 * kTicksPerSec && F(b, 0).alive; ++i) {
+        if (i % 10 == 0) runAi(b, 1, 1);
+        b.tick();
+    }
+    CHECK(!F(b, 0).alive);
+    CHECK_EQ(F(b, 0).ships, 0);
+    CHECK_EQ(b.winner(), 1);
 }

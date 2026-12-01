@@ -147,7 +147,7 @@ TEST(squads_cannot_fire_missile_or_cannon) {
     CHECK(!r.fireMissile(2, 1));
     CHECK(!r.fireCannon(2, 1));
     CHECK_EQ(aliveMissiles(r), 0);
-    CHECK(r.shells().empty());
+    CHECK_EQ(F(r, 2).beamTarget, -1);
     CHECK_EQ(F(r, 2).missiles, 5);
     CHECK_EQ(F(r, 2).cannonCooldown, 0);
     CHECK(r.takeEvents().empty());

@@ -57,9 +57,9 @@ TEST(rev8_constants) {
     CHECK(near(kGridStep, 200.0));
     CHECK(near(kFleetCircleRadius, 100.0));
     CHECK(near(kFleetCircleRadius * 2.0, kGridStep));  // 直径 1 マス
-    CHECK(near(kShellRange, 900.0));  // 段階 33 で入れ替え
+    CHECK(near(kLaserRange, 900.0));  // 段階 33 で入れ替え
     CHECK(near(kMissileRange, 600.0));
-    CHECK(kShellRange > kMissileRange);
+    CHECK(kLaserRange > kMissileRange);
     CHECK(near(mapWidthFor(1), 5000.0));
     CHECK(near(mapHeightFor(1), 10000.0));
     CHECK(near(enemyBaseYFor(1), 1000.0));
@@ -400,7 +400,7 @@ TEST(rev8_save_first_line_is_version_5_and_missile_fields_roundtrip) {
     s.missiles[0].lost = true;
     s.missiles[0].travelled = 1.0 / 3.0 * 100.0;
     std::string t = serializeSave(saveOf(s));
-    CHECK(t.rfind("TDOS-SAVE 6\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 7\n", 0) == 0);
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));
@@ -435,12 +435,12 @@ TEST(rev8_save_lost_false_roundtrip_and_same_future) {
     CHECK_EQ(a.missiles().size(), c.missiles().size());
 }
 
-TEST(rev8_save_version4_and_older_are_rejected) {
+TEST(rev8_save_version6_and_older_are_rejected) {
     Battle b(BattleConfig{});
     std::string t = serializeSave(saveOf(b.snapshot()));
     size_t nl = t.find('\n');
     CHECK(nl != std::string::npos);
-    for (const char* v : {"TDOS-SAVE 5", "TDOS-SAVE 4", "TDOS-SAVE 3", "TDOS-SAVE 2", "TDOS-SAVE 1"}) {
+    for (const char* v : {"TDOS-SAVE 6", "TDOS-SAVE 5", "TDOS-SAVE 4", "TDOS-SAVE 3", "TDOS-SAVE 2", "TDOS-SAVE 1"}) {
         SaveData p;
         std::string err;
         CHECK(!parseSave(std::string(v) + t.substr(nl), p, &err));

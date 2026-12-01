@@ -82,11 +82,11 @@ TEST(events_cannon_fired_success) {
     Battle b = duel();
     CHECK(b.fireCannon(0, 1));
     std::vector<BattleEvent> ev = b.takeEvents();
-    CHECK_EQ(ev.size(), 1u);
-    if (ev.size() == 1) {
-        CHECK(ev[0].type == BattleEventType::CannonFired);
-        CHECK_EQ(ev[0].team, 0);
-        CHECK_EQ(ev[0].fleetId, 0);
+    CHECK_EQ(countType(ev, BattleEventType::CannonFired), 1);
+    for (const BattleEvent& e : ev) {
+        if (e.type != BattleEventType::CannonFired) continue;
+        CHECK_EQ(e.team, 0);
+        CHECK_EQ(e.fleetId, 0);
     }
 }
 
@@ -137,34 +137,46 @@ TEST(events_no_hit_event_while_missile_in_flight) {
     CHECK_EQ(countType(b.takeEvents(), BattleEventType::Hit), 0);
 }
 
-TEST(events_shell_hit) {
+TEST(events_beam_hit_every_interval_without_cannon_fired) {
     Battle b = duel();
     CHECK(b.fireCannon(0, 1));
     b.takeEvents();
-    int ships = F(b, 1).ships;
     std::vector<BattleEvent> all;
-    for (int i = 0; i < 60 && F(b, 1).ships == ships; ++i) {
+    for (int i = 0; i < kCannonIntervalTicks * 3; ++i) {
         b.tick();
         for (const BattleEvent& e : b.takeEvents()) all.push_back(e);
     }
-    CHECK(F(b, 1).ships < ships);
-    CHECK_EQ(all.size(), 1u);
-    if (all.size() == 1) {
-        CHECK(all[0].type == BattleEventType::Hit);
-        CHECK_EQ(all[0].team, 1);
-        CHECK_EQ(all[0].fleetId, 1);
+    CHECK_EQ(countType(all, BattleEventType::Hit), 3);  // 8 tick ごとに 1 回（線が続く間）
+    CHECK_EQ(countType(all, BattleEventType::CannonFired), 0);
+    for (const BattleEvent& e : all) {
+        CHECK(e.type == BattleEventType::Hit);
+        CHECK_EQ(e.team, 1);
+        CHECK_EQ(e.fleetId, 1);
     }
 }
 
-TEST(events_shell_miss_adds_nothing) {
+TEST(events_cut_beam_adds_nothing) {
     Battle b = duel();
     CHECK(b.fireCannon(0, 1));
     b.takeEvents();
-    CHECK(b.warpFleet(1, Vec2{2800.0, 1250.0}));  // 弾の進路から外す（射程内のまま）
-    for (int i = 0; i < 70; ++i) b.tick();  // 900 / (400/30) = 67.5 tick で射程切れ
-    CHECK(b.shells().empty());
-    CHECK_EQ(F(b, 1).ships, 15000);
+    b.stopCannon(0);
+    for (int i = 0; i < 70; ++i) b.tick();
+    CHECK_EQ(F(b, 1).ships, 15000 - laserDamage(100, 0));
     CHECK(b.takeEvents().empty());
+}
+
+TEST(events_beam_destroyed_follows_hit) {
+    Battle b = duel();
+    CHECK(b.splitSquadron(1, 1));  // 敵の分隊 id 2（1 隻）
+    CHECK(b.warpFleet(2, Vec2{2500.0, 1150.0}));
+    b.takeEvents();
+    CHECK(b.fireCannon(0, 2));
+    std::vector<BattleEvent> all = b.takeEvents();
+    CHECK(!F(b, 2).alive);
+    CHECK_EQ(countType(all, BattleEventType::CannonFired), 1);
+    CHECK_EQ(countType(all, BattleEventType::Destroyed), 1);
+    for (int i = 0; i < kCannonIntervalTicks * 3; ++i) b.tick();
+    CHECK(b.takeEvents().empty());  // 死んだ相手へは続けない
 }
 
 TEST(events_destroyed_follows_hit) {
@@ -200,11 +212,9 @@ TEST(events_order_is_chronological) {
     CHECK(b.fireMissile(0, 1));
     CHECK(b.fireCannon(0, 1));
     std::vector<BattleEvent> ev = b.takeEvents();
-    CHECK_EQ(ev.size(), 2u);
-    if (ev.size() == 2) {
-        CHECK(ev[0].type == BattleEventType::MissileFired);
-        CHECK(ev[1].type == BattleEventType::CannonFired);
-    }
+    CHECK(ev.size() >= 2u);
+    CHECK(ev[0].type == BattleEventType::MissileFired);
+    CHECK_EQ(countType(ev, BattleEventType::CannonFired), 1);
 }
 
 TEST(events_takeEvents_clears) {

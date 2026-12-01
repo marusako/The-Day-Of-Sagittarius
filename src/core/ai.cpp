@@ -49,7 +49,7 @@ void tryFireCannon(Battle& b, int id, int team) {
     for (const Fleet& e : b.fleets()) {
         if (!e.alive || e.team == team || !b.isVisible(team, e.id)) continue;
         double d = distance(me.pos, e.pos);
-        if (d > kShellRange) continue;
+        if (d > kLaserRange) continue;
         if (target == -1 || d < targetDist) {
             target = e.id;
             targetDist = d;

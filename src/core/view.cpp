@@ -124,7 +124,7 @@ bool orderCannon(Battle& b, int fleetId, int targetId) {
     for (const Fleet& e : fs) {
         if (!e.alive || e.team == me.team || !b.isVisible(me.team, e.id)) continue;
         double d = std::hypot(me.pos.x - e.pos.x, me.pos.y - e.pos.y);
-        if (d > kShellRange) continue;
+        if (d > kLaserRange) continue;
         if (best == -1 || d < bestDist) {
             best = e.id;
             bestDist = d;
@@ -254,8 +254,9 @@ void orderTorpidFor(Battle& b, const std::vector<int>& fleetIds) {
 
 void autoFireFor(Battle& b, const std::vector<int>& laserFleetIds, const std::vector<int>& missileFleetIds,
                  int targetId) {
-    for (int id : laserFleetIds) orderCannon(b, id, targetId);
+    // レーザーは当てた瞬間にダメージが入り目標が沈みうるので、ミサイルを先に撃つ
     for (int id : missileFleetIds) orderTorpidAt(b, id, targetId);
+    for (int id : laserFleetIds) orderCannon(b, id, targetId);
 }
 
 void orderCannonFor(Battle& b, const std::vector<int>& fleetIds, int targetId) {

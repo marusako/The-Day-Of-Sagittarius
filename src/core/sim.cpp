@@ -23,8 +23,8 @@ int missileDamage(int attackStat, int defenseStat) {
     return std::max(1, kMissileBaseDamage * (50 + attackStat) / (50 + defenseStat));
 }
 
-int shellDamage(int attackStat, int defenseStat) {
-    return std::max(1, kShellBaseDamage * (50 + attackStat) / (50 + defenseStat));
+int laserDamage(int attackStat, int defenseStat) {
+    return std::max(1, kLaserBaseDamage * (50 + attackStat) / (50 + defenseStat));
 }
 
 int initialMissiles(int ships) {
@@ -105,7 +105,6 @@ BattleSnapshot Battle::snapshot() const {
     s.config = config_;
     s.fleets = fleets_;
     s.missiles = missiles_;
-    s.shells = shells_;
     s.tickCount = tickCount_;
     s.winner = winner_;
     return s;
@@ -126,6 +125,7 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
         if (f.speedLevel < kMinSpeed || f.speedLevel > kMaxSpeed || f.missiles < 0) return false;
         if (f.alive && f.ships == 0) return false;
         if (f.missileCooldown < 0 || f.cannonCooldown < 0) return false;
+        if (f.beamTarget < -1 || f.beamTarget >= count) return false;
         if (!std::isfinite(f.pos.x) || !std::isfinite(f.pos.y) || !std::isfinite(f.dest.x) ||
             !std::isfinite(f.dest.y))
             return false;
@@ -137,16 +137,9 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
         if (!std::isfinite(m.pos.x) || !std::isfinite(m.pos.y)) return false;
         if (!std::isfinite(m.heading) || !std::isfinite(m.travelled) || m.travelled < 0.0) return false;
     }
-    for (const Shell& sh : s.shells) {
-        if (sh.team != 0 && sh.team != 1) return false;
-        if (!std::isfinite(sh.pos.x) || !std::isfinite(sh.pos.y) || !std::isfinite(sh.dir.x) ||
-            !std::isfinite(sh.dir.y) || !std::isfinite(sh.vel.x) || !std::isfinite(sh.vel.y) || !std::isfinite(sh.travelled) || sh.travelled < 0.0)
-            return false;
-    }
     out.config_ = s.config;
     out.fleets_ = s.fleets;
     out.missiles_ = s.missiles;
-    out.shells_ = s.shells;
     out.tickCount_ = s.tickCount;
     out.winner_ = s.winner;
     out.scanCheat_ = false;
@@ -164,7 +157,7 @@ void Battle::tick() {
     }
     moveFleets();
     moveMissiles();
-    moveShells();
+    processBeams();
     for (Fleet& f : fleets_)
         if (f.ordered && !f.hasDest && !f.gathering) f.ordered = false;  // 指示が済んだら CPU に戻る
     judge();
@@ -325,40 +318,32 @@ void Battle::moveMissiles() {
     }
 }
 
-void Battle::moveShells() {
-    const double step = kShellSpeed / kTicksPerSec;
-    for (Shell& sh : shells_) {
-        sh.pos.x += sh.dir.x * step + sh.vel.x / kTicksPerSec;
-        sh.pos.y += sh.dir.y * step + sh.vel.y / kTicksPerSec;
-        sh.travelled += step;
-        if (sh.pos.x < 0.0 || sh.pos.x > mapW() || sh.pos.y < 0.0 || sh.pos.y > mapH()) {
-            sh.alive = false;
+void Battle::hitByLaser(Fleet& shooter, Fleet& target) {
+    target.ships -= laserDamage(config_.allocation[shooter.team].attack, config_.allocation[target.team].defense);
+    if (target.ships <= 0) {
+        target.ships = 0;
+        target.alive = false;
+    }
+    shooter.cannonCooldown = kCannonIntervalTicks;
+    recordHit(target);
+}
+
+void Battle::processBeams() {
+    for (Fleet& f : fleets_) {
+        if (f.beamTarget < 0) continue;
+        if (!f.alive || !aliveId(f.beamTarget)) {
+            f.beamTarget = -1;
             continue;
         }
-        Fleet* hit = nullptr;
-        double hitDist = 0.0;
-        for (Fleet& f : fleets_) {
-            if (!f.alive || f.team == sh.team) continue;
-            double d = distance(sh.pos, f.pos);
-            if (d <= kShellHitRadius && (hit == nullptr || d < hitDist)) {
-                hit = &f;
-                hitDist = d;
-            }
+        Fleet& t = fleets_[static_cast<size_t>(f.beamTarget)];
+        if (t.team == f.team || !isVisible(f.team, t.id) || distance(f.pos, t.pos) > kLaserRange) {
+            f.beamTarget = -1;
+            continue;
         }
-        if (hit != nullptr) {
-            sh.alive = false;
-            hit->ships -= shellDamage(config_.allocation[sh.team].attack, config_.allocation[hit->team].defense);
-            if (hit->ships <= 0) {
-                hit->ships = 0;
-                hit->alive = false;
-            }
-            recordHit(*hit);
-        } else if (sh.travelled >= kShellRange) {
-            sh.alive = false;
-        }
+        if (f.cannonCooldown > 0) continue;
+        hitByLaser(f, t);
+        if (!t.alive) f.beamTarget = -1;
     }
-    shells_.erase(std::remove_if(shells_.begin(), shells_.end(), [](const Shell& s) { return !s.alive; }),
-                  shells_.end());
 }
 
 void Battle::judge() {
@@ -450,20 +435,15 @@ bool Battle::fireCannon(int fleetId, int targetFleetId) {
     const Fleet& t = fleets_[static_cast<size_t>(targetFleetId)];
     if (me.index >= 2 || t.team == me.team || me.cannonCooldown > 0) return false;
     const double d = distance(me.pos, t.pos);
-    if (!isVisible(me.team, targetFleetId) || d > kShellRange) return false;
-    Vec2 dir = d > 0.0 ? Vec2{(t.pos.x - me.pos.x) / d, (t.pos.y - me.pos.y) / d} : Vec2{0.0, -1.0};
-    me.cannonCooldown = kCannonIntervalTicks;
-    Vec2 vel{0.0, 0.0};
-    if (me.hasDest) {  // 移動中なら、艦隊の速度を弾が引き継ぐ
-        const double md = distance(me.pos, me.dest);
-        if (md > 0.0) {
-            const double sp = fleetSpeed(me.speedLevel, config_.allocation[me.team].speed);
-            vel = Vec2{(me.dest.x - me.pos.x) / md * sp, (me.dest.y - me.pos.y) / md * sp};
-        }
-    }
-    shells_.push_back(Shell{me.team, me.pos, dir, 0.0, true, vel});
+    if (!isVisible(me.team, targetFleetId) || d > kLaserRange) return false;
+    me.beamTarget = targetFleetId;
     events_.push_back(BattleEvent{BattleEventType::CannonFired, me.team, fleetId});
+    hitByLaser(me, fleets_[static_cast<size_t>(targetFleetId)]);
     return true;
+}
+
+void Battle::stopCannon(int fleetId) {
+    if (validId(fleetId)) fleets_[static_cast<size_t>(fleetId)].beamTarget = -1;
 }
 
 bool Battle::warpFleet(int fleetId, Vec2 pos) {

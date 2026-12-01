@@ -220,7 +220,16 @@ void cannon(App& app) {
     for (int id : ids) allOn = allOn && weaponOn(on, id);
     if (on.size() < app.battle.fleets().size()) on.resize(app.battle.fleets().size(), 0);
     for (int id : ids)
-        if (id >= 0 && id < static_cast<int>(on.size())) on[static_cast<size_t>(id)] = allOn ? 0 : 1;
+        if (id >= 0 && id < static_cast<int>(on.size())) {
+            on[static_cast<size_t>(id)] = allOn ? 0 : 1;
+            if (allOn) app.battle.stopCannon(id);  // OFF にしたらレーザーも止める
+        }
+}
+
+// MISSILE ボタンが無効（操作対象、分隊なら親の艦隊のミサイルが間隔待ち）か。
+bool missileButtonDisabled(const App& app) {
+    const int parentId = parentFleetId(app.battle, app.selected);
+    return parentId >= 0 && app.battle.fleets()[static_cast<size_t>(parentId)].missileCooldown > 0;
 }
 
 // ミサイルは単発。押すたびに、今の標的（なければ最寄りの視界内の敵）へ 1 発ずつ撃つ（間隔は core が見る）。
@@ -239,6 +248,13 @@ void autoFireHuman(App& app) {
         if (weaponOn(app.laserOn, f.id)) lasers.push_back(f.id);
     }
     if (lasers.empty()) return;
+    // 標的を変えたら、いまのレーザーを止めて新しい標的へつなぎ替える
+    if (app.targetId >= 0) {
+        for (int id : lasers) {
+            const int cur = app.battle.fleets()[static_cast<size_t>(id)].beamTarget;
+            if (cur != -1 && cur != app.targetId) app.battle.stopCannon(id);
+        }
+    }
     autoFireFor(app.battle, lasers, {}, app.targetId);
 }
 
@@ -447,7 +463,7 @@ bool onLeftClick(HWND hwnd, App& app, const Layout& lay, int x, int y) {
         return false;
     }
     if (inRect(lay.torpidButton, x, y)) {
-        torpid(app);
+        if (!missileButtonDisabled(app)) torpid(app);
         return false;
     }
     if (inRect(lay.deployButton, x, y)) {
@@ -835,6 +851,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     const RECT* bs[4] = {&lay.laserButton, &lay.torpidButton, &lay.deployButton, &lay.changeButton};
                     for (int i = 0; i < 4; ++i)
                         if (inRect(*bs[i], px, py)) pressed = i;
+                    if (pressed == 1 && missileButtonDisabled(*app)) pressed = -1;  // 無効のボタンはくぼまない
                 }
                 bool drag = onLeftClick(hwnd, *app, lay, px, py);
                 if (pressed >= 0 && (GetKeyState(VK_LBUTTON) & 0x8000) != 0) {

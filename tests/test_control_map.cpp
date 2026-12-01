@@ -231,7 +231,7 @@ TEST(ordered_runAi_still_fires_for_ordered_fleet) {
     CHECK(b.isVisible(0, 1));
     Vec2 dest = F(b, 0).dest;
     runAi(b, 0, 1);
-    CHECK(!b.shells().empty() || aliveMissiles(b) > 0);
+    CHECK(F(b, 0).beamTarget >= 0 || aliveMissiles(b) > 0);
     CHECK(near(F(b, 0).dest.x, dest.x));
     CHECK(near(F(b, 0).dest.y, dest.y));
 }
@@ -255,7 +255,7 @@ TEST(save4_first_line_and_ordered_roundtrip) {
     CHECK(s.fleets[6].ordered);
     CHECK(!s.fleets[0].ordered);
     std::string t = serializeSave(mk(s));
-    CHECK(t.rfind("TDOS-SAVE 6\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 7\n", 0) == 0);
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));

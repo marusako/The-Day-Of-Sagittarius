@@ -220,20 +220,21 @@ void drawSubLabel(HDC dc, int x, int y, int h, const wchar_t* label, HFONT font)
 }
 
 // 右上の角を切り落とした赤いボタン。pressed なら暗く・枠を内側へ・文字を 1px ずらす。
-void drawAngledButton(HDC dc, const RECT& r, const wchar_t* label, bool pressed, HFONT font, bool lit = false) {
+void drawAngledButton(HDC dc, const RECT& r, const wchar_t* label, bool pressed, HFONT font, bool lit = false,
+                      bool enabled = true) {
     const int cut = 7;
     const int l = r.left + (pressed ? 1 : 0);
     const int t = r.top + (pressed ? 1 : 0);
     const int rr = r.right - 1 - (pressed ? 1 : 0);
     const int b = r.bottom - 1 - (pressed ? 1 : 0);
     POINT pts[5] = {{l, t}, {rr - cut, t}, {rr, t + cut}, {rr, b}, {l, b}};
-    const COLORREF fill = lit ? kBtnLitFill : kBtnFill;
-    const COLORREF edge = lit ? kBtnLitEdge : kBtnEdge;
+    const COLORREF fill = !enabled ? RGB(70, 40, 40) : lit ? kBtnLitFill : kBtnFill;
+    const COLORREF edge = !enabled ? RGB(70, 40, 40) : lit ? kBtnLitEdge : kBtnEdge;  // 無効は縁も面と同色で立体感を出さない
     fillPoly(dc, pts, 5, pressed ? darker(fill) : fill, pressed ? darker(edge) : edge, 2);
     SelectObject(dc, font);
     RECT tr = r;
     if (pressed) OffsetRect(&tr, 1, 1);
-    textCentered(dc, tr, label, lit ? RGB(60, 20, 0) : kWhite);
+    textCentered(dc, tr, label, !enabled ? RGB(100, 100, 100) : lit ? RGB(60, 20, 0) : kWhite);
 }
 
 // 丸ボタン（SPEED 用）。on（現在の速度）は黄色の塗りと太い縁。
@@ -294,7 +295,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
         // 射程円（ミサイルとレーザー。分隊は武装なし。色は索敵円と同じ 1 色）
         if (f.index < 2) {
             circle(dc, x, y, roundi(kMissileRange * cam.zoom));
-            circle(dc, x, y, roundi(kShellRange * cam.zoom));
+            circle(dc, x, y, roundi(kLaserRange * cam.zoom));
         }
         // 艦隊円（主艦隊のみ。分隊が出現し、集合で合体する範囲）
         if (f.index == 1) circle(dc, x, y, roundi(kFleetCircleRadius * cam.zoom));
@@ -468,17 +469,24 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         DeleteObject(b);
     }
 
-    // 砲撃の弾（短い黄色の線分）
-    HPEN shellPen = CreatePen(PS_SOLID, 2, kYellow);
-    HGDIOBJ oldShellPen = SelectObject(dc, shellPen);
-    for (const Shell& sh : app.battle.shells()) {
-        Vec2 tail = worldToScreen(app.cam, sh.pos);
-        Vec2 head = worldToScreen(app.cam, Vec2{sh.pos.x + sh.dir.x * 12.0, sh.pos.y + sh.dir.y * 12.0});
-        MoveToEx(dc, roundi(tail.x), roundi(tail.y), nullptr);
-        LineTo(dc, roundi(head.x), roundi(head.y));
+    // レーザー（射手から目標へ引く線）。味方は黄色、敵は赤。敵の線は目標か射手が味方の視界に入っているときだけ
+    HPEN beamYellow = CreatePen(PS_SOLID, 2, kYellow);
+    HPEN beamRed = CreatePen(PS_SOLID, 2, kRed);
+    HGDIOBJ oldBeamPen = SelectObject(dc, beamYellow);
+    const int fleetCount = static_cast<int>(app.battle.fleets().size());
+    for (const Fleet& f : app.battle.fleets()) {
+        if (!f.alive || f.beamTarget < 0 || f.beamTarget >= fleetCount) continue;
+        const Fleet& t = app.battle.fleets()[static_cast<size_t>(f.beamTarget)];
+        if (f.team != 0 && !app.battle.isVisible(0, f.id) && !app.battle.isVisible(0, t.id)) continue;
+        SelectObject(dc, f.team == 0 ? beamYellow : beamRed);
+        const Vec2 a = worldToScreen(app.cam, f.pos);
+        const Vec2 b = worldToScreen(app.cam, t.pos);
+        MoveToEx(dc, roundi(a.x), roundi(a.y), nullptr);
+        LineTo(dc, roundi(b.x), roundi(b.y));
     }
-    SelectObject(dc, oldShellPen);
-    DeleteObject(shellPen);
+    SelectObject(dc, oldBeamPen);
+    DeleteObject(beamYellow);
+    DeleteObject(beamRed);
 
     // 艦隊のラベル描画で選ばれたままのフォントが文字の太さを変えないよう、通常のフォントへ戻す
     SelectObject(dc, app.font);
@@ -621,7 +629,9 @@ void drawCommand(HDC dc, const App& app, const Layout& lay) {
     const int parentId = parentFleetId(app.battle, app.selected);
     const bool laserLit = parentId >= 0 && weaponOn(app.laserOn, parentId);
     drawAngledButton(dc, lay.laserButton, L"LASER", app.pressedButton == 0, f, laserLit);
-    drawAngledButton(dc, lay.torpidButton, L"MISSILE", app.pressedButton == 1, f);
+    const bool missileReady =
+        parentId < 0 || app.battle.fleets()[static_cast<size_t>(parentId)].missileCooldown <= 0;
+    drawAngledButton(dc, lay.torpidButton, L"MISSILE", app.pressedButton == 1, f, false, missileReady);
     drawSectionHeader(dc, lay.scoutHeader, L"SCOUT", f);
     drawAngledButton(dc, lay.deployButton, L"DEPLOY", app.pressedButton == 2, f);
     drawAngledButton(dc, lay.changeButton, L"DETACH", app.pressedButton == 3, f);

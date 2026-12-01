@@ -149,32 +149,28 @@ TEST(tier_fleet_stays_inside_3v3_map_while_moving) {
     }
 }
 
-// ---- 弾の場外判定 ----
+// ---- 線方式のレーザーとマップ端 ----
 
-TEST(tier_shell_flying_past_1v1_old_height_is_kept) {
-    // 旧マップ（高さ 8000）の外でも、新マップ（高さ 10000）の内なら弾は消えない
+TEST(tier_beam_works_inside_the_bigger_1v1_map_below_old_height) {
+    // 旧マップ（高さ 8000）の外、新マップ（高さ 10000）の内側でも線は届く
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
     Battle b(c);
     CHECK(b.warpFleet(0, Vec2{2500.0, 9000.0}));
     CHECK(b.warpFleet(1, Vec2{2500.0, 8940.0}));
     CHECK(b.fireCannon(0, 1));
-    CHECK(b.warpFleet(1, Vec2{2500.0, 5000.0}));  // 撃ったあと目標は離れる
-    CHECK(b.warpFleet(0, Vec2{2500.0, 9000.0}));
-    for (int i = 0; i < 3; ++i) b.tick();
-    CHECK_EQ(b.shells().size(), 1u);
+    CHECK_EQ(F(b, 0).beamTarget, 1);
+    for (int i = 0; i < kCannonIntervalTicks; ++i) b.tick();
+    CHECK_EQ(F(b, 1).ships, 15000 - 2 * laserDamage(100, 0));
 }
 
-TEST(tier_shell_leaves_5v5_map_at_its_right_edge) {
+TEST(tier_beam_works_at_the_right_edge_of_5v5_map) {
     BattleConfig c = makeConfig(5, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
     Battle b(c);
     CHECK(b.warpFleet(0, Vec2{11940.0, 9000.0}));
     CHECK(b.warpFleet(5, Vec2{12000.0, 9000.0}));
     CHECK(b.fireCannon(0, 5));
-    CHECK(b.warpFleet(5, Vec2{6000.0, 9000.0}));  // 撃ったあと目標は遠くへ
-    for (int i = 0; i < 3; ++i) b.tick();
-    CHECK_EQ(b.shells().size(), 1u);  // まだ x が 12000 以下（マップ内）
-    for (int i = 0; i < 4; ++i) b.tick();
-    CHECK(b.shells().empty());  // 12000 を超えて消える
+    for (int i = 0; i < kCannonIntervalTicks; ++i) b.tick();
+    CHECK_EQ(F(b, 5).ships, 15000 - 2 * laserDamage(100, 0));
 }
 
 // ---- 初期配置と CPU ----
@@ -215,7 +211,7 @@ TEST(tier_save_text_roundtrip_keeps_dimensions_and_version) {
     SaveData d;
     d.battle = a.snapshot();
     std::string t = serializeSave(d);
-    CHECK(t.rfind("TDOS-SAVE 6\n", 0) == 0);  // 形式は変えない
+    CHECK(t.rfind("TDOS-SAVE 7\n", 0) == 0);  // 形式は変えない
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));

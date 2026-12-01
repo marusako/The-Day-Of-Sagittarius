@@ -1226,29 +1226,26 @@ Battle cannonDuel() {
 }
 }  // namespace
 
-TEST(orderCannon_valid_target_fires_shell) {
+TEST(orderCannon_valid_target_connects_beam) {
     Battle b = cannonDuel();
     CHECK(orderCannon(b, 0, 1));
-    CHECK_EQ(b.shells().size(), 1u);
-    CHECK_EQ(b.shells()[0].team, 0);
+    CHECK_EQ(F(b, 0).beamTarget, 1);
     CHECK_EQ(F(b, 0).cannonCooldown, kCannonIntervalTicks);
 }
 
 TEST(orderCannon_minus1_falls_back_to_nearest_in_range) {
     Battle b = cannonDuel();
     CHECK(orderCannon(b, 0, -1));
-    CHECK_EQ(b.shells().size(), 1u);
-    CHECK(near(b.shells()[0].dir.x, 0.0, 1e-9));
-    CHECK(near(b.shells()[0].dir.y, -1.0, 1e-9));
+    CHECK_EQ(F(b, 0).beamTarget, 1);
 }
 
 TEST(orderCannon_invalid_or_friendly_target_falls_back_to_nearest) {
     Battle b = cannonDuel();
     CHECK(orderCannon(b, 0, 99));
-    CHECK_EQ(b.shells().size(), 1u);
+    CHECK_EQ(F(b, 0).beamTarget, 1);
     b = cannonDuel();
     CHECK(orderCannon(b, 0, 0));  // 自分自身
-    CHECK_EQ(b.shells().size(), 1u);
+    CHECK_EQ(F(b, 0).beamTarget, 1);
 }
 
 TEST(orderCannon_nearest_is_chosen_among_visible_enemies_in_range) {
@@ -1258,10 +1255,7 @@ TEST(orderCannon_nearest_is_chosen_among_visible_enemies_in_range) {
     CHECK(b.warpFleet(2, Vec2{2500.0, 1150.0}));
     CHECK(b.warpFleet(0, Vec2{2500.0, 1300.0}));  // 旗艦 id 1 は (1000,400): 300、分隊 id 2: 150
     CHECK(orderCannon(b, 0, -1));
-    CHECK_EQ(b.shells().size(), 1u);
-    CHECK(near(b.shells()[0].dir.x, 0.0, 1e-9));
-    CHECK(near(b.shells()[0].dir.y, -1.0, 1e-9));
-    // 最寄りの分隊 (1000,550) に当たる距離: 150 - 10 = 140 以上は飛ぶ。旗艦までは 300 なので届かない分隊で止まる。
+    CHECK_EQ(F(b, 0).beamTarget, 2);  // 最寄りの分隊（150）へ。旗艦までは 250
     for (int i = 0; i < 20; ++i) b.tick();
     CHECK(!F(b, 2).alive);  // 分隊は 1 隻なので被弾で沈む
     CHECK_EQ(F(b, 1).ships, 15000);  // 旗艦は被弾していない
@@ -1280,16 +1274,14 @@ TEST(orderCannon_out_of_range_target_falls_back_to_nearest_in_range) {
     CHECK(b.isVisible(0, 1));
     CHECK(!b.fireCannon(0, 1));
     CHECK(orderCannon(b, 0, 1));
-    CHECK_EQ(b.shells().size(), 1u);
-    CHECK(near(b.shells()[0].dir.x, 0.0, 1e-9));
-    CHECK(near(b.shells()[0].dir.y, -1.0, 1e-9));
+    CHECK_EQ(F(b, 0).beamTarget, 2);  // 射程内で最寄りの分隊へ
 }
 
 TEST(orderCannon_invisible_target_falls_back_but_nothing_to_shoot_gives_false) {
     Battle b(fastConfig());  // 距離 3200: 見えない
     CHECK(!orderCannon(b, 0, 1));
     CHECK(!orderCannon(b, 0, -1));
-    CHECK(b.shells().empty());
+    CHECK_EQ(F(b, 0).beamTarget, -1);
     CHECK_EQ(F(b, 0).cannonCooldown, 0);
 }
 
@@ -1301,7 +1293,7 @@ TEST(orderCannon_visible_but_beyond_range_gives_false) {
     c.setEnemyCheat(true);  // 敵側が見える。距離 3200 は射程外
     CHECK(!orderCannon(c, 1, 0));
     CHECK(!orderCannon(c, 1, -1));
-    CHECK(c.shells().empty());
+    CHECK_EQ(F(c, 1).beamTarget, -1);
 }
 
 TEST(orderCannon_on_cooldown_gives_false_and_adds_nothing) {
@@ -1309,14 +1301,14 @@ TEST(orderCannon_on_cooldown_gives_false_and_adds_nothing) {
     CHECK(orderCannon(b, 0, 1));
     CHECK(!orderCannon(b, 0, 1));
     CHECK(!orderCannon(b, 0, -1));
-    CHECK_EQ(b.shells().size(), 1u);
+    CHECK_EQ(F(b, 0).beamTarget, 1);
 }
 
 TEST(orderCannon_invalid_shooter_gives_false) {
     Battle b = cannonDuel();
     CHECK(!orderCannon(b, -1, 1));
     CHECK(!orderCannon(b, 99, 1));
-    CHECK(b.shells().empty());
+    CHECK_EQ(F(b, 0).beamTarget, -1);
 }
 
 TEST(orderCannon_does_not_consume_missiles) {

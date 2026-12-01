@@ -101,12 +101,11 @@ TEST(rules28_missiles_and_nagato) {
 
 TEST(rules28_firepower) {
     CHECK_EQ(kMissileBaseDamage, 750);
-    CHECK_EQ(kShellBaseDamage, 100);
+    CHECK_EQ(kLaserBaseDamage, 100);
     CHECK_EQ(missileDamage(40, 30), 843);
-    CHECK_EQ(shellDamage(40, 30), 112);
-    CHECK(shellDamage(40, 30) < missileDamage(40, 30));
-    CHECK(kShellSpeed > kMissileSpeed);
-    CHECK(kShellRange > kMissileRange);
+    CHECK_EQ(laserDamage(40, 30), 112);
+    CHECK(laserDamage(40, 30) < missileDamage(40, 30));
+    CHECK(kLaserRange > kMissileRange);
     CHECK(kCannonIntervalTicks < kDefaultMissileIntervalTicks);
     CHECK(18 * missileDamage(40, 30) >= 15000);
     CHECK(17 * missileDamage(40, 30) < 15000);

@@ -73,7 +73,7 @@ TEST(scan_on_allows_laser_and_missile_at_enemy_seen_through_enemy_vision) {
     b.setScanCheat(true);
     CHECK(b.fireCannon(0, 1));
     CHECK(b.fireMissile(0, 1));
-    CHECK_EQ(b.shells().size(), 1u);
+    CHECK_EQ(F(b, 0).beamTarget, 1);
     CHECK_EQ(aliveMissiles(b), 1);
 }
 
@@ -87,7 +87,7 @@ TEST(scan_on_still_respects_weapon_range) {
     c.setScanCheat(true);
     CHECK(c.isVisible(0, 1));
     CHECK(!c.fireCannon(0, 1));
-    CHECK(c.shells().empty());
+    CHECK_EQ(F(c, 0).beamTarget, -1);
 }
 
 TEST(scan_missile_lost_follows_the_shared_visibility) {

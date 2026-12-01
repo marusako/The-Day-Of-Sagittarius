@@ -28,6 +28,7 @@ struct Fleet {
     double heading;       // 向き（ラジアン）。(cos, sin) が画面座標の向き（y は下向き正）
     bool gathering;       // 分隊が主艦隊へ集合中
     bool ordered;         // 人間が味方 CPU へ出した移動・集合の指示の最中（CPU は移動を止める）
+    int beamTarget = -1;  // レーザーを当て続けている敵艦隊の id（-1 なら撃っていない）
 };
 
 struct Missile {
@@ -38,16 +39,6 @@ struct Missile {
     double heading = 0.0;    // 進行方向（ラジアン）。lost の間の旋回に使う
     bool lost = false;       // 目標が撃った側の視界の外に一度でも出たら true（以後、旋回に上限がつく）
     double travelled = 0.0;  // 飛んだ距離。kMissileMaxTravel を超えたら消える
-};
-
-// 砲撃の弾。誘導せず、dir（単位ベクトル）へ直進する。
-struct Shell {
-    int team;
-    Vec2 pos;
-    Vec2 dir;
-    double travelled;
-    bool alive;
-    Vec2 vel{0.0, 0.0};  // 撃った艦隊の移動速度（/秒）。発射時に固定し、dir の速さに足して進む
 };
 
 enum class BattleEventType { MissileFired, CannonFired, Hit, Destroyed };
@@ -70,8 +61,8 @@ struct BattleConfig {
 double fleetSpeed(int speedLevel, int speedStat);
 // 1 発で減る隻数（常に 1 以上）。
 int missileDamage(int attackStat, int defenseStat);
-// 砲撃 1 発で減る隻数（常に 1 以上）。
-int shellDamage(int attackStat, int defenseStat);
+// レーザー 1 回で減る隻数（常に 1 以上）。
+int laserDamage(int attackStat, int defenseStat);
 int initialMissiles(int ships);
 // 速度レベル（0..4 に丸める）ごとの索敵半径。遅いほど広い。
 double searchRadiusFor(int speedLevel);
@@ -81,7 +72,6 @@ struct BattleSnapshot {
     BattleConfig config;
     std::vector<Fleet> fleets;
     std::vector<Missile> missiles;
-    std::vector<Shell> shells;
     int tickCount = 0;
     int winner = -1;
 };
@@ -97,7 +87,6 @@ public:
 
     const std::vector<Fleet>& fleets() const { return fleets_; }
     const std::vector<Missile>& missiles() const { return missiles_; }
-    const std::vector<Shell>& shells() const { return shells_; }
     int tickCount() const { return tickCount_; }
     int elapsedSeconds() const { return tickCount_ / kTicksPerSec; }
 
@@ -111,8 +100,10 @@ public:
     bool scanCheat() const { return scanCheat_; }
     int nearestVisibleEnemy(int fleetId) const;
     bool fireMissile(int fleetId, int targetFleetId);
-    // 見えている射程内（kShellRange）の敵へ直進する弾を撃つ。ミサイルの弾数は使わない。
+    // 見えている射程内（kLaserRange）の敵へレーザーを向け、その場で 1 回ダメージを与える。以後は条件が続く限り kCannonIntervalTicks ごとに当たる。ミサイルの弾数は使わない。
     bool fireCannon(int fleetId, int targetFleetId);
+    // レーザーを止める（beamTarget=-1。cooldown は変えない）。不正な id は無視。
+    void stopCannon(int fleetId);
     // 生きた自分側の分隊 fleetId を、生きている主艦隊へ集合させる（艦隊円に入ると消える）。条件を満たさなければ false。
     bool orderGather(int fleetId);
     // 親の隻数は減らさず、1 隻（HP1）・攻撃なしの分隊を count 個、親の艦隊円の中に出す。
@@ -143,7 +134,8 @@ private:
     void mergeGatherers();
     void separateFleets();
     void moveMissiles();
-    void moveShells();
+    void processBeams();
+    void hitByLaser(Fleet& shooter, Fleet& target);
     void judge();
     void recordHit(const Fleet& f);
     Vec2 clampToMap(Vec2 p) const;
@@ -151,7 +143,6 @@ private:
     BattleConfig config_;
     std::vector<Fleet> fleets_;
     std::vector<Missile> missiles_;
-    std::vector<Shell> shells_;
     int tickCount_ = 0;
     int winner_ = -1;
     bool scanCheat_ = false;
