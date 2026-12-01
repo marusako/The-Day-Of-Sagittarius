@@ -50,6 +50,7 @@ constexpr int kIdCheatOff = 320;
 constexpr int kIdAllyAi = 315;
 constexpr int kIdEnemyAi = 316;
 constexpr int kIdStart = 324;
+constexpr int kIdResetAlloc = 325;  // 配分を初期値に戻す
 
 enum class Screen { Title, Setup, Battle };
 
@@ -61,10 +62,10 @@ struct App {
     std::unique_ptr<AiRunner> ai;  // 出撃中だけ持つ
     int selected = -1;
     std::vector<int> group;      // selected に加えて同時に操作する艦隊の id（死んだ艦隊は毎 tick 取り除く）
-    int lastSquadronId = -1;     // 最後に選んだ分艦隊（SwitchMain で戻る先）
+    int lastSquadronId = -1;     // 最後に選んだ分隊（SwitchMain で戻る先）
     int squadronShips = 500;     // 分隊設定で決めた 1 分隊の隻数
     int squadronCount = 1;       // 同じく分隊の数
-    bool lockMain = false;       // 視点を旗艦に固定
+    bool lockMain = false;       // 視点を操作中の艦隊に固定
     bool paused = false;         // 一時停止中（offline の対戦のみ）
     bool cheatOpen = false;      // コマンド入力ウィンドウを表示中（進行を止める）
     bool dragMove = false;       // 左ボタンを押している間、移動先を更新し続ける

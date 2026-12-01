@@ -39,7 +39,14 @@ void refreshAllocation(App& app) {
         SetWindowTextW(app.totalLabel, (L"合計 " + std::to_wstring(a.speed + a.defense + a.attack)).c_str());
     }
     const bool valid = isValidAllocation(app.setup.allocation);
-    if (app.warnLabel) SetWindowTextW(app.warnLabel, valid ? L"" : L"100 にしてください");
+    if (app.warnLabel) {
+        const StatusAllocation& a = app.setup.allocation;
+        const int total = a.speed + a.defense + a.attack;
+        std::wstring warn;
+        if (total > 100) warn = L"超過 +" + std::to_wstring(total - 100);
+        else if (total < 100) warn = L"不足 " + std::to_wstring(100 - total);
+        SetWindowTextW(app.warnLabel, warn.c_str());
+    }
     if (app.startButton) EnableWindow(app.startButton, valid ? TRUE : FALSE);
 }
 
@@ -133,6 +140,8 @@ void createSetupControls(HWND hwnd, App& app) {
     }
     app.totalLabel = makeChild(hwnd, app, L"STATIC", L"", SS_LEFT, ox + 20, sy + 128, 90, 22, 0, f);
     app.warnLabel = makeChild(hwnd, app, L"STATIC", L"", SS_LEFT, ox + 120, sy + 128, 250, 22, 0, f);
+    makeChild(hwnd, app, L"BUTTON", L"リセット", BS_PUSHBUTTON | WS_TABSTOP, ox + 390, sy + 124, 80, 28,
+              kIdResetAlloc, f);
 
     app.startButton = makeChild(hwnd, app, L"BUTTON", L"出撃", BS_DEFPUSHBUTTON | WS_TABSTOP | WS_GROUP, ox,
                                 oy + 372, kSetupW, 56, kIdStart, app.midFont);
@@ -184,6 +193,9 @@ void drawSetupFrames(HDC dc, const App& app, int vpW, int vpH) {
 void handleSetupCommand(App& app, int id, int code, HWND src) {
     if (id >= kIdPlayers0 && id < kIdPlayers0 + 3 && code == BN_CLICKED) {
         app.setup.playersChoice = id - kIdPlayers0;
+    } else if (id == kIdResetAlloc && code == BN_CLICKED) {
+        app.setup.allocation = SetupConfig().allocation;  // 速度30・防御30・攻撃40
+        refreshAllocation(app);
     } else if ((id == kIdCheatOn || id == kIdCheatOff) && code == BN_CLICKED) {
         app.setup.nagatoMode = (id == kIdCheatOn);
     } else if ((id == kIdAllyAi || id == kIdEnemyAi) && code == CBN_SELCHANGE) {

@@ -15,7 +15,7 @@ struct SetupConfig {
     bool nagatoMode = false;
     int allyAi = 0;
     int enemyAi = 0;
-    StatusAllocation allocation = {84, 10, 6};
+    StatusAllocation allocation = {30, 30, 40};
 };
 
 int playersFromChoice(int choice);

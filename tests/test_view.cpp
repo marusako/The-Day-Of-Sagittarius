@@ -346,9 +346,9 @@ TEST(view_elapsedText) {
 }
 
 TEST(view_fleetName_team0) {
-    CHECK_EQ(fleetName(mkFleet(0, 1, 1, 15000, 4, 30)), std::string("味方第1艦隊"));
-    CHECK_EQ(fleetName(mkFleet(0, 1, 2, 700, 4, 1)), std::string("味方第1艦隊・分隊1"));
-    CHECK_EQ(fleetName(mkFleet(0, 1, 3, 700, 4, 1)), std::string("味方第1艦隊・分隊2"));
+    CHECK_EQ(fleetName(mkFleet(0, 1, 1, 15000, 4, 30)), std::string("味方主艦隊"));
+    CHECK_EQ(fleetName(mkFleet(0, 1, 2, 700, 4, 1)), std::string("味方主艦隊・分隊1"));
+    CHECK_EQ(fleetName(mkFleet(0, 1, 3, 700, 4, 1)), std::string("味方主艦隊・分隊2"));
     CHECK_EQ(fleetName(mkFleet(0, 2, 1, 15000, 4, 30)), std::string("味方第2艦隊"));
     CHECK_EQ(fleetName(mkFleet(0, 2, 4, 700, 4, 1)), std::string("味方第2艦隊・分隊3"));
 }
@@ -366,7 +366,7 @@ TEST(view_fleetName_team1_starts_with_enemy) {
 
 TEST(view_statusLine_exact) {
     CHECK_EQ(statusLine(mkFleet(0, 1, 1, 15000, 4, 30)),
-             std::string("1-1 味方第1艦隊 / 残り 15000 隻 / 速度 4 / ミサイル 誘導 / 残弾 30"));
+             std::string("1-1 味方主艦隊 / 残り 15000 隻 / 速度 4 / ミサイル 誘導 / 残弾 30"));
     CHECK_EQ(statusLine(mkFleet(0, 2, 3, 700, 0, 1)),
              std::string("2-3 味方第2艦隊・分隊2 / 残り 700 隻 / 速度 0 / ミサイル 誘導 / 残弾 1"));
 }

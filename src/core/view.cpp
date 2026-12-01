@@ -302,8 +302,13 @@ std::string elapsedText(int seconds) {
 }
 
 std::string fleetName(const Fleet& f) {
-    std::string r = f.team == 0 ? "味方第" : "敵第";
-    r += std::to_string(f.player) + "艦隊";
+    std::string r;
+    if (f.player == 1) {  // 大将艦隊（1-1）とその分隊は「主艦隊」系
+        r = f.team == 0 ? "味方主艦隊" : "敵主艦隊";
+    } else {
+        r = f.team == 0 ? "味方第" : "敵第";
+        r += std::to_string(f.player) + "艦隊";
+    }
     if (f.index >= 2) r += "・分隊" + std::to_string(f.index - 1);
     return r;
 }

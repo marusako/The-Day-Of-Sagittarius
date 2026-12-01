@@ -114,7 +114,7 @@ void onActivateApp(HWND hwnd, App& app, bool active) {
     }
 }
 
-// 艦隊を選ぶ。分艦隊なら SwitchMain の戻り先として覚える。
+// 艦隊を選ぶ。分隊なら SwitchMain の戻り先として覚える。
 void selectFleet(App& app, int id) {
     app.selected = id;
     app.group.clear();  // 選択を変えたらグループは解除
@@ -388,6 +388,7 @@ bool fallbackAction(WPARAM key, Action& out) {
 }
 
 void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
+    if (app.battle.winner() != -1) return;  // 終了後はキー操作を受け付けない
     if (key == VK_ESCAPE) {
         if (app.warpPending) {
             app.warpPending = false;  // ワープの取り消し
@@ -444,7 +445,7 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
 
 bool keyDown(int vk) { return vk > 0 && (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
-// 毎 tick、視点固定中は操作中の艦隊（無効なら旗艦）を追い、そうでなければ視点移動のキー（設定のキーと矢印キー）で等速に動かす。
+// 毎 tick、視点固定中は操作中の艦隊（無効なら主艦隊）を追い、そうでなければ視点移動のキー（設定のキーと矢印キー）で等速に動かす。
 void panByKeys(HWND hwnd, App& app) {
     if (app.lockMain) {
         int id = app.selected;
@@ -689,10 +690,12 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_TIMER:
             if (app && wp == kTimerId && app->screen == Screen::Battle) {
-                if (!app->paused && !app->cheatOpen) {
+                if (!app->paused) {
                     pruneGroup(*app);
-                    if (app->dragMove) dragMoveToCursor(hwnd, *app);
-                    moveByWay(*app);
+                    if (app->battle.winner() == -1) {
+                        if (app->dragMove) dragMoveToCursor(hwnd, *app);
+                        moveByWay(*app);
+                    }
                     if (app->battle.winner() == -1) {
                         if (app->battle.tickCount() % kAiIntervalTicks == 0)
                             runAutoFire(app->battle, kHumanTeam, kHumanPlayer);  // 人間側のミサイルは自動
@@ -728,6 +731,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             break;
         case WM_LBUTTONDOWN:
+            if (app && app->screen == Screen::Battle && app->battle.winner() != -1) {
+                showScreen(hwnd, *app, Screen::Title);  // 終了後の左クリック: 確認なしでタイトルへ
+                return 0;
+            }
             if (app && app->screen == Screen::Battle) {
                 const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
                 const int px = GET_X_LPARAM(lp);
@@ -761,7 +768,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                                             app->grabWorld.y - (p.y - app->cam.viewH / 2.0) / app->cam.zoom});
                 return 0;
             }
-            if (app && app->dragMove && !app->paused && !app->cheatOpen) {
+            if (app && app->dragMove && !app->paused && app->battle.winner() == -1) {
                 Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
                 if (app->dragOnMinimap)
                     orderMove(*app, minimapPoint(lay, GET_X_LPARAM(lp), GET_Y_LPARAM(lp)));
@@ -801,7 +808,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_CHAR:
-            if (app && app->screen == Screen::Battle) {
+            if (app && app->screen == Screen::Battle && app->battle.winner() == -1) {
                 const char c = wp < 128 ? static_cast<char>(wp) : '?';
                 if (app->cheatBuf.push(c)) openCheatWindow(hwnd, *app);
             }
@@ -831,7 +838,11 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 showScreen(hwnd, *app, Screen::Title);  // 一つ前の画面へ
                 return 0;
             }
-            if (app && app->screen == Screen::Battle && !app->cheatOpen && !app->dragMove) {
+            if (app && app->screen == Screen::Battle && app->battle.winner() != -1) {
+                startBattle(hwnd, *app);  // 終了後の右クリック: 同じ出撃設定で再戦
+                return 0;
+            }
+            if (app && app->screen == Screen::Battle && !app->dragMove) {
                 const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
                 const int x = GET_X_LPARAM(lp);
                 const int y = GET_Y_LPARAM(lp);

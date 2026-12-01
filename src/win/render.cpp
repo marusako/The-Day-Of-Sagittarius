@@ -314,7 +314,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     // 画面外では文字を描かない
     if (x < 0 || y < 0 || x > cam.viewW || y > cam.viewH) return;
     std::string label = fleetLabel(f.player, f.index);
-    if (isFlagship(f.index)) label += " (旗艦)";
+    if (f.player == 1 && isFlagship(f.index)) label += " (主艦隊)";  // 1-1（大将艦隊）だけ
     SelectObject(dc, labelFont);
     text(dc, x + 12, y - 8, widen(label), enemy ? kLabelRed : kLabelBlue);
     SelectObject(dc, normalFont);
@@ -434,6 +434,10 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         RECT center = all;
         textCentered(dc, center, w == 0 ? L"勝利" : L"敗北", kYellow);
         SelectObject(dc, app.font);
+        RECT hint = all;
+        hint.top = (all.top + all.bottom) / 2 + 40;
+        hint.bottom = hint.top + 24;
+        textCentered(dc, hint, L"左クリック: タイトルへ / 右クリック: 再戦", kYellow);
     } else if (app.paused) {
         SelectObject(dc, app.bigFont);
         RECT center = all;

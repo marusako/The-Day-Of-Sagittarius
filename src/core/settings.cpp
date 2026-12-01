@@ -87,8 +87,8 @@ const char* actionLabel(Action a) {
         case Action::Speed4: return "速度 4";
         case Action::SquadronLaunch: return "分隊発進";
         case Action::SquadronSettings: return "分隊設定";
-        case Action::SwitchMain: return "主艦隊/分艦隊 切替";
-        case Action::LockMain: return "視点を主艦隊に固定";
+        case Action::SwitchMain: return "艦隊/分隊 切替";
+        case Action::LockMain: return "視点を操作中の艦隊に固定";
         case Action::Torpid: return "TORPID 誘導";
         case Action::SquadronGather: return "分隊集合";
         case Action::Cannon: return "砲撃";

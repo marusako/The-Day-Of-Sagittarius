@@ -28,7 +28,7 @@ TEST(setup_config_defaults) {
     CHECK(!c.nagatoMode);
     CHECK_EQ(c.allyAi, 0);
     CHECK_EQ(c.enemyAi, 0);
-    CHECK(eq(c.allocation, 84, 10, 6));
+    CHECK(eq(c.allocation, 30, 30, 40));
 }
 
 TEST(setup_playersFromChoice) {
@@ -43,7 +43,7 @@ TEST(setup_playersFromChoice) {
 TEST(setup_toBattleConfig_default) {
     BattleConfig b = toBattleConfig(SetupConfig{});
     CHECK_EQ(b.playersPerTeam, 5);
-    CHECK(eq(b.allocation[0], 84, 10, 6));
+    CHECK(eq(b.allocation[0], 30, 30, 40));
     CHECK(eq(b.allocation[1], 34, 33, 33));
 }
 
