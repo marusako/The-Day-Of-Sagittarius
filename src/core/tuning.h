@@ -28,6 +28,8 @@ constexpr int kDefaultMissileIntervalTicks = 60;
 constexpr int kAiIntervalTicks = 10;
 constexpr int kAiScoutCount = 3;
 constexpr int kMissileMinShips = 1000;  // これ未満の隻数の艦隊はミサイルを持たない
+constexpr double kFleetRadius = 20.0;   // 艦隊の大きさ（重ならない距離の半分）
+constexpr double kSquadRadius = 6.0;    // 分隊の大きさ
 constexpr double kFleetCircleRadius = 40.0;  // 艦隊円の半径。分隊はこの中に出現し、集合した分隊がここに入ると合体する
 
 }  // namespace tdos
