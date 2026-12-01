@@ -185,8 +185,8 @@ Battle makeFought() {
 }
 Battle makeSquadrons() {
     Battle b(bloodyConfig());
-    CHECK(b.splitSquadron(0, 500, 2));
-    CHECK(b.splitSquadron(1, 1000, 1));
+    CHECK(b.splitSquadron(0, 2));
+    CHECK(b.splitSquadron(1, 1));
     CHECK(b.setSpeed(2, 1));
     CHECK(b.setDestination(3, Vec2{1234.5, 2222.25}));
     runSeconds(b, 2.0);
@@ -197,7 +197,7 @@ Battle makeSquadrons() {
 // 分隊が撃破された状態（試合は続く）。
 Battle makeWithDeadFleet() {
     Battle b(bloodyConfig());
-    CHECK(b.splitSquadron(1, 500, 1));  // 敵の分隊 id 2
+    CHECK(b.splitSquadron(1, 1));  // 敵の分隊 id 2
     CHECK(moveTo(b, 0, Vec2{1000.0, 500.0}));
     for (int i = 0; i < 20 * kTicksPerSec && F(b, 2).alive; ++i) {
         b.fireMissile(0, 2);
@@ -241,7 +241,7 @@ Battle make5v5() {
     for (int i = 0; i < 5; ++i) CHECK(b.setDestination(i, Vec2{500.0 + 300.0 * i, 1500.0}));
     CHECK(b.setSpeed(2, 2));
     runSeconds(b, 5.0);
-    CHECK(b.splitSquadron(0, 500, 1));
+    CHECK(b.splitSquadron(0, 1));
     runSeconds(b, 1.0);
     return b;
 }
@@ -801,7 +801,7 @@ TEST(save_version2_is_rejected_with_old_format_message) {
 
 TEST(save_heading_and_gathering_roundtrip_via_snapshot_and_text) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
-    CHECK(b.splitSquadron(0, 500, 1));  // id 2
+    CHECK(b.splitSquadron(0, 1));  // id 2
     CHECK(b.warpFleet(2, Vec2{1000.0, 2000.0}));
     CHECK(b.setDestination(0, Vec2{1500.0, 3000.0}));
     CHECK(b.orderGather(2));

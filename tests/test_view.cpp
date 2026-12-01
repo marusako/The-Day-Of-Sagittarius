@@ -181,7 +181,7 @@ TEST(view_pickFleet_radius_is_in_pixels_not_world) {
 
 TEST(view_pickFleet_chooses_nearest) {
     Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 500, 1));  // id 2
+    CHECK(b.splitSquadron(0, 1));  // id 2
     CHECK(moveTo(b, 0, Vec2{1000.0, 3600.0}));
     CHECK(moveTo(b, 2, Vec2{1010.0, 3600.0}));
     Camera c = makeCam(Vec2{1000.0, 3600.0}, 1.0);
@@ -214,7 +214,7 @@ TEST(view_pickFleet_ignores_visible_enemy_for_own_team) {
 
 TEST(view_pickFleet_ignores_dead_fleet) {
     Battle b(killConfig());
-    CHECK(b.splitSquadron(0, 500, 1));  // id 2
+    CHECK(b.splitSquadron(0, 1));  // id 2
     CHECK(killSquadron(b, 2));
     Vec2 where = F(b, 2).pos;
     Camera c = makeCam(where, 1.0);
@@ -302,7 +302,7 @@ TEST(view_orderTorpid_fails_for_invalid_id) {
 
 TEST(view_nextFleetId_cycles_in_id_order) {
     Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 500, 2));  // 味方 id 0, 2, 3（敵は id 1）
+    CHECK(b.splitSquadron(0, 2));  // 味方 id 0, 2, 3（敵は id 1）
     CHECK_EQ(nextFleetId(b, 0, 0), 2);
     CHECK_EQ(nextFleetId(b, 0, 2), 3);
     CHECK_EQ(nextFleetId(b, 0, 3), 0);  // 末尾の次は先頭
@@ -311,7 +311,7 @@ TEST(view_nextFleetId_cycles_in_id_order) {
 
 TEST(view_nextFleetId_invalid_current_gives_first) {
     Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 500, 2));
+    CHECK(b.splitSquadron(0, 2));
     CHECK_EQ(nextFleetId(b, 0, -1), 0);
     CHECK_EQ(nextFleetId(b, 0, 99), 0);
     CHECK_EQ(nextFleetId(b, 1, -1), 1);
@@ -319,7 +319,7 @@ TEST(view_nextFleetId_invalid_current_gives_first) {
 
 TEST(view_nextFleetId_skips_dead_and_dead_current) {
     Battle b(killConfig());
-    CHECK(b.splitSquadron(0, 500, 2));  // 味方 id 0, 2, 3
+    CHECK(b.splitSquadron(0, 2));  // 味方 id 0, 2, 3
     CHECK(killSquadron(b, 2));
     CHECK_EQ(nextFleetId(b, 0, 0), 3);  // 死んだ 2 は飛ばす
     CHECK_EQ(nextFleetId(b, 0, 3), 0);
@@ -435,7 +435,7 @@ TEST(view_panDirection_diagonals_are_unit_length) {
 
 TEST(view_toggleMain_from_flagship_goes_to_last_squadron_if_alive) {
     Battle b(killConfig());
-    CHECK(b.splitSquadron(0, 500, 3));  // 味方 id 0 (旗艦), 2, 3, 4（敵は id 1）
+    CHECK(b.splitSquadron(0, 3));  // 味方 id 0 (旗艦), 2, 3, 4（敵は id 1）
     CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 3), 3);
     CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 4), 4);
     CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 2), 2);
@@ -443,7 +443,7 @@ TEST(view_toggleMain_from_flagship_goes_to_last_squadron_if_alive) {
 
 TEST(view_toggleMain_from_flagship_falls_back_to_lowest_index_squadron) {
     Battle b(killConfig());
-    CHECK(b.splitSquadron(0, 500, 3));
+    CHECK(b.splitSquadron(0, 3));
     CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, -1), 2);   // 未設定
     CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 99), 2);   // 存在しない id
     CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 0), 2);    // last が旗艦自身
@@ -452,7 +452,7 @@ TEST(view_toggleMain_from_flagship_falls_back_to_lowest_index_squadron) {
 
 TEST(view_toggleMain_from_flagship_skips_dead_last_squadron) {
     Battle b(killConfig());
-    CHECK(b.splitSquadron(0, 500, 3));  // 2, 3, 4
+    CHECK(b.splitSquadron(0, 3));  // 2, 3, 4
     CHECK(killSquadron(b, 3));
     CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 3), 2);  // 3 は死亡 → 最小 index の生きている分隊
     CHECK(killSquadron(b, 2));
@@ -465,14 +465,14 @@ TEST(view_toggleMain_from_flagship_without_squadrons_stays) {
     Battle b(killConfig());
     CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, -1), 0);
     CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 0), 0);
-    CHECK(b.splitSquadron(0, 500, 1));  // id 2
+    CHECK(b.splitSquadron(0, 1));  // id 2
     CHECK(killSquadron(b, 2));
     CHECK_EQ(toggleMainSquadron(b, 0, 1, 0, 2), 0);  // 分隊は全滅
 }
 
 TEST(view_toggleMain_from_squadron_returns_to_flagship) {
     Battle b(killConfig());
-    CHECK(b.splitSquadron(0, 500, 2));  // 2, 3
+    CHECK(b.splitSquadron(0, 2));  // 2, 3
     CHECK_EQ(toggleMainSquadron(b, 0, 1, 2, 2), 0);
     CHECK_EQ(toggleMainSquadron(b, 0, 1, 3, 3), 0);
     CHECK_EQ(toggleMainSquadron(b, 0, 1, 3, -1), 0);
@@ -484,14 +484,14 @@ TEST(view_toggleMain_from_squadron_returns_to_flagship) {
 
 TEST(view_toggleMain_dead_current_squadron_returns_to_flagship) {
     Battle b(killConfig());
-    CHECK(b.splitSquadron(0, 500, 2));
+    CHECK(b.splitSquadron(0, 2));
     CHECK(killSquadron(b, 2));
     CHECK_EQ(toggleMainSquadron(b, 0, 1, 2, 3), 0);
 }
 
 TEST(view_toggleMain_dead_flagship_keeps_current) {
     Battle b(killConfig());
-    CHECK(b.splitSquadron(0, 500, 2));  // 2, 3
+    CHECK(b.splitSquadron(0, 2));  // 2, 3
     CHECK(killAllyFlagship(b));
     CHECK(!F(b, 0).alive);
     CHECK_EQ(toggleMainSquadron(b, 0, 1, 3, 2), 3);   // 旗艦が死んでいれば currentId のまま
@@ -501,7 +501,7 @@ TEST(view_toggleMain_dead_flagship_keeps_current) {
 
 TEST(view_toggleMain_works_for_enemy_team) {
     Battle b(killConfig());
-    CHECK(b.splitSquadron(1, 500, 2));  // 敵の分隊 id 2, 3
+    CHECK(b.splitSquadron(1, 2));  // 敵の分隊 id 2, 3
     CHECK_EQ(toggleMainSquadron(b, 1, 1, 1, -1), 2);
     CHECK_EQ(toggleMainSquadron(b, 1, 1, 1, 3), 3);
     CHECK_EQ(toggleMainSquadron(b, 1, 1, 3, 3), 1);
@@ -509,8 +509,8 @@ TEST(view_toggleMain_works_for_enemy_team) {
 
 TEST(view_toggleMain_only_considers_the_given_player) {
     Battle b(twoPlayerConfig());  // 味方 id 0 (player 1), 1 (player 2)、敵 id 2, 3
-    CHECK(b.splitSquadron(1, 500, 2));  // player 2 の分隊 id 4, 5
-    CHECK(b.splitSquadron(0, 500, 1));  // player 1 の分隊 id 6
+    CHECK(b.splitSquadron(1, 2));  // player 2 の分隊 id 4, 5
+    CHECK(b.splitSquadron(0, 1));  // player 1 の分隊 id 6
     CHECK_EQ(F(b, 4).player, 2);
     CHECK_EQ(F(b, 6).player, 1);
     CHECK_EQ(toggleMainSquadron(b, 0, 2, 1, 5), 5);
@@ -536,7 +536,7 @@ TEST(view_followFleet_centers_camera_on_alive_fleet) {
 
 TEST(view_followFleet_can_follow_a_squadron_and_its_movement) {
     Battle b(killConfig());
-    CHECK(b.splitSquadron(0, 500, 1));  // id 2
+    CHECK(b.splitSquadron(0, 1));  // id 2
     CHECK(moveTo(b, 2, Vec2{800.0, 2000.0}));
     Camera c = makeCam(Vec2{999.0, 999.0}, 1.0);
     followFleet(c, b, 2);
@@ -570,67 +570,66 @@ TEST(view_followFleet_does_nothing_when_fleet_is_dead_or_missing) {
 }
 
 namespace {
-// splitFailureReason が空 ⇔ splitSquadron が成功、を (id, 隻数, 個数) の総当たりで確かめる。
+// splitFailureReason が空 ⇔ splitSquadron が成功、を (id, 数) の総当たりで確かめる。
 void checkReasonMatchesSplit(const Battle& b) {
     const int ids[] = {-1, 0, 1, 2, 3, 99};
-    const int ships[] = {-500, 0, 1, 499, 500, 501, 1000, 7000, 14000, 14500, 15000, 15500};
-    const int counts[] = {-1, 0, 1, 2, 3, 19, 20, 21};
+    const int counts[] = {-1, 0, 1, 2, 3, 18, 19, 20, 21};
     int mismatches = 0;
     for (int id : ids)
-        for (int se : ships)
-            for (int cnt : counts) {
-                Battle copy = b;
-                std::string reason = splitFailureReason(b, id, se, cnt);
-                bool ok = copy.splitSquadron(id, se, cnt);
-                if (ok != reason.empty() && mismatches++ < 3) {
-                    std::ostringstream os;
-                    os << "id=" << id << " shipsEach=" << se << " count=" << cnt << " ok=" << ok
-                       << " reason=[" << reason << "]";
-                    ::testing::reportFailure(__FILE__, __LINE__, os.str());
-                }
+        for (int cnt : counts) {
+            Battle copy = b;
+            std::string reason = splitFailureReason(b, id, cnt);
+            bool ok = copy.splitSquadron(id, cnt);
+            if (ok != reason.empty() && mismatches++ < 3) {
+                std::ostringstream os;
+                os << "id=" << id << " count=" << cnt << " ok=" << ok << " reason=[" << reason << "]";
+                ::testing::reportFailure(__FILE__, __LINE__, os.str());
             }
+        }
 }
 }  // namespace
 
 TEST(view_splitFailureReason_empty_on_success) {
     Battle b(fastConfig());
-    CHECK(splitFailureReason(b, 0, 500, 1).empty());
-    CHECK(splitFailureReason(b, 0, 14000, 1).empty());
-    CHECK(splitFailureReason(b, 0, 500, 19).empty());
-    CHECK(splitFailureReason(b, 0, 7000, 2).empty());
-    CHECK(splitFailureReason(b, 1, 500, 1).empty());  // 敵側の艦隊でも条件は同じ
+    CHECK(splitFailureReason(b, 0, 1).empty());
+    CHECK(splitFailureReason(b, 0, 19).empty());
+    CHECK(splitFailureReason(b, 0, 2).empty());
+    CHECK(splitFailureReason(b, 1, 1).empty());  // 敵側の艦隊でも条件は同じ
 }
 
-TEST(view_splitFailureReason_non_empty_for_each_failure_condition) {
+TEST(view_splitFailureReason_messages_for_each_failure_condition) {
     Battle b(fastConfig());
-    CHECK(!splitFailureReason(b, 0, 501, 1).empty());     // 500 の倍数でない
-    CHECK(!splitFailureReason(b, 0, 0, 1).empty());       // 隻数 0
-    CHECK(!splitFailureReason(b, 0, -500, 1).empty());    // 隻数が負
-    CHECK(!splitFailureReason(b, 0, 500, 0).empty());     // count 0
-    CHECK(!splitFailureReason(b, 0, 500, -1).empty());
-    CHECK(!splitFailureReason(b, 0, 15000, 1).empty());   // 全隻使い切り（1 隻も残らない）
-    CHECK(!splitFailureReason(b, 0, 15500, 1).empty());   // 親より多い
-    CHECK(!splitFailureReason(b, 0, 8000, 2).empty());    // 合計が親を超える
-    CHECK(!splitFailureReason(b, 0, 500, 20).empty());    // 艦隊数上限（1 + 20 > 20）
-    CHECK(!splitFailureReason(b, -1, 500, 1).empty());    // 存在しない id
-    CHECK(!splitFailureReason(b, 99, 500, 1).empty());
+    CHECK(splitFailureReason(b, 0, 0).find("分隊の数は 1 以上にしてください") != std::string::npos);
+    CHECK(splitFailureReason(b, 0, -1).find("分隊の数は 1 以上にしてください") != std::string::npos);
+    CHECK(splitFailureReason(b, 0, 20).find("艦隊の数が上限（20）を超えます") != std::string::npos);
+    CHECK(!splitFailureReason(b, -1, 1).empty());  // 艦隊なし
+    CHECK(!splitFailureReason(b, 99, 1).empty());
+}
+
+TEST(view_splitFailureReason_parent_with_one_ship_is_fine) {
+    Battle b(fastConfig());
+    BattleSnapshot s = b.snapshot();
+    s.fleets[0].ships = 1;
+    Battle r(BattleConfig{});
+    CHECK(Battle::fromSnapshot(s, r));
+    CHECK(splitFailureReason(r, 0, 3).empty());
 }
 
 TEST(view_splitFailureReason_fleet_cap_reached) {
     Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 500, 19));
-    CHECK(!splitFailureReason(b, 0, 500, 1).empty());
-    CHECK(!splitFailureReason(b, 2, 500, 1).empty());  // 分隊からでも同じ上限
-    CHECK(!b.splitSquadron(0, 500, 1));
+    CHECK(b.splitSquadron(0, 19));
+    CHECK(!splitFailureReason(b, 0, 1).empty());
+    CHECK(!splitFailureReason(b, 2, 1).empty());  // 分隊からでも同じ上限
+    CHECK(!b.splitSquadron(0, 1));
 }
 
 TEST(view_splitFailureReason_dead_fleet) {
     Battle b(killConfig());
-    CHECK(b.splitSquadron(0, 1000, 1));  // id 2
-    CHECK(splitFailureReason(b, 2, 500, 1).empty());
+    CHECK(b.splitSquadron(0, 1));  // id 2
+    CHECK(splitFailureReason(b, 2, 1).empty());
     CHECK(killSquadron(b, 2));
-    CHECK(!splitFailureReason(b, 2, 500, 1).empty());
-    CHECK(!b.splitSquadron(2, 500, 1));
+    CHECK(!splitFailureReason(b, 2, 1).empty());
+    CHECK(!b.splitSquadron(2, 1));
 }
 
 TEST(view_splitFailureReason_has_no_side_effects) {
@@ -638,8 +637,8 @@ TEST(view_splitFailureReason_has_no_side_effects) {
     size_t n = b.fleets().size();
     int ships = F(b, 0).ships;
     int missiles = F(b, 0).missiles;
-    (void)splitFailureReason(b, 0, 500, 1);
-    (void)splitFailureReason(b, 0, 501, 1);
+    (void)splitFailureReason(b, 0, 1);
+    (void)splitFailureReason(b, 0, 0);
     CHECK_EQ(b.fleets().size(), n);
     CHECK_EQ(F(b, 0).ships, ships);
     CHECK_EQ(F(b, 0).missiles, missiles);
@@ -652,17 +651,17 @@ TEST(view_splitFailureReason_matches_splitSquadron_initial_state) {
 
 TEST(view_splitFailureReason_matches_splitSquadron_with_squadrons_and_dead) {
     Battle b(killConfig());
-    CHECK(b.splitSquadron(0, 500, 2));  // 2, 3
-    CHECK(b.splitSquadron(1, 500, 1));  // 敵の分隊 4
+    CHECK(b.splitSquadron(0, 2));  // 2, 3
+    CHECK(b.splitSquadron(1, 1));  // 敵の分隊 4
     CHECK(killSquadron(b, 3));
     checkReasonMatchesSplit(b);
 }
 
 TEST(view_splitFailureReason_matches_splitSquadron_near_cap) {
     Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 500, 18));  // 生存 19 艦隊
+    CHECK(b.splitSquadron(0, 18));  // 生存 19 艦隊
     checkReasonMatchesSplit(b);
-    CHECK(b.splitSquadron(0, 500, 1));   // 生存 20 艦隊（上限）
+    CHECK(b.splitSquadron(0, 1));   // 生存 20 艦隊（上限）
     checkReasonMatchesSplit(b);
 }
 
@@ -932,7 +931,7 @@ TEST(pickEnemy_enemy_cheat_makes_player_visible_to_team1) {
 
 TEST(pickEnemy_excludes_dead_enemy) {
     Battle b(killConfig());
-    CHECK(b.splitSquadron(0, 500, 2));  // 味方 id 2, 3
+    CHECK(b.splitSquadron(0, 2));  // 味方 id 2, 3
     CHECK(killSquadron(b, 3));
     Camera cam = camOn(F(b, 3).pos);
     // 敵（team 1）から見て、撃破された味方 id 3 は対象外
@@ -943,7 +942,7 @@ TEST(pickEnemy_picks_nearest_of_several) {
     // 敵（team 1）から見て、味方 id 0 と分隊 id 2 が 40 離れて並ぶ。
     Battle b(fastConfig());
     CHECK(moveTo(b, 0, Vec2{1000.0, 600.0}));
-    CHECK(b.splitSquadron(0, 500, 1));  // id 2
+    CHECK(b.splitSquadron(0, 1));  // id 2
     CHECK(moveTo(b, 2, Vec2{1040.0, 600.0}));
     CHECK(b.isVisible(1, 0));
     CHECK(b.isVisible(1, 2));
@@ -981,7 +980,7 @@ namespace {
 Battle twoTargets() {
     Battle b(fastConfig());
     CHECK(moveTo(b, 0, Vec2{1000.0, 700.0}));
-    CHECK(b.splitSquadron(0, 500, 1));  // id 2
+    CHECK(b.splitSquadron(0, 1));  // id 2
     CHECK(moveTo(b, 2, Vec2{1000.0, 650.0}));
     CHECK(b.isVisible(1, 0));
     CHECK(b.isVisible(1, 2));
@@ -1185,29 +1184,29 @@ TEST(newestSquadronId_none_gives_minus_one) {
 
 TEST(newestSquadronId_is_largest_id_of_non_flagship) {
     Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 500, 2));  // id 2, 3
+    CHECK(b.splitSquadron(0, 2));  // id 2, 3
     CHECK_EQ(newestSquadronId(b, 0, 1), 3);
-    CHECK(b.splitSquadron(1, 500, 1));  // 敵の分隊 id 4
+    CHECK(b.splitSquadron(1, 1));  // 敵の分隊 id 4
     CHECK_EQ(newestSquadronId(b, 0, 1), 3);
     CHECK_EQ(newestSquadronId(b, 1, 1), 4);
-    CHECK(b.splitSquadron(0, 500, 1));  // id 5
+    CHECK(b.splitSquadron(0, 1));  // id 5
     CHECK_EQ(newestSquadronId(b, 0, 1), 5);
 }
 
 TEST(newestSquadronId_skips_dead_and_only_considers_given_player) {
     Battle b(twoPlayerConfig());  // 味方 id 0(player1), 1(player2)、敵 id 2, 3
-    CHECK(b.splitSquadron(0, 500, 1));  // id 4（player 1）
-    CHECK(b.splitSquadron(1, 500, 1));  // id 5（player 2）
+    CHECK(b.splitSquadron(0, 1));  // id 4（player 1）
+    CHECK(b.splitSquadron(1, 1));  // id 5（player 2）
     CHECK_EQ(newestSquadronId(b, 0, 1), 4);
     CHECK_EQ(newestSquadronId(b, 0, 2), 5);
-    CHECK(b.splitSquadron(0, 500, 1));  // id 6（player 1）
+    CHECK(b.splitSquadron(0, 1));  // id 6（player 1）
     CHECK_EQ(newestSquadronId(b, 0, 1), 6);
     CHECK_EQ(newestSquadronId(b, 0, 2), 5);
 }
 
 TEST(newestSquadronId_dead_newest_gives_previous) {
     Battle b(killConfig());
-    CHECK(b.splitSquadron(0, 500, 2));  // 味方 id 2, 3
+    CHECK(b.splitSquadron(0, 2));  // 味方 id 2, 3
     CHECK(killSquadron(b, 3));
     CHECK_EQ(newestSquadronId(b, 0, 1), 2);
     CHECK(killSquadron(b, 2));
@@ -1253,7 +1252,7 @@ TEST(orderCannon_invalid_or_friendly_target_falls_back_to_nearest) {
 TEST(orderCannon_nearest_is_chosen_among_visible_enemies_in_range) {
     // 敵 id 1 は (1000,400)。分隊を作って (600,400) と (1000,550) へ動かし、味方旗艦から見て最も近いものへ撃つ。
     Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
-    CHECK(b.splitSquadron(1, 500, 1));  // 敵の分隊 id 2
+    CHECK(b.splitSquadron(1, 1));  // 敵の分隊 id 2
     CHECK(b.warpFleet(2, Vec2{1000.0, 550.0}));
     CHECK(b.warpFleet(0, Vec2{1000.0, 700.0}));  // 旗艦 id 1 は (1000,400): 300、分隊 id 2: 150
     CHECK(orderCannon(b, 0, -1));
@@ -1262,15 +1261,15 @@ TEST(orderCannon_nearest_is_chosen_among_visible_enemies_in_range) {
     CHECK(near(b.shells()[0].dir.y, -1.0, 1e-9));
     // 最寄りの分隊 (1000,550) に当たる距離: 150 - 10 = 140 以上は飛ぶ。旗艦までは 300 なので届かない分隊で止まる。
     for (int i = 0; i < 20; ++i) b.tick();
-    CHECK(F(b, 2).ships < 500 || !F(b, 2).alive);
-    CHECK_EQ(F(b, 1).ships, 15000 - 500);  // 切り出し分だけ減っていて、被弾はしていない
+    CHECK(!F(b, 2).alive);  // 分隊は 1 隻なので被弾で沈む
+    CHECK_EQ(F(b, 1).ships, 15000);  // 旗艦は被弾していない
 }
 
 TEST(orderCannon_out_of_range_target_falls_back_to_nearest_in_range) {
     // 旗艦（id 1）は 700 先（射程 600 の外）、分隊（id 2）は 100 先。旗艦は味方分隊 id 3 が見ている。
     Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
-    CHECK(b.splitSquadron(1, 500, 1));  // id 2
-    CHECK(b.splitSquadron(0, 500, 1));  // 味方分隊 id 3
+    CHECK(b.splitSquadron(1, 1));  // id 2
+    CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 3
     CHECK(b.warpFleet(2, Vec2{1000.0, 900.0}));
     CHECK(b.warpFleet(0, Vec2{1000.0, 1000.0}));
     CHECK(b.warpFleet(1, Vec2{1000.0, 300.0}));  // 旗艦 id 1 は距離 700（射程外）

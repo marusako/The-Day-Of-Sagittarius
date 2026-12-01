@@ -212,24 +212,22 @@ void fixTarget(App& app) {
     if (!app.battle.isVisible(kHumanTeam, app.targetId)) app.targetId = -1;  // 死亡・範囲外の id も不可視として扱われる
 }
 
-// 分隊設定ダイアログ。決めた隻数・数を覚える。
+// 分隊設定ダイアログ。決めた数を覚える。
 void squadronSettings(HWND hwnd, App& app) {
-    int each = app.squadronShips;
     int count = app.squadronCount;
-    if (!showSquadronDialog(hwnd, each, count)) return;
-    app.squadronShips = each;
+    if (!showSquadronDialog(hwnd, count)) return;
     app.squadronCount = count;
 }
 
-// 覚えた隻数・数で、選択中の艦隊から分隊を出す。
+// 覚えた数で、選択中の艦隊から分隊を出す。
 void squadronLaunch(App& app) {
     if (app.selected < 0) return;
-    std::string why = splitFailureReason(app.battle, app.selected, app.squadronShips, app.squadronCount);
+    std::string why = splitFailureReason(app.battle, app.selected, app.squadronCount);
     if (!why.empty()) {
         showNotice(app, widen(why));
         return;
     }
-    if (app.battle.splitSquadron(app.selected, app.squadronShips, app.squadronCount))
+    if (app.battle.splitSquadron(app.selected, app.squadronCount))
         app.lastSquadronId = newestSquadronId(app.battle, kHumanTeam, kHumanPlayer);  // 選択は動かさない
 }
 

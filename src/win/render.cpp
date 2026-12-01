@@ -295,6 +295,8 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
         SelectObject(dc, solid);
         DeleteObject(missilePen);
         DeleteObject(laserPen);
+        // 艦隊円（主艦隊のみ。分隊が出現し、集合で合体する範囲）
+        if (f.index == 1) circle(dc, x, y, roundi(kFleetCircleRadius * cam.zoom));
     }
     // 移動先
     if (human && f.hasDest) {
@@ -311,7 +313,11 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     HBRUSH brush = CreateSolidBrush(col);
     oldPen = SelectObject(dc, pen);
     SelectObject(dc, brush);
-    cone(dc, x, y, kFleetIconSize, f.heading);
+    if (f.index >= 2) {
+        circle(dc, x, y, 3);  // 分隊は円錐より小さい塗り点
+    } else {
+        cone(dc, x, y, kFleetIconSize, f.heading);
+    }
     SelectObject(dc, oldBrush);
     SelectObject(dc, oldPen);
     DeleteObject(pen);
@@ -455,7 +461,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
             if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer) ++alive;
         }
         text(dc, 8, 6, widen(statusLine(sel, displayFleetName(sel, app.settings.fleetName))), kWhite);
-        text(dc, 8, 24, L"分隊 " + std::to_wstring(kSquadronUnit) + L" 隻 × " + std::to_wstring(squadrons), kWhite);
+        text(dc, 8, 24, L"分隊 × " + std::to_wstring(squadrons), kWhite);
         text(dc, 8, 42, L"艦隊 " + std::to_wstring(alive) + L" / " + std::to_wstring(kMaxFleets), kWhite);
         text(dc, 8, 60, L"経過 " + widen(elapsedText(app.battle.elapsedSeconds())), kWhite);
         text(dc, 8, 78, L"SPEED " + std::to_wstring(sel.speedLevel), kWhite);

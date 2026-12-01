@@ -64,7 +64,7 @@ TEST(ai_cannon_does_not_fire_when_enemy_not_visible_or_out_of_range) {
 
 TEST(ai_cannon_targets_nearest_visible_enemy) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
-    CHECK(b.splitSquadron(0, 500, 1));  // 味方分隊 id 2
+    CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2
     CHECK(b.warpFleet(0, Vec2{1200.0, 650.0}));  // 敵旗艦まで約 320、射程内
     CHECK(b.warpFleet(2, Vec2{1000.0, 550.0}));  // 敵旗艦まで 150（最寄り）
     BattleSnapshot s = b.snapshot();
@@ -78,9 +78,9 @@ TEST(ai_cannon_targets_nearest_visible_enemy) {
     CHECK(near(r.shells().back().dir.y, 1.0, 1e-6));
 }
 
-TEST(ai_cannon_squadrons_fire_too_with_zero_missiles) {
+TEST(ai_cannon_squadrons_do_not_fire) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
-    CHECK(b.splitSquadron(1, 500, kAiScoutCount));  // 敵（CPU）の分隊 id 2.. 。弾は 0 発
+    CHECK(b.splitSquadron(1, kAiScoutCount));  // 敵（CPU）の分隊 id 2..（撃てない）
     CHECK(b.warpFleet(0, Vec2{1000.0, 650.0}));
     for (int id = 2; id < 2 + kAiScoutCount; ++id) {
         CHECK_EQ(F(b, id).missiles, 0);
@@ -92,7 +92,7 @@ TEST(ai_cannon_squadrons_fire_too_with_zero_missiles) {
     CHECK(Battle::fromSnapshot(s, r));
     b = r;
     runAi(b, 1, 1);
-    for (int id = 2; id < 2 + kAiScoutCount; ++id) CHECK(F(b, id).cannonCooldown > 0);
+    CHECK_EQ(b.shells().size(), 1u);  // 撃つのは敵旗艦だけ。分隊は撃たない
     CHECK_EQ(aliveMissiles(b), 0);
 }
 

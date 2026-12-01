@@ -70,8 +70,7 @@ void runAi(Battle& b, int team, int player) {
 
     if (ids.size() == 1) {
         const Fleet& flag = b.fleets()[static_cast<size_t>(ids[0])];
-        if (flag.index == 1 && flag.ships >= (kAiScoutCount + 1) * kSquadronUnit &&
-            b.splitSquadron(flag.id, kSquadronUnit, kAiScoutCount)) {
+        if (flag.index == 1 && b.splitSquadron(flag.id, kAiScoutCount)) {
             ids = aliveIds(b, team, player);
         }
     }

@@ -370,7 +370,7 @@ TEST(warpFleet_invalid_ids_return_false_and_change_nothing) {
 
 TEST(warpFleet_dead_fleet_returns_false_and_changes_nothing) {
     Battle b(makeConfig(1, StatusAllocation{50, 0, 50}, StatusAllocation{0, 0, 100}));
-    CHECK(b.splitSquadron(0, 500, 2));  // 味方 id 2, 3
+    CHECK(b.splitSquadron(0, 2));  // 味方 id 2, 3
     CHECK(warpTestKill(b, 3));
     Fleet before = F(b, 3);
     CHECK(!b.warpFleet(3, Vec2{100.0, 100.0}));
@@ -383,7 +383,7 @@ TEST(warpFleet_dead_fleet_returns_false_and_changes_nothing) {
 
 TEST(warpFleet_does_not_touch_other_fleets_missiles_or_tick) {
     Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 500, 2));  // 味方 id 0, 2, 3 と敵 id 1
+    CHECK(b.splitSquadron(0, 2));  // 味方 id 0, 2, 3 と敵 id 1
     CHECK(moveTo(b, 0, Vec2{1000.0, 700.0}));
     CHECK(b.fireMissile(0, 1));  // 飛行中のミサイルを作る
     runSeconds(b, 0.2);
@@ -458,7 +458,7 @@ TEST(setEnemyCheat_does_not_change_initial_missiles) {
 TEST(setEnemyCheat_applies_to_squadrons_created_later) {
     Battle b(makeConfig(3, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
     b.setEnemyCheat(true);
-    CHECK(b.splitSquadron(0, 500, 2));
+    CHECK(b.splitSquadron(0, 2));
     for (const Fleet& f : b.fleets())
         if (f.team == 0 && f.alive) CHECK(b.isVisible(1, f.id));
 }

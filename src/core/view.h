@@ -72,7 +72,7 @@ void orderCannonFor(Battle& b, const std::vector<int>& fleetIds, int targetId);
 // 主艦隊が含まれていれば同じ team・player の全分隊を、分隊だけならその分隊を集合させる。
 void orderGatherFor(Battle& b, const std::vector<int>& fleetIds);
 // splitSquadron が成功する条件なら空文字、失敗するなら理由（日本語）。
-std::string splitFailureReason(const Battle& b, int fleetId, int shipsEach, int count);
+std::string splitFailureReason(const Battle& b, int fleetId, int count);
 
 // ゲーム画面の大きさ（4:3 固定）。標準ウィンドウのクライアント領域・フルスクリーンの解像度。
 inline constexpr int kGameScreenWidth = 800;

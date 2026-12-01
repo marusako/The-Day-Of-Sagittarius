@@ -10,32 +10,17 @@ using namespace tdos;
 using namespace simtest;
 
 namespace {
-// 味方旗艦 id 0 (1000,3600)、分隊 id 2（500 隻）を (1000,2000) に置いた 1 対 1。敵 id 1 は遠い。
+// 味方旗艦 id 0 (1000,3600)、分隊 id 2（1 隻）を (1000,2000) に置いた 1 対 1。敵 id 1 は遠い。
 Battle oneSquad() {
     Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 500, 1));
+    CHECK(b.splitSquadron(0, 1));
     CHECK(b.warpFleet(2, Vec2{1000.0, 2000.0}));
     return b;
 }
 
-// 主艦隊 id 0 の ships を 14500 にして、1000 隻（2 発）の分隊 id 2 を (1000,3000) に置いた状態。
-Battle nearlyFullMain() {
-    Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 1000, 1));
-    CHECK(b.warpFleet(2, Vec2{1000.0, 3000.0}));
-    BattleSnapshot s = b.snapshot();
-    s.fleets[0].ships = 14500;
-    Battle r(BattleConfig{});
-    CHECK(Battle::fromSnapshot(s, r));
-    return r;
-}
-
-void tickUntilSquadStops(Battle& b, int id) {
-    for (int i = 0; i < 60 * kTicksPerSec && F(b, id).alive && F(b, id).gathering; ++i) b.tick();
-}
 }  // namespace
 
-TEST(gather_constants) { CHECK(near(kMergeRadius, 30.0)); }
+TEST(gather_constants) { CHECK(near(kFleetCircleRadius, 40.0)); }
 
 TEST(gather_default_is_false) {
     Battle b = oneSquad();
@@ -72,7 +57,7 @@ TEST(gather_order_rejected_for_dead_squadron) {
 
 TEST(gather_order_rejected_when_main_is_dead) {
     Battle b(makeConfig(3, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
-    CHECK(b.splitSquadron(1, 1000, 1));  // 味方 player 2 の分隊 id 6
+    CHECK(b.splitSquadron(1, 1));  // 味方 player 2 の分隊 id 6
     BattleSnapshot s = b.snapshot();
     s.fleets[1].alive = false;
     s.fleets[1].ships = 0;
@@ -107,25 +92,26 @@ TEST(gather_squadron_chases_a_moving_main) {
     }
 }
 
-TEST(gather_merges_into_main_when_within_radius_adds_ships_and_all_missiles) {
+TEST(gather_merges_into_main_when_within_circle_without_adding_ships_or_missiles) {
     Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 1000, 1));  // 親 14000 隻・28 発、分隊 1000 隻・2 発
-    CHECK(b.warpFleet(2, Vec2{1000.0, 3600.0 - 20.0}));  // 主艦隊から 20（30 以下）
-    CHECK_EQ(F(b, 0).missiles, 28);
+    CHECK(b.splitSquadron(0, 1));
+    CHECK(b.warpFleet(2, Vec2{1000.0, 3600.0 - 20.0}));  // 主艦隊から 20（40 以下）
+    int ships = F(b, 0).ships, missiles = F(b, 0).missiles;
     CHECK(b.orderGather(2));
     for (int i = 0; i < 10 && F(b, 2).alive; ++i) b.tick();
     CHECK(!F(b, 2).alive);
-    CHECK_EQ(F(b, 0).ships, 15000);
-    CHECK_EQ(F(b, 0).missiles, 30);
+    CHECK_EQ(F(b, 2).ships, 0);
+    CHECK_EQ(F(b, 0).ships, ships);
+    CHECK_EQ(F(b, 0).missiles, missiles);
     CHECK(F(b, 0).alive);
 }
 
-TEST(gather_full_trip_ends_in_merge_and_main_never_exceeds_15000) {
+TEST(gather_full_trip_ends_in_merge_and_main_is_unchanged) {
     Battle b = oneSquad();
     CHECK(b.orderGather(2));
     for (int i = 0; i < 120 * kTicksPerSec && F(b, 2).alive; ++i) {
         b.tick();
-        CHECK(F(b, 0).ships <= 15000);
+        CHECK_EQ(F(b, 0).ships, 15000);
     }
     CHECK(!F(b, 2).alive);
     CHECK_EQ(F(b, 0).ships, 15000);
@@ -134,7 +120,7 @@ TEST(gather_full_trip_ends_in_merge_and_main_never_exceeds_15000) {
 
 TEST(gather_two_squadrons_both_merge) {
     Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 500, 2));  // id 2, 3
+    CHECK(b.splitSquadron(0, 2));  // id 2, 3
     CHECK(b.warpFleet(2, Vec2{1000.0, 3000.0}));
     CHECK(b.warpFleet(3, Vec2{1000.0, 3200.0}));
     CHECK(b.orderGather(2));
@@ -143,24 +129,6 @@ TEST(gather_two_squadrons_both_merge) {
     CHECK(!F(b, 2).alive);
     CHECK(!F(b, 3).alive);
     CHECK_EQ(F(b, 0).ships, 15000);
-}
-
-TEST(gather_partial_merge_when_main_has_little_room) {
-    Battle b = nearlyFullMain();  // 主 14500、分隊 1000（2 発）、主の弾は 28
-    int mainMissiles = F(b, 0).missiles;
-    CHECK(b.orderGather(2));
-    tickUntilSquadStops(b, 2);
-    CHECK(F(b, 2).alive);
-    CHECK(!F(b, 2).gathering);
-    CHECK_EQ(F(b, 0).ships, 15000);
-    CHECK_EQ(F(b, 2).ships, 500);
-    CHECK_EQ(F(b, 0).missiles, mainMissiles + 1);  // 2 × 500 / 1000 = 1 発
-    CHECK_EQ(F(b, 2).missiles, 1);
-    // その後は勝手に合体しない・隻数も変わらない
-    runSeconds(b, 3.0);
-    CHECK_EQ(F(b, 0).ships, 15000);
-    CHECK_EQ(F(b, 2).ships, 500);
-    CHECK(!F(b, 2).gathering);
 }
 
 TEST(gather_cleared_by_move_order) {
@@ -188,7 +156,7 @@ TEST(gather_stops_in_place_when_main_dies) {
     CHECK(near(F(r, 2).pos.x, p.x));
     CHECK(near(F(r, 2).pos.y, p.y));
     CHECK(F(r, 2).alive);
-    CHECK_EQ(F(r, 2).ships, 500);
+    CHECK_EQ(F(r, 2).ships, 1);
 }
 
 TEST(gather_snapshot_keeps_flag) {

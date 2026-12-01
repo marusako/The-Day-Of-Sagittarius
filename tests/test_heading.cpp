@@ -70,19 +70,19 @@ TEST(heading_of_unmoved_fleet_is_not_touched_by_others_moving) {
 
 TEST(heading_squadron_inherits_parent_heading) {
     Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 500, 1));  // 動く前: 上向きを引き継ぐ
+    CHECK(b.splitSquadron(0, 1));  // 動く前: 上向きを引き継ぐ
     CHECK(near(F(b, 2).heading, -kPi / 2, 1e-12));
     CHECK(b.setDestination(0, Vec2{1500.0, 3600.0}));
     runSeconds(b, 1.0);
     double h = F(b, 0).heading;
     CHECK(near(h, 0.0, 1e-9));
-    CHECK(b.splitSquadron(0, 500, 2));  // id 3, 4
+    CHECK(b.splitSquadron(0, 2));  // id 3, 4
     CHECK(F(b, 3).heading == h);
     CHECK(F(b, 4).heading == h);
 }
 
 TEST(heading_enemy_squadron_inherits_enemy_heading) {
     Battle b(fastConfig());
-    CHECK(b.splitSquadron(1, 500, 1));
+    CHECK(b.splitSquadron(1, 1));
     CHECK(near(F(b, 2).heading, kPi / 2, 1e-12));
 }

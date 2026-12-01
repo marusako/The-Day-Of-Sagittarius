@@ -34,6 +34,27 @@ int initialMissiles(int ships) {
     return std::max(1, ships * kMissilesPerFullFleet / kFleetShips);
 }
 
+namespace {
+// 決定論的な疑似乱数（保存する状態を持たない）。分隊の出現位置を艦隊円の中に散らす。
+double hashUnit(unsigned a, unsigned b, unsigned c, unsigned salt) {
+    unsigned long long h = 1469598103934665603ULL;
+    for (unsigned v : {a, b, c, salt}) {
+        h ^= v;
+        h *= 1099511628211ULL;
+        h ^= h >> 29;
+    }
+    return static_cast<double>(h % 1000003ULL) / 1000003.0;
+}
+
+Vec2 spawnInCircle(Vec2 center, int tick, int parentId, int squadIndex) {
+    const double angle = hashUnit(static_cast<unsigned>(tick), static_cast<unsigned>(parentId),
+                                  static_cast<unsigned>(squadIndex), 1) * 2.0 * 3.14159265358979323846;
+    const double r = kFleetCircleRadius * std::sqrt(hashUnit(static_cast<unsigned>(tick), static_cast<unsigned>(parentId),
+                                                             static_cast<unsigned>(squadIndex), 2));
+    return Vec2{center.x + r * std::cos(angle), center.y + r * std::sin(angle)};
+}
+}  // namespace
+
 double searchRadiusFor(int speedLevel) {
     int level = std::max(0, std::min(4, speedLevel));
     return kSearchRadius * (1.0 + kSearchSlowBonusPerLevel * (4 - level));
@@ -169,24 +190,15 @@ void Battle::moveFleets() {
 void Battle::mergeGatherers() {
     for (Fleet& f : fleets_) {
         if (!f.alive || !f.gathering) continue;
-        Fleet* main = nullptr;
-        for (Fleet& m : fleets_)
+        const Fleet* main = nullptr;
+        for (const Fleet& m : fleets_)
             if (m.alive && m.team == f.team && m.player == f.player && m.index == 1) main = &m;
-        if (main == nullptr || distance(f.pos, main->pos) > kMergeRadius) continue;
-        const int moved = std::max(0, std::min(f.ships, kFleetShips - main->ships));
-        const int movedMissiles = moved == f.ships ? f.missiles
-                                                   : static_cast<int>(static_cast<long long>(f.missiles) * moved / f.ships);
-        main->ships += moved;
-        main->missiles += movedMissiles;
-        f.ships -= moved;
-        f.missiles -= movedMissiles;
+        if (main == nullptr || distance(f.pos, main->pos) > kFleetCircleRadius) continue;
+        // 分隊は艦隊円に入ると消える（隻数・ミサイルは主艦隊に足さない）
+        f.alive = false;
+        f.ships = 0;
+        f.missiles = 0;
         f.gathering = false;
-        if (f.ships == 0) {
-            f.alive = false;
-        } else {
-            f.hasDest = false;
-            f.dest = f.pos;
-        }
     }
 }
 
@@ -327,7 +339,7 @@ bool Battle::fireMissile(int fleetId, int targetFleetId) {
     if (!aliveId(fleetId) || !aliveId(targetFleetId)) return false;
     Fleet& me = fleets_[static_cast<size_t>(fleetId)];
     const Fleet& t = fleets_[static_cast<size_t>(targetFleetId)];
-    if (me.missiles <= 0 || me.missileCooldown > 0 || t.team == me.team) return false;
+    if (me.index >= 2 || me.missiles <= 0 || me.missileCooldown > 0 || t.team == me.team) return false;
     if (!isVisible(me.team, targetFleetId) || distance(me.pos, t.pos) > kMissileRange) return false;
     --me.missiles;
     me.missileCooldown = std::max(0, config_.missileIntervalTicks);
@@ -340,7 +352,7 @@ bool Battle::fireCannon(int fleetId, int targetFleetId) {
     if (!aliveId(fleetId) || !aliveId(targetFleetId)) return false;
     Fleet& me = fleets_[static_cast<size_t>(fleetId)];
     const Fleet& t = fleets_[static_cast<size_t>(targetFleetId)];
-    if (t.team == me.team || me.cannonCooldown > 0) return false;
+    if (me.index >= 2 || t.team == me.team || me.cannonCooldown > 0) return false;
     const double d = distance(me.pos, t.pos);
     if (!isVisible(me.team, targetFleetId) || d > kShellRange) return false;
     Vec2 dir = d > 0.0 ? Vec2{(t.pos.x - me.pos.x) / d, (t.pos.y - me.pos.y) / d} : Vec2{0.0, -1.0};
@@ -371,11 +383,9 @@ bool Battle::orderGather(int fleetId) {
     return true;
 }
 
-bool Battle::splitSquadron(int fleetId, int shipsEach, int count) {
-    if (!aliveId(fleetId)) return false;
-    if (shipsEach <= 0 || shipsEach % kSquadronUnit != 0 || count < 1) return false;
+bool Battle::splitSquadron(int fleetId, int count) {
+    if (!aliveId(fleetId) || count < 1) return false;
     const Fleet parent = fleets_[static_cast<size_t>(fleetId)];
-    if (static_cast<long long>(shipsEach) * count >= parent.ships) return false;
 
     int aliveCount = 0;
     int maxIndex = 0;
@@ -386,22 +396,18 @@ bool Battle::splitSquadron(int fleetId, int shipsEach, int count) {
     }
     if (aliveCount + count > kMaxFleets) return false;
 
-    int parentMissiles = parent.missiles;
     for (int i = 0; i < count; ++i) {
         Fleet s = parent;
         s.id = static_cast<int>(fleets_.size());
         s.index = maxIndex + 1 + i;
-        s.ships = shipsEach;
+        s.ships = 1;
+        s.missiles = 0;
+        s.pos = spawnInCircle(parent.pos, tickCount_, parent.id, s.index);
         s.hasDest = false;
         s.gathering = false;
         s.dest = s.pos;
-        s.missiles = std::min(parentMissiles, initialMissiles(shipsEach));
-        parentMissiles -= s.missiles;
         fleets_.push_back(s);
     }
-    Fleet& p = fleets_[static_cast<size_t>(fleetId)];
-    p.ships -= shipsEach * count;
-    p.missiles = parentMissiles;
     return true;
 }
 

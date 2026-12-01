@@ -103,9 +103,10 @@ public:
     bool fireMissile(int fleetId, int targetFleetId);
     // 見えている射程内（kShellRange）の敵へ直進する弾を撃つ。ミサイルの弾数は使わない。
     bool fireCannon(int fleetId, int targetFleetId);
-    // 生きた自分側の分隊 fleetId を、生きている主艦隊へ集合させる。条件を満たさなければ false。
+    // 生きた自分側の分隊 fleetId を、生きている主艦隊へ集合させる（艦隊円に入ると消える）。条件を満たさなければ false。
     bool orderGather(int fleetId);
-    bool splitSquadron(int fleetId, int shipsEach, int count);
+    // 親の隻数は減らさず、1 隻（HP1）・攻撃なしの分隊を count 個、親の艦隊円の中に出す。
+    bool splitSquadron(int fleetId, int count);
     // 生きている艦隊を pos（マップ内にクランプ）へ瞬間移動し、移動中の命令も取り消す。
     bool warpFleet(int fleetId, Vec2 pos);
     // 「敵のズル」の切り替え（視界のみ。残弾は変えない）。

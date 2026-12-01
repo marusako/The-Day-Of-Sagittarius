@@ -63,7 +63,6 @@ struct App {
     int selected = -1;
     std::vector<int> group;      // selected に加えて同時に操作する艦隊の id（死んだ艦隊は毎 tick 取り除く）
     int lastSquadronId = -1;     // 最後に選んだ分隊（SwitchMain で戻る先）
-    int squadronShips = 500;     // 分隊設定で決めた 1 分隊の隻数
     int squadronCount = 1;       // 同じく分隊の数
     bool lockMain = false;       // 視点を操作中の艦隊に固定
     bool paused = false;         // 一時停止中（offline の対戦のみ）
@@ -149,8 +148,8 @@ bool saveSettings(const Settings& s);
 
 void renderBattle(HDC dc, const App& app, const Layout& lay, int clientW, int clientH);
 
-// 分隊の設定ダイアログ。OK で true（shipsEach と count に入力値）。
-bool showSquadronDialog(HWND owner, int& shipsEach, int& count);
+// 分隊の設定ダイアログ。OK で true（count に入力値）。
+bool showSquadronDialog(HWND owner, int& count);
 
 // ウィンドウを作ってメッセージループを回す。
 int runApp(HINSTANCE inst, int showCmd);

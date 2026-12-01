@@ -278,16 +278,12 @@ void orderGatherFor(Battle& b, const std::vector<int>& fleetIds) {
     for (int id : targets) b.orderGather(id);
 }
 
-std::string splitFailureReason(const Battle& b, int fleetId, int shipsEach, int count) {
+std::string splitFailureReason(const Battle& b, int fleetId, int count) {
     const std::vector<Fleet>& fs = b.fleets();
     if (fleetId < 0 || fleetId >= static_cast<int>(fs.size()) || !fs[static_cast<size_t>(fleetId)].alive)
         return "分隊を出す艦隊がありません";
-    if (shipsEach <= 0 || shipsEach % kSquadronUnit != 0)
-        return "1 分隊の隻数は " + std::to_string(kSquadronUnit) + " 隻単位で指定してください";
     if (count < 1) return "分隊の数は 1 以上にしてください";
     const Fleet& parent = fs[static_cast<size_t>(fleetId)];
-    if (static_cast<long long>(shipsEach) * count >= parent.ships)
-        return "艦隊の残り隻数が足りません";
     int aliveCount = 0;
     for (const Fleet& f : fs)
         if (f.alive && f.team == parent.team && f.player == parent.player) ++aliveCount;

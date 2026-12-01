@@ -63,7 +63,7 @@ TEST(nagato_enemyCheat_false_is_unchanged) {
 
 TEST(nagato_enemyCheat_team1_sees_all_team0_fleets) {
     Battle b(cheatConfig(3, true));  // 距離は遠く、従来なら見えない
-    CHECK(b.splitSquadron(0, kSquadronUnit, 2));
+    CHECK(b.splitSquadron(0, 2));
     for (const Fleet& f : b.fleets())
         if (f.team == 0 && f.alive) CHECK(b.isVisible(1, f.id));
 }
@@ -89,8 +89,8 @@ TEST(nagato_enemyCheat_does_not_extend_missile_range) {
 TEST(nagato_enemyCheat_team0_split_missiles_same_as_without_cheat) {
     Battle a(cheatConfig(1, true));
     Battle c(cheatConfig(1, false));
-    CHECK(a.splitSquadron(0, kSquadronUnit, 3));
-    CHECK(c.splitSquadron(0, kSquadronUnit, 3));
+    CHECK(a.splitSquadron(0, 3));
+    CHECK(c.splitSquadron(0, 3));
     CHECK_EQ(a.fleets().size(), c.fleets().size());
     for (const Fleet& f : c.fleets())
         if (f.team == 0) CHECK_EQ(F(a, f.id).missiles, f.missiles);
@@ -144,7 +144,7 @@ TEST(nagato_pickPlayerFleet_radius) {
 
 TEST(nagato_nextPlayerFleetId_cycles_only_that_player) {
     Battle b(threeVsThree());
-    CHECK(b.splitSquadron(1, kSquadronUnit, 2));  // player 2 は id 1, 6, 7
+    CHECK(b.splitSquadron(1, 2));  // player 2 は id 1, 6, 7
     CHECK_EQ(nextPlayerFleetId(b, 0, 2, 1), 6);
     CHECK_EQ(nextPlayerFleetId(b, 0, 2, 6), 7);
     CHECK_EQ(nextPlayerFleetId(b, 0, 2, 7), 1);
@@ -153,7 +153,7 @@ TEST(nagato_nextPlayerFleetId_cycles_only_that_player) {
 
 TEST(nagato_nextPlayerFleetId_invalid_current_gives_first) {
     Battle b(threeVsThree());
-    CHECK(b.splitSquadron(1, kSquadronUnit, 2));
+    CHECK(b.splitSquadron(1, 2));
     CHECK_EQ(nextPlayerFleetId(b, 0, 2, -1), 1);
     CHECK_EQ(nextPlayerFleetId(b, 0, 2, 99), 1);
     CHECK_EQ(nextPlayerFleetId(b, 0, 2, 0), 1);  // 別 player の艦隊
@@ -169,7 +169,7 @@ TEST(nagato_nextPlayerFleetId_none_gives_minus_one) {
 
 TEST(nagato_nextPlayerFleetId_skips_dead) {
     Battle b(makeConfig(1, StatusAllocation{50, 0, 50}, StatusAllocation{0, 0, 100}));
-    CHECK(b.splitSquadron(0, kSquadronUnit, 2));  // 味方 id 0, 2, 3
+    CHECK(b.splitSquadron(0, 2));  // 味方 id 0, 2, 3
     CHECK(moveTo(b, 2, Vec2{1000.0, 700.0}));
     for (int i = 0; i < 40 && F(b, 2).alive; ++i) {
         b.fireMissile(1, 2);
@@ -185,7 +185,7 @@ TEST(nagato_nextPlayerFleetId_skips_dead) {
 
 TEST(nagato_orderAllDestination_sets_all_alive_fleets_of_player_only) {
     Battle b(threeVsThree());
-    CHECK(b.splitSquadron(1, kSquadronUnit, 2));  // player 2 は id 1, 6, 7
+    CHECK(b.splitSquadron(1, 2));  // player 2 は id 1, 6, 7
     Vec2 d{700.0, 2500.0};
     CHECK_EQ(orderAllDestination(b, 0, 2, d), 3);
     for (int id : {1, 6, 7}) {
@@ -198,7 +198,7 @@ TEST(nagato_orderAllDestination_sets_all_alive_fleets_of_player_only) {
 
 TEST(nagato_orderAllDestination_does_not_count_dead) {
     Battle b(makeConfig(1, StatusAllocation{50, 0, 50}, StatusAllocation{0, 0, 100}));
-    CHECK(b.splitSquadron(0, kSquadronUnit, 2));
+    CHECK(b.splitSquadron(0, 2));
     CHECK(moveTo(b, 2, Vec2{1000.0, 700.0}));
     for (int i = 0; i < 40 && F(b, 2).alive; ++i) {
         b.fireMissile(1, 2);
@@ -219,7 +219,7 @@ TEST(nagato_orderAll_returns_zero_for_nonexistent_player) {
 
 TEST(nagato_orderAllSpeed_sets_all_alive_fleets_of_player_only) {
     Battle b(threeVsThree());
-    CHECK(b.splitSquadron(1, kSquadronUnit, 2));
+    CHECK(b.splitSquadron(1, 2));
     CHECK_EQ(orderAllSpeed(b, 0, 2, 1), 3);
     for (int id : {1, 6, 7}) CHECK_EQ(F(b, id).speedLevel, 1);
     for (int id : {0, 2, 3, 4, 5}) CHECK_EQ(F(b, id).speedLevel, 4);
@@ -228,7 +228,7 @@ TEST(nagato_orderAllSpeed_sets_all_alive_fleets_of_player_only) {
 TEST(nagato_orderAllTorpid_counts_fleets_that_fired) {
     Battle b(fastConfig());
     CHECK(moveTo(b, 0, Vec2{1000.0, 650.0}));
-    CHECK(b.splitSquadron(0, 1000, 2));  // 分隊（各 2 発）は旗艦と同じ位置
+    CHECK(b.splitSquadron(0, 2));  // 分隊（各 2 発）は旗艦と同じ位置
     std::vector<int> before;
     for (const Fleet& f : b.fleets()) before.push_back(f.missiles);
     int n = orderAllTorpid(b, 0, 1);
@@ -240,7 +240,8 @@ TEST(nagato_orderAllTorpid_counts_fleets_that_fired) {
     }
     CHECK(n >= 1);
     CHECK_EQ(n, decreased);
-    CHECK_EQ(F(b, 0).missiles, 25);  // 分隊 2 つ（各 2 発）で 26、旗艦が 1 発撃って 25
+    CHECK_EQ(F(b, 0).missiles, 29);  // 分隊は撃てない。旗艦が 1 発撃って 29
+    CHECK_EQ(n, 1);
     CHECK(aliveMissiles(b) >= n);
 }
 

@@ -20,7 +20,7 @@ BattleConfig cfg() { return makeConfig(1, StatusAllocation{0, 0, 100}, StatusAll
 // （分隊が敵を 300 で見ているので、旗艦が遠くても敵は見える）。
 Battle farDuel(double d) {
     Battle b(cfg());
-    CHECK(b.splitSquadron(0, 500, 1));
+    CHECK(b.splitSquadron(0, 1));
     CHECK(b.warpFleet(2, Vec2{1000.0, 700.0}));
     CHECK(b.warpFleet(0, Vec2{1000.0, 400.0 + d}));
     return b;
@@ -31,7 +31,7 @@ Battle squads(int interval = 0) {
     BattleConfig c = cfg();
     c.missileIntervalTicks = interval;
     Battle b(c);
-    CHECK(b.splitSquadron(0, 1000, 2));
+    CHECK(b.splitSquadron(0, 2));
     for (int id : {0, 2, 3}) CHECK(b.warpFleet(id, Vec2{1000.0, 650.0}));
     return b;
 }
@@ -106,29 +106,30 @@ TEST(autoFireFor_missile_only) {
     int m0 = F(b, 0).missiles;
     autoFireFor(b, Ids{}, Ids{0, 2}, 1);
     CHECK(b.shells().empty());
-    CHECK_EQ(aliveMissiles(b), 2);
+    CHECK_EQ(aliveMissiles(b), 1);  // 分隊は撃てない
     CHECK_EQ(F(b, 0).missiles, m0 - 1);
-    CHECK_EQ(F(b, 2).missiles, 1);
-    CHECK_EQ(F(b, 3).missiles, 2);
+    CHECK_EQ(F(b, 2).missiles, 0);
+    CHECK_EQ(F(b, 3).missiles, 0);
 }
 
 TEST(autoFireFor_both_lists_fire_both_weapons) {
     Battle b = squads();
-    autoFireFor(b, Ids{0, 2}, Ids{0, 3}, 1);  // 旗艦は両方、分隊 2 はレーザー、分隊 3 はミサイル
-    CHECK_EQ(b.shells().size(), 2u);
-    CHECK_EQ(aliveMissiles(b), 2);
+    int c2 = F(b, 2).cannonCooldown, c3 = F(b, 3).cannonCooldown;
+    autoFireFor(b, Ids{0, 2}, Ids{0, 3}, 1);  // 旗艦は両方。分隊 2、3 は入れても撃てない
+    CHECK_EQ(b.shells().size(), 1u);
+    CHECK_EQ(aliveMissiles(b), 1);
     CHECK_EQ(F(b, 0).cannonCooldown, kCannonIntervalTicks);
-    CHECK_EQ(F(b, 2).cannonCooldown, kCannonIntervalTicks);
-    CHECK_EQ(F(b, 3).cannonCooldown, 0);
-    CHECK_EQ(F(b, 3).missiles, 1);
-    CHECK_EQ(F(b, 2).missiles, 2);
+    CHECK_EQ(F(b, 2).cannonCooldown, c2);
+    CHECK_EQ(F(b, 3).cannonCooldown, c3);
+    CHECK_EQ(F(b, 3).missiles, 0);
+    CHECK_EQ(F(b, 2).missiles, 0);
 }
 
 namespace {
 // 味方 id 0 (1000,650)。敵旗艦 id 1 (1000,400) は 250 先、敵分隊 id 2 (1100,600) は約 112 先（最寄り・斜め）。
 Battle twoTargets() {
     Battle b(cfg());
-    CHECK(b.splitSquadron(1, 500, 1));
+    CHECK(b.splitSquadron(1, 1));
     CHECK(b.warpFleet(0, Vec2{1000.0, 650.0}));
     CHECK(b.warpFleet(2, Vec2{1100.0, 600.0}));
     return b;

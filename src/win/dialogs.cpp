@@ -6,11 +6,9 @@ namespace win {
 
 namespace {
 
-constexpr int kIdShips = 201;
 constexpr int kIdCount = 202;
 
 struct DialogData {
-    int shipsEach;
     int count;
 };
 
@@ -19,23 +17,19 @@ INT_PTR CALLBACK dialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_INITDIALOG: {
             SetWindowLongPtrW(dlg, DWLP_USER, lp);
             const DialogData* d = reinterpret_cast<const DialogData*>(lp);
-            SetDlgItemInt(dlg, kIdShips, static_cast<UINT>(d->shipsEach), FALSE);
             SetDlgItemInt(dlg, kIdCount, static_cast<UINT>(d->count), FALSE);
             return TRUE;
         }
         case WM_COMMAND:
             if (LOWORD(wp) == IDOK) {
-                BOOL ok1 = FALSE;
-                BOOL ok2 = FALSE;
-                UINT ships = GetDlgItemInt(dlg, kIdShips, &ok1, FALSE);
-                UINT count = GetDlgItemInt(dlg, kIdCount, &ok2, FALSE);
-                if (!ok1 || !ok2 || ships > 1000000u || count > 1000u) {
-                    MessageBoxW(dlg, L"隻数と数には、0 以上の整数を入力してください。", L"分隊の設定",
+                BOOL ok = FALSE;
+                UINT count = GetDlgItemInt(dlg, kIdCount, &ok, FALSE);
+                if (!ok || count > 1000u) {
+                    MessageBoxW(dlg, L"数には、0 以上の整数を入力してください。", L"分隊の設定",
                                 MB_OK | MB_ICONWARNING);
                     return TRUE;
                 }
                 DialogData* d = reinterpret_cast<DialogData*>(GetWindowLongPtrW(dlg, DWLP_USER));
-                d->shipsEach = static_cast<int>(ships);
                 d->count = static_cast<int>(count);
                 EndDialog(dlg, IDOK);
                 return TRUE;
@@ -107,33 +101,30 @@ bool showDisplayDialog(HWND owner, bool& fullscreen) {
     return true;
 }
 
-bool showSquadronDialog(HWND owner, int& shipsEach, int& count) {
-    DialogData data = {shipsEach, count};
+bool showSquadronDialog(HWND owner, int& count) {
+    DialogData data = {count};
     TemplateBuilder t;
     // DLGTEMPLATE: style, exStyle, cdit, x, y, cx, cy（ダイアログ単位）
     t.dword(DS_MODALFRAME | DS_CENTER | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU);
     t.dword(0);
-    t.word(6);  // 部品の数
+    t.word(4);  // 部品の数
     t.word(0);
     t.word(0);
     t.word(150);
-    t.word(75);
+    t.word(55);
     t.word(0);  // メニューなし
     t.word(0);  // 既定のダイアログクラス
     t.str(L"分隊の設定");
     t.word(9);  // フォントの大きさ
     t.str(L"MS Shell Dlg");
-    t.item(SS_LEFT, 10, 12, 50, 10, -1, 0x0082, L"隻数");
-    t.item(ES_NUMBER | ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, 65, 10, 70, 14, kIdShips, 0x0081, L"");
-    t.item(SS_LEFT, 10, 32, 50, 10, -1, 0x0082, L"数");
-    t.item(ES_NUMBER | ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, 65, 30, 70, 14, kIdCount, 0x0081, L"");
-    t.item(BS_DEFPUSHBUTTON | WS_TABSTOP, 20, 54, 50, 14, IDOK, 0x0080, L"OK");
-    t.item(BS_PUSHBUTTON | WS_TABSTOP, 80, 54, 50, 14, IDCANCEL, 0x0080, L"キャンセル");
+    t.item(SS_LEFT, 10, 12, 50, 10, -1, 0x0082, L"数");
+    t.item(ES_NUMBER | ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, 65, 10, 70, 14, kIdCount, 0x0081, L"");
+    t.item(BS_DEFPUSHBUTTON | WS_TABSTOP, 20, 34, 50, 14, IDOK, 0x0080, L"OK");
+    t.item(BS_PUSHBUTTON | WS_TABSTOP, 80, 34, 50, 14, IDCANCEL, 0x0080, L"キャンセル");
 
     INT_PTR r = DialogBoxIndirectParamW(GetModuleHandleW(nullptr), t.data(), owner, dialogProc,
                                         reinterpret_cast<LPARAM>(&data));
     if (r != IDOK) return false;
-    shipsEach = data.shipsEach;
     count = data.count;
     return true;
 }

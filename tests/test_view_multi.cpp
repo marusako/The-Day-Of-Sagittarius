@@ -15,8 +15,8 @@ namespace {
 // 味方 player 1 に分隊 id 4, 5（1000 隻 = 2 発ずつ）、player 2 に分隊 id 6。2 対 2: 味方 id 0,1、敵 id 2,3。
 Battle twoPlayersWithSquads() {
     Battle b(makeConfig(2, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
-    CHECK(b.splitSquadron(0, 1000, 2));  // id 4, 5
-    CHECK(b.splitSquadron(1, 1000, 1));  // id 6
+    CHECK(b.splitSquadron(0, 2));  // id 4, 5
+    CHECK(b.splitSquadron(1, 1));  // id 6
     CHECK(b.warpFleet(4, Vec2{1000.0, 2000.0}));
     CHECK(b.warpFleet(5, Vec2{1200.0, 2000.0}));
     CHECK(b.warpFleet(6, Vec2{500.0, 2000.0}));
@@ -26,7 +26,7 @@ Battle twoPlayersWithSquads() {
 // 味方 id 0 (1000,650)・分隊 id 2, 3（旗艦と同じ位置）と敵 id 1 (1000,400)。見えていて射程内。
 Battle duelWithSquads() {
     Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
-    CHECK(b.splitSquadron(0, 1000, 2));
+    CHECK(b.splitSquadron(0, 2));
     CHECK(b.warpFleet(0, Vec2{1000.0, 650.0}));
     CHECK(b.warpFleet(2, Vec2{1000.0, 650.0}));
     CHECK(b.warpFleet(3, Vec2{1000.0, 650.0}));
@@ -104,18 +104,19 @@ TEST(orderTorpidFor_fires_one_missile_from_each_listed_fleet) {
     int m0 = F(b, 0).missiles, m2 = F(b, 2).missiles, m3 = F(b, 3).missiles;
     orderTorpidFor(b, std::vector<int>{0, 2});
     CHECK_EQ(F(b, 0).missiles, m0 - 1);
-    CHECK_EQ(F(b, 2).missiles, m2 - 1);
+    CHECK_EQ(F(b, 2).missiles, m2);  // 分隊は撃てない
     CHECK_EQ(F(b, 3).missiles, m3);  // 選んでいない
-    CHECK_EQ(aliveMissiles(b), 2);
+    CHECK_EQ(aliveMissiles(b), 1);
 }
 
 TEST(orderCannonFor_fires_one_shell_from_each_listed_fleet) {
     Battle b = duelWithSquads();
+    int c3 = F(b, 3).cannonCooldown, c2 = F(b, 2).cannonCooldown;
     orderCannonFor(b, std::vector<int>{0, 3}, 1);
-    CHECK_EQ(b.shells().size(), 2u);
+    CHECK_EQ(b.shells().size(), 1u);  // 分隊 3 は撃てない
     CHECK_EQ(F(b, 0).cannonCooldown, kCannonIntervalTicks);
-    CHECK_EQ(F(b, 3).cannonCooldown, kCannonIntervalTicks);
-    CHECK_EQ(F(b, 2).cannonCooldown, 0);
+    CHECK_EQ(F(b, 3).cannonCooldown, c3);
+    CHECK_EQ(F(b, 2).cannonCooldown, c2);
 }
 
 TEST(single_versions_remain_available) {

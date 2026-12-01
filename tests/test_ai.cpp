@@ -52,12 +52,12 @@ TEST(ai_runAi_splits_scouts_from_lone_flagship) {
     Battle b(BattleConfig{});
     runAi(b, 0, 1);
     CHECK_EQ(aliveFleets(b, 0, 1), 4);
-    CHECK_EQ(F(b, 0).ships, kFleetShips - kSquadronUnit * kAiScoutCount);  // 13500
-    CHECK_EQ(F(b, 0).ships, 13500);
+    CHECK_EQ(F(b, 0).ships, kFleetShips);  // 分隊は親から引かない
+    CHECK_EQ(F(b, 0).ships, 15000);
     for (int idx = 2; idx <= 4; ++idx) {
         int id = idOf(b, 0, 1, idx);
         CHECK(id >= 0);
-        if (id >= 0) CHECK_EQ(F(b, id).ships, kSquadronUnit);
+        if (id >= 0) CHECK_EQ(F(b, id).ships, 1);
     }
     CHECK_EQ(aliveFleets(b, 1, 1), 1);  // 敵側は触らない
     CHECK_EQ(F(b, 1).ships, kFleetShips);
@@ -69,15 +69,15 @@ TEST(ai_runAi_does_not_split_again) {
     runAi(b, 0, 1);
     runAi(b, 0, 1);
     CHECK_EQ(aliveFleets(b, 0, 1), 4);
-    CHECK_EQ(F(b, 0).ships, 13500);
+    CHECK_EQ(F(b, 0).ships, 15000);
 }
 
 TEST(ai_runAi_does_not_split_when_squadrons_already_exist) {
     Battle b(BattleConfig{});
-    CHECK(b.splitSquadron(0, kSquadronUnit, 1));
+    CHECK(b.splitSquadron(0, 1));
     runAi(b, 0, 1);
     CHECK_EQ(aliveFleets(b, 0, 1), 2);
-    CHECK_EQ(F(b, 0).ships, kFleetShips - kSquadronUnit);
+    CHECK_EQ(F(b, 0).ships, kFleetShips);
 }
 
 // ---- runAi: 速度と目的地（見えている敵がいない）----
@@ -153,7 +153,7 @@ TEST(ai_runAi_issues_no_missiles_when_nothing_visible) {
 
 TEST(ai_runAi_heads_to_visible_enemy_position_including_flagship) {
     Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, kSquadronUnit, kAiScoutCount));  // runAi に分隊切り出しをさせない
+    CHECK(b.splitSquadron(0, kAiScoutCount));  // runAi に分隊切り出しをさせない
     approachEnemy(b);
     Vec2 enemy = F(b, 1).pos;
     runAi(b, 0, 1);
@@ -167,7 +167,7 @@ TEST(ai_runAi_heads_to_visible_enemy_position_including_flagship) {
 
 TEST(ai_runAi_fires_one_missile_per_fleet_when_in_range) {
     Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, kSquadronUnit, kAiScoutCount));
+    CHECK(b.splitSquadron(0, kAiScoutCount));
     approachEnemy(b);
     int before = F(b, 0).missiles;
     CHECK(before > 0);
@@ -190,7 +190,7 @@ TEST(ai_runAi_respects_missile_cooldown) {
     BattleConfig c = fastConfig();
     c.missileIntervalTicks = 60;
     Battle b(c);
-    CHECK(b.splitSquadron(0, kSquadronUnit, kAiScoutCount));
+    CHECK(b.splitSquadron(0, kAiScoutCount));
     approachEnemy(b);
     int before = F(b, 0).missiles;
     runAi(b, 0, 1);
@@ -233,7 +233,7 @@ TEST(ai_runAi_nonexistent_player_or_team_does_nothing) {
 
 TEST(ai_runAi_out_of_missiles_does_not_crash_or_go_negative) {
     Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, kSquadronUnit, kAiScoutCount));
+    CHECK(b.splitSquadron(0, kAiScoutCount));
     approachEnemy(b);
     for (int i = 0; i < 60; ++i) {
         for (const Fleet& f : b.fleets())
@@ -250,7 +250,7 @@ TEST(ai_runAi_out_of_missiles_does_not_crash_or_go_negative) {
 
 TEST(ai_runAi_ignores_dead_fleets) {
     Battle b(makeConfig(1, StatusAllocation{50, 0, 50}, StatusAllocation{0, 0, 100}));
-    CHECK(b.splitSquadron(0, kSquadronUnit, 2));  // 味方 id 0, 2, 3
+    CHECK(b.splitSquadron(0, 2));  // 味方 id 0, 2, 3
     CHECK(moveTo(b, 2, Vec2{1000.0, 700.0}));
     for (int i = 0; i < 40 && F(b, 2).alive; ++i) {
         b.fireMissile(1, 2);
