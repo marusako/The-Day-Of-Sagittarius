@@ -46,7 +46,7 @@ void runEscapeScene(Battle& b, int targetSpeedLevel) {
     CHECK(b.fireMissile(0, 1));
     CHECK(b.setSpeed(0, 4));
     CHECK(b.setSpeed(1, targetSpeedLevel));
-    CHECK(b.setDestination(1, Vec2{kMapWidth - 100.0, F(b, 1).pos.y}));
+    CHECK(b.setDestination(1, Vec2{mapWidthFor(1) - 100.0, F(b, 1).pos.y}));
     for (int i = 0; i < maxTicksForMissile() && aliveMissiles(b) > 0; ++i) b.tick();
 }
 }  // namespace
@@ -60,10 +60,10 @@ TEST(rev8_constants) {
     CHECK(near(kShellRange, 900.0));  // 段階 33 で入れ替え
     CHECK(near(kMissileRange, 600.0));
     CHECK(kShellRange > kMissileRange);
-    CHECK(near(kMapWidth, 4000.0));
-    CHECK(near(kMapHeight, 8000.0));
-    CHECK(near(kEnemyBaseY, 800.0));
-    CHECK(near(kAllyBaseY, 7200.0));
+    CHECK(near(mapWidthFor(1), 5000.0));
+    CHECK(near(mapHeightFor(1), 10000.0));
+    CHECK(near(enemyBaseYFor(1), 1000.0));
+    CHECK(near(allyBaseYFor(1), 9000.0));
     CHECK(near(searchRadiusFor(4), 300.0));
     CHECK(near(searchRadiusFor(0), 400.0));
     CHECK(near(kSearchSlowBonusPerLevel, 1.0 / 12.0));
@@ -76,10 +76,10 @@ TEST(rev8_constants) {
 
 TEST(rev8_initial_positions_follow_new_map) {
     Battle b(fastConfig());
-    CHECK(near(F(b, 0).pos.x, 2000.0));
-    CHECK(near(F(b, 0).pos.y, 7200.0));
-    CHECK(near(F(b, 1).pos.x, 2000.0));
-    CHECK(near(F(b, 1).pos.y, 800.0));
+    CHECK(near(F(b, 0).pos.x, 2500.0));
+    CHECK(near(F(b, 0).pos.y, 9000.0));
+    CHECK(near(F(b, 1).pos.x, 2500.0));
+    CHECK(near(F(b, 1).pos.y, 1000.0));
 }
 
 // ---- 艦隊円の侵入禁止 ----
@@ -121,7 +121,7 @@ TEST(rev8_enemy_main_fleet_and_ally_cpu_fleet_are_pushed_out) {
 
 TEST(rev8_main_fleets_at_the_same_position_are_separated) {
     Battle b(fastConfig());
-    Vec2 p{kMapWidth / 2.0, kMapHeight / 2.0};
+    Vec2 p{mapWidthFor(1) / 2.0, mapHeightFor(1) / 2.0};
     CHECK(b.warpFleet(0, p));
     CHECK(b.warpFleet(1, p));
     b.tick();
@@ -137,7 +137,7 @@ TEST(rev8_main_fleets_at_the_same_position_are_separated) {
 
 TEST(rev8_main_fleets_push_each_other_half_and_half) {
     Battle b(fastConfig());
-    Vec2 p{kMapWidth / 2.0, kMapHeight / 2.0};
+    Vec2 p{mapWidthFor(1) / 2.0, mapHeightFor(1) / 2.0};
     CHECK(b.warpFleet(0, p));
     CHECK(b.warpFleet(1, Vec2{p.x + 40.0, p.y}));
     for (int i = 0; i < 5; ++i) b.tick();
@@ -167,7 +167,7 @@ TEST(rev8_overlap_of_squadrons_and_fleets_outside_circles_is_allowed) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2
     CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 3
-    Vec2 p{kMapWidth / 2.0, kMapHeight / 2.0};
+    Vec2 p{mapWidthFor(1) / 2.0, mapHeightFor(1) / 2.0};
     CHECK(b.warpFleet(2, p));
     CHECK(b.warpFleet(3, p));
     for (int i = 0; i < 3; ++i) b.tick();
@@ -283,7 +283,7 @@ TEST(rev8_speed4_target_moving_sideways_escapes_and_missile_expires) {
     CHECK(b.fireMissile(0, 1));
     CHECK(b.setSpeed(0, 4));
     CHECK(b.setSpeed(1, 4));
-    CHECK(b.setDestination(1, Vec2{kMapWidth - 100.0, F(b, 1).pos.y}));
+    CHECK(b.setDestination(1, Vec2{mapWidthFor(1) - 100.0, F(b, 1).pos.y}));
     const double step = kMissileSpeed / kTicksPerSec;
     int guard = maxTicksForMissile();
     for (int i = 0; i < guard && aliveMissiles(b) > 0; ++i) {

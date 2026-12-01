@@ -130,6 +130,12 @@ public:
     // -1=継続中、0/1=勝った team。同時に負けたら 0。
     int winner() const { return winner_; }
 
+    // マップ寸法と両軍の本拠 y（config の playersPerTeam から決まる）。
+    double mapW() const { return mapWidthFor(config_.playersPerTeam); }
+    double mapH() const { return mapHeightFor(config_.playersPerTeam); }
+    double enemyBaseY() const { return enemyBaseYFor(config_.playersPerTeam); }
+    double allyBaseY() const { return allyBaseYFor(config_.playersPerTeam); }
+
 private:
     bool validId(int id) const { return id >= 0 && id < static_cast<int>(fleets_.size()); }
     bool aliveId(int id) const { return validId(id) && fleets_[static_cast<size_t>(id)].alive; }
@@ -140,6 +146,7 @@ private:
     void moveShells();
     void judge();
     void recordHit(const Fleet& f);
+    Vec2 clampToMap(Vec2 p) const;
 
     BattleConfig config_;
     std::vector<Fleet> fleets_;

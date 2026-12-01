@@ -17,9 +17,9 @@ Battle twoPlayersWithSquads() {
     Battle b(makeConfig(2, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
     CHECK(b.splitSquadron(0, 2));  // id 4, 5
     CHECK(b.splitSquadron(1, 1));  // id 6
-    CHECK(b.warpFleet(4, Vec2{2000.0, 2400.0}));
-    CHECK(b.warpFleet(5, Vec2{2200.0, 2400.0}));
-    CHECK(b.warpFleet(6, Vec2{1500.0, 2400.0}));
+    CHECK(b.warpFleet(4, Vec2{2500.0, 2600.0}));
+    CHECK(b.warpFleet(5, Vec2{2700.0, 2600.0}));
+    CHECK(b.warpFleet(6, Vec2{2000.0, 2600.0}));
     return b;
 }
 
@@ -27,9 +27,9 @@ Battle twoPlayersWithSquads() {
 Battle duelWithSquads() {
     Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
     CHECK(b.splitSquadron(0, 2));
-    CHECK(b.warpFleet(0, Vec2{2000.0, 1050.0}));
-    CHECK(b.warpFleet(2, Vec2{2000.0, 1050.0}));
-    CHECK(b.warpFleet(3, Vec2{2000.0, 1050.0}));
+    CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
+    CHECK(b.warpFleet(2, Vec2{2500.0, 1250.0}));
+    CHECK(b.warpFleet(3, Vec2{2500.0, 1250.0}));
     return b;
 }
 }  // namespace
@@ -72,11 +72,11 @@ TEST(orderGatherFor_empty_list_changes_nothing) {
 
 TEST(orderMoveFor_sets_destination_of_every_listed_fleet_only) {
     Battle b = twoPlayersWithSquads();
-    orderMoveFor(b, std::vector<int>{4, 5}, Vec2{700.0, 1500.0});
+    orderMoveFor(b, std::vector<int>{4, 5}, Vec2{1200.0, 1700.0});
     for (int id : {4, 5}) {
         CHECK(F(b, id).hasDest);
-        CHECK(near(F(b, id).dest.x, 700.0));
-        CHECK(near(F(b, id).dest.y, 1500.0));
+        CHECK(near(F(b, id).dest.x, 1200.0));
+        CHECK(near(F(b, id).dest.y, 1700.0));
     }
     CHECK(!F(b, 6).hasDest);
     CHECK(!F(b, 0).hasDest);
@@ -85,7 +85,7 @@ TEST(orderMoveFor_sets_destination_of_every_listed_fleet_only) {
 TEST(orderMoveFor_clears_gathering) {
     Battle b = twoPlayersWithSquads();
     orderGatherFor(b, std::vector<int>{4, 5});
-    orderMoveFor(b, std::vector<int>{4}, Vec2{700.0, 1500.0});
+    orderMoveFor(b, std::vector<int>{4}, Vec2{1200.0, 1700.0});
     CHECK(!F(b, 4).gathering);
     CHECK(F(b, 5).gathering);
 }

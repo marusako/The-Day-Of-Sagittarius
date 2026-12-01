@@ -9,8 +9,6 @@ namespace {
 
 double clampd(double v, double lo, double hi) { return std::max(lo, std::min(hi, v)); }
 
-Vec2 clampToMap(Vec2 p) { return Vec2{clampd(p.x, 0.0, kMapWidth), clampd(p.y, 0.0, kMapHeight)}; }
-
 constexpr double kPi = 3.14159265358979323846;
 
 double distance(Vec2 a, Vec2 b) { return std::hypot(a.x - b.x, a.y - b.y); }
@@ -77,10 +75,10 @@ Battle::Battle(const BattleConfig& config) : config_(config) {
             f.player = p;
             f.index = 1;
             f.ships = kFleetShips;
-            const double d = kMapWidth / (n + 1);
+            const double d = mapW() / (n + 1);
             const int k = p / 2;
-            const double x = p == 1 ? kMapWidth / 2 : (p % 2 == 0 ? kMapWidth / 2 - k * d : kMapWidth / 2 + k * d);
-            f.pos = Vec2{x, team == 0 ? kAllyBaseY : kEnemyBaseY};
+            const double x = p == 1 ? mapW() / 2 : (p % 2 == 0 ? mapW() / 2 - k * d : mapW() / 2 + k * d);
+            f.pos = Vec2{x, team == 0 ? allyBaseY() : enemyBaseY()};
             f.heading = team == 0 ? -kPi / 2 : kPi / 2;
             f.gathering = false;
             f.dest = f.pos;
@@ -92,6 +90,8 @@ Battle::Battle(const BattleConfig& config) : config_(config) {
         }
     }
 }
+
+Vec2 Battle::clampToMap(Vec2 p) const { return Vec2{clampd(p.x, 0.0, mapW()), clampd(p.y, 0.0, mapH())}; }
 
 void Battle::setEnemyCheat(bool on) {
     config_.enemyCheat = on;
@@ -331,7 +331,7 @@ void Battle::moveShells() {
         sh.pos.x += sh.dir.x * step + sh.vel.x / kTicksPerSec;
         sh.pos.y += sh.dir.y * step + sh.vel.y / kTicksPerSec;
         sh.travelled += step;
-        if (sh.pos.x < 0.0 || sh.pos.x > kMapWidth || sh.pos.y < 0.0 || sh.pos.y > kMapHeight) {
+        if (sh.pos.x < 0.0 || sh.pos.x > mapW() || sh.pos.y < 0.0 || sh.pos.y > mapH()) {
             sh.alive = false;
             continue;
         }

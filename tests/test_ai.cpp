@@ -37,7 +37,7 @@ void approachEnemy(Battle& b) {
     // 重ならない仕様で押し離されないよう、艦隊ごとに 40 ずつ横にずらす。
     int k = 0;
     for (const Fleet& f : b.fleets())
-        if (f.team == 0 && f.alive) CHECK(moveTo(b, f.id, Vec2{kMapWidth / 2.0 + 40.0 * k++, kEnemyBaseY + 250.0}));
+        if (f.team == 0 && f.alive) CHECK(moveTo(b, f.id, Vec2{mapWidthFor(1) / 2.0 + 40.0 * k++, enemyBaseYFor(1) + 250.0}));
 }
 }  // namespace
 
@@ -104,8 +104,8 @@ TEST(ai_runAi_team0_scouts_head_to_enemy_base_spread_in_x) {
         if (id < 0) continue;
         int k = ((idx - 2) % kAiScoutCount) + 1;
         CHECK(F(b, id).hasDest);
-        CHECK(near(F(b, id).dest.x, kMapWidth * k / (kAiScoutCount + 1)));
-        CHECK(near(F(b, id).dest.y, kEnemyBaseY));
+        CHECK(near(F(b, id).dest.x, mapWidthFor(1) * k / (kAiScoutCount + 1)));
+        CHECK(near(F(b, id).dest.y, enemyBaseYFor(1)));
     }
 }
 
@@ -119,8 +119,8 @@ TEST(ai_runAi_team1_scouts_head_to_enemy_base_spread_in_x) {
         if (id < 0) continue;
         int k = ((idx - 2) % kAiScoutCount) + 1;
         CHECK(F(b, id).hasDest);
-        CHECK(near(F(b, id).dest.x, kMapWidth * k / (kAiScoutCount + 1)));
-        CHECK(near(F(b, id).dest.y, kAllyBaseY));
+        CHECK(near(F(b, id).dest.x, mapWidthFor(1) * k / (kAiScoutCount + 1)));
+        CHECK(near(F(b, id).dest.y, allyBaseYFor(1)));
     }
 }
 
@@ -130,7 +130,7 @@ TEST(ai_runAi_flagship_advances_straight_to_enemy_base_when_no_enemy_visible) {
     runAi(b, 0, 1);
     CHECK(F(b, 0).hasDest);
     CHECK(near(F(b, 0).dest.x, F(b, 0).pos.x));
-    CHECK(near(F(b, 0).dest.y, kEnemyBaseY));
+    CHECK(near(F(b, 0).dest.y, enemyBaseYFor(1)));
     CHECK_EQ(F(b, 0).speedLevel, 2);
     Battle c(BattleConfig{});
     runAi(c, 1, 1);
@@ -139,7 +139,7 @@ TEST(ai_runAi_flagship_advances_straight_to_enemy_base_when_no_enemy_visible) {
     if (flag >= 0) {
         CHECK(F(c, flag).hasDest);
         CHECK(near(F(c, flag).dest.x, F(c, flag).pos.x));
-        CHECK(near(F(c, flag).dest.y, kAllyBaseY));
+        CHECK(near(F(c, flag).dest.y, allyBaseYFor(1)));
     }
 }
 
@@ -208,15 +208,15 @@ TEST(ai_runAi_respects_missile_cooldown) {
 TEST(ai_runAi_cheating_enemy_sees_far_but_cannot_fire_out_of_range) {
     BattleConfig c = fastConfig();
     c.enemyCheat = true;
-    Battle b(c);  // 距離 kAllyBaseY - kEnemyBaseY で、team 1 からは見える
+    Battle b(c);  // 距離 allyBaseYFor(1) - enemyBaseYFor(1) で、team 1 からは見える
     runAi(b, 1, 1);
     CHECK_EQ(aliveMissiles(b), 0);
     CHECK_EQ(F(b, 1).missiles, 40);  // 偵察分隊（500 隻）は 0 発なので親の弾は減らない
     for (const Fleet& f : b.fleets()) {
         if (f.team != 1) continue;
         CHECK(f.hasDest);
-        CHECK(near(f.dest.x, kMapWidth / 2.0));
-        CHECK(near(f.dest.y, kAllyBaseY));  // 味方旗艦の現在位置
+        CHECK(near(f.dest.x, mapWidthFor(1) / 2.0));
+        CHECK(near(f.dest.y, allyBaseYFor(1)));  // 味方旗艦の現在位置
     }
 }
 
@@ -253,7 +253,7 @@ TEST(ai_runAi_out_of_missiles_does_not_crash_or_go_negative) {
 TEST(ai_runAi_ignores_dead_fleets) {
     Battle b(makeConfig(1, StatusAllocation{50, 0, 50}, StatusAllocation{0, 0, 100}));
     CHECK(b.splitSquadron(0, 2));  // 味方 id 0, 2, 3
-    CHECK(moveTo(b, 2, Vec2{2000.0, 1100.0}));
+    CHECK(moveTo(b, 2, Vec2{2500.0, 1300.0}));
     for (int i = 0; i < 40 && F(b, 2).alive; ++i) {
         b.fireMissile(1, 2);
         runSeconds(b, 3.0);
@@ -374,14 +374,14 @@ TEST(ai_vs_ai_1v1_300s_with_enemy_cheat_someone_loses_ships) { aiVsAi(true); }
 
 namespace tdos_ai_regression {
 using namespace tdos;
-// 膠着の回帰防止: 旧型 AI 同士の対戦は、1v1・3v3・5v5 のどれでも 5 分以内に決着する
-TEST(ai_vs_ai_always_reaches_a_winner_within_5_minutes) {
+// 膠着の回帰防止: 旧型 AI 同士の対戦は、1v1・3v3・5v5 のどれでも 25 分以内に決着する
+TEST(ai_vs_ai_always_reaches_a_winner_within_25_minutes) {
     for (int choice = 0; choice <= 2; ++choice) {
         SetupConfig sc;
         sc.playersChoice = choice;
         Battle b(toBattleConfig(sc));
         AiRunner runner(sc);
-        const int limit = 300 * kTicksPerSec;
+        const int limit = 1500 * kTicksPerSec;  // 5v5（12000×18000）は広く、すれ違いの探し直しで 20 分近くかかる
         while (b.tickCount() < limit && b.winner() < 0) {
             runner.update(b);
             if (b.tickCount() % kAiIntervalTicks == 0) runAi(b, 0, 1);

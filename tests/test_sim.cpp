@@ -11,8 +11,8 @@ using namespace simtest;
 
 TEST(tuning_constants) {
     CHECK_EQ(kTicksPerSec, 30);
-    CHECK(near(kMapWidth, 4000.0));
-    CHECK(near(kMapHeight, 8000.0));
+    CHECK(near(mapWidthFor(1), 5000.0));
+    CHECK(near(mapHeightFor(1), 10000.0));
     CHECK(near(kSearchRadius, 300.0));
     CHECK(near(kMissileRange, 600.0));
     CHECK(near(kMissileSpeed, 200.0));
@@ -88,14 +88,14 @@ TEST(battle_initial_layout_1v1) {
     CHECK_EQ(a.team, 0);
     CHECK_EQ(a.player, 1);
     CHECK_EQ(a.index, 1);
-    CHECK(near(a.pos.x, kMapWidth / 2.0));
-    CHECK(near(a.pos.y, kAllyBaseY));
+    CHECK(near(a.pos.x, mapWidthFor(1) / 2.0));
+    CHECK(near(a.pos.y, allyBaseYFor(1)));
     CHECK_EQ(e.id, 1);
     CHECK_EQ(e.team, 1);
     CHECK_EQ(e.player, 1);
     CHECK_EQ(e.index, 1);
-    CHECK(near(e.pos.x, kMapWidth / 2.0));
-    CHECK(near(e.pos.y, kEnemyBaseY));
+    CHECK(near(e.pos.x, mapWidthFor(1) / 2.0));
+    CHECK(near(e.pos.y, enemyBaseYFor(1)));
     for (const Fleet& f : b.fleets()) {
         CHECK_EQ(f.ships, 15000);
         CHECK_EQ(f.missiles, 20);
@@ -118,9 +118,9 @@ TEST(battle_layout_3v3_ids_and_spacing) {
         CHECK_EQ(f.player, i % 3 + 1);
         CHECK_EQ(f.index, 1);
         // n=3: p1=中央（大将）, p2=幅の 1/4, p3=幅の 3/4。チームごとに同じ規則
-        const double expectX[3] = {kMapWidth / 2.0, kMapWidth / 4.0, kMapWidth * 3.0 / 4.0};
+        const double expectX[3] = {mapWidthFor(3) / 2.0, mapWidthFor(3) / 4.0, mapWidthFor(3) * 3.0 / 4.0};
         CHECK(near(f.pos.x, expectX[i % 3]));
-        CHECK(near(f.pos.y, f.team == 0 ? kAllyBaseY : kEnemyBaseY));
+        CHECK(near(f.pos.y, f.team == 0 ? allyBaseYFor(3) : enemyBaseYFor(3)));
     }
 }
 
@@ -128,13 +128,13 @@ TEST(battle_layout_5v5_x_by_player_number) {
     BattleConfig c;
     c.playersPerTeam = 5;
     Battle b(c);
-    const double d = kMapWidth / 6.0;
-    const double cx = kMapWidth / 2.0;
+    const double d = mapWidthFor(5) / 6.0;
+    const double cx = mapWidthFor(5) / 2.0;
     const double expectX[5] = {cx, cx - d, cx + d, cx - 2 * d, cx + 2 * d};
     for (int i = 0; i < 10; ++i) {
         const Fleet& f = b.fleets()[static_cast<size_t>(i)];
         CHECK(near(f.pos.x, expectX[i % 5], 1e-6));
-        CHECK(near(f.pos.y, f.team == 0 ? kAllyBaseY : kEnemyBaseY));
+        CHECK(near(f.pos.y, f.team == 0 ? allyBaseYFor(5) : enemyBaseYFor(5)));
     }
 }
 
@@ -142,8 +142,8 @@ TEST(battle_layout_2v2_x_by_player_number) {
     BattleConfig c;
     c.playersPerTeam = 2;
     Battle b(c);
-    const double cx = kMapWidth / 2.0;
-    const double d = kMapWidth / 3.0;  // p1=中央, p2=中央-d
+    const double cx = mapWidthFor(2) / 2.0;
+    const double d = mapWidthFor(2) / 3.0;  // p1=中央, p2=中央-d
     CHECK(near(b.fleets()[0].pos.x, cx));
     CHECK(near(b.fleets()[1].pos.x, cx - d));
     CHECK(near(b.fleets()[2].pos.x, cx));
@@ -155,7 +155,7 @@ TEST(battle_layout_5v5_and_player_count_clamped) {
     c.playersPerTeam = 5;
     Battle b5(c);
     CHECK_EQ(b5.fleets().size(), 10u);
-    CHECK(near(b5.fleets()[4].pos.x, kMapWidth / 2.0 + kMapWidth / 6.0 * 2));  // p5 = c + 2d
+    CHECK(near(b5.fleets()[4].pos.x, mapWidthFor(5) / 2.0 + mapWidthFor(5) / 6.0 * 2));  // p5 = c + 2d
 
     c.playersPerTeam = 9;
     Battle big(c);
@@ -185,44 +185,44 @@ TEST(tick_counts_and_elapsed_seconds) {
 TEST(no_destination_means_no_movement) {
     Battle b(BattleConfig{});
     runSeconds(b, 2);
-    CHECK(near(F(b, 0).pos.x, kMapWidth / 2.0));
-    CHECK(near(F(b, 0).pos.y, kAllyBaseY));
-    CHECK(near(F(b, 1).pos.y, kEnemyBaseY));
+    CHECK(near(F(b, 0).pos.x, mapWidthFor(1) / 2.0));
+    CHECK(near(F(b, 0).pos.y, allyBaseYFor(1)));
+    CHECK(near(F(b, 1).pos.y, enemyBaseYFor(1)));
 }
 
 TEST(setDestination_stores_and_moves_by_fleetSpeed) {
     Battle b(BattleConfig{});  // speed 34, level 4
-    const double cx = kMapWidth / 2.0;
-    CHECK(b.setDestination(0, Vec2{cx + 300.0, kAllyBaseY - 400.0}));  // 距離 500、方向 (0.6, -0.8)
+    const double cx = mapWidthFor(1) / 2.0;
+    CHECK(b.setDestination(0, Vec2{cx + 300.0, allyBaseYFor(1) - 400.0}));  // 距離 500、方向 (0.6, -0.8)
     CHECK(F(b, 0).hasDest);
     CHECK(near(F(b, 0).dest.x, cx + 300.0));
-    CHECK(near(F(b, 0).dest.y, kAllyBaseY - 400.0));
+    CHECK(near(F(b, 0).dest.y, allyBaseYFor(1) - 400.0));
     b.tick();
     double step = fleetSpeed(4, 34) / kTicksPerSec;
     CHECK(near(F(b, 0).pos.x, cx + 0.6 * step));
-    CHECK(near(F(b, 0).pos.y, kAllyBaseY - 0.8 * step));
+    CHECK(near(F(b, 0).pos.y, allyBaseYFor(1) - 0.8 * step));
     CHECK(F(b, 0).hasDest);
-    CHECK(near(F(b, 1).pos.y, kEnemyBaseY));  // 他の艦隊は動かない
+    CHECK(near(F(b, 1).pos.y, enemyBaseYFor(1)));  // 他の艦隊は動かない
 }
 
 TEST(setDestination_clamps_to_map) {
     Battle b(BattleConfig{});
-    CHECK(b.setDestination(0, Vec2{-50.0, kMapHeight + 1000.0}));
+    CHECK(b.setDestination(0, Vec2{-50.0, mapHeightFor(1) + 1000.0}));
     CHECK(near(F(b, 0).dest.x, 0.0));
-    CHECK(near(F(b, 0).dest.y, kMapHeight));
+    CHECK(near(F(b, 0).dest.y, mapHeightFor(1)));
     CHECK(F(b, 0).hasDest);
-    CHECK(b.setDestination(0, Vec2{kMapWidth + 9999.0, -1.0}));
-    CHECK(near(F(b, 0).dest.x, kMapWidth));
+    CHECK(b.setDestination(0, Vec2{mapWidthFor(1) + 9999.0, -1.0}));
+    CHECK(near(F(b, 0).dest.x, mapWidthFor(1)));
     CHECK(near(F(b, 0).dest.y, 0.0));
 }
 
 TEST(position_stays_inside_map_while_moving_to_clamped_dest) {
     Battle b(BattleConfig{});
-    b.setDestination(0, Vec2{5000.0, 9000.0});
+    b.setDestination(0, Vec2{6000.0, 11000.0});
     for (int i = 0; i < 30 * kTicksPerSec; ++i) {
         b.tick();
-        CHECK(F(b, 0).pos.x >= 0.0 && F(b, 0).pos.x <= kMapWidth);
-        CHECK(F(b, 0).pos.y >= 0.0 && F(b, 0).pos.y <= kMapHeight);
+        CHECK(F(b, 0).pos.x >= 0.0 && F(b, 0).pos.x <= mapWidthFor(1));
+        CHECK(F(b, 0).pos.y >= 0.0 && F(b, 0).pos.y <= mapHeightFor(1));
     }
 }
 
@@ -236,24 +236,24 @@ TEST(setDestination_unknown_fleet_is_false) {
 
 TEST(arrival_lands_exactly_on_dest_and_clears_hasDest) {
     Battle b(BattleConfig{});  // 1 tick の歩幅は 2.24
-    CHECK(b.setDestination(0, Vec2{kMapWidth / 2.0, kAllyBaseY - 1.0}));  // 1.0 先
+    CHECK(b.setDestination(0, Vec2{mapWidthFor(1) / 2.0, allyBaseYFor(1) - 1.0}));  // 1.0 先
     b.tick();
-    CHECK(near(F(b, 0).pos.x, kMapWidth / 2.0));
-    CHECK(near(F(b, 0).pos.y, kAllyBaseY - 1.0));
+    CHECK(near(F(b, 0).pos.x, mapWidthFor(1) / 2.0));
+    CHECK(near(F(b, 0).pos.y, allyBaseYFor(1) - 1.0));
     CHECK(!F(b, 0).hasDest);
     b.tick();  // 着いた後は動かない
-    CHECK(near(F(b, 0).pos.y, kAllyBaseY - 1.0));
+    CHECK(near(F(b, 0).pos.y, allyBaseYFor(1) - 1.0));
 }
 
 TEST(arrival_not_reached_when_farther_than_one_step) {
     Battle b(BattleConfig{});
-    CHECK(b.setDestination(0, Vec2{kMapWidth / 2.0, kAllyBaseY - 2.5}));  // 2.5 先 > 2.24
+    CHECK(b.setDestination(0, Vec2{mapWidthFor(1) / 2.0, allyBaseYFor(1) - 2.5}));  // 2.5 先 > 2.24
     b.tick();
     CHECK(F(b, 0).hasDest);
-    CHECK(near(F(b, 0).pos.y, kAllyBaseY - 2.24));
+    CHECK(near(F(b, 0).pos.y, allyBaseYFor(1) - 2.24));
     b.tick();  // 残り 0.26 -> 着地
     CHECK(!F(b, 0).hasDest);
-    CHECK(near(F(b, 0).pos.y, kAllyBaseY - 2.5));
+    CHECK(near(F(b, 0).pos.y, allyBaseYFor(1) - 2.5));
 }
 
 TEST(setSpeed_clamps_and_stores) {
@@ -268,10 +268,10 @@ TEST(setSpeed_clamps_and_stores) {
 
 TEST(speed_level_changes_step_and_zero_stops) {
     Battle b(BattleConfig{});
-    b.setDestination(0, Vec2{kMapWidth / 2.0, 2200.0});
+    b.setDestination(0, Vec2{mapWidthFor(1) / 2.0, 2200.0});
     b.setSpeed(0, 2);
     b.tick();
-    CHECK(near(F(b, 0).pos.y, kAllyBaseY - fleetSpeed(2, 34) / kTicksPerSec));
+    CHECK(near(F(b, 0).pos.y, allyBaseYFor(1) - fleetSpeed(2, 34) / kTicksPerSec));
     b.setSpeed(0, 0);
     double y = F(b, 0).pos.y;
     runSeconds(b, 2);
@@ -281,11 +281,11 @@ TEST(speed_level_changes_step_and_zero_stops) {
 
 TEST(speed_stat_comes_from_each_teams_allocation) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 50, 50}));
-    b.setDestination(0, Vec2{kMapWidth / 2.0, 4800.0});
-    b.setDestination(1, Vec2{kMapWidth / 2.0, 1200.0});
+    b.setDestination(0, Vec2{mapWidthFor(1) / 2.0, 4800.0});
+    b.setDestination(1, Vec2{mapWidthFor(1) / 2.0, 1200.0});
     b.tick();
-    CHECK(near(kAllyBaseY - F(b, 0).pos.y, fleetSpeed(4, 100) / kTicksPerSec));
-    CHECK(near(F(b, 1).pos.y - kEnemyBaseY, fleetSpeed(4, 0) / kTicksPerSec));
+    CHECK(near(allyBaseYFor(1) - F(b, 0).pos.y, fleetSpeed(4, 100) / kTicksPerSec));
+    CHECK(near(F(b, 1).pos.y - enemyBaseYFor(1), fleetSpeed(4, 0) / kTicksPerSec));
 }
 
 // ---- 段階 14: warpFleet / setEnemyCheat ----
@@ -293,7 +293,7 @@ TEST(speed_stat_comes_from_each_teams_allocation) {
 namespace {
 // 味方の分隊 id を敵の近くへ動かして撃破する。撃破できたら true。
 bool warpTestKill(Battle& b, int id) {
-    if (!b.warpFleet(id, Vec2{kMapWidth / 2.0, kEnemyBaseY + 300.0})) return false;
+    if (!b.warpFleet(id, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 300.0})) return false;
     for (int i = 0; i < 40 && F(b, id).alive; ++i) {
         b.fireMissile(1, id);
         runSeconds(b, 3.0);
@@ -322,18 +322,18 @@ TEST(warpFleet_works_for_enemy_fleet_too) {
 
 TEST(warpFleet_clamps_to_map) {
     Battle b(fastConfig());
-    CHECK(b.warpFleet(0, Vec2{-50.0, kMapHeight + 1000.0}));
+    CHECK(b.warpFleet(0, Vec2{-50.0, mapHeightFor(1) + 1000.0}));
     CHECK(near(F(b, 0).pos.x, 0.0));
-    CHECK(near(F(b, 0).pos.y, kMapHeight));
-    CHECK(b.warpFleet(0, Vec2{kMapWidth + 1000.0, -1.0}));
-    CHECK(near(F(b, 0).pos.x, kMapWidth));
+    CHECK(near(F(b, 0).pos.y, mapHeightFor(1)));
+    CHECK(b.warpFleet(0, Vec2{mapWidthFor(1) + 1000.0, -1.0}));
+    CHECK(near(F(b, 0).pos.x, mapWidthFor(1)));
     CHECK(near(F(b, 0).pos.y, 0.0));
-    CHECK(near(F(b, 0).dest.x, kMapWidth));
+    CHECK(near(F(b, 0).dest.x, mapWidthFor(1)));
     CHECK(near(F(b, 0).dest.y, 0.0));
     // ちょうど端はそのまま
-    CHECK(b.warpFleet(0, Vec2{kMapWidth, kMapHeight}));
-    CHECK(near(F(b, 0).pos.x, kMapWidth));
-    CHECK(near(F(b, 0).pos.y, kMapHeight));
+    CHECK(b.warpFleet(0, Vec2{mapWidthFor(1), mapHeightFor(1)}));
+    CHECK(near(F(b, 0).pos.x, mapWidthFor(1)));
+    CHECK(near(F(b, 0).pos.y, mapHeightFor(1)));
     CHECK(b.warpFleet(0, Vec2{0.0, 0.0}));
     CHECK(near(F(b, 0).pos.x, 0.0));
     CHECK(near(F(b, 0).pos.y, 0.0));
@@ -387,7 +387,7 @@ TEST(warpFleet_dead_fleet_returns_false_and_changes_nothing) {
 TEST(warpFleet_does_not_touch_other_fleets_missiles_or_tick) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 2));  // 味方 id 0, 2, 3 と敵 id 1
-    CHECK(moveTo(b, 0, Vec2{kMapWidth / 2.0, kEnemyBaseY + 300.0}));
+    CHECK(moveTo(b, 0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 300.0}));
     CHECK(b.fireMissile(0, 1));  // 飛行中のミサイルを作る
     runSeconds(b, 0.2);
     CHECK(aliveMissiles(b) >= 1);
@@ -419,9 +419,9 @@ TEST(warpFleet_does_not_touch_other_fleets_missiles_or_tick) {
 TEST(warpFleet_makes_enemy_visible_by_distance) {
     Battle b(fastConfig());
     CHECK(!b.isVisible(0, 1));
-    CHECK(b.warpFleet(0, Vec2{kMapWidth / 2.0, kEnemyBaseY + 200.0}));  // 敵から 200
+    CHECK(b.warpFleet(0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 200.0}));  // 敵から 200
     CHECK(b.isVisible(0, 1));
-    CHECK(b.warpFleet(0, Vec2{kMapWidth / 2.0, kAllyBaseY - 600.0}));
+    CHECK(b.warpFleet(0, Vec2{mapWidthFor(1) / 2.0, allyBaseYFor(1) - 600.0}));
     CHECK(!b.isVisible(0, 1));
 }
 

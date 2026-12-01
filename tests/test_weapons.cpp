@@ -21,8 +21,8 @@ BattleConfig cfg() { return makeConfig(1, StatusAllocation{0, 0, 100}, StatusAll
 Battle farDuel(double d) {
     Battle b(cfg());
     CHECK(b.splitSquadron(0, 1));
-    CHECK(b.warpFleet(2, Vec2{kMapWidth / 2.0, kEnemyBaseY + 300.0}));
-    CHECK(b.warpFleet(0, Vec2{kMapWidth / 2.0, kEnemyBaseY + d}));
+    CHECK(b.warpFleet(2, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 300.0}));
+    CHECK(b.warpFleet(0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + d}));
     return b;
 }
 
@@ -32,7 +32,7 @@ Battle squads(int interval = 0) {
     c.missileIntervalTicks = interval;
     Battle b(c);
     CHECK(b.splitSquadron(0, 2));
-    for (int id : {0, 2, 3}) CHECK(b.warpFleet(id, Vec2{2000.0, 1050.0}));
+    for (int id : {0, 2, 3}) CHECK(b.warpFleet(id, Vec2{2500.0, 1250.0}));
     return b;
 }
 }  // namespace
@@ -130,8 +130,8 @@ namespace {
 Battle twoTargets() {
     Battle b(cfg());
     CHECK(b.splitSquadron(1, 1));
-    CHECK(b.warpFleet(0, Vec2{2000.0, 1050.0}));
-    CHECK(b.warpFleet(2, Vec2{2100.0, 1000.0}));
+    CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
+    CHECK(b.warpFleet(2, Vec2{2600.0, 1200.0}));
     return b;
 }
 }  // namespace

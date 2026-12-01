@@ -11,6 +11,8 @@ struct Camera {
     double zoom;
     int viewW;
     int viewH;
+    double mapW = 5000.0;
+    double mapH = 10000.0;
 };
 
 Vec2 worldToScreen(const Camera& cam, Vec2 w);
@@ -34,9 +36,9 @@ int pickPlayerFleet(const Battle& b, int team, int player, const Camera& cam, Ve
                     double radiusPx = 16.0);
 
 // マップ全体を (0..mmW, 0..mmH) に線形対応させる。上が y=0。
-Vec2 worldToMinimap(Vec2 w, int mmW, int mmH);
+Vec2 worldToMinimap(Vec2 w, int mmW, int mmH, Vec2 mapSize = {5000.0, 10000.0});
 // 範囲外の入力はミニマップ内にクランプする。
-Vec2 minimapToWorld(Vec2 m, int mmW, int mmH);
+Vec2 minimapToWorld(Vec2 m, int mmW, int mmH, Vec2 mapSize = {5000.0, 10000.0});
 
 bool orderTorpid(Battle& b, int fleetId);
 // targetId を撃てればそれを、撃てなければ（未指定 -1 も含む）最寄りの見える敵を撃つ。

@@ -22,8 +22,8 @@ TEST(heading_initial_ally_up_enemy_down) {
 }
 
 TEST(heading_follows_movement_vector_after_a_tick) {
-    const double cx = kMapWidth / 2.0;
-    const Vec2 dests[] = {{cx + 500.0, kAllyBaseY}, {cx, kAllyBaseY - 600.0}, {cx - 500.0, kAllyBaseY}, {cx + 400.0, kAllyBaseY - 600.0}, {cx - 400.0, kAllyBaseY - 300.0}};
+    const double cx = mapWidthFor(1) / 2.0;
+    const Vec2 dests[] = {{cx + 500.0, allyBaseYFor(1)}, {cx, allyBaseYFor(1) - 600.0}, {cx - 500.0, allyBaseYFor(1)}, {cx + 400.0, allyBaseYFor(1) - 600.0}, {cx - 400.0, allyBaseYFor(1) - 300.0}};
     for (Vec2 d : dests) {
         Battle b(fastConfig());
         Vec2 p = F(b, 0).pos;
@@ -37,10 +37,10 @@ TEST(heading_follows_movement_vector_after_a_tick) {
 
 TEST(heading_east_is_zero_and_south_is_half_pi) {
     Battle b(fastConfig());
-    CHECK(b.setDestination(0, Vec2{kMapWidth / 2.0 + 500.0, kAllyBaseY}));
+    CHECK(b.setDestination(0, Vec2{mapWidthFor(1) / 2.0 + 500.0, allyBaseYFor(1)}));
     b.tick();
     CHECK(near(F(b, 0).heading, 0.0, 1e-9));
-    CHECK(b.setDestination(0, Vec2{F(b, 0).pos.x, kAllyBaseY + 300.0}));
+    CHECK(b.setDestination(0, Vec2{F(b, 0).pos.x, allyBaseYFor(1) + 300.0}));
     b.tick();
     CHECK(near(F(b, 0).heading, kPi / 2, 1e-9));
 }
@@ -55,7 +55,7 @@ TEST(heading_unchanged_without_destination) {
 
 TEST(heading_kept_after_arrival) {
     Battle b(fastConfig());
-    CHECK(moveTo(b, 0, Vec2{kMapWidth / 2.0 + 300.0, kAllyBaseY}));  // 東へ。到着済み
+    CHECK(moveTo(b, 0, Vec2{mapWidthFor(1) / 2.0 + 300.0, allyBaseYFor(1)}));  // 東へ。到着済み
     double h = F(b, 0).heading;
     CHECK(near(h, 0.0, 1e-9));
     runSeconds(b, 2.0);
@@ -64,7 +64,7 @@ TEST(heading_kept_after_arrival) {
 
 TEST(heading_of_unmoved_fleet_is_not_touched_by_others_moving) {
     Battle b(fastConfig());
-    CHECK(b.setDestination(0, Vec2{kMapWidth / 2.0 + 500.0, kAllyBaseY}));
+    CHECK(b.setDestination(0, Vec2{mapWidthFor(1) / 2.0 + 500.0, allyBaseYFor(1)}));
     runSeconds(b, 1.0);
     CHECK(near(F(b, 1).heading, kPi / 2, 1e-12));
 }
@@ -73,7 +73,7 @@ TEST(heading_squadron_inherits_parent_heading) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));  // 動く前: 上向きを引き継ぐ
     CHECK(near(F(b, 2).heading, -kPi / 2, 1e-12));
-    CHECK(b.setDestination(0, Vec2{kMapWidth / 2.0 + 500.0, kAllyBaseY}));
+    CHECK(b.setDestination(0, Vec2{mapWidthFor(1) / 2.0 + 500.0, allyBaseYFor(1)}));
     runSeconds(b, 1.0);
     double h = F(b, 0).heading;
     CHECK(near(h, 0.0, 1e-9));

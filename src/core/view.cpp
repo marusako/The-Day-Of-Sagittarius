@@ -23,11 +23,11 @@ static Vec2 clampCenter(const Camera& cam, double zoom, Vec2 c) {
         if (lo > hi) return mapSize / 2.0;
         return std::min(std::max(v, lo), hi);
     };
-    return Vec2{axis(c.x, cam.viewW, zoom, kMapWidth), axis(c.y, cam.viewH, zoom, kMapHeight)};
+    return Vec2{axis(c.x, cam.viewW, zoom, cam.mapW), axis(c.y, cam.viewH, zoom, cam.mapH)};
 }
 
-static Vec2 clampToMap(Vec2 p) {
-    return Vec2{std::min(std::max(p.x, 0.0), kMapWidth), std::min(std::max(p.y, 0.0), kMapHeight)};
+static Vec2 clampToMap(Vec2 p, Vec2 mapSize) {
+    return Vec2{std::min(std::max(p.x, 0.0), mapSize.x), std::min(std::max(p.y, 0.0), mapSize.y)};
 }
 
 void centerCamera(Camera& cam, Vec2 target) { cam.center = clampCenter(cam, cam.zoom, target); }
@@ -78,13 +78,13 @@ int pickPlayerFleet(const Battle& b, int team, int player, const Camera& cam, Ve
     return pickFleetImpl(b, team, player, cam, screenPos, radiusPx);
 }
 
-Vec2 worldToMinimap(Vec2 w, int mmW, int mmH) {
-    return Vec2{w.x / kMapWidth * mmW, w.y / kMapHeight * mmH};
+Vec2 worldToMinimap(Vec2 w, int mmW, int mmH, Vec2 mapSize) {
+    return Vec2{w.x / mapSize.x * mmW, w.y / mapSize.y * mmH};
 }
 
-Vec2 minimapToWorld(Vec2 m, int mmW, int mmH) {
-    Vec2 w{m.x / mmW * kMapWidth, m.y / mmH * kMapHeight};
-    return clampToMap(w);
+Vec2 minimapToWorld(Vec2 m, int mmW, int mmH, Vec2 mapSize) {
+    Vec2 w{m.x / mmW * mapSize.x, m.y / mmH * mapSize.y};
+    return clampToMap(w, mapSize);
 }
 
 bool orderTorpid(Battle& b, int fleetId) {

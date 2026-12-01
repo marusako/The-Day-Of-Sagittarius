@@ -102,10 +102,20 @@ void runAi(Battle& b, int team, int player) {
             b.setDestination(id, b.fleets()[static_cast<size_t>(best)].pos);
         } else if (squadron) {
             int k = ((index - 2) % kAiScoutCount) + 1;
-            b.setDestination(id, Vec2{kMapWidth * k / (kAiScoutCount + 1), team == 0 ? kEnemyBaseY : kAllyBaseY});
+            b.setDestination(id, Vec2{b.mapW() * k / (kAiScoutCount + 1), team == 0 ? b.enemyBaseY() : b.allyBaseY()});
         } else {
             // 見えている敵がいなければ、旗艦も自分の x のまま敵の本拠へ前進する（膠着の防止）
-            b.setDestination(id, Vec2{myPos.x, team == 0 ? kEnemyBaseY : kAllyBaseY});
+            // 敵の本拠まで来ても誰もいなければ（広いマップですれ違った）、中央の列を通って自陣側へ戻り、探し直す
+            const double targetY = team == 0 ? b.enemyBaseY() : b.allyBaseY();
+            const double homeY = team == 0 ? b.allyBaseY() : b.enemyBaseY();
+            const bool patrolling = me.hasDest && std::abs(me.dest.y - homeY) < 1.0;
+            if (patrolling && std::abs(myPos.y - homeY) >= kGridStep) {
+                // 戻っている途中。目的地はそのまま
+            } else if (patrolling || std::abs(myPos.y - targetY) < kGridStep) {
+                b.setDestination(id, patrolling ? Vec2{myPos.x, targetY} : Vec2{b.mapW() / 2.0, homeY});
+            } else {
+                b.setDestination(id, Vec2{myPos.x, targetY});
+            }
         }
     }
 }

@@ -4,10 +4,15 @@ namespace tdos {
 
 // 推測の初期値。数値の調整はここだけで行う。
 constexpr int kTicksPerSec = 30;
-constexpr double kMapWidth = 4000.0;
-constexpr double kMapHeight = 8000.0;
-constexpr double kEnemyBaseY = kMapHeight * 0.1;  // 敵の本拠（初期位置）の y
-constexpr double kAllyBaseY = kMapHeight * 0.9;   // 味方の本拠（初期位置）の y
+// マップの寸法は 1 チームの人数（1・3・5）で 3 段階。それ以外は 1v1 と同じ。
+constexpr double mapWidthFor(int playersPerTeam) {
+    return playersPerTeam == 3 ? 8000.0 : playersPerTeam == 5 ? 12000.0 : 5000.0;
+}
+constexpr double mapHeightFor(int playersPerTeam) {
+    return playersPerTeam == 3 ? 14000.0 : playersPerTeam == 5 ? 18000.0 : 10000.0;
+}
+constexpr double enemyBaseYFor(int playersPerTeam) { return mapHeightFor(playersPerTeam) * 0.1; }  // 敵の本拠（初期位置）の y
+constexpr double allyBaseYFor(int playersPerTeam) { return mapHeightFor(playersPerTeam) * 0.9; }   // 味方の本拠（初期位置）の y
 constexpr double kSearchRadius = 300.0;
 constexpr double kSearchSlowBonusPerLevel = 1.0 / 12.0;
 constexpr double kMissileRange = 600.0;  // ミサイルの射程（直径 6 マス）

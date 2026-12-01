@@ -108,7 +108,7 @@ TEST(inertia_range_stays_900_regardless_of_vel) {
     Vec2 p = F(b, 0).pos;
     CHECK(b.setDestination(0, Vec2{p.x + 1500.0, p.y}));
     CHECK(b.fireCannon(0, 1));
-    CHECK(b.warpFleet(1, Vec2{3800.0, 800.0}));  // 撃ったあとに目標が逃げる（弾は当たらない）
+    CHECK(b.warpFleet(1, Vec2{4300.0, 1000.0}));  // 撃ったあとに目標が逃げる（弾は当たらない）
     const double step = kShellSpeed / kTicksPerSec;
     int last = static_cast<int>(kShellRange / step);  // 67: ここまでは 900 未満
     for (int i = 0; i < last; ++i) b.tick();

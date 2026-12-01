@@ -132,7 +132,7 @@ BattleConfig bloodyConfig() {
 
 // 近づいて撃ち合い、ミサイルが飛んでいる途中で止める。
 void fightInFlight(Battle& b) {
-    CHECK(moveTo(b, 0, Vec2{kMapWidth / 2.0, kEnemyBaseY + 100.0}));  // 敵 (1000,400) まで 100
+    CHECK(moveTo(b, 0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 100.0}));  // 敵 (1000,400) まで 100
     for (int i = 0; i < 3; ++i) {
         b.fireMissile(0, 1);
         b.fireMissile(1, 0);
@@ -143,7 +143,7 @@ void fightInFlight(Battle& b) {
 
 // 決着か打ち切りまで撃ち合う。
 void fightToEnd(Battle& b) {
-    CHECK(moveTo(b, 0, Vec2{kMapWidth / 2.0, kEnemyBaseY + 100.0}));
+    CHECK(moveTo(b, 0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 100.0}));
     for (int i = 0; i < 60 * kTicksPerSec && b.winner() == -1; ++i) {
         b.fireMissile(0, 1);
         b.fireMissile(1, 0);
@@ -211,7 +211,7 @@ Battle makeSquadrons() {
 Battle makeWithDeadFleet() {
     Battle b(bloodyConfig());
     CHECK(b.splitSquadron(1, 1));  // 敵の分隊 id 2
-    CHECK(moveTo(b, 0, Vec2{kMapWidth / 2.0, kEnemyBaseY + 100.0}));
+    CHECK(moveTo(b, 0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 100.0}));
     for (int i = 0; i < 20 * kTicksPerSec && F(b, 2).alive; ++i) {
         b.fireMissile(0, 2);
         b.tick();
@@ -231,7 +231,7 @@ Battle makeWithShells() {
     BattleConfig c = fastConfig();
     c.missileIntervalTicks = 45;
     Battle b(c);
-    CHECK(b.warpFleet(0, Vec2{kMapWidth / 2.0, kEnemyBaseY + 200.0}));  // 敵 (1000,400) まで 200
+    CHECK(b.warpFleet(0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 200.0}));  // 敵 (1000,400) まで 200
     CHECK(b.fireMissile(0, 1));
     CHECK(b.fireCannon(0, 1));
     b.tick();
@@ -507,7 +507,7 @@ TEST(save_text_doubles_roundtrip_exactly) {
     s.fleets[0].pos = Vec2{0.1, 1.0 / 3.0};
     s.fleets[0].dest = Vec2{0.7, 2.0 / 3.0};
     s.fleets[0].hasDest = true;
-    s.fleets[1].pos = Vec2{std::nextafter(kMapWidth, 0.0), std::nextafter(kMapHeight, 0.0)};
+    s.fleets[1].pos = Vec2{std::nextafter(mapWidthFor(1), 0.0), std::nextafter(mapHeightFor(1), 0.0)};
     s.fleets[1].dest = Vec2{1e-7, 0.1 + 0.2};
     s.fleets[1].hasDest = true;
     s.missiles.push_back(Missile{0, Vec2{1.0e9 + 0.125, 123456789.12345679}, 1, true});
@@ -828,7 +828,7 @@ TEST(save_heading_and_gathering_roundtrip_via_snapshot_and_text) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
     CHECK(b.splitSquadron(0, 1));  // id 2
     CHECK(b.warpFleet(2, Vec2{1500.0, 2200.0}));
-    CHECK(b.setDestination(0, Vec2{kMapWidth / 2.0 + 500.0, kAllyBaseY - 600.0}));
+    CHECK(b.setDestination(0, Vec2{mapWidthFor(1) / 2.0 + 500.0, allyBaseYFor(1) - 600.0}));
     CHECK(b.orderGather(2));
     runSeconds(b, 1.0);
     CHECK(F(b, 0).heading != -std::acos(-1.0) / 2);  // 動いて向きが変わっている

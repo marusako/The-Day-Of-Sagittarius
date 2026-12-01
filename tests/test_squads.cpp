@@ -81,7 +81,7 @@ TEST(squads_split_rejects_dead_parent) {
 
 TEST(squads_spawn_inside_parent_circle_and_dest_equals_pos) {
     Battle b(fastConfig());
-    CHECK(b.warpFleet(0, Vec2{2000.0, 2700.0}));
+    CHECK(b.warpFleet(0, Vec2{2500.0, 2900.0}));
     CHECK(b.splitSquadron(0, 10));
     for (int id = 2; id < 12; ++id) {
         CHECK(dist(F(b, id).pos, F(b, 0).pos) <= kFleetCircleRadius + 1e-6);

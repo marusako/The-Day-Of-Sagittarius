@@ -15,7 +15,7 @@ namespace {
 Battle duel() {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
     Battle b(c);
-    CHECK(b.warpFleet(0, Vec2{2000.0, 1050.0}));
+    CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     return b;
 }
 
@@ -49,7 +49,7 @@ TEST(events_missile_fired_by_enemy_has_team1_and_fleet_id) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
     c.enemyCheat = true;
     Battle b(c);
-    CHECK(b.warpFleet(0, Vec2{2000.0, 1050.0}));
+    CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     CHECK(b.fireMissile(1, 0));
     std::vector<BattleEvent> ev = b.takeEvents();
     CHECK_EQ(ev.size(), 1u);
@@ -72,7 +72,7 @@ TEST(events_missile_fire_blocked_by_interval_adds_nothing) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
     c.missileIntervalTicks = 60;
     Battle b(c);
-    CHECK(b.warpFleet(0, Vec2{2000.0, 1050.0}));
+    CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     CHECK(b.fireMissile(0, 1));
     CHECK(!b.fireMissile(0, 1));
     CHECK_EQ(b.takeEvents().size(), 1u);
@@ -104,7 +104,7 @@ TEST(events_cannon_out_of_range_adds_nothing) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
     c.enemyCheat = true;
     Battle b(c);
-    CHECK(b.warpFleet(0, Vec2{2000.0, 1701.0}));  // 距離 901（射程 900 の外）
+    CHECK(b.warpFleet(0, Vec2{2500.0, 1901.0}));  // 距離 901（射程 900 の外）
     CHECK(!b.fireCannon(1, 0));
     CHECK(b.takeEvents().empty());
 }
@@ -160,7 +160,7 @@ TEST(events_shell_miss_adds_nothing) {
     Battle b = duel();
     CHECK(b.fireCannon(0, 1));
     b.takeEvents();
-    CHECK(b.warpFleet(1, Vec2{2300.0, 1050.0}));  // 弾の進路から外す（射程内のまま）
+    CHECK(b.warpFleet(1, Vec2{2800.0, 1250.0}));  // 弾の進路から外す（射程内のまま）
     for (int i = 0; i < 70; ++i) b.tick();  // 900 / (400/30) = 67.5 tick で射程切れ
     CHECK(b.shells().empty());
     CHECK_EQ(F(b, 1).ships, 15000);
@@ -172,8 +172,8 @@ TEST(events_destroyed_follows_hit) {
     c.missileIntervalTicks = 0;
     Battle b(c);
     CHECK(b.splitSquadron(1, 1));  // 敵の分隊 id 2
-    CHECK(b.warpFleet(0, Vec2{2000.0, 1050.0}));
-    CHECK(b.warpFleet(2, Vec2{2000.0, 1000.0}));
+    CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
+    CHECK(b.warpFleet(2, Vec2{2500.0, 1200.0}));
     b.takeEvents();
     CHECK(b.fireMissile(0, 2));
     std::vector<BattleEvent> all = b.takeEvents();  // MissileFired
@@ -217,8 +217,8 @@ TEST(events_takeEvents_clears) {
 TEST(events_not_added_by_split_warp_setDestination) {
     Battle b = duel();
     CHECK(b.splitSquadron(0, 1));
-    CHECK(b.warpFleet(0, Vec2{2000.0, 1040.0}));
-    CHECK(b.setDestination(0, Vec2{1500.0, 900.0}));
+    CHECK(b.warpFleet(0, Vec2{2500.0, 1240.0}));
+    CHECK(b.setDestination(0, Vec2{2000.0, 1100.0}));
     CHECK(b.takeEvents().empty());
 }
 

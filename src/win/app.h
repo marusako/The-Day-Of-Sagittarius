@@ -57,7 +57,7 @@ struct App {
     explicit App(const BattleConfig& c) : config(c), battle(c) {}
     BattleConfig config;
     Battle battle;
-    Camera cam = {{kMapWidth / 2.0, kMapHeight / 2.0}, kDefaultZoom, 640, 480};
+    Camera cam = {{2500.0, 5000.0}, kDefaultZoom, 640, 480, 5000.0, 10000.0};
     std::unique_ptr<AiRunner> ai;  // 出撃中だけ持つ
     int selected = -1;
     std::vector<int> group;      // selected に加えて同時に操作する艦隊の id（死んだ艦隊は毎 tick 取り除く）

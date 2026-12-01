@@ -389,15 +389,15 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     auto drawGrid = [&](COLORREF color) {
         HPEN grid = CreatePen(PS_SOLID, 1, color);
         HGDIOBJ oldGrid = SelectObject(dc, grid);
-        for (double gx = 0.0; gx <= kMapWidth; gx += kGridStep) {
+        for (double gx = 0.0; gx <= app.cam.mapW; gx += kGridStep) {
             Vec2 a = worldToScreen(app.cam, Vec2{gx, 0.0});
-            Vec2 b = worldToScreen(app.cam, Vec2{gx, kMapHeight});
+            Vec2 b = worldToScreen(app.cam, Vec2{gx, app.cam.mapH});
             MoveToEx(dc, roundi(a.x), roundi(a.y), nullptr);
             LineTo(dc, roundi(b.x), roundi(b.y));
         }
-        for (double gy = 0.0; gy <= kMapHeight; gy += kGridStep) {
+        for (double gy = 0.0; gy <= app.cam.mapH; gy += kGridStep) {
             Vec2 a = worldToScreen(app.cam, Vec2{0.0, gy});
-            Vec2 b = worldToScreen(app.cam, Vec2{kMapWidth, gy});
+            Vec2 b = worldToScreen(app.cam, Vec2{app.cam.mapW, gy});
             MoveToEx(dc, roundi(a.x), roundi(a.y), nullptr);
             LineTo(dc, roundi(b.x), roundi(b.y));
         }
@@ -420,7 +420,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
 
     // マップの外枠
     Vec2 tl = worldToScreen(app.cam, Vec2{0.0, 0.0});
-    Vec2 br = worldToScreen(app.cam, Vec2{kMapWidth, kMapHeight});
+    Vec2 br = worldToScreen(app.cam, Vec2{app.cam.mapW, app.cam.mapH});
     RECT edge;
     edge.left = roundi(tl.x);
     edge.top = roundi(tl.y);
@@ -676,7 +676,7 @@ void drawLocation(HDC dc, const App& app, const Layout& lay) {
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive) continue;
         if (f.team == 1 && !app.scan && !app.battle.isVisible(0, f.id)) continue;
-        Vec2 p = worldToMinimap(f.pos, mw, mh);
+        Vec2 p = worldToMinimap(f.pos, mw, mh, Vec2{app.cam.mapW, app.cam.mapH});
         int x = m.left + roundi(p.x);
         int y = m.top + roundi(p.y);
         COLORREF col = f.team == 0 ? (f.player == kHumanPlayer ? kBlue : kAllyAi) : kRed;
@@ -692,8 +692,9 @@ void drawLocation(HDC dc, const App& app, const Layout& lay) {
     }
 
     // 画面範囲
-    Vec2 a = worldToMinimap(screenToWorld(app.cam, Vec2{0.0, 0.0}), mw, mh);
-    Vec2 z = worldToMinimap(screenToWorld(app.cam, Vec2{static_cast<double>(app.cam.viewW), static_cast<double>(app.cam.viewH)}), mw, mh);
+    Vec2 a = worldToMinimap(screenToWorld(app.cam, Vec2{0.0, 0.0}), mw, mh, Vec2{app.cam.mapW, app.cam.mapH});
+    Vec2 z = worldToMinimap(screenToWorld(app.cam, Vec2{static_cast<double>(app.cam.viewW), static_cast<double>(app.cam.viewH)}), mw, mh,
+                           Vec2{app.cam.mapW, app.cam.mapH});
     RECT view;
     view.left = m.left + std::max(0, std::min(mw, roundi(a.x)));
     view.top = m.top + std::max(0, std::min(mh, roundi(a.y)));

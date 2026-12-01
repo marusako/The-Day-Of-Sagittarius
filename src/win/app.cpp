@@ -311,10 +311,11 @@ Vec2 mapPoint(const Layout& lay, int x, int y) {
 }
 
 // クライアント座標 (x, y) をミニマップ矩形に対する位置としてマップ座標へ（範囲外はクランプ）。
-Vec2 minimapPoint(const Layout& lay, int x, int y) {
+Vec2 minimapPoint(const App& app, const Layout& lay, int x, int y) {
     int mw = static_cast<int>(lay.minimap.right - lay.minimap.left);
     int mh = static_cast<int>(lay.minimap.bottom - lay.minimap.top);
-    return minimapToWorld(Vec2{static_cast<double>(x - lay.minimap.left), static_cast<double>(y - lay.minimap.top)}, mw, mh);
+    return minimapToWorld(Vec2{static_cast<double>(x - lay.minimap.left), static_cast<double>(y - lay.minimap.top)}, mw, mh,
+                         Vec2{app.cam.mapW, app.cam.mapH});
 }
 
 // ボタンを押している間、現在のカーソル位置へ移動先を更新し続ける。
@@ -324,7 +325,7 @@ void dragMoveToCursor(HWND hwnd, App& app) {
     ScreenToClient(hwnd, &pt);
     Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
     if (app.dragOnMinimap)
-        orderMove(app, minimapPoint(lay, pt.x, pt.y));
+        orderMove(app, minimapPoint(app, lay, pt.x, pt.y));
     else
         orderMove(app, screenToWorld(app.cam, mapPoint(lay, pt.x, pt.y)));
 }
@@ -339,9 +340,9 @@ void startWay(App& app, int dir) {
         Vec2 d = app.battle.fleets()[static_cast<size_t>(id)].pos;
         switch (dir) {
             case 0: d.y = 0.0; break;         // 上
-            case 1: d.y = kMapHeight; break;  // 下
+            case 1: d.y = app.cam.mapH; break;  // 下
             case 2: d.x = 0.0; break;         // 左
-            default: d.x = kMapWidth; break;  // 右
+            default: d.x = app.cam.mapW; break;  // 右
         }
         orderMoveFor(app.battle, std::vector<int>{id}, d);  // マップ内へはクランプされる
         app.wayFleets.push_back(id);
@@ -430,7 +431,7 @@ bool onLeftClick(HWND hwnd, App& app, const Layout& lay, int x, int y) {
         return true;
     }
     if (inRect(lay.minimap, x, y)) {
-        orderMove(app, minimapPoint(lay, x, y));
+        orderMove(app, minimapPoint(app, lay, x, y));
         app.dragOnMinimap = true;
         return true;
     }
@@ -606,7 +607,9 @@ void startBattle(HWND hwnd, App& app) {
     app.noticeTicks = 0;
     clearWay(app);  // 前の対戦の艦隊 id を持ち越さない
     selectFleet(app, nextPlayerFleetId(app.battle, kHumanTeam, kHumanPlayer, -1));
-    app.cam.center = Vec2{kMapWidth / 2.0, kMapHeight / 2.0};
+    app.cam.mapW = app.battle.mapW();
+    app.cam.mapH = app.battle.mapH();
+    app.cam.center = Vec2{app.cam.mapW / 2.0, app.cam.mapH / 2.0};
     app.cam.zoom = kDefaultZoom;
     showScreen(hwnd, app, Screen::Battle);
     app.battle.takeEvents();  // 開始時に溜まったイベントは捨てる
@@ -667,6 +670,8 @@ void loadGame(HWND hwnd, App& app) {
     app.lockMain = d.cameraLocked;
     app.notice.clear();
     app.noticeTicks = 0;
+    app.cam.mapW = app.battle.mapW();
+    app.cam.mapH = app.battle.mapH();
     app.cam.center = d.cameraCenter;
     showScreen(hwnd, app, Screen::Battle);
     syncCamera(app);
@@ -845,7 +850,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (app && app->dragMove && !app->paused && app->battle.winner() == -1) {
                 Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
                 if (app->dragOnMinimap)
-                    orderMove(*app, minimapPoint(lay, GET_X_LPARAM(lp), GET_Y_LPARAM(lp)));
+                    orderMove(*app, minimapPoint(*app, lay, GET_X_LPARAM(lp), GET_Y_LPARAM(lp)));
                 else
                     orderMove(*app, screenToWorld(app->cam, mapPoint(lay, GET_X_LPARAM(lp), GET_Y_LPARAM(lp))));
             }

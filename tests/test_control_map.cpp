@@ -1,4 +1,4 @@
-// 段階 26: マップ拡大（kMapWidth/kMapHeight/kEnemyBaseY/kAllyBaseY）と ordered（人間の指示中フラグ）、セーブ版 4。
+// 段階 26: マップ拡大（mapWidthFor(1)/mapHeightFor(1)/enemyBaseYFor(1)/allyBaseYFor(1)）と ordered（人間の指示中フラグ）、セーブ版 4。
 // 仕様は docs/plans/16-control-and-map.md の core 1〜3。
 #include <string>
 #include <vector>
@@ -40,21 +40,21 @@ SaveData mk(const BattleSnapshot& snap) {
 // ---- 1. マップ ----
 
 TEST(map_constants) {
-    CHECK(near(kMapWidth, 4000.0));
-    CHECK(near(kMapHeight, 8000.0));
-    CHECK(near(kMapHeight, kMapWidth * 2.0));
-    CHECK(near(kEnemyBaseY, kMapHeight * 0.1));
-    CHECK(near(kAllyBaseY, kMapHeight * 0.9));
-    CHECK(near(kEnemyBaseY, 800.0));
-    CHECK(near(kAllyBaseY, 7200.0));
+    CHECK(near(mapWidthFor(1), 5000.0));
+    CHECK(near(mapHeightFor(1), 10000.0));
+    CHECK(near(mapHeightFor(1), mapWidthFor(1) * 2.0));
+    CHECK(near(enemyBaseYFor(1), mapHeightFor(1) * 0.1));
+    CHECK(near(allyBaseYFor(1), mapHeightFor(1) * 0.9));
+    CHECK(near(enemyBaseYFor(1), 1000.0));
+    CHECK(near(allyBaseYFor(1), 9000.0));
 }
 
 TEST(map_initial_y_follows_base_constants) {
     for (int n : {1, 3, 5}) {
         Battle b(makeConfig(n, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
         for (const Fleet& f : b.fleets()) {
-            CHECK(near(f.pos.y, f.team == 0 ? kAllyBaseY : kEnemyBaseY));
-            CHECK(f.pos.x >= 0.0 && f.pos.x <= kMapWidth);
+            CHECK(near(f.pos.y, f.team == 0 ? allyBaseYFor(n) : enemyBaseYFor(n)));
+            CHECK(f.pos.x >= 0.0 && f.pos.x <= mapWidthFor(n));
         }
     }
 }
@@ -65,8 +65,8 @@ TEST(map_ai_scouts_head_to_the_other_base_in_y) {
     runAi(b, 1, 1);
     for (const Fleet& f : b.fleets()) {
         CHECK(f.hasDest);
-        CHECK(near(f.dest.y, f.team == 0 ? kEnemyBaseY : kAllyBaseY));
-        CHECK(f.dest.x >= 0.0 && f.dest.x <= kMapWidth);
+        CHECK(near(f.dest.y, f.team == 0 ? enemyBaseYFor(1) : allyBaseYFor(1)));
+        CHECK(f.dest.x >= 0.0 && f.dest.x <= mapWidthFor(1));
     }
 }
 
@@ -102,7 +102,7 @@ TEST(ordered_setOrdered_toggles_alive_fleets_only) {
 TEST(ordered_orderMoveFor_sets_flag_on_listed_fleets_only) {
     Battle b(makeConfig(3, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
     CHECK(b.splitSquadron(1, 1));  // player 2 の分隊 id 6
-    orderMoveFor(b, std::vector<int>{1, 6}, Vec2{1500.0, 4800.0});
+    orderMoveFor(b, std::vector<int>{1, 6}, Vec2{2000.0, 6600.0});
     CHECK(F(b, 1).ordered);
     CHECK(F(b, 6).ordered);
     CHECK(F(b, 1).hasDest);
@@ -121,8 +121,8 @@ TEST(ordered_setSpeedFor_does_not_set_flag) {
 TEST(ordered_direct_setDestination_and_orderGather_do_not_set_flag) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));
-    CHECK(b.setDestination(0, Vec2{1500.0, 4800.0}));
-    CHECK(b.warpFleet(2, Vec2{1500.0, kAllyBaseY - 500.0}));
+    CHECK(b.setDestination(0, Vec2{2000.0, 6600.0}));
+    CHECK(b.warpFleet(2, Vec2{2000.0, allyBaseYFor(1) - 500.0}));
     CHECK(b.orderGather(2));
     CHECK(!F(b, 0).ordered);
     CHECK(!F(b, 2).ordered);
@@ -194,7 +194,7 @@ TEST(ordered_cleared_when_gather_target_disappears) {
 
 TEST(ordered_stays_while_travelling) {
     Battle b(fastConfig());
-    orderMoveFor(b, std::vector<int>{0}, Vec2{1000.0, 4800.0});
+    orderMoveFor(b, std::vector<int>{0}, Vec2{1500.0, 6600.0});
     runSeconds(b, 2.0);
     CHECK(F(b, 0).hasDest);
     CHECK(F(b, 0).ordered);
@@ -204,7 +204,7 @@ TEST(ordered_stays_while_travelling) {
 
 TEST(ordered_runAi_does_not_change_destination_or_speed_of_ordered_fleet) {
     Battle b(BattleConfig{});
-    orderMoveFor(b, std::vector<int>{0}, Vec2{1000.0, 5800.0});
+    orderMoveFor(b, std::vector<int>{0}, Vec2{1500.0, 7600.0});
     CHECK(b.setSpeed(0, 3));
     Fleet before = F(b, 0);
     for (int i = 0; i < 5; ++i) runAi(b, 0, 1);
@@ -217,7 +217,7 @@ TEST(ordered_runAi_does_not_change_destination_or_speed_of_ordered_fleet) {
 
 TEST(ordered_runAi_still_changes_destination_or_speed_when_not_ordered) {
     Battle b(BattleConfig{});
-    CHECK(b.setDestination(0, Vec2{1000.0, 5800.0}));
+    CHECK(b.setDestination(0, Vec2{1500.0, 7600.0}));
     CHECK(b.setSpeed(0, 3));
     runAi(b, 0, 1);
     CHECK(!(near(F(b, 0).dest.x, 500.0) && near(F(b, 0).dest.y, 4000.0)) || F(b, 0).speedLevel != 3);
@@ -248,7 +248,7 @@ TEST(ordered_runAi_still_launches_scouts_for_ordered_lone_flagship) {
 TEST(save4_first_line_and_ordered_roundtrip) {
     Battle b(makeConfig(3, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
     CHECK(b.splitSquadron(1, 1));
-    orderMoveFor(b, std::vector<int>{1, 6}, Vec2{1300.0, 4800.0});
+    orderMoveFor(b, std::vector<int>{1, 6}, Vec2{1800.0, 6600.0});
     CHECK(F(b, 1).ordered);
     BattleSnapshot s = b.snapshot();
     CHECK(s.fleets[1].ordered);
