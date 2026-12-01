@@ -104,24 +104,55 @@ Layout computeLayout(int vpW, int vpH) {
     return lay;
 }
 
-RECT conditionRowRect(const Layout& lay, int i, int total) {
-    const int rowH = 16;
+namespace {
+
+// 行の高さの標準と下限。艦隊が多いときは下限まで詰める。
+constexpr int kCondRowH = 16;
+constexpr int kCondRowHMin = 12;
+
+struct CondGeometry {
+    int rowH;
+    int perCol;
+    int capacity;  // 表示できる行の総数（total が収まらないときは「…ほか N」の行も含む）
+};
+
+CondGeometry condGeometry(const Layout& lay, int total) {
     const int top = lay.condition.top + 26;
-    int perCol = (lay.condition.bottom - top - 4) / rowH;
-    if (perCol < 1 || i < 0) return makeRect(0, 0, 0, 0);
-    const int fullW = lay.condition.right - lay.condition.left - 16;
-    if (total <= perCol) {
-        if (i >= total) return makeRect(0, 0, 0, 0);
-        int t = top + i * rowH;
-        return makeRect(lay.condition.left + 8, t, lay.condition.left + 8 + fullW, t + rowH);
+    const int avail = lay.condition.bottom - top - 4;
+    CondGeometry g = {kCondRowH, 0, 0};
+    for (int h = kCondRowH; h >= kCondRowHMin; --h) {
+        g.rowH = h;
+        g.perCol = avail / h;
+        g.capacity = g.perCol < 1 ? 0 : (total <= g.perCol ? g.perCol : g.perCol * 2);
+        if (total <= g.capacity) break;
     }
-    int col = i / perCol;
-    int row = i % perCol;
+    return g;
+}
+
+}  // namespace
+
+int conditionShownCount(const Layout& lay, int total) {
+    const CondGeometry g = condGeometry(lay, total);
+    if (total <= g.capacity) return total;
+    return std::max(0, g.capacity - 1);  // 最後の 1 行は「…ほか N」に使う
+}
+
+RECT conditionRowRect(const Layout& lay, int i, int total) {
+    const CondGeometry g = condGeometry(lay, total);
+    const int top = lay.condition.top + 26;
+    if (g.perCol < 1 || i < 0 || i >= g.capacity) return makeRect(0, 0, 0, 0);
+    const int fullW = lay.condition.right - lay.condition.left - 16;
+    if (total <= g.perCol) {
+        if (i >= total) return makeRect(0, 0, 0, 0);
+        int t = top + i * g.rowH;
+        return makeRect(lay.condition.left + 8, t, lay.condition.left + 8 + fullW, t + g.rowH);
+    }
+    int col = i / g.perCol;
+    int row = i % g.perCol;
     int colW = fullW / 2;
-    if (col >= 2) return makeRect(0, 0, 0, 0);
     int l = lay.condition.left + 8 + col * colW;
-    int t = top + row * rowH;
-    return makeRect(l, t, l + colW - 4, t + rowH);
+    int t = top + row * g.rowH;
+    return makeRect(l, t, l + colW - 4, t + g.rowH);
 }
 
 }  // namespace win

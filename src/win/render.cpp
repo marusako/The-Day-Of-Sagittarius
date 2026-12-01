@@ -299,7 +299,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
         if (f.index == 1) circle(dc, x, y, roundi(kFleetCircleRadius * cam.zoom));
     }
     // 移動先
-    if (human && f.hasDest) {
+    if (!enemy && (human || f.ordered) && f.hasDest) {  // 味方 CPU は人間が指示した間だけ移動先を出す
         Vec2 d = worldToScreen(cam, f.dest);
         MoveToEx(dc, x, y, nullptr);
         LineTo(dc, roundi(d.x), roundi(d.y));
@@ -458,7 +458,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         }
         int alive = 0;
         for (const Fleet& f : app.battle.fleets()) {
-            if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer) ++alive;
+            if (f.alive && f.team == sel.team && f.player == sel.player) ++alive;
         }
         text(dc, 8, 6, widen(statusLine(sel, displayFleetName(sel, app.settings.fleetName))), kWhite);
         text(dc, 8, 24, L"分隊 × " + std::to_wstring(squadrons), kWhite);
@@ -528,15 +528,23 @@ void drawCondition(HDC dc, const App& app, const Layout& lay) {
     drawPanelBackground(dc, lay.condition);
     drawTitleBar(dc, lay.condition, L"CONDITION OF YOUR SIDE", app.panelFont);
     SelectObject(dc, app.panelFont);
-    int total = 0;
-    for (const Fleet& f : app.battle.fleets()) {
-        if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer) ++total;
+    const std::vector<int> ids = conditionFleetIds(app.battle);
+    const int total = static_cast<int>(ids.size());
+    const int shown = conditionShownCount(lay, total);
+    if (shown < total) {
+        // 収まらない分は最後の行に「…ほか N」
+        RECT mr = conditionRowRect(lay, shown, total);
+        if (mr.right > mr.left) {
+            std::wstring more = L"\u2026ほか " + std::to_wstring(total - shown);
+            SetTextColor(dc, kWhite);
+            mr.left += 18;
+            DrawTextW(dc, more.c_str(), static_cast<int>(more.size()), &mr,
+                      DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        }
     }
-    int row = 0;
-    for (const Fleet& f : app.battle.fleets()) {
-        if (!f.alive || f.team != kHumanTeam || f.player != kHumanPlayer) continue;
+    for (int row = 0; row < shown; ++row) {
+        const Fleet& f = app.battle.fleets()[static_cast<size_t>(ids[static_cast<size_t>(row)])];
         RECT r = conditionRowRect(lay, row, total);
-        ++row;
         if (r.right <= r.left) continue;
         // オレンジの矢印 ＋ 艦隊名（入りきらなければ「…」で省略）＋ 隻数（右寄せ）。2 列のときは隻数だけ短くする
         bool wide = r.right - r.left > 150;
@@ -556,7 +564,7 @@ void drawCondition(HDC dc, const App& app, const Layout& lay) {
         RECT nr = r;
         nr.right -= 2;
         DrawTextW(dc, n.c_str(), static_cast<int>(n.size()), &nr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
-        std::wstring name = widen(displayFleetName(f, app.settings.fleetName));
+        std::wstring name = widen(fleetLabel(f.player, f.index) + " " + displayFleetName(f, app.settings.fleetName));
         RECT tr = r;
         tr.left += 18;
         tr.right -= numW;

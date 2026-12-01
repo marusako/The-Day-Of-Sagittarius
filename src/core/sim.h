@@ -27,6 +27,7 @@ struct Fleet {
     int cannonCooldown;   // 次に砲撃できるまでの tick 数
     double heading;       // 向き（ラジアン）。(cos, sin) が画面座標の向き（y は下向き正）
     bool gathering;       // 分隊が主艦隊へ集合中
+    bool ordered;         // 人間が味方 CPU へ出した移動・集合の指示の最中（CPU は移動を止める）
 };
 
 struct Missile {
@@ -98,6 +99,8 @@ public:
 
     bool setDestination(int fleetId, Vec2 dest);
     bool setSpeed(int fleetId, int level);
+    // 生きている艦隊の「指示中」フラグを変える。無効な id は無視。
+    void setOrdered(int fleetId, bool on);
     bool isVisible(int viewerTeam, int fleetId) const;
     int nearestVisibleEnemy(int fleetId) const;
     bool fireMissile(int fleetId, int targetFleetId);

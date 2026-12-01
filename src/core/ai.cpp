@@ -81,10 +81,12 @@ void runAi(Battle& b, int team, int player) {
         const Vec2 myPos = me.pos;
         const bool squadron = index >= 2;
 
-        b.setSpeed(id, squadron ? 4 : 2);
+        const bool ordered = me.ordered;  // 人間の指示中は、移動と速度に手を出さない（撃つのは AI のまま）
+        if (!ordered) b.setSpeed(id, squadron ? 4 : 2);
 
         tryFireMissile(b, id, team);
         tryFireCannon(b, id, team);
+        if (ordered) continue;
 
         int best = -1;
         double bestDist = 0.0;
@@ -100,10 +102,10 @@ void runAi(Battle& b, int team, int player) {
             b.setDestination(id, b.fleets()[static_cast<size_t>(best)].pos);
         } else if (squadron) {
             int k = ((index - 2) % kAiScoutCount) + 1;
-            b.setDestination(id, Vec2{kMapWidth * k / (kAiScoutCount + 1), team == 0 ? 400.0 : 3600.0});
+            b.setDestination(id, Vec2{kMapWidth * k / (kAiScoutCount + 1), team == 0 ? kEnemyBaseY : kAllyBaseY});
         } else {
             // 見えている敵がいなければ、旗艦も自分の x のまま敵の本拠へ前進する（膠着の防止）
-            b.setDestination(id, Vec2{myPos.x, team == 0 ? 400.0 : 3600.0});
+            b.setDestination(id, Vec2{myPos.x, team == 0 ? kEnemyBaseY : kAllyBaseY});
         }
     }
 }

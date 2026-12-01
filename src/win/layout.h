@@ -50,7 +50,11 @@ SetupFrames setupFrames(int vpW, int vpH);
 Layout computeLayout(int vpW, int vpH);
 // CONDITION 枠の i 番目の行の矩形（枠に収まらない行は空の矩形）。total は表示する艦隊の数。
 // 1 列に収まるとき（total が 1 列の行数以下）は全幅の 1 列、超えるときは 2 列。
+// 収まらないときは行の高さを詰め（最小 12）、それでも収まらなければ 2 列の最後の行を「…ほか N」用に空ける。
 RECT conditionRowRect(const Layout& lay, int i, int total);
+// 艦隊として表示する行数（total が収まるなら total。収まらなければ「…ほか N」の行を除いた数）。
+// i がこの値と同じ行の矩形が「…ほか N」の位置。
+int conditionShownCount(const Layout& lay, int total);
 
 }  // namespace win
 }  // namespace tdos

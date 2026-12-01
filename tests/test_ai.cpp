@@ -35,7 +35,7 @@ bool sameFleet(const Fleet& a, const Fleet& b) {
 // 味方の生きている艦隊すべてを、敵の射程内（距離 250）の見える位置まで動かす。
 void approachEnemy(Battle& b) {
     for (const Fleet& f : b.fleets())
-        if (f.team == 0 && f.alive) CHECK(moveTo(b, f.id, Vec2{1000.0, 650.0}));
+        if (f.team == 0 && f.alive) CHECK(moveTo(b, f.id, Vec2{1500.0, 850.0}));
 }
 }  // namespace
 
@@ -103,7 +103,7 @@ TEST(ai_runAi_team0_scouts_head_to_enemy_base_spread_in_x) {
         int k = ((idx - 2) % kAiScoutCount) + 1;
         CHECK(F(b, id).hasDest);
         CHECK(near(F(b, id).dest.x, kMapWidth * k / (kAiScoutCount + 1)));
-        CHECK(near(F(b, id).dest.y, 400.0));
+        CHECK(near(F(b, id).dest.y, kEnemyBaseY));
     }
 }
 
@@ -118,7 +118,7 @@ TEST(ai_runAi_team1_scouts_head_to_enemy_base_spread_in_x) {
         int k = ((idx - 2) % kAiScoutCount) + 1;
         CHECK(F(b, id).hasDest);
         CHECK(near(F(b, id).dest.x, kMapWidth * k / (kAiScoutCount + 1)));
-        CHECK(near(F(b, id).dest.y, 3600.0));
+        CHECK(near(F(b, id).dest.y, kAllyBaseY));
     }
 }
 
@@ -128,7 +128,7 @@ TEST(ai_runAi_flagship_advances_straight_to_enemy_base_when_no_enemy_visible) {
     runAi(b, 0, 1);
     CHECK(F(b, 0).hasDest);
     CHECK(near(F(b, 0).dest.x, F(b, 0).pos.x));
-    CHECK(near(F(b, 0).dest.y, 400.0));
+    CHECK(near(F(b, 0).dest.y, kEnemyBaseY));
     CHECK_EQ(F(b, 0).speedLevel, 2);
     Battle c(BattleConfig{});
     runAi(c, 1, 1);
@@ -137,7 +137,7 @@ TEST(ai_runAi_flagship_advances_straight_to_enemy_base_when_no_enemy_visible) {
     if (flag >= 0) {
         CHECK(F(c, flag).hasDest);
         CHECK(near(F(c, flag).dest.x, F(c, flag).pos.x));
-        CHECK(near(F(c, flag).dest.y, 3600.0));
+        CHECK(near(F(c, flag).dest.y, kAllyBaseY));
     }
 }
 
@@ -206,15 +206,15 @@ TEST(ai_runAi_respects_missile_cooldown) {
 TEST(ai_runAi_cheating_enemy_sees_far_but_cannot_fire_out_of_range) {
     BattleConfig c = fastConfig();
     c.enemyCheat = true;
-    Battle b(c);  // 距離 3200 で、team 1 からは見える
+    Battle b(c);  // 距離 kAllyBaseY - kEnemyBaseY で、team 1 からは見える
     runAi(b, 1, 1);
     CHECK_EQ(aliveMissiles(b), 0);
     CHECK_EQ(F(b, 1).missiles, 60);  // 偵察分隊（500 隻）は 0 発なので親の弾は減らない
     for (const Fleet& f : b.fleets()) {
         if (f.team != 1) continue;
         CHECK(f.hasDest);
-        CHECK(near(f.dest.x, 1000.0));
-        CHECK(near(f.dest.y, 3600.0));  // 味方旗艦の現在位置
+        CHECK(near(f.dest.x, kMapWidth / 2.0));
+        CHECK(near(f.dest.y, kAllyBaseY));  // 味方旗艦の現在位置
     }
 }
 
@@ -251,7 +251,7 @@ TEST(ai_runAi_out_of_missiles_does_not_crash_or_go_negative) {
 TEST(ai_runAi_ignores_dead_fleets) {
     Battle b(makeConfig(1, StatusAllocation{50, 0, 50}, StatusAllocation{0, 0, 100}));
     CHECK(b.splitSquadron(0, 2));  // 味方 id 0, 2, 3
-    CHECK(moveTo(b, 2, Vec2{1000.0, 700.0}));
+    CHECK(moveTo(b, 2, Vec2{1500.0, 900.0}));
     for (int i = 0; i < 40 && F(b, 2).alive; ++i) {
         b.fireMissile(1, 2);
         runSeconds(b, 3.0);

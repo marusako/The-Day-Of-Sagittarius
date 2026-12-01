@@ -26,7 +26,7 @@ bool fleetEq(const Fleet& a, const Fleet& b) {
            a.ships == b.ships && a.pos.x == b.pos.x && a.pos.y == b.pos.y && a.dest.x == b.dest.x &&
            a.dest.y == b.dest.y && a.hasDest == b.hasDest && a.speedLevel == b.speedLevel &&
            a.missiles == b.missiles && a.alive == b.alive && a.missileCooldown == b.missileCooldown &&
-           a.cannonCooldown == b.cannonCooldown && a.heading == b.heading && a.gathering == b.gathering;
+           a.cannonCooldown == b.cannonCooldown && a.heading == b.heading && a.gathering == b.gathering && a.ordered == b.ordered;
 }
 
 bool missileEq(const Missile& a, const Missile& b) {
@@ -119,7 +119,7 @@ BattleConfig bloodyConfig() {
 
 // 近づいて撃ち合い、ミサイルが飛んでいる途中で止める。
 void fightInFlight(Battle& b) {
-    CHECK(moveTo(b, 0, Vec2{1000.0, 500.0}));  // 敵 (1000,400) まで 100
+    CHECK(moveTo(b, 0, Vec2{kMapWidth / 2.0, kEnemyBaseY + 100.0}));  // 敵 (1000,400) まで 100
     for (int i = 0; i < 3; ++i) {
         b.fireMissile(0, 1);
         b.fireMissile(1, 0);
@@ -130,7 +130,7 @@ void fightInFlight(Battle& b) {
 
 // 決着か打ち切りまで撃ち合う。
 void fightToEnd(Battle& b) {
-    CHECK(moveTo(b, 0, Vec2{1000.0, 500.0}));
+    CHECK(moveTo(b, 0, Vec2{kMapWidth / 2.0, kEnemyBaseY + 100.0}));
     for (int i = 0; i < 60 * kTicksPerSec && b.winner() == -1; ++i) {
         b.fireMissile(0, 1);
         b.fireMissile(1, 0);
@@ -198,7 +198,7 @@ Battle makeSquadrons() {
 Battle makeWithDeadFleet() {
     Battle b(bloodyConfig());
     CHECK(b.splitSquadron(1, 1));  // 敵の分隊 id 2
-    CHECK(moveTo(b, 0, Vec2{1000.0, 500.0}));
+    CHECK(moveTo(b, 0, Vec2{kMapWidth / 2.0, kEnemyBaseY + 100.0}));
     for (int i = 0; i < 20 * kTicksPerSec && F(b, 2).alive; ++i) {
         b.fireMissile(0, 2);
         b.tick();
@@ -218,7 +218,7 @@ Battle makeWithShells() {
     BattleConfig c = fastConfig();
     c.missileIntervalTicks = 45;
     Battle b(c);
-    CHECK(b.warpFleet(0, Vec2{1000.0, 600.0}));  // 敵 (1000,400) まで 200
+    CHECK(b.warpFleet(0, Vec2{kMapWidth / 2.0, kEnemyBaseY + 200.0}));  // 敵 (1000,400) まで 200
     CHECK(b.fireMissile(0, 1));
     CHECK(b.fireCannon(0, 1));
     b.tick();
@@ -494,7 +494,7 @@ TEST(save_text_doubles_roundtrip_exactly) {
     s.fleets[0].pos = Vec2{0.1, 1.0 / 3.0};
     s.fleets[0].dest = Vec2{0.7, 2.0 / 3.0};
     s.fleets[0].hasDest = true;
-    s.fleets[1].pos = Vec2{std::nextafter(2000.0, 0.0), std::nextafter(4000.0, 0.0)};
+    s.fleets[1].pos = Vec2{std::nextafter(kMapWidth, 0.0), std::nextafter(kMapHeight, 0.0)};
     s.fleets[1].dest = Vec2{1e-7, 0.1 + 0.2};
     s.fleets[1].hasDest = true;
     s.missiles.push_back(Missile{0, Vec2{1.0e9 + 0.125, 123456789.12345679}, 1, true});
@@ -604,7 +604,7 @@ TEST(save_parse_rejects_wrong_first_line) {
     expectParseFails("先頭行が空", restAfterFirstLine(f.text));
     expectParseFails("先頭行を削った", restAfterFirstLine(f.text).substr(1));
     expectParseFails("設定ファイルの内容", "format=2\nvolume.master=5\n");
-    CHECK(firstLine(f.text) == "TDOS-SAVE 3" || firstLine(f.text) == "TDOS-SAVE 3\r");
+    CHECK(firstLine(f.text) == "TDOS-SAVE 4" || firstLine(f.text) == "TDOS-SAVE 4\r");
 }
 
 TEST(save_parse_rejects_other_version) {
@@ -770,10 +770,10 @@ TEST(save_parse_failure_then_success_overwrites_out) {
 
 // ---- 段階 16: 版 2 → 段階 20: 版 3 ----
 
-TEST(save_first_line_is_version_3) {
+TEST(save_first_line_is_version_4) {
     Battle a = makeFought();
     std::string t = serializeSave(mkSave(a.snapshot()));
-    CHECK(t.rfind("TDOS-SAVE 3\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 4\n", 0) == 0);
 }
 
 TEST(save_version1_is_rejected_with_old_format_message) {
@@ -799,11 +799,23 @@ TEST(save_version2_is_rejected_with_old_format_message) {
     CHECK(saveEq(f.before, f.out));
 }
 
+TEST(save_version3_is_rejected_with_old_format_message) {
+    ParseFixture f;
+    std::string text = "TDOS-SAVE 3" + restAfterFirstLine(f.text);
+    std::string err;
+    CHECK(!parseSave(text, f.out, &err));
+    CHECK(err.find("旧形式のセーブデータです（この版では読めません）") != std::string::npos);
+    CHECK(saveEq(f.before, f.out));
+    std::string err2;
+    CHECK(!parseSave("TDOS-SAVE 3\n", f.out, &err2));
+    CHECK(err2.find("旧形式") != std::string::npos);
+}
+
 TEST(save_heading_and_gathering_roundtrip_via_snapshot_and_text) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
     CHECK(b.splitSquadron(0, 1));  // id 2
     CHECK(b.warpFleet(2, Vec2{1000.0, 2000.0}));
-    CHECK(b.setDestination(0, Vec2{1500.0, 3000.0}));
+    CHECK(b.setDestination(0, Vec2{kMapWidth / 2.0 + 500.0, kAllyBaseY - 600.0}));
     CHECK(b.orderGather(2));
     runSeconds(b, 1.0);
     CHECK(F(b, 0).heading != -std::acos(-1.0) / 2);  // 動いて向きが変わっている

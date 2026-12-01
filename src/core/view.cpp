@@ -239,7 +239,9 @@ void followFleet(Camera& cam, const Battle& b, int fleetId) {
 }
 
 void orderMoveFor(Battle& b, const std::vector<int>& fleetIds, Vec2 dest) {
-    for (int id : fleetIds) b.setDestination(id, dest);
+    for (int id : fleetIds) {
+        if (b.setDestination(id, dest)) b.setOrdered(id, true);
+    }
 }
 
 void setSpeedFor(Battle& b, const std::vector<int>& fleetIds, int level) {
@@ -275,7 +277,9 @@ void orderGatherFor(Battle& b, const std::vector<int>& fleetIds) {
             targets.push_back(id);
         }
     }
-    for (int id : targets) b.orderGather(id);
+    for (int id : targets) {
+        if (b.orderGather(id)) b.setOrdered(id, true);
+    }
 }
 
 std::string splitFailureReason(const Battle& b, int fleetId, int count) {

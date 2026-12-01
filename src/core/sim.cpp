@@ -74,7 +74,7 @@ Battle::Battle(const BattleConfig& config) : config_(config) {
             const double d = kMapWidth / (n + 1);
             const int k = p / 2;
             const double x = p == 1 ? kMapWidth / 2 : (p % 2 == 0 ? kMapWidth / 2 - k * d : kMapWidth / 2 + k * d);
-            f.pos = Vec2{x, team == 0 ? 3600.0 : 400.0};
+            f.pos = Vec2{x, team == 0 ? kAllyBaseY : kEnemyBaseY};
             f.heading = team == 0 ? -kPi / 2 : kPi / 2;
             f.gathering = false;
             f.dest = f.pos;
@@ -150,6 +150,8 @@ void Battle::tick() {
     moveFleets();
     moveMissiles();
     moveShells();
+    for (Fleet& f : fleets_)
+        if (f.ordered && !f.hasDest && !f.gathering) f.ordered = false;  // 指示が済んだら CPU に戻る
     judge();
 }
 
@@ -199,6 +201,7 @@ void Battle::mergeGatherers() {
         f.ships = 0;
         f.missiles = 0;
         f.gathering = false;
+        f.ordered = false;
     }
 }
 
@@ -371,6 +374,10 @@ bool Battle::warpFleet(int fleetId, Vec2 pos) {
     return true;
 }
 
+void Battle::setOrdered(int fleetId, bool on) {
+    if (aliveId(fleetId)) fleets_[static_cast<size_t>(fleetId)].ordered = on;
+}
+
 bool Battle::orderGather(int fleetId) {
     if (!aliveId(fleetId)) return false;
     Fleet& f = fleets_[static_cast<size_t>(fleetId)];
@@ -405,6 +412,7 @@ bool Battle::splitSquadron(int fleetId, int count) {
         s.pos = spawnInCircle(parent.pos, tickCount_, parent.id, s.index);
         s.hasDest = false;
         s.gathering = false;
+        s.ordered = false;
         s.dest = s.pos;
         fleets_.push_back(s);
     }

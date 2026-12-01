@@ -4,8 +4,10 @@ namespace tdos {
 
 // 推測の初期値。数値の調整はここだけで行う。
 constexpr int kTicksPerSec = 30;
-constexpr double kMapWidth = 2000.0;
-constexpr double kMapHeight = 4000.0;
+constexpr double kMapWidth = 3000.0;
+constexpr double kMapHeight = 6000.0;
+constexpr double kEnemyBaseY = kMapHeight * 0.1;  // 敵の本拠（初期位置）の y
+constexpr double kAllyBaseY = kMapHeight * 0.9;   // 味方の本拠（初期位置）の y
 constexpr double kSearchRadius = 300.0;
 constexpr double kSearchSlowBonusPerLevel = 0.1;
 constexpr double kMissileRange = 500.0;

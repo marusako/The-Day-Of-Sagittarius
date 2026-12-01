@@ -114,6 +114,15 @@ void onActivateApp(HWND hwnd, App& app, bool active) {
     }
 }
 
+std::vector<int> conditionFleetIds(const Battle& b) {
+    std::vector<int> ids;
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer) ids.push_back(f.id);
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.team == kHumanTeam && f.player != kHumanPlayer) ids.push_back(f.id);
+    return ids;
+}
+
 // 艦隊を選ぶ。分隊なら SwitchMain の戻り先として覚える。
 void selectFleet(App& app, int id) {
     app.selected = id;
@@ -174,7 +183,11 @@ void toggleWeapon(App& app, std::vector<char>& on) {
         for (const Fleet& f : app.battle.fleets())
             if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer) ids.push_back(f.id);
     } else {
-        ids = targetsOf(app);
+        // 味方 CPU は常時攻撃なので、ON/OFF の対象は自分の艦隊だけ
+        for (int id : targetsOf(app)) {
+            const Fleet& f = app.battle.fleets()[static_cast<size_t>(id)];
+            if (f.player == kHumanPlayer) ids.push_back(id);
+        }
     }
     if (ids.empty()) return;
     bool allOn = true;
@@ -271,21 +284,18 @@ void moveByWay(App& app) {
     static const double kDy[4] = {-1.0, 1.0, 0.0, 0.0};
     for (int id : targetsOf(app)) {
         const Vec2 p = app.battle.fleets()[static_cast<size_t>(id)].pos;
-        app.battle.setDestination(id, Vec2{p.x + kDx[app.wayDir] * 600.0, p.y + kDy[app.wayDir] * 600.0});  // マップ内へはクランプされる
+        orderMoveFor(app.battle, std::vector<int>{id},
+                     Vec2{p.x + kDx[app.wayDir] * 600.0, p.y + kDy[app.wayDir] * 600.0});  // マップ内へはクランプされる
     }
 }
 
 // CONDITION の行 (x, y) にある艦隊の id。なければ -1。
 int conditionFleetAt(const App& app, const Layout& lay, int x, int y) {
-    int total = 0;
-    for (const Fleet& f : app.battle.fleets()) {
-        if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer) ++total;
-    }
-    int row = 0;
-    for (const Fleet& f : app.battle.fleets()) {
-        if (!f.alive || f.team != kHumanTeam || f.player != kHumanPlayer) continue;
-        if (inRect(conditionRowRect(lay, row, total), x, y)) return f.id;
-        ++row;
+    const std::vector<int> ids = conditionFleetIds(app.battle);
+    const int total = static_cast<int>(ids.size());
+    const int shown = conditionShownCount(lay, total);
+    for (int row = 0; row < shown; ++row) {
+        if (inRect(conditionRowRect(lay, row, total), x, y)) return ids[static_cast<size_t>(row)];
     }
     return -1;
 }
@@ -345,7 +355,7 @@ bool onLeftClick(HWND hwnd, App& app, const Layout& lay, int x, int y) {
     if (app.paused) return false;
     if (inRect(lay.map, x, y)) {
         Vec2 p = mapPoint(lay, x, y);
-        int id = pickPlayerFleet(app.battle, kHumanTeam, kHumanPlayer, app.cam, p);
+        int id = pickFleet(app.battle, kHumanTeam, app.cam, p);
         if (id >= 0) {
             selectFleet(app, id);
             return false;

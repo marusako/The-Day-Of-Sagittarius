@@ -82,7 +82,7 @@ TEST(gather_squadron_dest_is_main_position_and_it_moves_toward_it) {
 
 TEST(gather_squadron_chases_a_moving_main) {
     Battle b = oneSquad();
-    CHECK(b.setDestination(0, Vec2{1800.0, 3600.0}));
+    CHECK(b.setDestination(0, Vec2{1800.0, kAllyBaseY}));
     CHECK(b.orderGather(2));
     const double tol = 2.0 * fleetSpeed(4, 100) / kTicksPerSec + 1e-6;  // 主艦隊の 1〜2 tick ぶんの移動
     for (int i = 0; i < 5 * kTicksPerSec; ++i) {
@@ -95,7 +95,7 @@ TEST(gather_squadron_chases_a_moving_main) {
 TEST(gather_merges_into_main_when_within_circle_without_adding_ships_or_missiles) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));
-    CHECK(b.warpFleet(2, Vec2{1000.0, 3600.0 - 20.0}));  // 主艦隊から 20（40 以下）
+    CHECK(b.warpFleet(2, Vec2{kMapWidth / 2.0, kAllyBaseY - 20.0}));  // 主艦隊から 20（40 以下）
     int ships = F(b, 0).ships, missiles = F(b, 0).missiles;
     CHECK(b.orderGather(2));
     for (int i = 0; i < 10 && F(b, 2).alive; ++i) b.tick();

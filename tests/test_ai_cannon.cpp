@@ -14,7 +14,7 @@ namespace {
 // 味方 id 0 を敵旗艦 id 1 (1000,400) の 250 下に置く。敵（team 1）の弾は 0 発にする。
 Battle duelEnemyNoMissiles() {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
-    CHECK(b.warpFleet(0, Vec2{1000.0, 650.0}));
+    CHECK(b.warpFleet(0, Vec2{1500.0, 850.0}));
     BattleSnapshot s = b.snapshot();
     s.fleets[1].missiles = 0;
     Battle r(BattleConfig{});
@@ -56,7 +56,7 @@ TEST(ai_cannon_does_not_fire_when_enemy_not_visible_or_out_of_range) {
     BattleConfig cc = makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0});
     cc.enemyCheat = true;
     Battle c(cc);
-    CHECK(c.warpFleet(0, Vec2{1000.0, 1050.0}));
+    CHECK(c.warpFleet(0, Vec2{1500.0, 1250.0}));
     CHECK(c.isVisible(1, 0));
     runAi(c, 1, 1);
     CHECK(c.shells().empty());
@@ -65,8 +65,8 @@ TEST(ai_cannon_does_not_fire_when_enemy_not_visible_or_out_of_range) {
 TEST(ai_cannon_targets_nearest_visible_enemy) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
     CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2
-    CHECK(b.warpFleet(0, Vec2{1200.0, 650.0}));  // 敵旗艦まで約 320、射程内
-    CHECK(b.warpFleet(2, Vec2{1000.0, 550.0}));  // 敵旗艦まで 150（最寄り）
+    CHECK(b.warpFleet(0, Vec2{1700.0, 850.0}));  // 敵旗艦まで約 320、射程内
+    CHECK(b.warpFleet(2, Vec2{1500.0, 750.0}));  // 敵旗艦まで 150（最寄り）
     BattleSnapshot s = b.snapshot();
     s.fleets[1].missiles = 0;
     Battle r(BattleConfig{});
@@ -81,10 +81,10 @@ TEST(ai_cannon_targets_nearest_visible_enemy) {
 TEST(ai_cannon_squadrons_do_not_fire) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
     CHECK(b.splitSquadron(1, kAiScoutCount));  // 敵（CPU）の分隊 id 2..（撃てない）
-    CHECK(b.warpFleet(0, Vec2{1000.0, 650.0}));
+    CHECK(b.warpFleet(0, Vec2{1500.0, 850.0}));
     for (int id = 2; id < 2 + kAiScoutCount; ++id) {
         CHECK_EQ(F(b, id).missiles, 0);
-        CHECK(b.warpFleet(id, Vec2{1000.0, 500.0}));  // 味方まで 150
+        CHECK(b.warpFleet(id, Vec2{1500.0, 700.0}));  // 味方まで 150
     }
     BattleSnapshot s = b.snapshot();
     s.fleets[1].missiles = 0;  // 旗艦の弾も 0 にして、ミサイルが出ないことを見る
@@ -111,7 +111,7 @@ TEST(ai_zero_missile_squadron_does_not_hang_and_keeps_acting) {
 
 TEST(ai_human_side_autoFire_still_missiles_only) {
     Battle b = duelEnemyNoMissiles();
-    CHECK(b.warpFleet(1, Vec2{1000.0, 400.0}));
+    CHECK(b.warpFleet(1, Vec2{1500.0, 600.0}));
     runAutoFire(b, 0, 1);
     CHECK(b.shells().empty());
     CHECK_EQ(aliveMissiles(b), 1);

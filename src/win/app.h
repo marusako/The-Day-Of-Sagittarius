@@ -113,6 +113,9 @@ inline bool weaponOn(const std::vector<char>& on, int id) {
     return id >= 0 && id < static_cast<int>(on.size()) && on[static_cast<size_t>(id)] != 0;
 }
 
+// CONDITION に並べる味方（team 0）の生きている艦隊の id。自分（kHumanPlayer）→ 味方 CPU の順で、同じ player 内は id 順。
+std::vector<int> conditionFleetIds(const Battle& b);
+
 // 画面の座標 (x, y) が矩形内なら true。
 bool inRect(const RECT& r, int x, int y);
 
