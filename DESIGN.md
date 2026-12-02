@@ -159,3 +159,9 @@ docs/plans/ 段階ごとのプラン
 - ミサイル 1 発の基本 HP＝`laserDamage × missileDamageRatio / 10`（既定 20＝2.0 倍で 750）。調整はレーザー毎秒火力の倍率で行う。`tune.missileDamageRatio`。旧 `tune.laserInterval` / `tune.missileDamage` は書かず読み捨て。
 - 射程の既定は半径 900（直径 9 マス）。`WeaponTuning` は半径 int のまま、ダイアログだけ「直径のマス数」（0.5 刻み、`radiusFromCells` / `cellsFromRadius`）。射程 300〜2500、艦隊円 50〜400、視界 100〜1000（半径）。武装タブは 12 行。
 - SAVE は format 8（`cannonCooldown` の列を `beamCarry` に置き換え。7 は拒否）。
+
+## 段階 45（修正 19）
+- ★は「1-1」（player 1 の旗艦）だけ。段階 40 の「番号が 1 から始まる艦隊と分隊」は廃止。
+- レーザー火力は「攻撃の配分値に対する割合」: `laserPerSecond(攻撃, 相手の防御, percent) = 攻撃 × percent × 50 / (100 × (50 + 防御))`（HP/秒、整数）。`WeaponTuning::laserPercent`（10〜10000、既定 `kDefaultLaserPercent` = 2000。34/33 で約 409 HP/秒）。攻撃 0 ならレーザーは 0。毎 tick の与え方（`beamCarry`）は段階 44 のまま。
+- ミサイル 1 発の HP＝`max(1, laserPerSecond × missileDamageRatio / 10)`（配分の係数の二重掛けなし。既定で 818）。`missileDamage()` と `kLaserBaseDamage` は廃止。`tune.laserPercent`（旧 `tune.laserDamage` は読み捨て）。
+- 既定を 1800 でなく 2000 にした理由: 5v5 の CPU 同士の対戦（`ai_vs_ai_always_reaches_a_winner_within_25_minutes`）が、1200・1800・1830% では 25 分で決着しない（旗艦が隅で探し続ける膠着）。2000% 付近では決着する。割合に敏感な CPU の膠着は未解決で、CPU 案（段階 27）の課題として残る。
