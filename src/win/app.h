@@ -12,6 +12,7 @@
 
 #include <commctrl.h>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -50,6 +51,7 @@ constexpr int kIdCheatOff = 320;
 constexpr int kIdAllyAi = 315;
 constexpr int kIdEnemyAi = 316;
 constexpr int kIdResetAlloc = 325;  // 配分を初期値に戻す
+constexpr int kIdDevMode = 342;     // 出撃準備の「開発モード」チェック（開発版のみ）
 constexpr int kIdSetupTab = 340;    // 出撃準備のタブ（OFFLINE / ONLINE）
 constexpr int kIdOnlineText = 341;  // ONLINE ページの「準備中」表示
 
@@ -133,9 +135,11 @@ void updateTitleHover(HWND hwnd, App& app);
 bool showSetupDialog(HWND owner, App& app);
 
 // --- settings_dialog.cpp ---
-// 設定ダイアログ。OK / 適用のたびに settings へ書き込んでファイルへ保存する。OK で true。
+// 設定ダイアログ。OK で settings へ書き込んでファイルへ保存する。OK で true。
 // initialTab は最初に開くタブ（0:キー配置 1:音量 2:その他 3:クレジット）。
-bool showSettingsDialog(HWND owner, Settings& settings, int initialTab = 0);
+// live は武装タブの調整のたびに呼ぶ（開発モードの対戦へ即反映する用）。キャンセル時は開く前の値で呼んで戻す。
+bool showSettingsDialog(HWND owner, Settings& settings, int initialTab = 0,
+                        std::function<void(const WeaponTuning&)> live = nullptr);
 
 // 「ウィンドウ」ダイアログ（フルスクリーン / 標準ウィンドウ）。OK で true（fullscreen に選択結果）。
 bool showDisplayDialog(HWND owner, bool& fullscreen);

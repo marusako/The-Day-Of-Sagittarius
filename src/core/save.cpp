@@ -258,6 +258,7 @@ std::string serializeSave(const SaveData& d) {
 bool parseSave(const std::string& text, SaveData& out, std::string* error) {
     try {
         out = readAll(text);
+        out.setup.devMode = false;  // 開発モードは SAVE に入れない。読み込んだ戦闘は OFF
         return true;
     } catch (const Failure& f) {
         if (error) *error = f.message;

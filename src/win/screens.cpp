@@ -23,8 +23,13 @@ constexpr int kDlgMargin = 10;     // ダイアログのクライアント領域
 constexpr int kDlgContentW = 480;  // 部品を置く幅
 constexpr int kDlgClientW = kDlgContentW + kDlgMargin * 2;
 constexpr int kTabH = 32;          // 上部のタブ（OFFLINE / ONLINE）の高さ
-constexpr int kDlgClientH = 448 + kTabH;
-constexpr int kStartY = 372;       // 「出撃」ボタンの上端（部品の原点から）
+#ifdef TDOS_DEV_FEATURES
+constexpr int kDevRowH = 36;  // 「開発モード」の行の分だけ下の部品をずらす
+#else
+constexpr int kDevRowH = 0;
+#endif
+constexpr int kDlgClientH = 448 + kTabH + kDevRowH;
+constexpr int kStartY = 372 + kDevRowH;       // 「出撃」ボタンの上端（部品の原点から）
 
 // タイトルの四角とボタンの位置（原作の写真から測った割合。画面の左右中央にそろえる）
 constexpr int kTitleBtnH = 38;
@@ -119,10 +124,10 @@ void createSetupControls(HWND dlg, App& app) {
     }
     createChild(dlg, L"STATIC", L"ONLINE 対戦は準備中です", SS_CENTER, ox, oy + 120, kDlgContentW, 40, kIdOnlineText,
                 app.midFont);
-    const int sy = oy + 200;  // 枠「ステータス」の上端
+    const int sy = oy + 200 + kDevRowH;  // 枠「ステータス」の上端
 
     // 2 つの枠（先に作って、中の部品を上に重ねる）
-    createChild(dlg, L"BUTTON", L"出撃準備", BS_GROUPBOX, ox, oy, kDlgContentW, 190, 0, f);
+    createChild(dlg, L"BUTTON", L"出撃準備", BS_GROUPBOX, ox, oy, kDlgContentW, 190 + kDevRowH, 0, f);
     createChild(dlg, L"BUTTON", L"ステータス", BS_GROUPBOX, ox, sy, kDlgContentW, 160, 0, f);
 
     createChild(dlg, L"STATIC", L"編成", SS_LEFT, ox + 20, oy + 30, 60, 20, 0, f);
@@ -143,13 +148,22 @@ void createSetupControls(HWND dlg, App& app) {
     }
     createChild(dlg, L"STATIC", L"敵のズルと隠しコマンド", SS_LEFT, ox + 250, oy + 66, 220, 20, 0, f);
 
-    createChild(dlg, L"STATIC", L"味方CPU", SS_LEFT, ox + 20, oy + 104, 65, 20, 0, f);
-    createChild(dlg, L"STATIC", L"敵CPU", SS_LEFT, ox + 20, oy + 142, 65, 20, 0, f);
+#ifdef TDOS_DEV_FEATURES
+    {
+        HWND d = createChild(dlg, L"BUTTON", L"開発モード", BS_AUTOCHECKBOX | WS_TABSTOP, ox + 20, oy + 98, 130, 24,
+                             kIdDevMode, f);
+        if (d && app.setup.devMode) SendMessageW(d, BM_SETCHECK, BST_CHECKED, 0);
+        createChild(dlg, L"STATIC", L"武装・フィルターの調整が即反映", SS_LEFT, ox + 250, oy + 102, 220, 20, 0, f);
+    }
+#endif
+
+    createChild(dlg, L"STATIC", L"味方CPU", SS_LEFT, ox + 20, oy + 104 + kDevRowH, 65, 20, 0, f);
+    createChild(dlg, L"STATIC", L"敵CPU", SS_LEFT, ox + 20, oy + 142 + kDevRowH, 65, 20, 0, f);
     const int comboIds[2] = {kIdAllyAi, kIdEnemyAi};
     const int comboSel[2] = {app.setup.allyAi, app.setup.enemyAi};
     for (int i = 0; i < 2; ++i) {
         HWND c = createChild(dlg, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP | (i == 0 ? WS_GROUP : 0),
-                             ox + 90, oy + 100 + i * 38, 200, 120, comboIds[i], f);
+                             ox + 90, oy + 100 + kDevRowH + i * 38, 200, 120, comboIds[i], f);
         if (!c) continue;
         for (int a = 0; a < kAiCount; ++a) {
             SendMessageW(c, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(widen(aiName(a)).c_str()));
@@ -190,6 +204,10 @@ void handleSetupCommand(HWND dlg, App& app, int id, int code, HWND src) {
         refreshAllocation(dlg, app);
     } else if ((id == kIdCheatOn || id == kIdCheatOff) && code == BN_CLICKED) {
         app.setup.nagatoMode = (id == kIdCheatOn);
+#ifdef TDOS_DEV_FEATURES
+    } else if (id == kIdDevMode && code == BN_CLICKED) {
+        app.setup.devMode = SendMessageW(src, BM_GETCHECK, 0, 0) == BST_CHECKED;
+#endif
     } else if ((id == kIdAllyAi || id == kIdEnemyAi) && code == CBN_SELCHANGE) {
         int sel = static_cast<int>(SendMessageW(src, CB_GETCURSEL, 0, 0));
         if (sel < 0 || sel >= kAiCount) return;

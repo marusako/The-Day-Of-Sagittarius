@@ -272,10 +272,10 @@ void showNotice(App& app, const std::wstring& text) {
     app.noticeTicks = kNoticeTicks;
 }
 
-// 戦闘に使う武装の調整値。開発版以外では設定ファイルの値を無視して既定値に固定する。
+// 戦闘に使う武装の調整値。開発版かつ開発モードのときだけ設定の値、それ以外は既定値に固定する。
 WeaponTuning activeTune(const App& app) {
 #ifdef TDOS_DEV_FEATURES
-    return app.settings.tune;
+    return app.setup.devMode ? app.settings.tune : defaultWeaponTuning();
 #else
     (void)app;
     return defaultWeaponTuning();
@@ -739,7 +739,7 @@ void loadGame(HWND hwnd, App& app, bool fromTitle = false) {
     std::string error;
     Battle restored{BattleConfig()};
     const bool parsed = parseSave(text, d, &error);
-    if (parsed) d.battle.config.tune = activeTune(app);  // 調整値は SAVE に入れない。読み込んだ戦闘は今の設定で動く
+    if (parsed) d.battle.config.tune = defaultWeaponTuning();  // 調整値は SAVE に入れない。読み込んだ戦闘は開発モード OFF（既定値）で動く
     if (!parsed || !Battle::fromSnapshot(d.battle, restored)) {
         std::wstring msg = L"セーブデータが壊れているため読み込めませんでした。\n" + widen(error);
         MessageBoxW(hwnd, msg.c_str(), kTitle, MB_OK | MB_ICONERROR);
@@ -785,8 +785,14 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
                 startBattle(hwnd, app);
             return;
         case kMenuSettings:
-            showSettingsDialog(hwnd, app.settings);
-            if (app.screen == Screen::Battle) {  // 戦闘中に変えた調整値をすぐ反映する
+            showSettingsDialog(hwnd, app.settings, 0, [&app](const WeaponTuning& t) {
+                // 開発モードの対戦中だけ、動かした調整値をすぐ戦闘へ反映する（ロック数は activeTune 経由で settings.tune を読む）
+                if (app.screen != Screen::Battle || !app.setup.devMode) return;
+                app.settings.tune = t;
+                app.config.tune = t;
+                app.battle.setTune(t);
+            });
+            if (app.screen == Screen::Battle && app.setup.devMode) {  // OK で保存した調整値を反映する
                 app.config.tune = activeTune(app);
                 app.battle.setTune(activeTune(app));
             }

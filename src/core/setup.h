@@ -16,6 +16,7 @@ struct SetupConfig {
     int allyAi = 0;
     int enemyAi = 0;
     StatusAllocation allocation = {30, 30, 40};
+    bool devMode = false;  // 開発モード。SAVE に入れない
 };
 
 int playersFromChoice(int choice);

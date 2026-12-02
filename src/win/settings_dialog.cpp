@@ -15,7 +15,6 @@ namespace win {
 namespace {
 
 constexpr int kIdTab = 401;
-constexpr int kIdApply = 402;
 constexpr int kIdList = 410;
 constexpr int kIdChange = 411;
 constexpr int kIdReset = 412;
@@ -57,7 +56,8 @@ struct DlgState {
     HWND filterCheck[kFilterScreens] = {};
     HWND filterTrack[kFilterScreens][kFilterRows] = {};  // 0 番目が「全体」
     HWND filterValue[kFilterScreens][kFilterRows] = {};
-    WeaponTuning savedTune;  // 最後に保存した（開いたときの）調整値。キャンセルでロック上限だけ戻す
+    WeaponTuning savedTune;  // 最後に保存した（開いたときの）調整値。キャンセルで live に渡して戻す
+    std::function<void(const WeaponTuning&)> live;  // 調整のたびに呼ぶ（なければ空）
     HWND tuneTrack[kTuneItems] = {};
     HWND tuneValue[kTuneItems] = {};
 #endif
@@ -365,7 +365,7 @@ void redrawOwner(HWND dlg) {
     if (owner) RedrawWindow(owner, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
 }
 
-// 変更を画面にすぐ反映する（保存は OK / 適用のとき）。
+// 変更を画面にすぐ反映する（保存は OK のとき）。
 void pushFilter(HWND dlg, DlgState& st) {
     st.target->titleFilter = st.work.titleFilter;
     st.target->battleFilter = st.work.battleFilter;
@@ -516,16 +516,14 @@ void buildDialog(HWND dlg, DlgState& st) {
     }
     mk(dlg, st, 6, L"BUTTON", L"初期値に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + ph - 34, 120, 26,
        kIdTuneReset);
-    mk(dlg, st, 6, L"STATIC", L"戦闘への反映は次の戦闘から（ロックの数だけすぐ反映）", SS_LEFT, px + 140, py + ph - 30,
+    mk(dlg, st, 6, L"STATIC", L"開発モードの対戦中は動かすとすぐ反映（OK で保存）", SS_LEFT, px + 140, py + ph - 30,
        pw - 150, 20, 0);
 #endif
 
     // 下のボタン
     const int by = ch - 38;
-    mk(dlg, st, -1, L"BUTTON", L"適用", BS_PUSHBUTTON | WS_TABSTOP, cw - 8 - 90, by, 90, 28, kIdApply);
-    mk(dlg, st, -1, L"BUTTON", L"キャンセル", BS_PUSHBUTTON | WS_TABSTOP, cw - 8 - 90 * 2 - 8, by, 90, 28,
-       IDCANCEL);
-    mk(dlg, st, -1, L"BUTTON", L"OK", BS_DEFPUSHBUTTON | WS_TABSTOP, cw - 8 - 90 * 3 - 16, by, 90, 28, IDOK);
+    mk(dlg, st, -1, L"BUTTON", L"キャンセル", BS_PUSHBUTTON | WS_TABSTOP, cw - 8 - 90, by, 90, 28, IDCANCEL);
+    mk(dlg, st, -1, L"BUTTON", L"OK", BS_DEFPUSHBUTTON | WS_TABSTOP, cw - 8 - 90 * 2 - 8, by, 90, 28, IDOK);
 
     SetWindowTextW(st.nameEdit, widen(st.work.fleetName).c_str());
     refreshKeyList(st);
@@ -587,7 +585,7 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                     int pos = static_cast<int>(SendMessageW(src, TBM_GETPOS, 0, 0));
                     st->work.tune.*kTuneRows[i].field = tuneValueFromPos(kTuneRows[i], pos);
                     refreshTune(*st);
-                    st->target->tune.lockSquadMax = st->work.tune.lockSquadMax;  // ロックの数だけすぐ反映
+                    if (st->live) st->live(st->work.tune);
                 }
             }
 #endif
@@ -615,11 +613,9 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                     st->target->battleFilter = st->savedFilter[1];
                     redrawOwner(dlg);
                 }
-                st->target->tune.lockSquadMax = st->savedTune.lockSquadMax;  // すぐ反映していたロックの数を戻す
+                if (st->live) st->live(st->savedTune);  // すぐ反映していた調整値を戻す
 #endif
                 EndDialog(dlg, IDCANCEL);
-            } else if (id == kIdApply) {
-                applySettings(dlg, *st);
 #ifdef TDOS_DEV_FEATURES
             } else if (id >= kIdFilterCheck0 && id < kIdFilterCheck0 + kFilterScreens) {
                 const bool on = SendMessageW(reinterpret_cast<HWND>(lp), BM_GETCHECK, 0, 0) == BST_CHECKED;
@@ -633,7 +629,7 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             } else if (id == kIdTuneReset) {
                 st->work.tune = defaultWeaponTuning();
                 refreshTune(*st);
-                st->target->tune.lockSquadMax = st->work.tune.lockSquadMax;
+                if (st->live) st->live(st->work.tune);
 #endif
             } else if (id == kIdUpdate) {
                 HWND mainWnd = GetWindow(dlg, GW_OWNER);
@@ -689,8 +685,9 @@ std::vector<DWORD> makeTemplate() {
 
 }  // namespace
 
-bool showSettingsDialog(HWND owner, Settings& settings, int initialTab) {
+bool showSettingsDialog(HWND owner, Settings& settings, int initialTab, std::function<void(const WeaponTuning&)> live) {
     DlgState st;
+    st.live = std::move(live);
     st.initialTab = initialTab;
     st.target = &settings;
     st.work = settings;
