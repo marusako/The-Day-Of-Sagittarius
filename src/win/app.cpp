@@ -846,9 +846,9 @@ void onPaint(HWND hwnd, App& app) {
     HGDIOBJ oldBmp = SelectObject(mem, bmp);
     if (app.screen == Screen::Battle) {
         renderBattle(mem, app, computeLayout(w, h), w, h);
-        if (!ownBmp && app.settings.filter.battle) {
+        if (!ownBmp && app.settings.battleFilter.enabled) {
             GdiFlush();  // GDI の描画を終わらせてから、画素を直接処理する
-            applyBattleFilter(static_cast<unsigned int*>(battleBits), w, h, app.settings.filter);
+            applyBattleFilter(static_cast<unsigned int*>(battleBits), w, h, app.settings.battleFilter);
         }
     } else {
         RECT all = {0, 0, w, h};

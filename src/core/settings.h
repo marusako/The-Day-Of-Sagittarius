@@ -28,21 +28,24 @@ constexpr int kActionCount = 16;
 // 設定画面に出す日本語名（UTF-8）。
 const char* actionLabel(Action a);
 
-// 時代フィルター（開発タブで調整）。強さは 0..100。
-struct FilterSettings {
-    bool title;      // タイトル画面にかける
-    bool battle;     // 戦闘画面にかける
-    int blur;        // 横ぼかし
-    int shift;       // 色ずれ
-    int block;       // ブロック劣化
-    int grain;       // ざらつき・色の段差
-    int dirt;        // 汚れ（シミ・ほこり）
-    int scan;        // 走査線
-    int vignette;    // 四隅の暗がり
-    int highlight;   // ハイライト（タイトルのみ）
+// 時代フィルター（開発タブで調整）。画面ごとに 1 組。各項目の強さは 0..100、master（全体）も 0..100。
+struct FilterSet {
+    bool enabled = true;  // この画面にかける
+    int master = 100;     // 全体の強さ（各項目に master/100 を掛ける）
+    int blur = 90;        // 横ぼかし
+    int shift = 90;       // 色ずれ
+    int block = 90;       // ブロック劣化
+    int grain = 90;       // ざらつき・色の段差
+    int dirt = 90;        // 汚れ（シミ・ほこり）
+    int scan = 90;        // 走査線
+    int vignette = 90;    // 四隅の暗がり
+    int highlight = 90;   // ハイライト（タイトルのみ）
 };
 
-FilterSettings defaultFilterSettings();
+FilterSet defaultFilterSet();
+
+// 項目の強さ item に全体 master を掛けた実効の強さ（item * master / 100 を整数で、0..100 に丸める）。
+int effectiveFilterStrength(int item, int master);
 
 struct Settings {
     int keys[kActionCount];  // Windows の仮想キーコード
@@ -51,8 +54,9 @@ struct Settings {
     int seVolume;
     std::string fleetName;  // UTF-8
     bool fullscreen;        // true ならフルスクリーンで起動
-    int missileInterval;    // ミサイルの攻撃間隔（10 分の 1 秒単位、5..100）
-    FilterSettings filter;
+    int missileInterval;    // ミサイルの攻撃間隔（10 分の 1 秒単位、0..100）
+    FilterSet titleFilter;   // タイトル画面
+    FilterSet battleFilter;  // 戦闘画面
     WeaponTuning tune;  // 武装・視界・速度の調整値（開発タブ）
 };
 

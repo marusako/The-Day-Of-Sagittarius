@@ -85,7 +85,21 @@ struct BattleCache {
     std::vector<unsigned int> rowBuf;    // 1 行ぶんの作業用
 };
 
-void buildLayers(BattleCache& c, int W, int H, const FilterSettings& f) {
+// 各項目に全体（master）を掛けた実効の強さの組。
+FilterSet effectiveSet(const FilterSet& s) {
+    FilterSet e = s;
+    e.blur = effectiveFilterStrength(s.blur, s.master);
+    e.shift = effectiveFilterStrength(s.shift, s.master);
+    e.block = effectiveFilterStrength(s.block, s.master);
+    e.grain = effectiveFilterStrength(s.grain, s.master);
+    e.dirt = effectiveFilterStrength(s.dirt, s.master);
+    e.scan = effectiveFilterStrength(s.scan, s.master);
+    e.vignette = effectiveFilterStrength(s.vignette, s.master);
+    e.highlight = effectiveFilterStrength(s.highlight, s.master);
+    return e;
+}
+
+void buildLayers(BattleCache& c, int W, int H, const FilterSet& f) {
     const size_t n = static_cast<size_t>(W) * H;
     const double ag = amount(f.grain), ad = amount(f.dirt), as = amount(f.scan), av = amount(f.vignette);
     c.quantOn = f.grain > 0;
@@ -159,7 +173,9 @@ HBITMAP createDibSection32(HDC ref, int w, int h, void** bits) {
     return bmp;
 }
 
-void applyTitleFilter(unsigned int* px, int W, int H, const FilterSettings& f) {
+void applyTitleFilter(unsigned int* px, int W, int H, const FilterSet& set) {
+    if (!set.enabled) return;
+    const FilterSet f = effectiveSet(set);
     const size_t n = static_cast<size_t>(W) * H;
     std::vector<unsigned int> tmp;
     // 横方向のぼかし
@@ -237,8 +253,9 @@ void applyTitleFilter(unsigned int* px, int W, int H, const FilterSettings& f) {
     }
 }
 
-void applyBattleFilter(unsigned int* px, int W, int H, const FilterSettings& f) {
-    if (!px || W <= 0 || H <= 0) return;
+void applyBattleFilter(unsigned int* px, int W, int H, const FilterSet& set) {
+    if (!px || W <= 0 || H <= 0 || !set.enabled) return;
+    const FilterSet f = effectiveSet(set);
     static BattleCache c;
     if (c.w != W || c.h != H || c.grain != f.grain || c.dirt != f.dirt || c.scan != f.scan ||
         c.vignette != f.vignette) {

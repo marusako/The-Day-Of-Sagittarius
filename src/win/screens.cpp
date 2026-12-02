@@ -452,7 +452,7 @@ void drawTitleScene(HDC dc, const App& app, int clientW, int clientH, int hotId)
     SelectObject(dc, oldBrush);
 
     SetBkMode(dc, TRANSPARENT);
-    const double hk = app.settings.filter.highlight / 90.0;  // ハイライトの強さ（1.0 が既定の強さ 90）
+    const double hk = effectiveFilterStrength(app.settings.titleFilter.highlight, app.settings.titleFilter.master) / 90.0;  // ハイライトの強さ（1.0 が既定の強さ 90）
     // ロゴ: 「THE DAY OF」は左上、「SAGITTARIUS」は左右中央
     drawGlowText(dc, L"THE DAY OF", 40, clientW * 13 / 100, clientH * 235 / 1000, TA_LEFT, 1, clientW, hk);
     drawGlowText(dc, L"SAGITTARIUS", 70, clientW / 2, clientH * 325 / 1000, TA_CENTER, 2, clientW, hk);
@@ -539,8 +539,8 @@ void drawTitleScene(HDC dc, const App& app, int clientW, int clientH, int hotId)
 HBITMAP titleVariant(HDC ref, const App& app, int w, int h) {
     static HBITMAP cache[4] = {};
     static int cw = 0, chh = 0;
-    static FilterSettings cachedFilter = defaultFilterSettings();
-    const FilterSettings& fs = app.settings.filter;
+    static FilterSet cachedFilter = defaultFilterSet();
+    const FilterSet& fs = app.settings.titleFilter;
     if (cw != w || chh != h || !filterEqual(cachedFilter, fs)) {
         for (HBITMAP& b : cache) {
             if (b) DeleteObject(b);
@@ -560,7 +560,7 @@ HBITMAP titleVariant(HDC ref, const App& app, int w, int h) {
     HGDIOBJ old = SelectObject(mem, bmp);
     drawTitleScene(mem, app, w, h, hot);
     GdiFlush();
-    if (fs.title) applyTitleFilter(static_cast<unsigned int*>(bits), w, h, fs);
+    if (fs.enabled) applyTitleFilter(static_cast<unsigned int*>(bits), w, h, fs);
     SelectObject(mem, old);
     DeleteDC(mem);
     cache[idx] = bmp;

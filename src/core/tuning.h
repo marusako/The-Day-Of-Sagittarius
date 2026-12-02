@@ -40,18 +40,19 @@ constexpr double kFleetCircleRadius = 100.0;  // 艦隊円の半径。分隊は�
 
 // 実行中に変えられる武装・視界・速度の調整値（開発版の設定で調整）。既定値は上の定数と同じ。
 struct WeaponTuning {
-    int laserRange = static_cast<int>(kLaserRange);
-    int missileRange = static_cast<int>(kMissileRange);
     int laserDamage = kLaserBaseDamage;
-    int missileDamage = kMissileBaseDamage;
+    int laserRange = static_cast<int>(kLaserRange);
     int laserInterval = kCannonIntervalTicks;
+    int missileDamage = kMissileBaseDamage;
+    int missileRange = static_cast<int>(kMissileRange);
     int missileSpeed = static_cast<int>(kMissileSpeed);
     int missileHitRadius = static_cast<int>(kMissileHitRadius);
     int missilesPerFullFleet = kMissilesPerFullFleet;
     int fleetCircleRadius = static_cast<int>(kFleetCircleRadius);
-    int searchPercent = 100;  // 視界の広さ（%）
-    int speedPercent = 100;   // 艦隊の移動速度（%）
-    int lockSquadMax = 1;     // ロックできる敵分隊の数（win 側で使う）
+    int fleetSearchMin = static_cast<int>(kSearchRadius);  // 艦隊の視界円の半径（速度 4）
+    int fleetSearchMax = 400;                              // 艦隊の視界円の半径（速度 0）
+    int squadSearchRadius = static_cast<int>(kSearchRadius);  // 分隊の視界円の半径（速度に関係なく固定）
+    int lockSquadMax = 1;                                  // ロックできる敵分隊の数（win 側で使う）
 };
 
 inline WeaponTuning defaultWeaponTuning() { return WeaponTuning{}; }

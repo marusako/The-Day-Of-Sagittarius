@@ -10,8 +10,8 @@ const char* const kDefaultFleetName = "第1艦隊";
 constexpr size_t kMaxNameChars = 16;
 const char kWideSpace[] = "\xE3\x80\x80";  // U+3000
 
-constexpr int kDefaultMissileInterval = 20;
-constexpr int kMinMissileInterval = 5;
+constexpr int kDefaultMissileInterval = 0;
+constexpr int kMinMissileInterval = 0;
 constexpr int kMaxMissileInterval = 100;
 
 int clampInt(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -69,11 +69,53 @@ const int kFilterItemCount = 8;
 const char* const kFilterItemNames[kFilterItemCount] = {"blur", "shift", "block", "grain",
                                                         "dirt", "scan", "vignette", "highlight"};
 
-int& filterItem(FilterSettings& f, int i) {
+int& filterItem(FilterSet& f, int i) {
     int* p[kFilterItemCount] = {&f.blur, &f.shift, &f.block, &f.grain, &f.dirt, &f.scan, &f.vignette, &f.highlight};
     return *p[i];
 }
-int filterItem(const FilterSettings& f, int i) { return filterItem(const_cast<FilterSettings&>(f), i); }
+int filterItem(const FilterSet& f, int i) { return filterItem(const_cast<FilterSet&>(f), i); }
+
+// 新形式（filter.<画面>.…）と旧形式（filter.…）を別々に集めるための枠。
+// 欄 0 = enabled、1 = master、2.. = 各項目。
+struct FilterField {
+    bool has = false;
+    int value = 0;
+};
+using FilterFields = FilterField[2 + kFilterItemCount];
+
+bool parseEnabled(const std::string& value, int& out) {
+    if (value == "0") { out = 0; return true; }
+    if (value == "1") { out = 1; return true; }
+    return false;
+}
+
+void applyFilterFields(FilterSet& f, const FilterFields& fields) {
+    if (fields[0].has) f.enabled = fields[0].value != 0;
+    if (fields[1].has) f.master = fields[1].value;
+    for (int i = 0; i < kFilterItemCount; ++i)
+        if (fields[2 + i].has) filterItem(f, i) = fields[2 + i].value;
+}
+
+// "title." / "battle." の後ろ（enabled / master / 項目名）を欄に入れる。
+void readFilterField(FilterFields& fields, const std::string& key, const std::string& value) {
+    int v = 0;
+    if (key == "enabled") {
+        if (parseEnabled(value, v)) fields[0] = {true, v};
+    } else if (key == "master") {
+        if (parseInt(value, v)) fields[1] = {true, clampInt(v, 0, 100)};
+    } else {
+        for (int i = 0; i < kFilterItemCount; ++i)
+            if (key == kFilterItemNames[i] && parseInt(value, v)) fields[2 + i] = {true, clampInt(v, 0, 100)};
+    }
+}
+
+void appendFilterSet(std::string& t, const char* screen, const FilterSet& f) {
+    const std::string p = std::string("filter.") + screen + ".";
+    t += p + "enabled=" + (f.enabled ? "1" : "0") + "\n";
+    t += p + "master=" + std::to_string(clampInt(f.master, 0, 100)) + "\n";
+    for (int i = 0; i < kFilterItemCount; ++i)
+        t += p + kFilterItemNames[i] + "=" + std::to_string(clampInt(filterItem(f, i), 0, 100)) + "\n";
+}
 
 struct TuneItem {
     const char* name;
@@ -82,19 +124,25 @@ struct TuneItem {
     int hi;
 };
 const TuneItem kTuneItems[] = {
-    {"laserRange", &WeaponTuning::laserRange, 600, 5000},
-    {"missileRange", &WeaponTuning::missileRange, 600, 5000},
     {"laserDamage", &WeaponTuning::laserDamage, 1, 5000},
-    {"missileDamage", &WeaponTuning::missileDamage, 1, 5000},
+    {"laserRange", &WeaponTuning::laserRange, 600, 5000},
     {"laserInterval", &WeaponTuning::laserInterval, 1, 200},
+    {"missileDamage", &WeaponTuning::missileDamage, 1, 5000},
+    {"missileRange", &WeaponTuning::missileRange, 600, 5000},
     {"missileSpeed", &WeaponTuning::missileSpeed, 50, 1000},
     {"missileHitRadius", &WeaponTuning::missileHitRadius, 1, 50},
     {"missilesPerFullFleet", &WeaponTuning::missilesPerFullFleet, 0, 100},
     {"fleetCircleRadius", &WeaponTuning::fleetCircleRadius, 50, 400},
-    {"searchPercent", &WeaponTuning::searchPercent, 50, 200},
-    {"speedPercent", &WeaponTuning::speedPercent, 50, 200},
+    {"fleetSearchMin", &WeaponTuning::fleetSearchMin, 100, 1000},
+    {"fleetSearchMax", &WeaponTuning::fleetSearchMax, 100, 1000},
+    {"squadSearchRadius", &WeaponTuning::squadSearchRadius, 100, 1000},
     {"lockSquadMax", &WeaponTuning::lockSquadMax, 0, 5},
 };
+
+// 艦隊視界の最大が最小より小さければ最小に引き上げる。
+void fixSearchRange(WeaponTuning& t) {
+    if (t.fleetSearchMax < t.fleetSearchMin) t.fleetSearchMax = t.fleetSearchMin;
+}
 
 bool keysUnique(const Settings& s) {
     for (int i = 0; i < kActionCount; ++i)
@@ -127,12 +175,10 @@ const char* actionLabel(Action a) {
     return "";
 }
 
-FilterSettings defaultFilterSettings() {
-    FilterSettings f;
-    f.title = true;
-    f.battle = true;
-    f.blur = f.shift = f.block = f.grain = f.dirt = f.scan = f.vignette = f.highlight = 90;
-    return f;
+FilterSet defaultFilterSet() { return FilterSet{}; }
+
+int effectiveFilterStrength(int item, int master) {
+    return clampInt(item * master / 100, 0, 100);
 }
 
 Settings defaultSettings() {
@@ -146,7 +192,8 @@ Settings defaultSettings() {
     s.fleetName = kDefaultFleetName;
     s.fullscreen = false;
     s.missileInterval = kDefaultMissileInterval;
-    s.filter = defaultFilterSettings();
+    s.titleFilter = defaultFilterSet();
+    s.battleFilter = defaultFilterSet();
     s.tune = defaultWeaponTuning();
     return s;
 }
@@ -210,13 +257,13 @@ std::string serializeSettings(const Settings& s) {
     t += "fleetName=" + clampFleetName(s.fleetName) + "\n";
     t += std::string("display.fullscreen=") + (s.fullscreen ? "1" : "0") + "\n";
     t += "combat.missileInterval=" + std::to_string(clampInt(s.missileInterval, kMinMissileInterval, kMaxMissileInterval)) + "\n";
-    const FilterSettings& f = s.filter;
-    t += std::string("filter.title=") + (f.title ? "1" : "0") + "\n";
-    t += std::string("filter.battle=") + (f.battle ? "1" : "0") + "\n";
-    for (int i = 0; i < kFilterItemCount; ++i)
-        t += std::string("filter.") + kFilterItemNames[i] + "=" + std::to_string(clampInt(filterItem(f, i), 0, 100)) + "\n";
+    appendFilterSet(t, "title", s.titleFilter);
+    appendFilterSet(t, "battle", s.battleFilter);
+    WeaponTuning tune = s.tune;
+    for (const TuneItem& it : kTuneItems) tune.*it.field = clampInt(tune.*it.field, it.lo, it.hi);
+    fixSearchRange(tune);
     for (const TuneItem& it : kTuneItems)
-        t += std::string("tune.") + it.name + "=" + std::to_string(clampInt(s.tune.*it.field, it.lo, it.hi)) + "\n";
+        t += std::string("tune.") + it.name + "=" + std::to_string(tune.*it.field) + "\n";
     return t;
 }
 
@@ -224,6 +271,10 @@ Settings parseSettings(const std::string& text) {
     Settings r = defaultSettings();
     Settings fileKeys = defaultSettings();
     bool format5 = false;
+    FilterFields newFields[2];  // [0] = タイトル、[1] = 戦闘
+    FilterFields legacyFields;
+    bool legacyEnabled[2] = {false, false};
+    int legacyEnabledValue[2] = {1, 1};
     size_t pos = 0;
     while (pos <= text.size()) {
         size_t nl = text.find('\n', pos);
@@ -257,16 +308,18 @@ Settings parseSettings(const std::string& text) {
             if (value == "1") r.fullscreen = true;
         } else if (name == "combat.missileInterval") {
             if (parseInt(value, v)) r.missileInterval = clampInt(v, kMinMissileInterval, kMaxMissileInterval);
+        } else if (name.compare(0, 13, "filter.title.") == 0) {
+            readFilterField(newFields[0], name.substr(13), value);
+        } else if (name.compare(0, 14, "filter.battle.") == 0) {
+            readFilterField(newFields[1], name.substr(14), value);
         } else if (name == "filter.title") {
-            if (value == "0") r.filter.title = false;
-            if (value == "1") r.filter.title = true;
+            if (parseEnabled(value, v)) legacyEnabled[0] = true, legacyEnabledValue[0] = v;
         } else if (name == "filter.battle") {
-            if (value == "0") r.filter.battle = false;
-            if (value == "1") r.filter.battle = true;
+            if (parseEnabled(value, v)) legacyEnabled[1] = true, legacyEnabledValue[1] = v;
         } else if (name.compare(0, 7, "filter.") == 0) {
             std::string item = name.substr(7);
             for (int i = 0; i < kFilterItemCount; ++i)
-                if (item == kFilterItemNames[i] && parseInt(value, v)) filterItem(r.filter, i) = clampInt(v, 0, 100);
+                if (item == kFilterItemNames[i] && parseInt(value, v)) legacyFields[2 + i] = {true, clampInt(v, 0, 100)};
         } else if (name.compare(0, 5, "tune.") == 0) {
             std::string item = name.substr(5);
             for (const TuneItem& it : kTuneItems)
@@ -275,6 +328,16 @@ Settings parseSettings(const std::string& text) {
             r.fleetName = clampFleetName(value);
         }
     }
+    // 旧形式（filter.title=0/1 など）は両画面の初期値。新形式の行があればそちらが勝つ。
+    for (int scr = 0; scr < 2; ++scr) {
+        FilterSet& f = scr == 0 ? r.titleFilter : r.battleFilter;
+        FilterFields legacy;
+        for (int i = 2; i < 2 + kFilterItemCount; ++i) legacy[i] = legacyFields[i];
+        if (legacyEnabled[scr]) legacy[0] = {true, legacyEnabledValue[scr]};
+        applyFilterFields(f, legacy);
+        applyFilterFields(f, newFields[scr]);
+    }
+    fixSearchRange(r.tune);
     if (format5 && keysUnique(fileKeys)) {
         for (int i = 0; i < kActionCount; ++i) r.keys[i] = fileKeys.keys[i];
     }

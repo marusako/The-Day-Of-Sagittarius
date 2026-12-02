@@ -102,6 +102,8 @@ public:
     // 生きている艦隊の「指示中」フラグを変える。無効な id は無視。
     void setOrdered(int fleetId, bool on);
     bool isVisible(int viewerTeam, int fleetId) const;
+    // 視界円の半径。旗艦は tune の最小〜最大を速度レベルで直線補間、分隊は squadSearchRadius 固定。無効 id は 0。
+    double searchRadiusOf(int fleetId) const;
     // チート scan 用の実行時の旗。true の間、人間側（team 0）の視界に敵（team 1）の視界も加わる。設定・セーブには入れない。
     void setScanCheat(bool on) { scanCheat_ = on; }
     bool scanCheat() const { return scanCheat_; }

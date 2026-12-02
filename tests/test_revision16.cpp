@@ -18,7 +18,6 @@ BattleConfig cfgWith(const WeaponTuning& t) {
     c.tune = t;
     return c;
 }
-BattleConfig cfgDefault() { return cfgWith(defaultWeaponTuning()); }
 
 // 味方旗艦 id 0 を (2500, 3000)、敵旗艦 id 1 を d だけ南の (2500, 3000+d) に置く（味方旗艦が敵を見ているよう視界は別に作る）。
 // 味方分隊 id 2 を敵の近くに置いて視界を作る。
@@ -285,50 +284,4 @@ TEST(rev16_fleet_circle_widened_intercepts_missile_at_150) {
     b.tick();
     CHECK_EQ(aliveMissiles(b), 0);
     CHECK_EQ(F(b, 2).ships, 1);
-}
-
-// ---- 視界 % ----
-
-TEST(rev16_search_percent_changes_visible_distance) {
-    for (int pct : {50, 200}) {
-        WeaponTuning t = defaultWeaponTuning();
-        t.searchPercent = pct;
-        Battle b(cfgWith(t));
-        double r = searchRadiusFor(F(b, 0).speedLevel) * pct / 100.0;  // 既定 300 → 150 / 600
-        CHECK(b.warpFleet(0, Vec2{2500.0, 3000.0}));
-        CHECK(b.warpFleet(1, Vec2{2500.0, 3000.0 + r - 5.0}));
-        CHECK(b.isVisible(0, 1));
-        CHECK(b.warpFleet(1, Vec2{2500.0, 3000.0 + r + 5.0}));
-        CHECK(!b.isVisible(0, 1));
-    }
-}
-
-TEST(rev16_search_percent_default_is_old_radius) {
-    Battle b(cfgDefault());
-    double r = searchRadiusFor(F(b, 0).speedLevel);
-    CHECK(b.warpFleet(0, Vec2{2500.0, 3000.0}));
-    CHECK(b.warpFleet(1, Vec2{2500.0, 3000.0 + r - 5.0}));
-    CHECK(b.isVisible(0, 1));
-    CHECK(b.warpFleet(1, Vec2{2500.0, 3000.0 + r + 5.0}));
-    CHECK(!b.isVisible(0, 1));
-}
-
-// ---- 速度 % ----
-
-TEST(rev16_speed_percent_scales_fleet_movement) {
-    double moved[3] = {0, 0, 0};
-    int idx = 0;
-    for (int pct : {100, 50, 200}) {
-        WeaponTuning t = defaultWeaponTuning();
-        t.speedPercent = pct;
-        Battle b(cfgWith(t));
-        CHECK(b.warpFleet(0, Vec2{2500.0, 5000.0}));
-        Vec2 p = F(b, 0).pos;
-        CHECK(b.setDestination(0, Vec2{2500.0, 9000.0}));
-        for (int i = 0; i < 60; ++i) b.tick();
-        moved[idx++] = dist(F(b, 0).pos, p);
-    }
-    CHECK(moved[0] > 10.0);
-    CHECK(std::fabs(moved[1] - moved[0] * 0.5) <= moved[0] * 0.03);
-    CHECK(std::fabs(moved[2] - moved[0] * 2.0) <= moved[0] * 0.03);
 }

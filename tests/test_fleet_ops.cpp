@@ -117,8 +117,8 @@ TEST(isVisible_enemy_side_speed_widens_enemy_view_only) {
 TEST(isVisible_each_fleet_uses_its_own_speed) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));  // id 2（速度 4）
-    CHECK(moveTo(b, 2, Vec2{2500.0, 1400.0}));  // 敵まで 400
-    CHECK_EQ(F(b, 2).speedLevel, 0);  // 分隊は到着すると速度 0（半径 400）なので 400 先の敵が見える
+    CHECK(moveTo(b, 2, Vec2{2500.0, 1250.0}));  // 敵まで 250
+    CHECK_EQ(F(b, 2).speedLevel, 0);  // 分隊は到着すると速度 0。視界は 300 固定なので 250 先の敵が見える
     CHECK(b.isVisible(0, 1));
     CHECK(!b.setSpeed(2, 3));  // 分隊の速度は変えられない
     CHECK(b.isVisible(0, 1));

@@ -21,15 +21,15 @@ constexpr int kIdName = 430;
 constexpr int kIdUpdate = 431;
 constexpr int kIdInterval = 432;
 #ifdef TDOS_DEV_FEATURES
-constexpr int kIdFilterTitle = 440;
-constexpr int kIdFilterBattle = 441;
-constexpr int kIdFilterTrack0 = 450;  // 450..457 が ぼかし / 色ずれ / ブロック劣化 / ざらつき / 汚れ / 走査線 / 四隅 / ハイライト
-constexpr int kIdFilterReset = 460;
-constexpr int kFilterItems = 8;
-constexpr int kIdTuneTrack0 = 470;  // 470..481 が 武装の調整 12 項目
+constexpr int kIdFilterCheck0 = 440;  // 440 = タイトル、441 = 戦闘の ON/OFF
+constexpr int kIdFilterReset0 = 442;  // 442 = タイトル、443 = 戦闘の初期値ボタン
+constexpr int kIdTuneTrack0 = 470;    // 470..482 が 武装の調整 13 項目
 constexpr int kIdTuneReset = 490;
-constexpr int kTuneItems = 12;
-constexpr int kPageCount = 6;  // 5・6 つ目の「開発」「武装」は開発版のビルドだけ
+constexpr int kIdFilterTrack0 = 500;  // 画面ごとに 16 個ずつ（500.. = タイトル、516.. = 戦闘）。0 番目が「全体」、1.. が各項目
+constexpr int kFilterScreens = 2;     // 0 = タイトル、1 = 戦闘
+constexpr int kFilterRows = 9;        // 全体 + 8 項目（戦闘はハイライトが無いので 8 行）
+constexpr int kTuneItems = 13;
+constexpr int kPageCount = 7;  // 5〜7 つ目の「フィルター(タイトル)」「フィルター(戦闘)」「武装」は開発版のビルドだけ
 #else
 constexpr int kPageCount = 4;
 #endif
@@ -45,16 +45,15 @@ struct DlgState {
     HWND valueLabel[3] = {nullptr, nullptr, nullptr};
     HWND effectiveLabel = nullptr;
     HWND nameEdit = nullptr;
-    HWND intervalTrack = nullptr;  // ミサイルの攻撃間隔（0.5 秒刻み、位置 1..20 が 0.5..10.0 秒）
+    HWND intervalTrack = nullptr;  // ミサイルの攻撃間隔（0.5 秒刻み、位置 0..20 が なし..10.0 秒）
     HWND intervalLabel = nullptr;
     HWND mouseNote = nullptr;  // キー配置ページの灰色の説明行
     std::vector<HWND> pages[kPageCount];
 #ifdef TDOS_DEV_FEATURES
-    FilterSettings savedFilter;  // 最後に保存した（開いたときの）フィルター設定。キャンセルで戻す
-    HWND filterTitle = nullptr;
-    HWND filterBattle = nullptr;
-    HWND filterTrack[kFilterItems] = {};
-    HWND filterValue[kFilterItems] = {};
+    FilterSet savedFilter[kFilterScreens];  // 最後に保存した（開いたときの）フィルター設定。キャンセルで戻す
+    HWND filterCheck[kFilterScreens] = {};
+    HWND filterTrack[kFilterScreens][kFilterRows] = {};  // 0 番目が「全体」
+    HWND filterValue[kFilterScreens][kFilterRows] = {};
     WeaponTuning savedTune;  // 最後に保存した（開いたときの）調整値。キャンセルでロック上限だけ戻す
     HWND tuneTrack[kTuneItems] = {};
     HWND tuneValue[kTuneItems] = {};
@@ -239,12 +238,12 @@ void refreshVolume(DlgState& st) {
     SetWindowTextW(st.effectiveLabel, t.c_str());
 }
 
-// missileInterval は 10 分の 1 秒単位（5..100）。スライダーの位置は 0.5 秒単位（1..20）。
+// missileInterval は 10 分の 1 秒単位（0..100）。スライダーの位置は 0.5 秒単位（0..20）。0 は「なし」。
 void refreshInterval(DlgState& st) {
-    const int pos = std::max(1, std::min(20, (st.work.missileInterval + 2) / 5));
+    const int pos = std::max(0, std::min(20, (st.work.missileInterval + 2) / 5));
     if (static_cast<int>(SendMessageW(st.intervalTrack, TBM_GETPOS, 0, 0)) != pos)
         SendMessageW(st.intervalTrack, TBM_SETPOS, TRUE, pos);
-    std::wstring t = std::to_wstring(pos / 2) + L"." + (pos % 2 ? L"5" : L"0") + L" 秒";
+    std::wstring t = pos == 0 ? std::wstring(L"なし") : std::to_wstring(pos / 2) + L"." + (pos % 2 ? L"5" : L"0") + L" 秒";
     SetWindowTextW(st.intervalLabel, t.c_str());
 }
 
@@ -262,18 +261,23 @@ void changeSelectedKey(HWND dlg, DlgState& st) {
 }
 
 #ifdef TDOS_DEV_FEATURES
-int& filterRef(FilterSettings& f, int i) {
+// i = 0 が「全体」、1..8 が 8 項目（ぼかし … ハイライト）。
+int& filterRef(FilterSet& f, int i) {
     switch (i) {
-        case 0: return f.blur;
-        case 1: return f.shift;
-        case 2: return f.block;
-        case 3: return f.grain;
-        case 4: return f.dirt;
-        case 5: return f.scan;
-        case 6: return f.vignette;
+        case 0: return f.master;
+        case 1: return f.blur;
+        case 2: return f.shift;
+        case 3: return f.block;
+        case 4: return f.grain;
+        case 5: return f.dirt;
+        case 6: return f.scan;
+        case 7: return f.vignette;
         default: return f.highlight;
     }
 }
+
+FilterSet& filterOf(Settings& s, int scr) { return scr == 0 ? s.titleFilter : s.battleFilter; }
+int filterRowCount(int scr) { return scr == 0 ? kFilterRows : kFilterRows - 1; }  // 戦闘はハイライトなし
 
 // 武装の調整項目。範囲は core/settings.cpp の kTuneItems と同じにする。
 struct TuneRow {
@@ -284,18 +288,19 @@ struct TuneRow {
     int page;  // スライダーのページ送りの幅
 };
 const TuneRow kTuneRows[kTuneItems] = {
-    {L"レーザー射程", &WeaponTuning::laserRange, 600, 5000, 200},
-    {L"ミサイル射程", &WeaponTuning::missileRange, 600, 5000, 200},
     {L"レーザー火力", &WeaponTuning::laserDamage, 1, 5000, 100},
-    {L"ミサイル火力", &WeaponTuning::missileDamage, 1, 5000, 100},
+    {L"レーザー射程", &WeaponTuning::laserRange, 600, 5000, 200},
     {L"レーザー間隔(tick)", &WeaponTuning::laserInterval, 1, 200, 10},
+    {L"ミサイル火力", &WeaponTuning::missileDamage, 1, 5000, 100},
+    {L"ミサイル射程", &WeaponTuning::missileRange, 600, 5000, 200},
     {L"ミサイル速度", &WeaponTuning::missileSpeed, 50, 1000, 50},
     {L"ミサイル当たり判定", &WeaponTuning::missileHitRadius, 1, 50, 5},
-    {L"満艦隊のミサイル数", &WeaponTuning::missilesPerFullFleet, 0, 100, 10},
-    {L"艦隊円の半径（迎撃）", &WeaponTuning::fleetCircleRadius, 50, 400, 25},
-    {L"視界の広さ(%)", &WeaponTuning::searchPercent, 50, 200, 10},
-    {L"艦隊の速度(%)", &WeaponTuning::speedPercent, 50, 200, 10},
-    {L"ロックできる敵分隊の数", &WeaponTuning::lockSquadMax, 0, 5, 1},
+    {L"ミサイル総弾数", &WeaponTuning::missilesPerFullFleet, 0, 100, 10},
+    {L"艦隊円半径（迎撃）", &WeaponTuning::fleetCircleRadius, 50, 400, 25},
+    {L"艦隊視界円 最小半径", &WeaponTuning::fleetSearchMin, 100, 1000, 50},
+    {L"艦隊視界円 最大半径", &WeaponTuning::fleetSearchMax, 100, 1000, 50},
+    {L"分隊視界円 半径", &WeaponTuning::squadSearchRadius, 100, 1000, 50},
+    {L"最大ロック分隊数", &WeaponTuning::lockSquadMax, 0, 5, 1},
 };
 
 void refreshTune(DlgState& st) {
@@ -307,14 +312,14 @@ void refreshTune(DlgState& st) {
     }
 }
 
-void refreshFilter(DlgState& st) {
-    SendMessageW(st.filterTitle, BM_SETCHECK, st.work.filter.title ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(st.filterBattle, BM_SETCHECK, st.work.filter.battle ? BST_CHECKED : BST_UNCHECKED, 0);
-    for (int i = 0; i < kFilterItems; ++i) {
-        const int v = filterRef(st.work.filter, i);
-        if (static_cast<int>(SendMessageW(st.filterTrack[i], TBM_GETPOS, 0, 0)) != v)
-            SendMessageW(st.filterTrack[i], TBM_SETPOS, TRUE, v);
-        SetWindowTextW(st.filterValue[i], std::to_wstring(v).c_str());
+void refreshFilter(DlgState& st, int scr) {
+    FilterSet& f = filterOf(st.work, scr);
+    SendMessageW(st.filterCheck[scr], BM_SETCHECK, f.enabled ? BST_CHECKED : BST_UNCHECKED, 0);
+    for (int i = 0; i < filterRowCount(scr); ++i) {
+        const int v = filterRef(f, i);
+        if (static_cast<int>(SendMessageW(st.filterTrack[scr][i], TBM_GETPOS, 0, 0)) != v)
+            SendMessageW(st.filterTrack[scr][i], TBM_SETPOS, TRUE, v);
+        SetWindowTextW(st.filterValue[scr][i], std::to_wstring(v).c_str());
     }
 }
 
@@ -326,7 +331,8 @@ void redrawOwner(HWND dlg) {
 
 // 変更を画面にすぐ反映する（保存は OK / 適用のとき）。
 void pushFilter(HWND dlg, DlgState& st) {
-    st.target->filter = st.work.filter;
+    st.target->titleFilter = st.work.titleFilter;
+    st.target->battleFilter = st.work.battleFilter;
     redrawOwner(dlg);
 }
 #endif
@@ -338,7 +344,8 @@ void applySettings(HWND dlg, DlgState& st) {
     SetWindowTextW(st.nameEdit, widen(st.work.fleetName).c_str());
     *st.target = st.work;
 #ifdef TDOS_DEV_FEATURES
-    st.savedFilter = st.work.filter;
+    st.savedFilter[0] = st.work.titleFilter;
+    st.savedFilter[1] = st.work.battleFilter;
     st.savedTune = st.work.tune;
 #endif
     if (!saveSettings(*st.target)) {
@@ -365,7 +372,7 @@ void buildDialog(HWND dlg, DlgState& st) {
     const wchar_t* tabNames[kPageCount] = {L"キー配置", L"音量", L"その他", L"クレジット"
 #ifdef TDOS_DEV_FEATURES
                                            ,
-                                           L"開発", L"武装"
+                                           L"フィルター(タイトル)", L"フィルター(戦闘)", L"武装"
 #endif
     };
     for (int i = 0; i < kPageCount; ++i) {
@@ -417,7 +424,7 @@ void buildDialog(HWND dlg, DlgState& st) {
     mk(dlg, st, 2, L"STATIC", L"ミサイルの攻撃間隔", SS_LEFT, px + 10, py + 62, 130, 20, 0);
     st.intervalTrack = mk(dlg, st, 2, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, px + 145, py + 54,
                           pw - 145 - 80, 32, kIdInterval);
-    SendMessageW(st.intervalTrack, TBM_SETRANGE, TRUE, MAKELONG(1, 20));
+    SendMessageW(st.intervalTrack, TBM_SETRANGE, TRUE, MAKELONG(0, 20));
     SendMessageW(st.intervalTrack, TBM_SETTICFREQ, 2, 0);
     st.intervalLabel = mk(dlg, st, 2, L"STATIC", L"", SS_LEFT, px + pw - 70, py + 62, 60, 20, 0);
     mk(dlg, st, 2, L"STATIC",
@@ -437,40 +444,43 @@ void buildDialog(HWND dlg, DlgState& st) {
        SS_LEFT, px + 10, py + 20, pw - 20, ph - 30, 0);
 
 #ifdef TDOS_DEV_FEATURES
-    // ページ 4: 開発（時代フィルターの調整）
-    st.filterTitle = mk(dlg, st, 4, L"BUTTON", L"タイトル画面にかける", BS_AUTOCHECKBOX | WS_TABSTOP, px + 10, py + 8,
-                        200, 22, kIdFilterTitle);
-    st.filterBattle = mk(dlg, st, 4, L"BUTTON", L"戦闘画面にかける", BS_AUTOCHECKBOX | WS_TABSTOP, px + 220, py + 8,
-                         200, 22, kIdFilterBattle);
-    const wchar_t* filterNames[kFilterItems] = {L"ぼかし",       L"色ずれ",
-                                                L"ブロック劣化", L"ざらつき・色の段差",
-                                                L"汚れ（シミ・ほこり）", L"走査線",
-                                                L"四隅の暗がり", L"ハイライト（タイトルのみ）"};
-    for (int i = 0; i < kFilterItems; ++i) {
-        const int y = py + 38 + i * 26;
-        mk(dlg, st, 4, L"STATIC", filterNames[i], SS_LEFT, px + 10, y + 4, 190, 20, 0);
-        st.filterTrack[i] = mk(dlg, st, 4, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, px + 205, y,
-                               pw - 205 - 50, 24, kIdFilterTrack0 + i);
-        SendMessageW(st.filterTrack[i], TBM_SETRANGE, TRUE, MAKELONG(0, 100));
-        SendMessageW(st.filterTrack[i], TBM_SETPAGESIZE, 0, 10);
-        st.filterValue[i] = mk(dlg, st, 4, L"STATIC", L"", SS_LEFT, px + pw - 42, y + 4, 36, 20, 0);
+    // ページ 4・5: 時代フィルターの調整（4 = タイトル、5 = 戦闘）
+    const wchar_t* filterChecks[kFilterScreens] = {L"タイトル画面にかける", L"戦闘画面にかける"};
+    const wchar_t* filterNames[kFilterRows] = {L"全体",           L"ぼかし",
+                                               L"色ずれ",         L"ブロック劣化",
+                                               L"ざらつき・色の段差", L"汚れ（シミ・ほこり）",
+                                               L"走査線",         L"四隅の暗がり",
+                                               L"ハイライト"};
+    for (int scr = 0; scr < kFilterScreens; ++scr) {
+        const int page = 4 + scr;
+        st.filterCheck[scr] = mk(dlg, st, page, L"BUTTON", filterChecks[scr], BS_AUTOCHECKBOX | WS_TABSTOP, px + 10,
+                                 py + 8, 200, 22, kIdFilterCheck0 + scr);
+        for (int i = 0; i < filterRowCount(scr); ++i) {
+            const int y = py + 38 + i * 26 + (i > 0 ? 6 : 0);  // 「全体」だけ少し離す
+            mk(dlg, st, page, L"STATIC", filterNames[i], SS_LEFT, px + 10, y + 4, 190, 20, 0);
+            st.filterTrack[scr][i] = mk(dlg, st, page, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP,
+                                        px + 205, y, pw - 205 - 50, 24, kIdFilterTrack0 + scr * 16 + i);
+            SendMessageW(st.filterTrack[scr][i], TBM_SETRANGE, TRUE, MAKELONG(0, 100));
+            SendMessageW(st.filterTrack[scr][i], TBM_SETPAGESIZE, 0, 10);
+            st.filterValue[scr][i] = mk(dlg, st, page, L"STATIC", L"", SS_LEFT, px + pw - 42, y + 4, 36, 20, 0);
+        }
+        mk(dlg, st, page, L"BUTTON", L"初期値に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + ph - 34, 120, 26,
+           kIdFilterReset0 + scr);
     }
-    mk(dlg, st, 4, L"BUTTON", L"初期値に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + ph - 34, 120, 26,
-       kIdFilterReset);
 
-    // ページ 5: 武装（戦闘への反映は次の戦闘から。ロックできる分隊の数だけ、すぐ反映）
+    // ページ 6: 武装（戦闘への反映は次の戦闘から。ロックできる分隊の数だけ、すぐ反映）
     for (int i = 0; i < kTuneItems; ++i) {
         const int y = py + 4 + i * 22;
-        mk(dlg, st, 5, L"STATIC", kTuneRows[i].label, SS_LEFT, px + 10, y + 3, 190, 18, 0);
-        st.tuneTrack[i] = mk(dlg, st, 5, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, px + 205, y,
+        mk(dlg, st, 6, L"STATIC", kTuneRows[i].label, SS_LEFT, px + 10, y + 3, 190, 18, 0);
+        st.tuneTrack[i] = mk(dlg, st, 6, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, px + 205, y,
                              pw - 205 - 56, 20, kIdTuneTrack0 + i);
         SendMessageW(st.tuneTrack[i], TBM_SETRANGE, TRUE, MAKELONG(kTuneRows[i].lo, kTuneRows[i].hi));
         SendMessageW(st.tuneTrack[i], TBM_SETPAGESIZE, 0, kTuneRows[i].page);
-        st.tuneValue[i] = mk(dlg, st, 5, L"STATIC", L"", SS_LEFT, px + pw - 48, y + 3, 44, 18, 0);
+        st.tuneValue[i] = mk(dlg, st, 6, L"STATIC", L"", SS_LEFT, px + pw - 48, y + 3, 44, 18, 0);
     }
-    mk(dlg, st, 5, L"BUTTON", L"初期値に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + ph - 34, 120, 26,
+    mk(dlg, st, 6, L"BUTTON", L"初期値に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + ph - 34, 120, 26,
        kIdTuneReset);
-    mk(dlg, st, 5, L"STATIC", L"戦闘への反映は次の戦闘から（ロックの数だけすぐ反映）", SS_LEFT, px + 140, py + ph - 30,
+    mk(dlg, st, 6, L"STATIC", L"戦闘への反映は次の戦闘から（ロックの数だけすぐ反映）", SS_LEFT, px + 140, py + ph - 30,
        pw - 150, 20, 0);
 #endif
 
@@ -486,7 +496,8 @@ void buildDialog(HWND dlg, DlgState& st) {
     refreshVolume(st);
     refreshInterval(st);
 #ifdef TDOS_DEV_FEATURES
-    refreshFilter(st);
+    refreshFilter(st, 0);
+    refreshFilter(st, 1);
     refreshTune(st);
 #endif
     const int tab = std::max(0, std::min(kPageCount - 1, st.initialTab));
@@ -521,16 +532,18 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             HWND src = reinterpret_cast<HWND>(lp);
             if (src == st->intervalTrack) {
                 int pos = static_cast<int>(SendMessageW(src, TBM_GETPOS, 0, 0));
-                st->work.missileInterval = std::max(1, std::min(20, pos)) * 5;
+                st->work.missileInterval = std::max(0, std::min(20, pos)) * 5;
                 refreshInterval(*st);
             }
 #ifdef TDOS_DEV_FEATURES
-            for (int i = 0; i < kFilterItems; ++i) {
-                if (src == st->filterTrack[i]) {
-                    int pos = static_cast<int>(SendMessageW(src, TBM_GETPOS, 0, 0));
-                    filterRef(st->work.filter, i) = std::max(0, std::min(100, pos));
-                    refreshFilter(*st);
-                    pushFilter(dlg, *st);
+            for (int scr = 0; scr < kFilterScreens; ++scr) {
+                for (int i = 0; i < filterRowCount(scr); ++i) {
+                    if (src == st->filterTrack[scr][i]) {
+                        int pos = static_cast<int>(SendMessageW(src, TBM_GETPOS, 0, 0));
+                        filterRef(filterOf(st->work, scr), i) = std::max(0, std::min(100, pos));
+                        refreshFilter(*st, scr);
+                        pushFilter(dlg, *st);
+                    }
                 }
             }
             for (int i = 0; i < kTuneItems; ++i) {
@@ -560,8 +573,10 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                 EndDialog(dlg, IDOK);
             } else if (id == IDCANCEL) {
 #ifdef TDOS_DEV_FEATURES
-                if (!filterEqual(st->target->filter, st->savedFilter)) {
-                    st->target->filter = st->savedFilter;  // 試しに反映していた分を戻す
+                if (!filterEqual(st->target->titleFilter, st->savedFilter[0]) ||
+                    !filterEqual(st->target->battleFilter, st->savedFilter[1])) {
+                    st->target->titleFilter = st->savedFilter[0];  // 試しに反映していた分を戻す
+                    st->target->battleFilter = st->savedFilter[1];
                     redrawOwner(dlg);
                 }
                 st->target->tune.lockSquadMax = st->savedTune.lockSquadMax;  // すぐ反映していたロックの数を戻す
@@ -570,13 +585,14 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             } else if (id == kIdApply) {
                 applySettings(dlg, *st);
 #ifdef TDOS_DEV_FEATURES
-            } else if (id == kIdFilterTitle || id == kIdFilterBattle) {
+            } else if (id >= kIdFilterCheck0 && id < kIdFilterCheck0 + kFilterScreens) {
                 const bool on = SendMessageW(reinterpret_cast<HWND>(lp), BM_GETCHECK, 0, 0) == BST_CHECKED;
-                (id == kIdFilterTitle ? st->work.filter.title : st->work.filter.battle) = on;
+                filterOf(st->work, id - kIdFilterCheck0).enabled = on;
                 pushFilter(dlg, *st);
-            } else if (id == kIdFilterReset) {
-                st->work.filter = defaultFilterSettings();
-                refreshFilter(*st);
+            } else if (id >= kIdFilterReset0 && id < kIdFilterReset0 + kFilterScreens) {
+                const int scr = id - kIdFilterReset0;
+                filterOf(st->work, scr) = defaultFilterSet();
+                refreshFilter(*st, scr);
                 pushFilter(dlg, *st);
             } else if (id == kIdTuneReset) {
                 st->work.tune = defaultWeaponTuning();
@@ -622,8 +638,8 @@ std::vector<DWORD> makeTemplate() {
     word(0);  // 部品の数
     word(0);
     word(0);
-    word(300);  // ダイアログ単位
-    word(280);  // 高さ（武装タブの 12 行が入る大きさ）
+    word(380);  // ダイアログ単位（幅。タブ 7 つが全部見える広さ）
+    word(300);  // 高さ（武装タブの 13 行が入る大きさ）
     word(0);  // メニューなし
     word(0);  // 既定のダイアログクラス
     str(L"設定");
@@ -643,7 +659,8 @@ bool showSettingsDialog(HWND owner, Settings& settings, int initialTab) {
     st.target = &settings;
     st.work = settings;
 #ifdef TDOS_DEV_FEATURES
-    st.savedFilter = settings.filter;
+    st.savedFilter[0] = settings.titleFilter;
+    st.savedFilter[1] = settings.battleFilter;
     st.savedTune = settings.tune;
 #endif
     std::vector<DWORD> tmpl = makeTemplate();

@@ -369,7 +369,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive || f.team != kHumanTeam) continue;
         Vec2 s = worldToScreen(app.cam, f.pos);
-        int r = roundi(searchRadiusFor(f.speedLevel) * app.cam.zoom);
+        int r = roundi(app.battle.searchRadiusOf(f.id) * app.cam.zoom);
         HRGN e = CreateEllipticRgn(roundi(s.x) - r, roundi(s.y) - r, roundi(s.x) + r + 1, roundi(s.y) + r + 1);
         CombineRgn(sight, sight, e, RGN_OR);
         DeleteObject(e);
@@ -379,7 +379,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         for (const Fleet& f : app.battle.fleets()) {
             if (!f.alive || f.team == kHumanTeam) continue;
             Vec2 s = worldToScreen(app.cam, f.pos);
-            int r = roundi(searchRadiusFor(f.speedLevel) * app.cam.zoom);
+            int r = roundi(app.battle.searchRadiusOf(f.id) * app.cam.zoom);
             HRGN e = CreateEllipticRgn(roundi(s.x) - r, roundi(s.y) - r, roundi(s.x) + r + 1, roundi(s.y) + r + 1);
             CombineRgn(sight, sight, e, RGN_OR);
             DeleteObject(e);
@@ -437,7 +437,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         for (const Fleet& f : app.battle.fleets()) {
             if (!f.alive || f.team == kHumanTeam) continue;
             Vec2 s = worldToScreen(app.cam, f.pos);
-            circle(dc, roundi(s.x), roundi(s.y), roundi(searchRadiusFor(f.speedLevel) * app.cam.zoom));
+            circle(dc, roundi(s.x), roundi(s.y), roundi(app.battle.searchRadiusOf(f.id) * app.cam.zoom));
         }
         SelectObject(dc, oldSightBrush);
         SelectObject(dc, oldSightPen);

@@ -70,6 +70,16 @@ double searchRadiusFor(int speedLevel) {
     return kSearchRadius * (1.0 + kSearchSlowBonusPerLevel * (4 - level));
 }
 
+double Battle::searchRadiusOf(int fleetId) const {
+    if (fleetId < 0 || fleetId >= static_cast<int>(fleets_.size())) return 0.0;
+    const Fleet& f = fleets_[static_cast<size_t>(fleetId)];
+    if (f.index >= 2) return config_.tune.squadSearchRadius;
+    const int level = std::max(0, std::min(4, f.speedLevel));
+    const double lo = config_.tune.fleetSearchMin;
+    const double hi = config_.tune.fleetSearchMax;
+    return lo + (hi - lo) * (4 - level) / 4.0;
+}
+
 Battle::Battle(const BattleConfig& config) : config_(config) {
     config_.playersPerTeam = std::max(1, std::min(5, config_.playersPerTeam));
     const int n = config_.playersPerTeam;
@@ -188,7 +198,7 @@ void Battle::moveFleets() {
         if (!f.alive || !f.hasDest) continue;
         applySquadSpeed(f);
         const Vec2 before = f.pos;
-        double step = fleetSpeed(f.speedLevel, config_.allocation[f.team].speed) / kTicksPerSec * config_.tune.speedPercent / 100.0;
+        double step = fleetSpeed(f.speedLevel, config_.allocation[f.team].speed) / kTicksPerSec;
         double d = distance(f.pos, f.dest);
         if (d <= step) {
             f.pos = f.dest;
@@ -392,12 +402,12 @@ bool Battle::isVisible(int viewerTeam, int fleetId) const {
     if (target.team == viewerTeam) return true;
     if (config_.enemyCheat && viewerTeam == 1 && target.team == 0) return true;
     for (const Fleet& f : fleets_) {
-        if (f.alive && f.team == viewerTeam && distance(f.pos, target.pos) <= searchRadiusFor(f.speedLevel) * config_.tune.searchPercent / 100.0) return true;
+        if (f.alive && f.team == viewerTeam && distance(f.pos, target.pos) <= searchRadiusOf(f.id)) return true;
     }
     if (scanCheat_ && viewerTeam == 0 && target.team == 1) {
         // scan: 敵の視界内にいる敵（自分自身を含む）も見える
         for (const Fleet& f : fleets_) {
-            if (f.alive && f.team == 1 && distance(f.pos, target.pos) <= searchRadiusFor(f.speedLevel) * config_.tune.searchPercent / 100.0) return true;
+            if (f.alive && f.team == 1 && distance(f.pos, target.pos) <= searchRadiusOf(f.id)) return true;
         }
     }
     return false;

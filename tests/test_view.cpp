@@ -1284,8 +1284,8 @@ TEST(orderCannon_out_of_range_flagship_fails_and_never_falls_back_to_squadron) {
     CHECK(b.warpFleet(2, Vec2{2500.0, 1500.0}));
     CHECK(b.warpFleet(0, Vec2{2500.0, 2900.0}));
     CHECK(b.warpFleet(1, Vec2{2500.0, 900.0}));  // 旗艦 id 1 は距離 2000（射程外）
-    CHECK(b.warpFleet(3, Vec2{2500.0, 1300.0}));
-    CHECK_EQ(F(b, 3).speedLevel, 0);  // 分隊は速度 0 で出る。速度 0 は索敵半径が広い（420）ので、旗艦（距離 400）が見える
+    CHECK(b.warpFleet(3, Vec2{2500.0, 1150.0}));
+    CHECK_EQ(F(b, 3).speedLevel, 0);  // 分隊は速度 0 で出る。分隊の視界は 300 固定なので、旗艦（距離 250）が見える
     CHECK(b.isVisible(0, 1));
     CHECK(!b.fireCannon(0, 1));
     CHECK(!orderCannon(b, 0, simtest::L(1)));
