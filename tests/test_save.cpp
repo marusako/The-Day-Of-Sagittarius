@@ -212,7 +212,7 @@ Battle makeFinished() {
 // レーザーの線がつながっていて、ミサイルとレーザーのクールダウンが残っている状態。
 Battle makeWithBeam() {
     BattleConfig c = fastConfig();
-    c.allocation[0] = StatusAllocation{66, 0, 34};  // 段階 45: 攻撃 0 ではレーザーが当たらない。端数が出る配分（毎秒 226）
+    c.allocation[0] = StatusAllocation{66, 0, 34};  // 段階 45: 攻撃 0 ではレーザーが当たらない。端数が出る配分（毎秒 113）
     c.missileIntervalTicks = 45;
     Battle b(c);
     CHECK_EQ(squadInPlaceOf(b, 1, 150.0), 2);  // 敵分隊 (1000,400)、敵旗艦はその 150 横

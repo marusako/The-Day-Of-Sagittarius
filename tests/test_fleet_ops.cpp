@@ -282,7 +282,7 @@ TEST(missile_hit_reduces_target_ships_by_missileDamage) {
     CHECK(moveTo(b, 0, Vec2{2500.0, 1200.0}));
     CHECK(b.fireMissile(0, sq));
     runSeconds(b, 3);
-    CHECK_EQ(F(b, sq).ships, 15000 - missileHp(60, 100));  // レーザー毎秒 400 × 2.0 = 800
+    CHECK_EQ(F(b, sq).ships, 15000 - missileHp(60, 100));  // レーザー毎秒 200 × 2.0 = 400
     CHECK(F(b, sq).alive);
     CHECK_EQ(F(b, 1).ships, 15000);
     CHECK_EQ(aliveMissiles(b), 0);
@@ -297,7 +297,7 @@ TEST(missile_damage_uses_shooters_attack_and_targets_defense) {
     CHECK(b.warpFleet(sq, Vec2{2500.0, 1200.0}));
     CHECK(b.fireMissile(1, sq));  // 敵が撃つ: 攻撃 40 対 味方の防御 10
     runSeconds(b, 3);
-    CHECK_EQ(F(b, sq).ships, 15000 - missileHp(40, 10));  // レーザー毎秒 40×2000×50/(100×60) = 666 × 2.0 = 1332
+    CHECK_EQ(F(b, sq).ships, 15000 - missileHp(40, 10));  // レーザー毎秒 40×1000×50/(100×60) = 333 × 2.0 = 666
     CHECK_EQ(F(b, 1).ships, 15000);
 }
 

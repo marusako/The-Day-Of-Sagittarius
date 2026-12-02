@@ -85,7 +85,7 @@ inline int aliveFleets(const Battle& b, int team, int player) {
 }
 
 // 段階 45: レーザーは「攻撃の配分値に対する割合」。テストは実装の式を写さず、プランの式から自前で計算する。
-//   laserPerSecond = 攻撃 × percent × 50 / (100 × (50+防御))（整数、切り捨て）。既定の percent は kDefaultLaserPercent（2000）。
+//   laserPerSecond = 攻撃 × percent × 50 / (100 × (50+防御))（整数、切り捨て）。既定の percent は kDefaultLaserPercent（1000）。
 //   毎 tick: acc += それ、与える HP = acc / kTicksPerSec、acc %= kTicksPerSec。
 inline int beamDps(int attack, int defense, int percent = kDefaultLaserPercent) { return attack * percent * 50 / (100 * (50 + defense)); }
 

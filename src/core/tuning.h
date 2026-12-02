@@ -26,7 +26,7 @@ constexpr double kZoomMin = 0.1;
 constexpr double kZoomMax = 1.0;
 constexpr double kZoomStep = 0.1;
 constexpr double kLaserRange = 900.0;  // レーザーの射程（半径。直径 9 マス）。旗艦だけを撃つ
-constexpr int kDefaultLaserPercent = 2000;  // レーザー火力の割合（%）。毎秒の火力 = 攻撃の配分値 × これ / 100（防御で減る）。ミサイル 1 発の HP はその毎秒火力 × 倍率
+constexpr int kDefaultLaserPercent = 1000;  // レーザー火力の割合（%）。毎秒の火力 = 攻撃の配分値 × これ / 100（防御で減る）。ミサイル 1 発の HP はその毎秒火力 × 倍率
 constexpr int kDefaultMissileDamageRatio = 20;  // ミサイル火力の倍率（10 分の 1 単位。20 = 2.0 倍）
 constexpr int kDefaultMissileIntervalTicks = 60;
 constexpr int kAiIntervalTicks = 10;

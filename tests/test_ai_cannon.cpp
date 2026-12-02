@@ -41,14 +41,14 @@ TEST(ai_cannon_repeated_calls_do_not_change_damage_and_do_not_depend_on_cooldown
     runAi(b, 1, 1);
     runAi(b, 1, 1);
     CHECK_EQ(F(b, 0).ships, 15000);  // 同じ tick に何度呼んでもダメージは入らない
-    // CPU が 10 tick ごとに判断しても、毎秒の火力（敵の攻撃 100・味方の防御 0 で 2000）のまま
+    // CPU が 10 tick ごとに判断しても、毎秒の火力（敵の攻撃 100・味方の防御 0 で 1000）のまま
     for (int i = 0; i < 30; ++i) {
         if (i % 10 == 0) runAi(b, 1, 1);
         b.tick();
     }
     CHECK_EQ(F(b, 1).beamTarget, 0);
     CHECK_EQ(15000 - F(b, 0).ships, beamLoss(100, 0, 30));
-    CHECK_EQ(15000 - F(b, 0).ships, 2000);
+    CHECK_EQ(15000 - F(b, 0).ships, 1000);
 }
 
 TEST(ai_cannon_does_not_fire_when_enemy_not_visible_or_out_of_range) {
@@ -131,10 +131,10 @@ TEST(ai_beam_keeps_reducing_the_enemy_without_further_calls_and_can_decide_the_b
     runAi(b, 1, 1);
     CHECK_EQ(F(b, 1).beamTarget, 0);
     CHECK_EQ(F(b, 0).ships, 15000);  // つないだ tick には減らない
-    // runAi を呼ばなくても、線がつながっている間は毎秒 2000（敵の攻撃 100・味方の防御 0）ずつ減る
+    // runAi を呼ばなくても、線がつながっている間は毎秒 1000（敵の攻撃 100・味方の防御 0）ずつ減る
     for (int i = 0; i < 60; ++i) b.tick();
-    CHECK_EQ(F(b, 0).ships, 15000 - 2 * 2000);
-    // 以後 CPU が 10 tick ごとに判断しても、線で敵を倒し切れる（15000 / 2000 = 7.5 秒）
+    CHECK_EQ(F(b, 0).ships, 15000 - 2 * 1000);
+    // 以後 CPU が 10 tick ごとに判断しても、線で敵を倒し切れる（15000 / 1000 = 15 秒）
     for (int i = 0; i < 90 * kTicksPerSec && F(b, 0).alive; ++i) {
         if (i % 10 == 0) runAi(b, 1, 1);
         b.tick();

@@ -160,7 +160,7 @@ TEST(tier_beam_works_inside_the_bigger_1v1_map_below_old_height) {
     CHECK(b.fireCannon(0, 1));
     CHECK_EQ(F(b, 0).beamTarget, 1);
     for (int i = 0; i < 30; ++i) b.tick();
-    CHECK_EQ(F(b, 1).ships, 15000 - 2000);  // 毎秒 100 × 2000 × 50 / (100 × 50)
+    CHECK_EQ(F(b, 1).ships, 15000 - 1000);  // 毎秒 100 × 1000 × 50 / (100 × 50)
 }
 
 TEST(tier_beam_works_at_the_right_edge_of_5v5_map) {
@@ -170,7 +170,7 @@ TEST(tier_beam_works_at_the_right_edge_of_5v5_map) {
     CHECK(b.warpFleet(5, Vec2{12000.0, 9000.0}));
     CHECK(b.fireCannon(0, 5));
     for (int i = 0; i < 30; ++i) b.tick();
-    CHECK_EQ(F(b, 5).ships, 15000 - 2000);
+    CHECK_EQ(F(b, 5).ships, 15000 - 1000);
 }
 
 // ---- 初期配置と CPU ----

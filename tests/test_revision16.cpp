@@ -12,7 +12,7 @@ using namespace tdos;
 using namespace simtest;
 
 namespace {
-// 味方（攻撃 100）と敵（防御 0）。発射間隔なし。味方旗艦は 15000 隻、既定ではレーザーが毎秒 2000（攻撃 100・防御 0・割合 2000%）減らす。
+// 味方（攻撃 100）と敵（防御 0）。発射間隔なし。味方旗艦は 15000 隻、既定ではレーザーが毎秒 1000（攻撃 100・防御 0・割合 1000%）減らす。
 BattleConfig cfgWith(const WeaponTuning& t) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
     c.tune = t;
@@ -62,7 +62,7 @@ TEST(rev16_default_tune_matches_old_behaviour) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
     CHECK_EQ(c.tune.laserRange, 900);
     CHECK_EQ(c.tune.missileRange, 900);
-    CHECK_EQ(c.tune.laserPercent, 2000);
+    CHECK_EQ(c.tune.laserPercent, 1000);
     CHECK_EQ(c.tune.missileDamageRatio, 20);
     Battle b(c);
     CHECK_EQ(F(b, 0).missiles, 20);
@@ -71,7 +71,7 @@ TEST(rev16_default_tune_matches_old_behaviour) {
     CHECK(b.fireCannon(0, 1));
     CHECK_EQ(shipsLost(b, 1, before), 0);  // つないだ tick には減らない
     for (int i = 0; i < 30; ++i) b.tick();
-    CHECK_EQ(shipsLost(b, 1, before), 2000);
+    CHECK_EQ(shipsLost(b, 1, before), 1000);
 }
 
 // ---- 射程 ----
@@ -140,7 +140,7 @@ TEST(rev16_missile_max_travel_follows_missile_range_plus_10) {
 
 TEST(rev16_laser_percent_scales_damage_per_second) {
     // 攻撃 100・防御 0 なら、毎秒の火力 = 割合（%）そのまま。
-    for (int pct : {1800, 3600, 900, 100, 10, 10000}) {
+    for (int pct : {1000, 500, 250, 100, 10, 0}) {
         WeaponTuning t = defaultWeaponTuning();
         t.laserPercent = pct;
         Battle b = laserScene(cfgWith(t), 800.0);
@@ -154,8 +154,8 @@ TEST(rev16_laser_percent_scales_damage_per_second) {
 }
 
 TEST(rev16_laser_percent_with_default_allocation_34_33) {
-    // 既定の配分（攻撃 34・防御 33）では、割合 1800% で約 368 HP/秒、割合を倍にするとほぼ倍。
-    for (int pct : {1800, 900, 3600}) {
+    // 既定の配分（攻撃 34・防御 33）では、割合 1000% で 204 HP/秒、割合を半分にするとほぼ半分。
+    for (int pct : {1000, 500, 250, 0}) {
         WeaponTuning t = defaultWeaponTuning();
         t.laserPercent = pct;
         BattleConfig c = makeConfig(1, StatusAllocation{66, 0, 34}, StatusAllocation{67, 33, 0});
@@ -166,22 +166,22 @@ TEST(rev16_laser_percent_with_default_allocation_34_33) {
         for (int i = 0; i < 30; ++i) b.tick();
         CHECK_EQ(shipsLost(b, 1, before), beamLoss(34, 33, 30, pct));
     }
-    CHECK_EQ(beamLoss(34, 33, 30, 1800), 368);
+    CHECK_EQ(beamLoss(34, 33, 30, 1000), 204);
 }
 
 TEST(rev16_laser_damage_over_96_ticks) {
     WeaponTuning t = defaultWeaponTuning();
-    t.laserPercent = 1000;  // 毎秒 1000（攻撃 100・防御 0）
+    t.laserPercent = 600;  // 毎秒 600（攻撃 100・防御 0）
     Battle b = laserScene(cfgWith(t), 800.0);
     int before = F(b, 1).ships;
     CHECK(b.fireCannon(0, 1));
     for (int i = 0; i < 96; ++i) b.tick();
-    CHECK_EQ(shipsLost(b, 1, before), 3200);  // 1000 × 96 / 30
+    CHECK_EQ(shipsLost(b, 1, before), 1920);  // 600 × 96 / 30
 }
 
 TEST(rev16_missile_damage_is_laser_per_second_times_ratio) {
     struct Case { int pct, ratio; };
-    for (Case k : {Case{1800, 20}, Case{1800, 40}, Case{1800, 10}, Case{3600, 20}, Case{1100, 15}}) {
+    for (Case k : {Case{1000, 20}, Case{1000, 40}, Case{1000, 10}, Case{500, 20}, Case{600, 15}}) {
         WeaponTuning t = defaultWeaponTuning();
         t.laserPercent = k.pct;
         t.missileDamageRatio = k.ratio;

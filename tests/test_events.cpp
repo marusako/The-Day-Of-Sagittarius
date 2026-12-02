@@ -181,7 +181,7 @@ TEST(events_cut_beam_adds_nothing) {
 }
 
 TEST(events_beam_destroyed_follows_hit) {
-    // 段階 41: レーザーは旗艦だけ。敵旗艦を 100 隻にする（毎秒 2000 = 1 tick 66 で 2 tick 目に沈む）。
+    // 段階 41: レーザーは旗艦だけ。敵旗艦を 100 隻にする（毎秒 1000 = 1 tick 33〜34 で 3 tick 目に沈む（33+33+34=100））。
     Battle b = withShips(duel(), 1, 100);
     b.takeEvents();
     CHECK(b.fireCannon(0, 1));

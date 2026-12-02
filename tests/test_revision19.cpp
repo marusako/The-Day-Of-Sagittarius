@@ -53,24 +53,24 @@ int missileLoss(int atk, int def, int pct, int ratio) {
 // ---- 既定値 ----
 
 TEST(rev19_default_laser_percent_and_range) {
-    CHECK_EQ(kDefaultLaserPercent, 2000);
+    CHECK_EQ(kDefaultLaserPercent, 1000);
     WeaponTuning t = defaultWeaponTuning();
-    CHECK_EQ(t.laserPercent, 2000);
+    CHECK_EQ(t.laserPercent, 1000);
     BattleConfig c;
-    CHECK_EQ(c.tune.laserPercent, 2000);
+    CHECK_EQ(c.tune.laserPercent, 1000);
 }
 
 // ---- レーザー ----
 
-TEST(rev19_laser_default_allocation_loses_409_per_second) {
-    CHECK_EQ(laserLoss(34, 33, kDefaultLaserPercent, 30), 409);  // 34 × 2000 × 50 / (100 × 83)
-    CHECK_EQ(laserLoss(34, 33, kDefaultLaserPercent, 90), 3 * 409);
+TEST(rev19_laser_default_allocation_loses_204_per_second) {
+    CHECK_EQ(laserLoss(34, 33, kDefaultLaserPercent, 30), 204);  // 34 × 1000 × 50 / (100 × 83)
+    CHECK_EQ(laserLoss(34, 33, kDefaultLaserPercent, 90), 3 * 204);
 }
 
 TEST(rev19_laser_exact_values_by_allocation_and_percent) {
     struct Case { int atk, def, pct, expect; };  // expect は 30 tick（≒1 秒）の減少 = laserPerSecond（毎 tick の値が同じで、端数は繰り越し）
-    for (Case k : {Case{100, 0, 1800, 1800}, Case{50, 0, 1800, 900}, Case{100, 50, 1800, 900}, Case{100, 100, 1800, 600},
-                   Case{40, 30, 1800, 450}, Case{100, 0, 100, 100}, Case{100, 0, 10, 10}, Case{100, 0, 10000, 10000},
+    for (Case k : {Case{100, 0, 1000, 1000}, Case{50, 0, 1000, 500}, Case{100, 50, 1000, 500}, Case{100, 100, 1000, 333},
+                   Case{40, 30, 1000, 250}, Case{100, 0, 100, 100}, Case{100, 0, 10, 10}, Case{100, 0, 0, 0},
                    Case{60, 20, 500, 214}}) {
         CHECK_EQ(laserLoss(k.atk, k.def, k.pct, 30), k.expect);
         CHECK_EQ(beamDps(k.atk, k.def, k.pct), k.expect);
@@ -78,56 +78,63 @@ TEST(rev19_laser_exact_values_by_allocation_and_percent) {
 }
 
 TEST(rev19_laser_zero_attack_never_damages_even_at_max_percent) {
-    CHECK_EQ(laserLoss(0, 0, 10000, 90), 0);
-    CHECK_EQ(laserLoss(0, 100, 1800, 90), 0);
+    CHECK_EQ(laserLoss(0, 0, 1000, 90), 0);
+    CHECK_EQ(laserLoss(0, 100, 1000, 90), 0);
+}
+
+TEST(rev19_laser_percent_zero_never_damages) {
+    CHECK_EQ(laserLoss(100, 0, 0, 90), 0);
+    CHECK_EQ(laserLoss(34, 33, 0, 90), 0);
 }
 
 TEST(rev19_laser_scales_with_attack_and_percent_and_falls_with_defense) {
     int prev = -1;
     for (int atk : {10, 30, 50, 70, 100}) {
-        int v = laserLoss(atk, 33, 1800, 30);
+        int v = laserLoss(atk, 33, 1000, 30);
         CHECK(v > prev);
         prev = v;
     }
     prev = 1 << 30;
     for (int def : {0, 25, 50, 75, 100}) {
-        int v = laserLoss(50, def, 1800, 30);
+        int v = laserLoss(50, def, 1000, 30);
         CHECK(v < prev);
         prev = v;
     }
-    CHECK_EQ(laserLoss(100, 0, 3600, 30), 2 * laserLoss(100, 0, 1800, 30));
-    CHECK_EQ(laserLoss(100, 0, 900, 30), laserLoss(100, 0, 1800, 30) / 2);
+    CHECK_EQ(laserLoss(100, 0, 1000, 30), 2 * laserLoss(100, 0, 500, 30));
+    CHECK_EQ(laserLoss(100, 0, 250, 30), laserLoss(100, 0, 1000, 30) / 4);
 }
 
 TEST(rev19_laser_carry_adds_up_over_many_ticks) {
-    // 毎秒 409（攻撃 34・防御 33）。端数を繰り越すので、何 tick 目でも自前の累計と一致する。
+    // 毎秒 204（攻撃 34・防御 33）。端数を繰り越すので、何 tick 目でも自前の累計と一致する。
     for (int ticks : {1, 2, 3, 4, 7, 29, 30, 31, 59, 60, 61, 120}) CHECK_EQ(laserLoss(34, 33, kDefaultLaserPercent, ticks), beamLoss(34, 33, ticks));
 }
 
 // ---- ミサイル ----
 
-TEST(rev19_missile_default_is_818) {
-    CHECK_EQ(missileLoss(34, 33, kDefaultLaserPercent, 20), 818);  // 409 × 20 / 10
+TEST(rev19_missile_default_is_408) {
+    CHECK_EQ(missileLoss(34, 33, kDefaultLaserPercent, 20), 408);  // 204 × 20 / 10
 }
 
 TEST(rev19_missile_is_laser_per_second_times_ratio_without_double_multiplying_allocation) {
     struct Case { int atk, def, pct, ratio, expect; };
     // expect = laserPerSecond × ratio / 10。配分の係数 (50+攻撃)/(50+防御) を更に掛けない。
-    for (Case k : {Case{100, 0, 1800, 20, 3600}, Case{60, 100, 1800, 20, 720}, Case{40, 10, 1800, 20, 1200}, Case{100, 0, 1800, 10, 1800},
-                   Case{100, 0, 1800, 40, 7200}, Case{100, 0, 900, 20, 1800}, Case{34, 33, 3600, 20, 1474}}) {
+    for (Case k : {Case{100, 0, 1000, 20, 2000}, Case{60, 100, 1000, 20, 400}, Case{40, 10, 1000, 20, 666}, Case{100, 0, 1000, 10, 1000},
+                   Case{100, 0, 1000, 40, 4000}, Case{100, 0, 500, 20, 1000}, Case{34, 33, 500, 20, 204}}) {
         CHECK_EQ(missileLoss(k.atk, k.def, k.pct, k.ratio), k.expect);
         CHECK_EQ(missileHp(k.atk, k.def, k.pct, k.ratio), k.expect);
     }
 }
 
 TEST(rev19_missile_follows_laser_percent_proportionally) {
-    int base = missileLoss(100, 0, 1800, 20);
-    CHECK_EQ(missileLoss(100, 0, 3600, 20), 2 * base);
-    CHECK_EQ(missileLoss(100, 0, 900, 20), base / 2);
+    int base = missileLoss(100, 0, 1000, 20);
+    CHECK_EQ(base, 2000);
+    CHECK_EQ(missileLoss(100, 0, 500, 20), base / 2);
+    CHECK_EQ(missileLoss(100, 0, 250, 20), base / 4);
 }
 
 TEST(rev19_missile_is_at_least_one_even_when_laser_is_zero) {
-    CHECK_EQ(missileLoss(0, 0, 1800, 20), 1);     // 攻撃 0 → レーザー 0、ミサイルは最低 1
+    CHECK_EQ(missileLoss(0, 0, 1000, 20), 1);
+    CHECK_EQ(missileLoss(100, 0, 0, 20), 1);      // 割合 0 → レーザー 0、ミサイルは最低 1     // 攻撃 0 → レーザー 0、ミサイルは最低 1
     CHECK_EQ(missileLoss(1, 100, 10, 10), 1);     // laserPerSecond が切り捨てで 0 になる小ささ
     CHECK_EQ(missileHp(0, 0), 1);
 }
