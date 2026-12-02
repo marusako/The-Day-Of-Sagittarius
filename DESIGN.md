@@ -153,3 +153,9 @@ docs/plans/ 段階ごとのプラン
 - フィルター: `FilterSet`（enabled・master 0〜100 既定 100・8 項目 0〜100 既定 90）を `Settings::titleFilter` / `battleFilter` の 2 組に。実効の強さ = `effectiveFilterStrength(項目, master)`（項目×master/100）。保存は `filter.title.*` / `filter.battle.*`（format 5 のまま）。旧 `filter.*` は新形式の行が無い画面の初期値としてだけ読む。ハイライトはタイトルのみ有効。設定ダイアログの開発タブは「フィルター(タイトル)」「フィルター(戦闘)」「武装」に分かれ、ダイアログは幅 380・高さ 300。
 - 武装（`WeaponTuning` 13 項目）: 視界%・速度% を廃止し、`fleetSearchMin`（既定 300）・`fleetSearchMax`（400）・`squadSearchRadius`（300）を追加。視界は `Battle::searchRadiusOf(id)`: 旗艦は速度 0 で最大、速度 4 で最小の直線補間、分隊は速度に関係なく固定。最大 < 最小なら最大を最小へ引き上げる。分隊の速度は従来どおり固定（`setSpeed` は分隊に false）。
 - ミサイル間隔: 範囲 0〜100（10 分の 1 秒）、既定 0（間隔なし）。「その他」のスライダーは 0 で「なし」。保存済みの値（例: 20）はそのまま使われる。
+
+## 段階 44（修正 18）
+- 火力＝HP（隻数）。レーザーは「毎秒の火力」（`laserDamage`、既定 375、配分の係数 (50+攻撃)/(50+防御) を掛ける）。間隔と `Fleet::cannonCooldown` は廃止。毎 tick `beamCarry += 毎秒火力`、与える HP＝`beamCarry / kTicksPerSec`、残りを繰り越す（整数・決定的）。`fireCannon` は線をつなぐだけで、ダメージは次の tick から。クールダウンによる拒否は無い。
+- ミサイル 1 発の基本 HP＝`laserDamage × missileDamageRatio / 10`（既定 20＝2.0 倍で 750）。調整はレーザー毎秒火力の倍率で行う。`tune.missileDamageRatio`。旧 `tune.laserInterval` / `tune.missileDamage` は書かず読み捨て。
+- 射程の既定は半径 900（直径 9 マス）。`WeaponTuning` は半径 int のまま、ダイアログだけ「直径のマス数」（0.5 刻み、`radiusFromCells` / `cellsFromRadius`）。射程 300〜2500、艦隊円 50〜400、視界 100〜1000（半径）。武装タブは 12 行。
+- SAVE は format 8（`cannonCooldown` の列を `beamCarry` に置き換え。7 は拒否）。
