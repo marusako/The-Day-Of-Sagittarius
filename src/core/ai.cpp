@@ -25,7 +25,7 @@ void tryFireMissile(Battle& b, int id, int team) {
     for (const Fleet& e : b.fleets()) {
         if (!e.alive || e.team == team || e.index < 2 || !b.isVisible(team, e.id)) continue;
         double d = distance(me.pos, e.pos);
-        if (d > kMissileRange) continue;
+        if (d > b.tune().missileRange) continue;
         if (target == -1 || d < targetDist) {
             target = e.id;
             targetDist = d;
@@ -43,7 +43,7 @@ void tryFireCannon(Battle& b, int id, int team) {
     for (const Fleet& e : b.fleets()) {
         if (!e.alive || e.team == team || e.index != 1 || !b.isVisible(team, e.id)) continue;
         double d = distance(me.pos, e.pos);
-        if (d > kLaserRange) continue;
+        if (d > b.tune().laserRange) continue;
         if (target == -1 || d < targetDist) {
             target = e.id;
             targetDist = d;

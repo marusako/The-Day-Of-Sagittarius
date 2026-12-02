@@ -19,18 +19,24 @@ double fleetSpeed(int speedLevel, int speedStat) {
     return clampSpeed(speedLevel) * (10.0 + speedStat * 0.2);
 }
 
-int missileDamage(int attackStat, int defenseStat) {
-    return std::max(1, kMissileBaseDamage * (50 + attackStat) / (50 + defenseStat));
+int missileDamage(int attackStat, int defenseStat, int baseDamage) {
+    return std::max(1, baseDamage * (50 + attackStat) / (50 + defenseStat));
 }
 
-int laserDamage(int attackStat, int defenseStat) {
-    return std::max(1, kLaserBaseDamage * (50 + attackStat) / (50 + defenseStat));
+int missileDamage(int attackStat, int defenseStat) { return missileDamage(attackStat, defenseStat, kMissileBaseDamage); }
+
+int laserDamage(int attackStat, int defenseStat, int baseDamage) {
+    return std::max(1, baseDamage * (50 + attackStat) / (50 + defenseStat));
 }
 
-int initialMissiles(int ships) {
-    if (ships < kMissileMinShips) return 0;
-    return std::max(1, ships * kMissilesPerFullFleet / kFleetShips);
+int laserDamage(int attackStat, int defenseStat) { return laserDamage(attackStat, defenseStat, kLaserBaseDamage); }
+
+int initialMissiles(int ships, int missilesPerFullFleet) {
+    if (ships < kMissileMinShips || missilesPerFullFleet <= 0) return 0;
+    return std::max(1, ships * missilesPerFullFleet / kFleetShips);
 }
+
+int initialMissiles(int ships) { return initialMissiles(ships, kMissilesPerFullFleet); }
 
 namespace {
 // 決定論的な疑似乱数（保存する状態を持たない）。分隊の出現位置を艦隊円の中に散らす。
@@ -44,11 +50,11 @@ double hashUnit(unsigned a, unsigned b, unsigned c, unsigned salt) {
     return static_cast<double>(h % 1000003ULL) / 1000003.0;
 }
 
-Vec2 spawnInCircle(Vec2 center, int tick, int parentId, int squadIndex, int trial) {
+Vec2 spawnInCircle(Vec2 center, double radius, int tick, int parentId, int squadIndex, int trial) {
     const unsigned t = static_cast<unsigned>(trial);
     const double angle = hashUnit(static_cast<unsigned>(tick), static_cast<unsigned>(parentId),
                                   static_cast<unsigned>(squadIndex), 1 + 4 * t) * 2.0 * 3.14159265358979323846;
-    const double r = kFleetCircleRadius * std::sqrt(hashUnit(static_cast<unsigned>(tick), static_cast<unsigned>(parentId),
+    const double r = radius * std::sqrt(hashUnit(static_cast<unsigned>(tick), static_cast<unsigned>(parentId),
                                                              static_cast<unsigned>(squadIndex), 2 + 4 * t));
     return Vec2{center.x + r * std::cos(angle), center.y + r * std::sin(angle)};
 }
@@ -84,7 +90,7 @@ Battle::Battle(const BattleConfig& config) : config_(config) {
             f.dest = f.pos;
             f.hasDest = false;
             f.speedLevel = kMaxSpeed;
-            f.missiles = initialMissiles(kFleetShips) * (team == 1 && config_.enemyCheat ? 2 : 1);
+            f.missiles = initialMissiles(kFleetShips, config_.tune.missilesPerFullFleet) * (team == 1 && config_.enemyCheat ? 2 : 1);
             f.alive = true;
             fleets_.push_back(f);
         }
@@ -97,7 +103,7 @@ void Battle::setEnemyCheat(bool on) {
     config_.enemyCheat = on;
     if (on) return;
     for (Fleet& f : fleets_)
-        if (f.team == 1) f.missiles = std::min(f.missiles, kMissilesPerFullFleet);
+        if (f.team == 1) f.missiles = std::min(f.missiles, config_.tune.missilesPerFullFleet);
 }
 
 BattleSnapshot Battle::snapshot() const {
@@ -182,7 +188,7 @@ void Battle::moveFleets() {
         if (!f.alive || !f.hasDest) continue;
         applySquadSpeed(f);
         const Vec2 before = f.pos;
-        double step = fleetSpeed(f.speedLevel, config_.allocation[f.team].speed) / kTicksPerSec;
+        double step = fleetSpeed(f.speedLevel, config_.allocation[f.team].speed) / kTicksPerSec * config_.tune.speedPercent / 100.0;
         double d = distance(f.pos, f.dest);
         if (d <= step) {
             f.pos = f.dest;
@@ -203,7 +209,7 @@ void Battle::moveFleets() {
 // 自分の分隊以外の艦隊・分隊は、他人の艦隊円（生きている index 1 を中心）の内側に入れない。
 // 内側なら縁まで放射状に押し出す。主艦隊同士は半分ずつ押し合う。
 void Battle::separateFleets() {
-    const double R = kFleetCircleRadius;
+    const double R = config_.tune.fleetCircleRadius;
     for (int iter = 0; iter < 8; ++iter) {
         bool moved = false;
         for (size_t i = 0; i < fleets_.size(); ++i) {
@@ -256,7 +262,7 @@ void Battle::mergeGatherers() {
         const Fleet* main = nullptr;
         for (const Fleet& m : fleets_)
             if (m.alive && m.team == f.team && m.player == f.player && m.index == 1) main = &m;
-        if (main == nullptr || distance(f.pos, main->pos) > kFleetCircleRadius) continue;
+        if (main == nullptr || distance(f.pos, main->pos) > config_.tune.fleetCircleRadius) continue;
         // 分隊は艦隊円に入ると消える（隻数・ミサイルは主艦隊に足さない）
         f.alive = false;
         f.ships = 0;
@@ -278,7 +284,7 @@ std::vector<BattleEvent> Battle::takeEvents() {
 }
 
 void Battle::moveMissiles() {
-    const double step = kMissileSpeed / kTicksPerSec;
+    const double step = config_.tune.missileSpeed / static_cast<double>(kTicksPerSec);
     for (Missile& m : missiles_) {
         if (!m.alive) continue;
         if (!aliveId(m.targetFleetId) || inOwnFleetCircle(m.targetFleetId)) {  // 目標が死亡、または自分側の艦隊円に入った（迎撃）
@@ -288,10 +294,10 @@ void Battle::moveMissiles() {
         Fleet& t = fleets_[static_cast<size_t>(m.targetFleetId)];
         if (!m.lost && !isVisible(m.team, m.targetFleetId)) m.lost = true;
         double d = distance(m.pos, t.pos);
-        if (d <= kMissileHitRadius || d <= step) {
+        if (d <= config_.tune.missileHitRadius || d <= step) {
             m.pos = t.pos;
             m.alive = false;
-            t.ships -= missileDamage(config_.allocation[m.team].attack, config_.allocation[t.team].defense);
+            t.ships -= missileDamage(config_.allocation[m.team].attack, config_.allocation[t.team].defense, config_.tune.missileDamage);
             if (t.ships <= 0) {
                 t.ships = 0;
                 t.alive = false;
@@ -314,17 +320,17 @@ void Battle::moveMissiles() {
             m.pos.y += (t.pos.y - m.pos.y) / d * step;
         }
         m.travelled += step;
-        if (m.lost && m.travelled > kMissileMaxTravel) m.alive = false;  // 誘導が弱まったミサイルだけ、飛距離の上限で消える
+        if (m.lost && m.travelled > config_.tune.missileRange + 10.0) m.alive = false;  // 誘導が弱まったミサイルだけ、飛距離の上限で消える
     }
 }
 
 void Battle::hitByLaser(Fleet& shooter, Fleet& target) {
-    target.ships -= laserDamage(config_.allocation[shooter.team].attack, config_.allocation[target.team].defense);
+    target.ships -= laserDamage(config_.allocation[shooter.team].attack, config_.allocation[target.team].defense, config_.tune.laserDamage);
     if (target.ships <= 0) {
         target.ships = 0;
         target.alive = false;
     }
-    shooter.cannonCooldown = kCannonIntervalTicks;
+    shooter.cannonCooldown = config_.tune.laserInterval;
     recordHit(target);
 }
 
@@ -336,7 +342,7 @@ void Battle::processBeams() {
             continue;
         }
         Fleet& t = fleets_[static_cast<size_t>(f.beamTarget)];
-        if (t.team == f.team || !isVisible(f.team, t.id) || distance(f.pos, t.pos) > kLaserRange) {
+        if (t.team == f.team || !isVisible(f.team, t.id) || distance(f.pos, t.pos) > config_.tune.laserRange) {
             f.beamTarget = -1;
             continue;
         }
@@ -386,12 +392,12 @@ bool Battle::isVisible(int viewerTeam, int fleetId) const {
     if (target.team == viewerTeam) return true;
     if (config_.enemyCheat && viewerTeam == 1 && target.team == 0) return true;
     for (const Fleet& f : fleets_) {
-        if (f.alive && f.team == viewerTeam && distance(f.pos, target.pos) <= searchRadiusFor(f.speedLevel)) return true;
+        if (f.alive && f.team == viewerTeam && distance(f.pos, target.pos) <= searchRadiusFor(f.speedLevel) * config_.tune.searchPercent / 100.0) return true;
     }
     if (scanCheat_ && viewerTeam == 0 && target.team == 1) {
         // scan: 敵の視界内にいる敵（自分自身を含む）も見える
         for (const Fleet& f : fleets_) {
-            if (f.alive && f.team == 1 && distance(f.pos, target.pos) <= searchRadiusFor(f.speedLevel)) return true;
+            if (f.alive && f.team == 1 && distance(f.pos, target.pos) <= searchRadiusFor(f.speedLevel) * config_.tune.searchPercent / 100.0) return true;
         }
     }
     return false;
@@ -402,7 +408,7 @@ bool Battle::inOwnFleetCircle(int fleetId) const {
     const Fleet& f = fleets_[static_cast<size_t>(fleetId)];
     if (isFlagship(f.index)) return false;
     for (const Fleet& m : fleets_)
-        if (m.alive && m.team == f.team && isFlagship(m.index) && distance(f.pos, m.pos) <= kFleetCircleRadius) return true;
+        if (m.alive && m.team == f.team && isFlagship(m.index) && distance(f.pos, m.pos) <= config_.tune.fleetCircleRadius) return true;
     return false;
 }
 
@@ -414,7 +420,7 @@ int Battle::nearestVisibleEnemy(int fleetId) const {
     for (const Fleet& e : fleets_) {
         if (!e.alive || e.team == me.team) continue;
         double d = distance(me.pos, e.pos);
-        if (d > kMissileRange || !isVisible(me.team, e.id)) continue;
+        if (d > config_.tune.missileRange || !isVisible(me.team, e.id)) continue;
         if (best == -1 || d < bestDist) {
             best = e.id;
             bestDist = d;
@@ -428,7 +434,7 @@ bool Battle::fireMissile(int fleetId, int targetFleetId) {
     Fleet& me = fleets_[static_cast<size_t>(fleetId)];
     const Fleet& t = fleets_[static_cast<size_t>(targetFleetId)];
     if (me.index >= 2 || me.missiles <= 0 || me.missileCooldown > 0 || t.team == me.team || t.index < 2) return false;  // ミサイルは分隊だけ
-    if (!isVisible(me.team, targetFleetId) || distance(me.pos, t.pos) > kMissileRange) return false;
+    if (!isVisible(me.team, targetFleetId) || distance(me.pos, t.pos) > config_.tune.missileRange) return false;
     --me.missiles;
     me.missileCooldown = std::max(0, config_.missileIntervalTicks);
     Missile nm{me.team, me.pos, targetFleetId, true};
@@ -444,7 +450,7 @@ bool Battle::fireCannon(int fleetId, int targetFleetId) {
     const Fleet& t = fleets_[static_cast<size_t>(targetFleetId)];
     if (me.index >= 2 || t.team == me.team || !isFlagship(t.index) || me.cannonCooldown > 0) return false;  // レーザーは旗艦だけ
     const double d = distance(me.pos, t.pos);
-    if (!isVisible(me.team, targetFleetId) || d > kLaserRange) return false;
+    if (!isVisible(me.team, targetFleetId) || d > config_.tune.laserRange) return false;
     me.beamTarget = targetFleetId;
     events_.push_back(BattleEvent{BattleEventType::CannonFired, me.team, fleetId});
     hitByLaser(me, fleets_[static_cast<size_t>(targetFleetId)]);
@@ -506,11 +512,11 @@ bool Battle::splitSquadron(int fleetId, int count) {
         s.ordered = false;
         s.speedLevel = 0;
         for (int trial = 0; trial < 32; ++trial) {  // 他人の艦隊円の外の最初の点（なければ最後の候補）
-            s.pos = spawnInCircle(parent.pos, tickCount_, parent.id, s.index, trial);
+            s.pos = spawnInCircle(parent.pos, config_.tune.fleetCircleRadius, tickCount_, parent.id, s.index, trial);
             bool clear = true;
             for (const Fleet& o : fleets_) {
                 if (!o.alive || o.index != 1 || (o.team == parent.team && o.player == parent.player)) continue;
-                if (distance(o.pos, s.pos) < kFleetCircleRadius) { clear = false; break; }
+                if (distance(o.pos, s.pos) < config_.tune.fleetCircleRadius) { clear = false; break; }
             }
             if (clear) break;
         }

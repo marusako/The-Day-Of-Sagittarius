@@ -38,4 +38,22 @@ constexpr double kFleetRadius = 20.0;   // 艦隊の大きさ（重ならない�
 constexpr double kSquadRadius = 6.0;    // 分隊の大きさ
 constexpr double kFleetCircleRadius = 100.0;  // 艦隊円の半径。分隊はこの中に出現し、集合した分隊がここに入ると合体する
 
+// 実行中に変えられる武装・視界・速度の調整値（開発版の設定で調整）。既定値は上の定数と同じ。
+struct WeaponTuning {
+    int laserRange = static_cast<int>(kLaserRange);
+    int missileRange = static_cast<int>(kMissileRange);
+    int laserDamage = kLaserBaseDamage;
+    int missileDamage = kMissileBaseDamage;
+    int laserInterval = kCannonIntervalTicks;
+    int missileSpeed = static_cast<int>(kMissileSpeed);
+    int missileHitRadius = static_cast<int>(kMissileHitRadius);
+    int missilesPerFullFleet = kMissilesPerFullFleet;
+    int fleetCircleRadius = static_cast<int>(kFleetCircleRadius);
+    int searchPercent = 100;  // 視界の広さ（%）
+    int speedPercent = 100;   // 艦隊の移動速度（%）
+    int lockSquadMax = 1;     // ロックできる敵分隊の数（win 側で使う）
+};
+
+inline WeaponTuning defaultWeaponTuning() { return WeaponTuning{}; }
+
 }  // namespace tdos

@@ -75,7 +75,7 @@ struct App {
     Vec2 grabWorld = {0.0, 0.0};  // つかんだ点のワールド座標
     int wayDir = -1;             // WAY で動かし続けている向き（0 上 1 下 2 左 3 右、-1 は動かしていない）
     std::vector<int> wayFleets;  // WAY で動かしている艦隊・分隊の id（選択の切り替えで止める）
-    std::vector<int> lockIds;    // ロックオン中の敵艦隊・分隊の id（右クリックで追加・解除。空は未選択）
+    std::vector<int> lockIds;    // ロックオン中の敵艦隊・分隊の id（左クリックで追加・解除。旗艦と分隊が混ざる。空は未選択）
     std::vector<char> laserOn;    // 艦隊 id ごとのレーザー攻撃 ON（範囲外の id は OFF。戦闘開始・ロードで全 OFF）
     bool scan = false;           // チート scan: 敵と敵の視界円を常に表示
     bool warpPending = false;    // チート warp: 次のマップ上のクリックで選択中の艦隊を移す

@@ -280,7 +280,7 @@ void drawPadKey(HDC dc, const RECT& r, int dir, bool on) {
 }
 
 void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool grouped, bool enemy, bool human,
-               bool target, bool showRange, HFONT labelFont, HFONT normalFont) {
+               bool target, bool showRange, const WeaponTuning& tune, HFONT labelFont, HFONT normalFont) {
     Vec2 s = worldToScreen(cam, f.pos);
     int x = roundi(s.x);
     int y = roundi(s.y);
@@ -294,11 +294,11 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     if (!enemy && showRange) {
         // 射程円（ミサイルとレーザー。分隊は武装なし。色は索敵円と同じ 1 色）
         if (f.index < 2) {
-            circle(dc, x, y, roundi(kMissileRange * cam.zoom));
-            circle(dc, x, y, roundi(kLaserRange * cam.zoom));
+            circle(dc, x, y, roundi(tune.missileRange * cam.zoom));
+            circle(dc, x, y, roundi(tune.laserRange * cam.zoom));
         }
         // 艦隊円（主艦隊のみ。分隊が出現し、集合で合体する範囲）
-        if (f.index == 1) circle(dc, x, y, roundi(kFleetCircleRadius * cam.zoom));
+        if (f.index == 1) circle(dc, x, y, roundi(tune.fleetCircleRadius * cam.zoom));
     }
     // 移動先
     if (!enemy && (human || f.ordered) && f.hasDest) {  // 味方 CPU は人間が指示した間だけ移動先を出す
@@ -449,9 +449,9 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         if (!f.alive) continue;
         if (f.team == 0) {
             drawFleet(dc, app.cam, f, f.id == app.selected, inGroup(app, f.id), false, f.player == kHumanPlayer, false,
-                      f.id == rangeFleetId, app.smallFont, app.font);
+                      f.id == rangeFleetId, app.battle.tune(), app.smallFont, app.font);
         } else if (app.scan || app.battle.isVisible(0, f.id)) {
-            drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, app.smallFont, app.font);
+            drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, app.battle.tune(), app.smallFont, app.font);
         }
     }
     for (const Missile& ms : app.battle.missiles()) {

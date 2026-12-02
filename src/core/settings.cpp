@@ -75,6 +75,27 @@ int& filterItem(FilterSettings& f, int i) {
 }
 int filterItem(const FilterSettings& f, int i) { return filterItem(const_cast<FilterSettings&>(f), i); }
 
+struct TuneItem {
+    const char* name;
+    int WeaponTuning::*field;
+    int lo;
+    int hi;
+};
+const TuneItem kTuneItems[] = {
+    {"laserRange", &WeaponTuning::laserRange, 600, 5000},
+    {"missileRange", &WeaponTuning::missileRange, 600, 5000},
+    {"laserDamage", &WeaponTuning::laserDamage, 1, 5000},
+    {"missileDamage", &WeaponTuning::missileDamage, 1, 5000},
+    {"laserInterval", &WeaponTuning::laserInterval, 1, 200},
+    {"missileSpeed", &WeaponTuning::missileSpeed, 50, 1000},
+    {"missileHitRadius", &WeaponTuning::missileHitRadius, 1, 50},
+    {"missilesPerFullFleet", &WeaponTuning::missilesPerFullFleet, 0, 100},
+    {"fleetCircleRadius", &WeaponTuning::fleetCircleRadius, 50, 400},
+    {"searchPercent", &WeaponTuning::searchPercent, 50, 200},
+    {"speedPercent", &WeaponTuning::speedPercent, 50, 200},
+    {"lockSquadMax", &WeaponTuning::lockSquadMax, 0, 5},
+};
+
 bool keysUnique(const Settings& s) {
     for (int i = 0; i < kActionCount; ++i)
         for (int j = i + 1; j < kActionCount; ++j)
@@ -126,6 +147,7 @@ Settings defaultSettings() {
     s.fullscreen = false;
     s.missileInterval = kDefaultMissileInterval;
     s.filter = defaultFilterSettings();
+    s.tune = defaultWeaponTuning();
     return s;
 }
 
@@ -193,6 +215,8 @@ std::string serializeSettings(const Settings& s) {
     t += std::string("filter.battle=") + (f.battle ? "1" : "0") + "\n";
     for (int i = 0; i < kFilterItemCount; ++i)
         t += std::string("filter.") + kFilterItemNames[i] + "=" + std::to_string(clampInt(filterItem(f, i), 0, 100)) + "\n";
+    for (const TuneItem& it : kTuneItems)
+        t += std::string("tune.") + it.name + "=" + std::to_string(clampInt(s.tune.*it.field, it.lo, it.hi)) + "\n";
     return t;
 }
 
@@ -243,6 +267,10 @@ Settings parseSettings(const std::string& text) {
             std::string item = name.substr(7);
             for (int i = 0; i < kFilterItemCount; ++i)
                 if (item == kFilterItemNames[i] && parseInt(value, v)) filterItem(r.filter, i) = clampInt(v, 0, 100);
+        } else if (name.compare(0, 5, "tune.") == 0) {
+            std::string item = name.substr(5);
+            for (const TuneItem& it : kTuneItems)
+                if (item == it.name && parseInt(value, v)) r.tune.*it.field = clampInt(v, it.lo, it.hi);
         } else if (name == "fleetName") {
             r.fleetName = clampFleetName(value);
         }

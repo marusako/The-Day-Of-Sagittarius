@@ -26,7 +26,10 @@ constexpr int kIdFilterBattle = 441;
 constexpr int kIdFilterTrack0 = 450;  // 450..457 が ぼかし / 色ずれ / ブロック劣化 / ざらつき / 汚れ / 走査線 / 四隅 / ハイライト
 constexpr int kIdFilterReset = 460;
 constexpr int kFilterItems = 8;
-constexpr int kPageCount = 5;  // 5 つ目の「開発」は開発版のビルドだけ
+constexpr int kIdTuneTrack0 = 470;  // 470..481 が 武装の調整 12 項目
+constexpr int kIdTuneReset = 490;
+constexpr int kTuneItems = 12;
+constexpr int kPageCount = 6;  // 5・6 つ目の「開発」「武装」は開発版のビルドだけ
 #else
 constexpr int kPageCount = 4;
 #endif
@@ -52,6 +55,9 @@ struct DlgState {
     HWND filterBattle = nullptr;
     HWND filterTrack[kFilterItems] = {};
     HWND filterValue[kFilterItems] = {};
+    WeaponTuning savedTune;  // 最後に保存した（開いたときの）調整値。キャンセルでロック上限だけ戻す
+    HWND tuneTrack[kTuneItems] = {};
+    HWND tuneValue[kTuneItems] = {};
 #endif
 };
 
@@ -269,6 +275,38 @@ int& filterRef(FilterSettings& f, int i) {
     }
 }
 
+// 武装の調整項目。範囲は core/settings.cpp の kTuneItems と同じにする。
+struct TuneRow {
+    const wchar_t* label;
+    int WeaponTuning::*field;
+    int lo;
+    int hi;
+    int page;  // スライダーのページ送りの幅
+};
+const TuneRow kTuneRows[kTuneItems] = {
+    {L"レーザー射程", &WeaponTuning::laserRange, 600, 5000, 200},
+    {L"ミサイル射程", &WeaponTuning::missileRange, 600, 5000, 200},
+    {L"レーザー火力", &WeaponTuning::laserDamage, 1, 5000, 100},
+    {L"ミサイル火力", &WeaponTuning::missileDamage, 1, 5000, 100},
+    {L"レーザー間隔(tick)", &WeaponTuning::laserInterval, 1, 200, 10},
+    {L"ミサイル速度", &WeaponTuning::missileSpeed, 50, 1000, 50},
+    {L"ミサイル当たり判定", &WeaponTuning::missileHitRadius, 1, 50, 5},
+    {L"満艦隊のミサイル数", &WeaponTuning::missilesPerFullFleet, 0, 100, 10},
+    {L"艦隊円の半径（迎撃）", &WeaponTuning::fleetCircleRadius, 50, 400, 25},
+    {L"視界の広さ(%)", &WeaponTuning::searchPercent, 50, 200, 10},
+    {L"艦隊の速度(%)", &WeaponTuning::speedPercent, 50, 200, 10},
+    {L"ロックできる敵分隊の数", &WeaponTuning::lockSquadMax, 0, 5, 1},
+};
+
+void refreshTune(DlgState& st) {
+    for (int i = 0; i < kTuneItems; ++i) {
+        const int v = st.work.tune.*kTuneRows[i].field;
+        if (static_cast<int>(SendMessageW(st.tuneTrack[i], TBM_GETPOS, 0, 0)) != v)
+            SendMessageW(st.tuneTrack[i], TBM_SETPOS, TRUE, v);
+        SetWindowTextW(st.tuneValue[i], std::to_wstring(v).c_str());
+    }
+}
+
 void refreshFilter(DlgState& st) {
     SendMessageW(st.filterTitle, BM_SETCHECK, st.work.filter.title ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(st.filterBattle, BM_SETCHECK, st.work.filter.battle ? BST_CHECKED : BST_UNCHECKED, 0);
@@ -301,6 +339,7 @@ void applySettings(HWND dlg, DlgState& st) {
     *st.target = st.work;
 #ifdef TDOS_DEV_FEATURES
     st.savedFilter = st.work.filter;
+    st.savedTune = st.work.tune;
 #endif
     if (!saveSettings(*st.target)) {
         MessageBoxW(dlg, L"設定ファイルを保存できませんでした。", L"設定", MB_OK | MB_ICONWARNING);
@@ -326,7 +365,7 @@ void buildDialog(HWND dlg, DlgState& st) {
     const wchar_t* tabNames[kPageCount] = {L"キー配置", L"音量", L"その他", L"クレジット"
 #ifdef TDOS_DEV_FEATURES
                                            ,
-                                           L"開発"
+                                           L"開発", L"武装"
 #endif
     };
     for (int i = 0; i < kPageCount; ++i) {
@@ -347,11 +386,11 @@ void buildDialog(HWND dlg, DlgState& st) {
        py + 8, pw - 16, 34, 0);
     st.list = mk(dlg, st, 0, L"LISTBOX", L"",
                  WS_BORDER | WS_VSCROLL | LBS_NOTIFY | LBS_USETABSTOPS | LBS_NOINTEGRALHEIGHT | WS_TABSTOP,
-                 px + 8, py + 46, pw - 16, ph - 46 - 44 - 22, kIdList);
+                 px + 8, py + 46, pw - 16, ph - 46 - 44 - 38, kIdList);
     int tabStop = 110;  // ダイアログ単位
     SendMessageW(st.list, LB_SETTABSTOPS, 1, reinterpret_cast<LPARAM>(&tabStop));
-    st.mouseNote = mk(dlg, st, 0, L"STATIC", L"マウス: 左クリック=移動・選択 / 右クリック=ロックオン・解除（変更不可）", SS_LEFT,
-                      px + 8, py + ph - 40 - 18, pw - 16, 18, 0);
+    st.mouseNote = mk(dlg, st, 0, L"STATIC", L"マウス: 左クリック=ロックオン／解除（艦隊 1＋分隊は上限まで同時）・移動・選択（変更不可）", SS_LEFT,
+                      px + 8, py + ph - 40 - 34, pw - 16, 34, 0);
     mk(dlg, st, 0, L"BUTTON", L"変更", BS_PUSHBUTTON | WS_TABSTOP, px + 8, py + ph - 36, 100, 26, kIdChange);
     mk(dlg, st, 0, L"BUTTON", L"初期設定に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 118, py + ph - 36, 140, 26,
        kIdReset);
@@ -384,7 +423,7 @@ void buildDialog(HWND dlg, DlgState& st) {
     mk(dlg, st, 2, L"STATIC",
        L"ゲームの説明\n"
        L"艦隊を動かして敵の艦隊を全滅させれば勝ちです。艦隊を左クリックで選び、空いている場所を左クリックして目的地を指定します。"
-       L"速度は 0〜4 の 5 段階です。敵の艦隊・分隊を右クリックするとロックオンし、もう一度右クリックすると解除します（複数可）。ミサイルは分隊だけを撃ち、キーかボタンを押すたびに 1 発ずつ飛びます。敵の分隊が自分の艦隊円の中に入ると、狙っているミサイルは迎撃されて消えます。レーザーは艦隊だけを撃ち、キーかボタンで ON にすると射程内の敵艦隊を自動で撃ちます（初期は OFF）。射程はどちらも 9 マスです。R で分隊を 1 個切り離し、F で 1 個発艦して操作を移せます。",
+       L"速度は 0〜4 の 5 段階です。敵の艦隊・分隊を左クリックするとロックオンし、もう一度左クリックすると解除します（艦隊 1＋分隊は上限まで同時）。ミサイルは分隊だけを撃ち、キーかボタンを押すたびに 1 発ずつ飛びます。敵の分隊が自分の艦隊円の中に入ると、狙っているミサイルは迎撃されて消えます。レーザーは艦隊だけを撃ち、キーかボタンで ON にすると射程内の敵艦隊を自動で撃ちます（初期は OFF）。射程はどちらも 9 マスです。R で分隊を 1 個切り離し、F で 1 個発艦して操作を移せます。",
        SS_LEFT, px + 10, py + 100, pw - 20, ph - 180, 0);
     mk(dlg, st, 2, L"STATIC", (L"バージョンアップデート  現在の版数: " + widen(kVersionString)).c_str(), SS_LEFT,
        px + 10, py + ph - 66, pw - 20, 20, 0);
@@ -418,6 +457,21 @@ void buildDialog(HWND dlg, DlgState& st) {
     }
     mk(dlg, st, 4, L"BUTTON", L"初期値に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + ph - 34, 120, 26,
        kIdFilterReset);
+
+    // ページ 5: 武装（戦闘への反映は次の戦闘から。ロックできる分隊の数だけ、すぐ反映）
+    for (int i = 0; i < kTuneItems; ++i) {
+        const int y = py + 4 + i * 22;
+        mk(dlg, st, 5, L"STATIC", kTuneRows[i].label, SS_LEFT, px + 10, y + 3, 190, 18, 0);
+        st.tuneTrack[i] = mk(dlg, st, 5, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, px + 205, y,
+                             pw - 205 - 56, 20, kIdTuneTrack0 + i);
+        SendMessageW(st.tuneTrack[i], TBM_SETRANGE, TRUE, MAKELONG(kTuneRows[i].lo, kTuneRows[i].hi));
+        SendMessageW(st.tuneTrack[i], TBM_SETPAGESIZE, 0, kTuneRows[i].page);
+        st.tuneValue[i] = mk(dlg, st, 5, L"STATIC", L"", SS_LEFT, px + pw - 48, y + 3, 44, 18, 0);
+    }
+    mk(dlg, st, 5, L"BUTTON", L"初期値に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + ph - 34, 120, 26,
+       kIdTuneReset);
+    mk(dlg, st, 5, L"STATIC", L"戦闘への反映は次の戦闘から（ロックの数だけすぐ反映）", SS_LEFT, px + 140, py + ph - 30,
+       pw - 150, 20, 0);
 #endif
 
     // 下のボタン
@@ -433,6 +487,7 @@ void buildDialog(HWND dlg, DlgState& st) {
     refreshInterval(st);
 #ifdef TDOS_DEV_FEATURES
     refreshFilter(st);
+    refreshTune(st);
 #endif
     const int tab = std::max(0, std::min(kPageCount - 1, st.initialTab));
     TabCtrl_SetCurSel(st.tab, tab);
@@ -478,6 +533,14 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                     pushFilter(dlg, *st);
                 }
             }
+            for (int i = 0; i < kTuneItems; ++i) {
+                if (src == st->tuneTrack[i]) {
+                    int pos = static_cast<int>(SendMessageW(src, TBM_GETPOS, 0, 0));
+                    st->work.tune.*kTuneRows[i].field = std::max(kTuneRows[i].lo, std::min(kTuneRows[i].hi, pos));
+                    refreshTune(*st);
+                    st->target->tune.lockSquadMax = st->work.tune.lockSquadMax;  // ロックの数だけすぐ反映
+                }
+            }
 #endif
             for (int i = 0; i < 3; ++i) {
                 if (src == st->trackbar[i]) {
@@ -501,6 +564,7 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                     st->target->filter = st->savedFilter;  // 試しに反映していた分を戻す
                     redrawOwner(dlg);
                 }
+                st->target->tune.lockSquadMax = st->savedTune.lockSquadMax;  // すぐ反映していたロックの数を戻す
 #endif
                 EndDialog(dlg, IDCANCEL);
             } else if (id == kIdApply) {
@@ -514,6 +578,10 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                 st->work.filter = defaultFilterSettings();
                 refreshFilter(*st);
                 pushFilter(dlg, *st);
+            } else if (id == kIdTuneReset) {
+                st->work.tune = defaultWeaponTuning();
+                refreshTune(*st);
+                st->target->tune.lockSquadMax = st->work.tune.lockSquadMax;
 #endif
             } else if (id == kIdUpdate) {
                 HWND mainWnd = GetWindow(dlg, GW_OWNER);
@@ -576,6 +644,7 @@ bool showSettingsDialog(HWND owner, Settings& settings, int initialTab) {
     st.work = settings;
 #ifdef TDOS_DEV_FEATURES
     st.savedFilter = settings.filter;
+    st.savedTune = settings.tune;
 #endif
     std::vector<DWORD> tmpl = makeTemplate();
     INT_PTR r = DialogBoxIndirectParamW(GetModuleHandleW(nullptr), reinterpret_cast<const DLGTEMPLATE*>(tmpl.data()),

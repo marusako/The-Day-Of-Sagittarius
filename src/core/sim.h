@@ -38,7 +38,7 @@ struct Missile {
     bool alive;
     double heading = 0.0;    // 進行方向（ラジアン）。lost の間の旋回に使う
     bool lost = false;       // 目標が撃った側の視界の外に一度でも出たら true（以後、旋回に上限がつく）
-    double travelled = 0.0;  // 飛んだ距離。kMissileMaxTravel を超えたら消える
+    double travelled = 0.0;  // 飛んだ距離。射程+10 を超えたら消える
 };
 
 enum class BattleEventType { MissileFired, CannonFired, Hit, Destroyed };
@@ -55,6 +55,7 @@ struct BattleConfig {
     StatusAllocation allocation[2] = {{34, 33, 33}, {34, 33, 33}};
     bool enemyCheat = false;  // 長門モードの「敵のズル」
     int missileIntervalTicks = kDefaultMissileIntervalTicks;  // 0 以下は間隔なし
+    WeaponTuning tune;  // 武装・視界・速度の調整値（既定値なら従来と同じ挙動）
 };
 
 // 1 秒あたりの移動距離。
@@ -63,7 +64,12 @@ double fleetSpeed(int speedLevel, int speedStat);
 int missileDamage(int attackStat, int defenseStat);
 // レーザー 1 回で減る隻数（常に 1 以上）。
 int laserDamage(int attackStat, int defenseStat);
+// 基本値を指定する版（調整値用）。
+int missileDamage(int attackStat, int defenseStat, int baseDamage);
+int laserDamage(int attackStat, int defenseStat, int baseDamage);
 int initialMissiles(int ships);
+// 満艦隊の所持数を指定する版（0 以下なら 0）。
+int initialMissiles(int ships, int missilesPerFullFleet);
 // 速度レベル（0..4 に丸める）ごとの索敵半径。遅いほど広い。
 double searchRadiusFor(int speedLevel);
 
@@ -85,6 +91,7 @@ public:
     // 前回の takeEvents 以降のイベントを発生順に返し、中身を空にする。
     std::vector<BattleEvent> takeEvents();
 
+    const WeaponTuning& tune() const { return config_.tune; }
     const std::vector<Fleet>& fleets() const { return fleets_; }
     const std::vector<Missile>& missiles() const { return missiles_; }
     int tickCount() const { return tickCount_; }
@@ -99,11 +106,11 @@ public:
     void setScanCheat(bool on) { scanCheat_ = on; }
     bool scanCheat() const { return scanCheat_; }
     int nearestVisibleEnemy(int fleetId) const;
-    // 分隊が、自分と同じ team の生きている旗艦から kFleetCircleRadius 以下（境界含む）にいるか。無効 id・旗艦・死亡は false。
+    // 分隊が、自分と同じ team の生きている旗艦から tune().fleetCircleRadius 以下（境界含む）にいるか。無効 id・旗艦・死亡は false。
     // この中の分隊を狙うミサイルは迎撃されて消える。
     bool inOwnFleetCircle(int fleetId) const;
     bool fireMissile(int fleetId, int targetFleetId);
-    // 見えている射程内（kLaserRange）の敵へレーザーを向け、その場で 1 回ダメージを与える。以後は条件が続く限り kCannonIntervalTicks ごとに当たる。ミサイルの弾数は使わない。
+    // 見えている射程内（tune().laserRange）の敵へレーザーを向け、その場で 1 回ダメージを与える。以後は条件が続く限り tune().laserInterval ごとに当たる。ミサイルの弾数は使わない。
     bool fireCannon(int fleetId, int targetFleetId);
     // レーザーを止める（beamTarget=-1。cooldown は変えない）。不正な id は無視。
     void stopCannon(int fleetId);

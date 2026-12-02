@@ -136,12 +136,12 @@ int pickEnemyFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos,
 }
 
 bool orderTorpidAt(Battle& b, int fleetId, const std::vector<int>& locked) {
-    int t = pickWeaponTarget(b, fleetId, locked, true, kMissileRange);
+    int t = pickWeaponTarget(b, fleetId, locked, true, b.tune().missileRange);
     return t >= 0 && b.fireMissile(fleetId, t);
 }
 
 bool orderCannon(Battle& b, int fleetId, const std::vector<int>& locked) {
-    int t = pickWeaponTarget(b, fleetId, locked, false, kLaserRange);
+    int t = pickWeaponTarget(b, fleetId, locked, false, b.tune().laserRange);
     return t >= 0 && b.fireCannon(fleetId, t);
 }
 

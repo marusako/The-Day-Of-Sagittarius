@@ -1,6 +1,8 @@
 #pragma once
 #include <string>
 
+#include "core/tuning.h"
+
 namespace tdos {
 
 enum class Action {
@@ -51,6 +53,7 @@ struct Settings {
     bool fullscreen;        // true ならフルスクリーンで起動
     int missileInterval;    // ミサイルの攻撃間隔（10 分の 1 秒単位、5..100）
     FilterSettings filter;
+    WeaponTuning tune;  // 武装・視界・速度の調整値（開発タブ）
 };
 
 Settings defaultSettings();

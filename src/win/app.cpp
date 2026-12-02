@@ -272,18 +272,66 @@ void showNotice(App& app, const std::wstring& text) {
     app.noticeTicks = kNoticeTicks;
 }
 
-// ロックが死亡・不可視になったら外す。
+// 戦闘に使う武装の調整値。開発版以外では設定ファイルの値を無視して既定値に固定する。
+WeaponTuning activeTune(const App& app) {
+#ifdef TDOS_DEV_FEATURES
+    return app.settings.tune;
+#else
+    (void)app;
+    return defaultWeaponTuning();
+#endif
+}
+
+// ロックできる敵分隊の数の上限。
+int lockSquadLimit(const App& app) { return activeTune(app).lockSquadMax; }
+
+// id が艦隊（旗艦）か。範囲外は false。
+bool isFlagshipId(const App& app, int id) {
+    const std::vector<Fleet>& fs = app.battle.fleets();
+    return id >= 0 && id < static_cast<int>(fs.size()) && isFlagship(fs[static_cast<size_t>(id)].index);
+}
+
+// 分隊ロックが上限を超えていたら、古いものから外す。
+void trimSquadLocks(App& app) {
+    const int limit = lockSquadLimit(app);
+    for (;;) {
+        int squads = 0;
+        auto oldest = app.lockIds.end();
+        for (auto it = app.lockIds.begin(); it != app.lockIds.end(); ++it) {
+            if (isFlagshipId(app, *it)) continue;
+            ++squads;
+            if (oldest == app.lockIds.end()) oldest = it;
+        }
+        if (squads <= limit) return;
+        app.lockIds.erase(oldest);
+    }
+}
+
+// ロックが死亡・不可視になったら外す。分隊ロックが上限を超えていたら古いものから外す。
 void fixTarget(App& app) {
     app.lockIds.erase(std::remove_if(app.lockIds.begin(), app.lockIds.end(),
                                      [&](int id) { return !app.battle.isVisible(kHumanTeam, id); }),  // 死亡・範囲外の id も不可視として扱われる
                       app.lockIds.end());
+    trimSquadLocks(app);
 }
 
-// 敵のロックオンを追加する。すでに入っていれば解除する。
+// 敵のロックオンの切り替え。旗艦（艦隊ロック）は常に 1 つまで、分隊は上限まで。すでに入っていれば解除する。
 void toggleLock(App& app, int enemyId) {
     auto it = std::find(app.lockIds.begin(), app.lockIds.end(), enemyId);
-    if (it != app.lockIds.end()) app.lockIds.erase(it);
-    else app.lockIds.push_back(enemyId);
+    if (it != app.lockIds.end()) {
+        app.lockIds.erase(it);
+        return;
+    }
+    if (isFlagshipId(app, enemyId)) {
+        app.lockIds.erase(std::remove_if(app.lockIds.begin(), app.lockIds.end(),
+                                         [&](int id) { return isFlagshipId(app, id); }),
+                          app.lockIds.end());  // 別の旗艦をロックしていたら入れ替える
+        app.lockIds.push_back(enemyId);
+        return;
+    }
+    if (lockSquadLimit(app) <= 0) return;
+    app.lockIds.push_back(enemyId);
+    trimSquadLocks(app);
 }
 
 // 選択中の艦隊の親から分隊を 1 個切り離す。操作対象は変えない。
@@ -449,6 +497,11 @@ bool onLeftClick(HWND hwnd, App& app, const Layout& lay, int x, int y) {
     if (app.paused) return false;
     if (inRect(lay.map, x, y)) {
         Vec2 p = mapPoint(lay, x, y);
+        const int enemy = pickEnemyFleet(app.battle, kHumanTeam, app.cam, p);
+        if (enemy >= 0) {
+            toggleLock(app, enemy);  // 敵の上の左クリックはロックオンの切り替え（移動命令にはしない）
+            return false;
+        }
         int id = pickFleet(app.battle, kHumanTeam, app.cam, p);
         if (id >= 0) {
             selectFleet(app, id);
@@ -625,6 +678,7 @@ void showScreen(HWND hwnd, App& app, Screen next) {
 void startBattle(HWND hwnd, App& app) {
     app.config = toBattleConfig(app.setup);
     app.config.missileIntervalTicks = app.settings.missileInterval * kTicksPerSec / 10;
+    app.config.tune = activeTune(app);
     app.battle = Battle(app.config);
     app.laserOn.clear();
     app.ai = std::make_unique<AiRunner>(app.setup);
@@ -684,7 +738,9 @@ void loadGame(HWND hwnd, App& app, bool fromTitle = false) {
     SaveData d;
     std::string error;
     Battle restored{BattleConfig()};
-    if (!parseSave(text, d, &error) || !Battle::fromSnapshot(d.battle, restored)) {
+    const bool parsed = parseSave(text, d, &error);
+    if (parsed) d.battle.config.tune = activeTune(app);  // 調整値は SAVE に入れない。読み込んだ戦闘は今の設定で動く
+    if (!parsed || !Battle::fromSnapshot(d.battle, restored)) {
         std::wstring msg = L"セーブデータが壊れているため読み込めませんでした。\n" + widen(error);
         MessageBoxW(hwnd, msg.c_str(), kTitle, MB_OK | MB_ICONERROR);
         return;
@@ -983,12 +1039,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
                 const int x = GET_X_LPARAM(lp);
                 const int y = GET_Y_LPARAM(lp);
-                const int enemy = inRect(lay.map, x, y)
-                                      ? pickEnemyFleet(app->battle, kHumanTeam, app->cam, mapPoint(lay, x, y))
-                                      : -1;
-                if (enemy >= 0) {
-                    toggleLock(*app, enemy);  // 敵の上の右クリックはロックオンの追加・解除
-                } else if (inRect(lay.map, x, y)) {
+                if (inRect(lay.map, x, y)) {
                     // MAP をつかんで視点を動かす（つかんだ点のワールド座標を覚える）
                     app->rightGrab = true;
                     app->grabWorld = screenToWorld(app->cam, mapPoint(lay, x, y));
