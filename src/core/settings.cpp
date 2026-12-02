@@ -124,7 +124,7 @@ struct TuneItem {
     int hi;
 };
 const TuneItem kTuneItems[] = {
-    {"laserPercent", &WeaponTuning::laserPercent, 0, 1000},
+    {"laserMultiplier", &WeaponTuning::laserMultiplier, 1, 100},
     {"laserRange", &WeaponTuning::laserRange, 300, 2500},
     {"missileDamageRatio", &WeaponTuning::missileDamageRatio, 1, 200},
     {"missileRange", &WeaponTuning::missileRange, 300, 2500},

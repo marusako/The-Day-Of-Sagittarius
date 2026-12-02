@@ -60,8 +60,8 @@ struct BattleConfig {
 
 // 1 秒あたりの移動距離。
 double fleetSpeed(int speedLevel, int speedStat);
-// レーザーの毎秒の火力（HP/秒）= attack × percent × 50 / (100 × (50 + defense))（整数、切り捨て）。attack は撃つ側の攻撃配分、defense は相手の防御配分。
-int laserPerSecond(int attack, int defense, int percent);
+// レーザーの毎秒の火力（HP/秒）= attack × multiplier × max(0, 200 − max(0, defense)) / 200（整数、切り捨て）。attack は撃つ側の攻撃配分、defense は相手の防御配分。
+int laserPerSecond(int attack, int defense, int multiplier);
 int initialMissiles(int ships);
 // 満艦隊の所持数を指定する版（0 以下なら 0）。
 int initialMissiles(int ships, int missilesPerFullFleet);
@@ -87,6 +87,8 @@ public:
     std::vector<BattleEvent> takeEvents();
 
     const WeaponTuning& tune() const { return config_.tune; }
+    // 実行中の戦闘の調整値を差し替える（クランプはしない。呼び出し側が範囲内の値を渡す）。
+    void setTune(const WeaponTuning& t);
     const std::vector<Fleet>& fleets() const { return fleets_; }
     const std::vector<Missile>& missiles() const { return missiles_; }
     int tickCount() const { return tickCount_; }
@@ -107,7 +109,7 @@ public:
     // この中の分隊を狙うミサイルは迎撃されて消える。
     bool inOwnFleetCircle(int fleetId) const;
     bool fireMissile(int fleetId, int targetFleetId);
-    // 見えている射程内（tune().laserRange）の敵へレーザーを向け、線をつなぐだけ（ダメージは次の tick から）。以後は条件が続く限り毎 tick、毎秒火力（laserPerSecond。tune().laserPercent）の 1 tick 分が当たる。ミサイルの弾数は使わない。
+    // 見えている射程内（tune().laserRange）の敵へレーザーを向け、線をつなぐだけ（ダメージは次の tick から）。以後は条件が続く限り毎 tick、毎秒火力（laserPerSecond。tune().laserMultiplier）の 1 tick 分が当たる。ミサイルの弾数は使わない。
     bool fireCannon(int fleetId, int targetFleetId);
     // レーザーを止める（beamTarget=-1。beamCarry は変えない）。不正な id は無視。
     void stopCannon(int fleetId);

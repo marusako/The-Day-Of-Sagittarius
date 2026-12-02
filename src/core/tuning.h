@@ -26,7 +26,7 @@ constexpr double kZoomMin = 0.1;
 constexpr double kZoomMax = 1.0;
 constexpr double kZoomStep = 0.1;
 constexpr double kLaserRange = 900.0;  // レーザーの射程（半径。直径 9 マス）。旗艦だけを撃つ
-constexpr int kDefaultLaserPercent = 1000;  // レーザー火力の割合（%）。毎秒の火力 = 攻撃の配分値 × これ / 100（防御で減る）。ミサイル 1 発の HP はその毎秒火力 × 倍率
+constexpr int kDefaultLaserMultiplier = 10;  // レーザー火力の倍率（整数）。毎秒の火力 = 攻撃の配分値 × これ × (200 − 防御) / 200。ミサイル 1 発の HP はその毎秒火力 × 倍率
 constexpr int kDefaultMissileDamageRatio = 20;  // ミサイル火力の倍率（10 分の 1 単位。20 = 2.0 倍）
 constexpr int kDefaultMissileIntervalTicks = 60;
 constexpr int kAiIntervalTicks = 10;
@@ -41,7 +41,7 @@ constexpr double kFleetCircleRadius = 100.0;  // 艦隊円の半径。分隊は�
 
 // 実行中に変えられる武装・視界・速度の調整値（開発版の設定で調整）。既定値は上の定数と同じ。
 struct WeaponTuning {
-    int laserPercent = kDefaultLaserPercent;  // 攻撃の配分値に対する割合（%）。laserPerSecond を参照
+    int laserMultiplier = kDefaultLaserMultiplier;  // 攻撃の配分値に掛ける整数倍（1〜100）。laserPerSecond を参照
     int laserRange = static_cast<int>(kLaserRange);
     int missileDamageRatio = kDefaultMissileDamageRatio;  // ミサイル 1 発のHP = laserPerSecond × この値 / 10
     int missileRange = static_cast<int>(kMissileRange);

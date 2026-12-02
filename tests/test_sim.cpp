@@ -40,39 +40,57 @@ TEST(fleetSpeed_level_is_clamped) {
     CHECK(near(fleetSpeed(-3, 34), 0.0));
 }
 
-// 段階 45: laserPerSecond(attack, defense, percent) = attack × percent × 50 / (100 × (50+defense))（整数、切り捨て）。
+// 段階 46: laserPerSecond(attack, defense, multiplier) = attack × multiplier × (200 − defense) / 200（long long、切り捨て、HP/秒）。
 TEST(laserPerSecond_values) {
-    CHECK_EQ(laserPerSecond(34, 33, 1000), 204);  // 既定の配分と既定の割合（204 HP/秒）
-    CHECK_EQ(laserPerSecond(100, 0, 1000), 1000);
-    CHECK_EQ(laserPerSecond(100, 50, 1000), 500);
-    CHECK_EQ(laserPerSecond(40, 30, 1000), 250);
-    CHECK_EQ(laserPerSecond(100, 0, 0), 0);  // 割合 0 なら 0
-    CHECK_EQ(laserPerSecond(50, 50, 100), 25);
-    CHECK_EQ(laserPerSecond(100, 100, 1000), 333);  // 切り捨て
-    CHECK_EQ(laserPerSecond(1, 0, 10), 0);            // 切り捨てで 0 になる小ささ
-    CHECK_EQ(laserPerSecond(100, 0, 100), 100);       // 100% で攻撃値 = HP/秒（防御 0 のとき）
+    CHECK_EQ(laserPerSecond(100, 0, 1), 100);   // 攻撃 100・防御 0・×1 で 100 HP/秒
+    CHECK_EQ(laserPerSecond(100, 100, 1), 50);  // 防御 100 で半分
+    CHECK_EQ(laserPerSecond(34, 33, 10), 283);  // 既定の配分と既定の倍率
+    CHECK_EQ(laserPerSecond(100, 0, 10), 1000);
+    CHECK_EQ(laserPerSecond(100, 50, 10), 750);
+    CHECK_EQ(laserPerSecond(40, 30, 10), 340);
+    CHECK_EQ(laserPerSecond(100, 0, 100), 10000);
+    CHECK_EQ(laserPerSecond(1, 100, 1), 0);     // 切り捨てで 0 になる小ささ（1×1×100/200）
+    CHECK_EQ(laserPerSecond(3, 100, 1), 1);     // 3×1×100/200 = 1.5 → 1
+    CHECK_EQ(laserPerSecond(0, 0, 10), 0);
 }
 
 TEST(laserPerSecond_zero_attack_is_zero) {
     for (int d : {0, 33, 100})
-        for (int p : {0, 10, 1000}) CHECK_EQ(laserPerSecond(0, d, p), 0);
+        for (int m : {1, 10, 100}) CHECK_EQ(laserPerSecond(0, d, m), 0);
 }
 
-TEST(laserPerSecond_proportional_to_percent_and_monotone) {
-    for (int p : {0, 10, 100, 500, 1000}) CHECK_EQ(laserPerSecond(100, 0, p), p);  // 防御 0・攻撃 100 なら割合 = HP/秒
-    CHECK_EQ(laserPerSecond(50, 0, 1000), 2 * laserPerSecond(50, 0, 500));
-    CHECK_EQ(laserPerSecond(40, 30, 1000), 2 * laserPerSecond(40, 30, 500));
-    for (int a = 0; a < 100; ++a) CHECK(laserPerSecond(a + 1, 33, 1000) >= laserPerSecond(a, 33, 1000));
-    CHECK(laserPerSecond(100, 33, 1000) > laserPerSecond(0, 33, 1000));
-    for (int d = 0; d < 100; ++d) CHECK(laserPerSecond(33, d + 1, 1000) <= laserPerSecond(33, d, 1000));
-    CHECK(laserPerSecond(33, 100, 1000) < laserPerSecond(33, 0, 1000));
-    for (int p = 0; p < 1000; p += 37) CHECK(laserPerSecond(34, 33, p + 1) >= laserPerSecond(34, 33, p));
+TEST(laserPerSecond_proportional_to_multiplier_and_monotone) {
+    for (int m : {1, 2, 10, 50, 100}) CHECK_EQ(laserPerSecond(100, 0, m), 100 * m);  // 防御 0・攻撃 100 なら倍率 × 100
+    CHECK_EQ(laserPerSecond(50, 0, 10), 2 * laserPerSecond(50, 0, 5));
+    CHECK_EQ(laserPerSecond(40, 30, 10), 2 * laserPerSecond(40, 30, 5));
+    for (int a = 0; a < 100; ++a) CHECK(laserPerSecond(a + 1, 33, 10) >= laserPerSecond(a, 33, 10));
+    CHECK(laserPerSecond(100, 33, 10) > laserPerSecond(0, 33, 10));
+    for (int d = 0; d < 100; ++d) CHECK(laserPerSecond(33, d + 1, 10) <= laserPerSecond(33, d, 10));
+    CHECK(laserPerSecond(33, 100, 10) < laserPerSecond(33, 0, 10));
+    for (int m = 1; m < 100; ++m) CHECK(laserPerSecond(34, 33, m + 1) >= laserPerSecond(34, 33, m));
+}
+
+TEST(laserPerSecond_defense_100_is_half_of_defense_0) {
+    for (int a : {20, 40, 100})
+        for (int m : {1, 10, 100}) CHECK_EQ(laserPerSecond(a, 100, m), laserPerSecond(a, 0, m) / 2);
+}
+
+TEST(laserPerSecond_does_not_overflow_in_32_bits) {
+    // 攻撃 100 × 倍率 100 × 200 = 2,000,000 は int に収まるが、より大きな値でも long long で計算されて切り捨てが正しい。
+    CHECK_EQ(laserPerSecond(1000000, 0, 100), 100000000);
+    CHECK_EQ(laserPerSecond(100000, 0, 100), 10000000);
+}
+
+TEST(laserPerSecond_negative_defense_is_clamped_to_zero_and_never_negative) {
+    CHECK_EQ(laserPerSecond(100, -50, 1), laserPerSecond(100, 0, 1));  // 防御は 0 未満にならない扱い
+    CHECK(laserPerSecond(100, 150, 1) >= 0);
+    CHECK(laserPerSecond(100, 300, 1) >= 0);                           // 200 − 防御 が負にならない
 }
 
 TEST(laserPerSecond_matches_independent_formula) {
     for (int a = 0; a <= 100; a += 7)
         for (int d = 0; d <= 100; d += 9)
-            for (int p : {0, 10, 333, 1000}) CHECK_EQ(laserPerSecond(a, d, p), beamDps(a, d, p));
+            for (int m : {1, 3, 10, 77, 100}) CHECK_EQ(laserPerSecond(a, d, m), beamDps(a, d, m));
 }
 
 TEST(initialMissiles_values) {

@@ -786,6 +786,10 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
             return;
         case kMenuSettings:
             showSettingsDialog(hwnd, app.settings);
+            if (app.screen == Screen::Battle) {  // 戦闘中に変えた調整値をすぐ反映する
+                app.config.tune = activeTune(app);
+                app.battle.setTune(activeTune(app));
+            }
             setBgmVolume(effectiveVolumePercent(app.settings.masterVolume, app.settings.bgmVolume));
             // フィルターの設定が変わっていても映るように、タイトルのボタンごと描き直す
             RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
