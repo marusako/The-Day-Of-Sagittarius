@@ -161,9 +161,9 @@ TEST(nearestVisibleEnemy_respects_missile_range) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));  // id 2
     CHECK(moveTo(b, 2, Vec2{2500.0, 1300.0}));
-    CHECK(moveTo(b, 0, Vec2{2500.0, 2800.0}));  // 敵まで 1800（境界）
+    CHECK(moveTo(b, 0, Vec2{2500.0, 1900.0}));  // 敵まで 900（境界）
     CHECK_EQ(b.nearestVisibleEnemy(0), 1);
-    CHECK(moveTo(b, 0, Vec2{2500.0, 2801.0}));  // 1801、敵は見えているが射程外
+    CHECK(moveTo(b, 0, Vec2{2500.0, 1901.0}));  // 901、敵は見えているが射程外
     CHECK(b.isVisible(0, 1));
     CHECK_EQ(b.nearestVisibleEnemy(0), -1);
 }
@@ -201,13 +201,13 @@ TEST(fireMissile_out_of_range_even_if_visible) {
     CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 3（段階 41: ミサイルの目標は分隊だけ）
     CHECK(b.warpFleet(3, Vec2{2500.0, 1300.0}));
     CHECK(b.warpFleet(2, Vec2{2500.0, 1500.0}));
-    CHECK(b.warpFleet(0, Vec2{2500.0, 3101.0}));  // 敵分隊まで 1801
+    CHECK(b.warpFleet(0, Vec2{2500.0, 2201.0}));  // 敵分隊まで 901
     CHECK(b.isVisible(0, 3));
     size_t before = b.missiles().size();
     CHECK(!b.fireMissile(0, 3));
     CHECK_EQ(F(b, 0).missiles, 20);  // 500 隻の分隊は 0 発なので親は 20 のまま
     CHECK_EQ(b.missiles().size(), before);
-    CHECK(b.warpFleet(0, Vec2{2500.0, 3100.0}));  // ちょうど 1800 は撃てる
+    CHECK(b.warpFleet(0, Vec2{2500.0, 2200.0}));  // ちょうど 900 は撃てる
     CHECK(b.fireMissile(0, 3));
 }
 
@@ -282,7 +282,7 @@ TEST(missile_hit_reduces_target_ships_by_missileDamage) {
     CHECK(moveTo(b, 0, Vec2{2500.0, 1200.0}));
     CHECK(b.fireMissile(0, sq));
     runSeconds(b, 3);
-    CHECK_EQ(F(b, sq).ships, 15000 - missileDamage(60, 100));
+    CHECK_EQ(F(b, sq).ships, 15000 - missileHp(60, 100));  // 750 × 110/150
     CHECK(F(b, sq).alive);
     CHECK_EQ(F(b, 1).ships, 15000);
     CHECK_EQ(aliveMissiles(b), 0);
@@ -297,7 +297,7 @@ TEST(missile_damage_uses_shooters_attack_and_targets_defense) {
     CHECK(b.warpFleet(sq, Vec2{2500.0, 1200.0}));
     CHECK(b.fireMissile(1, sq));  // 敵が撃つ: 攻撃 40 対 味方の防御 10
     runSeconds(b, 3);
-    CHECK_EQ(F(b, sq).ships, 15000 - missileDamage(40, 10));
+    CHECK_EQ(F(b, sq).ships, 15000 - missileHp(40, 10));  // 750 × 90/60
     CHECK_EQ(F(b, 1).ships, 15000);
 }
 

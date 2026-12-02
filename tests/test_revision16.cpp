@@ -12,7 +12,7 @@ using namespace tdos;
 using namespace simtest;
 
 namespace {
-// 味方（攻撃 100）と敵（防御 0）。発射間隔なし。味方旗艦は 15000 隻、既定ではレーザー 1 回で 300 隻減る。
+// 味方（攻撃 100）と敵（防御 0）。発射間隔なし。味方旗艦は 15000 隻、既定ではレーザーが毎秒 1125（攻撃 100・防御 0）減らす。
 BattleConfig cfgWith(const WeaponTuning& t) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
     c.tune = t;
@@ -60,15 +60,18 @@ int shipsLost(const Battle& b, int id, int before) { return before - F(b, id).sh
 
 TEST(rev16_default_tune_matches_old_behaviour) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
-    CHECK_EQ(c.tune.laserRange, 1800);
-    CHECK_EQ(c.tune.missileRange, 1800);
+    CHECK_EQ(c.tune.laserRange, 900);
+    CHECK_EQ(c.tune.missileRange, 900);
+    CHECK_EQ(c.tune.laserDamage, 375);
+    CHECK_EQ(c.tune.missileDamageRatio, 20);
     Battle b(c);
     CHECK_EQ(F(b, 0).missiles, 20);
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     int before = F(b, 1).ships;
     CHECK(b.fireCannon(0, 1));
-    CHECK_EQ(shipsLost(b, 1, before), laserDamage(100, 0));
-    CHECK_EQ(F(b, 0).cannonCooldown, kCannonIntervalTicks);
+    CHECK_EQ(shipsLost(b, 1, before), 0);  // つないだ tick には減らない
+    for (int i = 0; i < 30; ++i) b.tick();
+    CHECK_EQ(shipsLost(b, 1, before), 1125);
 }
 
 // ---- 射程 ----
@@ -93,7 +96,7 @@ TEST(rev16_laser_range_tuned) {
 TEST(rev16_laser_range_does_not_affect_missile_range) {
     WeaponTuning t = defaultWeaponTuning();
     t.laserRange = 600;
-    Battle b = missileScene(cfgWith(t), 1500.0);
+    Battle b = missileScene(cfgWith(t), 900.0);  // 既定のミサイル射程いっぱい
     CHECK(b.fireMissile(0, 3));
 }
 
@@ -118,7 +121,7 @@ TEST(rev16_missile_range_tuned) {
 TEST(rev16_missile_range_does_not_affect_laser_range) {
     WeaponTuning t = defaultWeaponTuning();
     t.missileRange = 600;
-    Battle b = laserScene(cfgWith(t), 1500.0);
+    Battle b = laserScene(cfgWith(t), 900.0);  // 既定のレーザー射程いっぱい
     CHECK(b.fireCannon(0, 1));
 }
 
@@ -135,27 +138,37 @@ TEST(rev16_missile_max_travel_follows_missile_range_plus_10) {
 
 // ---- 火力 ----
 
-TEST(rev16_laser_damage_scales) {
-    int base = 0;
-    for (int dmg : {100, 200, 50}) {
+TEST(rev16_laser_damage_is_per_second_and_scales) {
+    for (int dmg : {375, 750, 188, 1, 5000}) {
         WeaponTuning t = defaultWeaponTuning();
         t.laserDamage = dmg;
         Battle b = laserScene(cfgWith(t), 800.0);
         int before = F(b, 1).ships;
         CHECK(b.fireCannon(0, 1));
-        int lost = shipsLost(b, 1, before);
-        if (dmg == 100) base = lost;
-        CHECK(base > 0);
-        CHECK(std::abs(lost - base * dmg / 100) <= base / 50 + 1);  // 比例（丸め 2% 以内）
+        CHECK_EQ(shipsLost(b, 1, before), 0);
+        for (int i = 0; i < 30; ++i) b.tick();
+        CHECK_EQ(shipsLost(b, 1, before), beamLoss(100, 0, 30, dmg));  // 1 秒で毎秒の火力 × 配分
+        if (dmg == 375 || dmg == 750 || dmg == 188) CHECK_EQ(shipsLost(b, 1, before), dmg * 3);
     }
 }
 
-TEST(rev16_missile_damage_scales) {
-    int base = 0;
-    for (int dmg : {750, 1500, 375}) {
+TEST(rev16_laser_damage_over_96_ticks) {
+    WeaponTuning t = defaultWeaponTuning();
+    t.laserDamage = 100;  // 毎秒 300（攻撃 100・防御 0）
+    Battle b = laserScene(cfgWith(t), 800.0);
+    int before = F(b, 1).ships;
+    CHECK(b.fireCannon(0, 1));
+    for (int i = 0; i < 96; ++i) b.tick();
+    CHECK_EQ(shipsLost(b, 1, before), 960);  // 300 × 96 / 30
+}
+
+TEST(rev16_missile_damage_is_laser_per_second_times_ratio) {
+    struct Case { int laser, ratio; };
+    for (Case k : {Case{375, 20}, Case{375, 40}, Case{375, 10}, Case{750, 20}, Case{200, 15}}) {
         WeaponTuning t = defaultWeaponTuning();
-        t.missileDamage = dmg;
-        Battle b = missileScene(cfgWith(t), 900.0);
+        t.laserDamage = k.laser;
+        t.missileDamageRatio = k.ratio;
+        Battle b = missileScene(cfgWith(t), 800.0);
         // 敵分隊（1 隻）では大きさを測れないので、snapshot 経由で 15000 隻にする（調整値は config に入れ直す）。
         BattleSnapshot s = b.snapshot();
         s.fleets[3].ships = 15000;
@@ -166,40 +179,8 @@ TEST(rev16_missile_damage_scales) {
         CHECK(r.fireMissile(0, 3));
         int n = ticksUntilMissileGone(r);
         CHECK(n > 0);
-        int lost = shipsLost(r, 3, before);
-        if (dmg == 750) base = lost;
-        CHECK(base > 0);
-        CHECK(std::abs(lost - base * dmg / 750) <= base / 50 + 1);
+        CHECK_EQ(shipsLost(r, 3, before), missileHp(100, 0, k.laser, k.ratio));
     }
-}
-
-// ---- レーザー間隔 ----
-
-TEST(rev16_laser_interval_tuned) {
-    for (int iv : {20, 3}) {
-        WeaponTuning t = defaultWeaponTuning();
-        t.laserInterval = iv;
-        Battle b = laserScene(cfgWith(t), 800.0);
-        CHECK(b.fireCannon(0, 1));
-        CHECK_EQ(F(b, 0).cannonCooldown, iv);
-    }
-}
-
-TEST(rev16_laser_interval_changes_hit_count) {
-    int hits[2] = {0, 0};
-    int idx = 0;
-    for (int iv : {8, 24}) {
-        WeaponTuning t = defaultWeaponTuning();
-        t.laserInterval = iv;
-        Battle b = laserScene(cfgWith(t), 800.0);
-        int before = F(b, 1).ships;
-        CHECK(b.fireCannon(0, 1));
-        for (int i = 0; i < 96; ++i) b.tick();
-        hits[idx++] = shipsLost(b, 1, before) / laserDamage(100, 0);
-    }
-    // 96 tick: 間隔 8 なら約 13 回、24 なら約 5 回。
-    CHECK(hits[0] >= 12 && hits[0] <= 14);
-    CHECK(hits[1] >= 4 && hits[1] <= 6);
 }
 
 // ---- ミサイルの速度・当たり判定・所持数 ----

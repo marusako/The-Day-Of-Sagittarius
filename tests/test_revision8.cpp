@@ -60,8 +60,8 @@ TEST(rev8_constants) {
     CHECK(near(kGridStep, 200.0));
     CHECK(near(kFleetCircleRadius, 100.0));
     CHECK(near(kFleetCircleRadius * 2.0, kGridStep));  // 直径 1 マス
-    CHECK(near(kLaserRange, 1800.0));  // 段階 41: 9 マス
-    CHECK(near(kMissileRange, 1800.0));
+    CHECK(near(kLaserRange, 900.0));  // 段階 44: 直径 9 マス（半径 900）
+    CHECK(near(kMissileRange, 900.0));
     CHECK(near(kLaserRange, kMissileRange));
     CHECK(near(mapWidthFor(1), 5000.0));
     CHECK(near(mapHeightFor(1), 10000.0));
@@ -72,9 +72,8 @@ TEST(rev8_constants) {
     CHECK(near(kSearchSlowBonusPerLevel, 1.0 / 12.0));
     CHECK_EQ(kMissilesPerFullFleet, 20);
     CHECK(kMissileLostTurnRate > 0.0);
-    CHECK(near(kMissileMaxTravel, 1810.0));
+    CHECK(near(kMissileMaxTravel, 910.0));
     CHECK(kMissileMaxTravel > kMissileRange);
-    CHECK_EQ(kCannonIntervalTicks, 8);
 }
 
 TEST(rev8_initial_positions_follow_new_map) {
@@ -405,7 +404,7 @@ TEST(rev8_save_first_line_is_version_5_and_missile_fields_roundtrip) {
     s.missiles[0].lost = true;
     s.missiles[0].travelled = 1.0 / 3.0 * 100.0;
     std::string t = serializeSave(saveOf(s));
-    CHECK(t.rfind("TDOS-SAVE 7\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 8\n", 0) == 0);
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));

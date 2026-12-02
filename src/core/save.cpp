@@ -141,9 +141,10 @@ int count(Reader& r, const char* name) {
 SaveData readAll(const std::string& text) {
     Reader r(text);
     if (r.current() == "TDOS-SAVE 1" || r.current() == "TDOS-SAVE 2" || r.current() == "TDOS-SAVE 3" ||
-        r.current() == "TDOS-SAVE 4" || r.current() == "TDOS-SAVE 5" || r.current() == "TDOS-SAVE 6")
+        r.current() == "TDOS-SAVE 4" || r.current() == "TDOS-SAVE 5" || r.current() == "TDOS-SAVE 6" ||
+        r.current() == "TDOS-SAVE 7")
         Reader::fail("旧形式のセーブデータです（この版では読めません）");
-    if (r.current() != "TDOS-SAVE 7") Reader::fail("セーブデータではないか、版数が違います");
+    if (r.current() != "TDOS-SAVE 8") Reader::fail("セーブデータではないか、版数が違います");
     r.advance();
 
     SaveData d;
@@ -187,7 +188,7 @@ SaveData readAll(const std::string& text) {
         f.missiles = toInt(t[11]);
         f.alive = toBool(t[12]);
         f.missileCooldown = toInt(t[13]);
-        f.cannonCooldown = toInt(t[14]);
+        f.beamCarry = toInt(t[14]);
         f.heading = toReal(t[15]);
         f.gathering = toBool(t[16]);
         f.ordered = toBool(t[17]);
@@ -220,7 +221,7 @@ SaveData readAll(const std::string& text) {
 }  // namespace
 
 std::string serializeSave(const SaveData& d) {
-    std::string s = "TDOS-SAVE 7\n";
+    std::string s = "TDOS-SAVE 8\n";
     Line(s, "setup.playersChoice").i(d.setup.playersChoice).end();
     Line(s, "setup.nagatoMode").i(d.setup.nagatoMode ? 1 : 0).end();
     Line(s, "setup.allyAi").i(d.setup.allyAi).end();
@@ -244,7 +245,7 @@ std::string serializeSave(const SaveData& d) {
             .i(f.id).i(f.team).i(f.player).i(f.index).i(f.ships)
             .r(f.pos.x).r(f.pos.y).r(f.dest.x).r(f.dest.y)
             .i(f.hasDest ? 1 : 0).i(f.speedLevel).i(f.missiles).i(f.alive ? 1 : 0)
-            .i(f.missileCooldown).i(f.cannonCooldown).r(f.heading).i(f.gathering ? 1 : 0).i(f.ordered ? 1 : 0).i(f.beamTarget)
+            .i(f.missileCooldown).i(f.beamCarry).r(f.heading).i(f.gathering ? 1 : 0).i(f.ordered ? 1 : 0).i(f.beamTarget)
             .end();
     }
     Line(s, "missiles").i(static_cast<long long>(b.missiles.size())).end();

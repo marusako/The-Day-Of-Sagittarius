@@ -26,7 +26,7 @@ bool fleetEq(const Fleet& a, const Fleet& b) {
            a.ships == b.ships && a.pos.x == b.pos.x && a.pos.y == b.pos.y && a.dest.x == b.dest.x &&
            a.dest.y == b.dest.y && a.hasDest == b.hasDest && a.speedLevel == b.speedLevel &&
            a.missiles == b.missiles && a.alive == b.alive && a.missileCooldown == b.missileCooldown &&
-           a.cannonCooldown == b.cannonCooldown && a.heading == b.heading && a.gathering == b.gathering && a.ordered == b.ordered &&
+           a.beamCarry == b.beamCarry && a.heading == b.heading && a.gathering == b.gathering && a.ordered == b.ordered &&
            a.beamTarget == b.beamTarget;
 }
 
@@ -221,7 +221,7 @@ Battle makeWithBeam() {
     b.tick();
     CHECK_EQ(F(b, 0).beamTarget, 1);
     CHECK(F(b, 0).missileCooldown > 0);
-    CHECK(F(b, 0).cannonCooldown > 0);
+    CHECK(F(b, 0).beamCarry > 0);  // 線が続いていて、端数が繰り越されている
     return b;
 }
 Battle makeCheat() {
@@ -307,7 +307,7 @@ TEST(save_snapshot_roundtrip_with_beam_and_cooldowns) {
     CHECK_EQ(s.fleets[0].beamTarget, 1);
     CHECK_EQ(s.config.missileIntervalTicks, 45);
     CHECK_EQ(s.fleets[0].missileCooldown, F(a, 0).missileCooldown);
-    CHECK_EQ(s.fleets[0].cannonCooldown, F(a, 0).cannonCooldown);
+    CHECK_EQ(s.fleets[0].beamCarry, F(a, 0).beamCarry);
     expectRoundTrip(a);
 }
 
@@ -402,7 +402,7 @@ TEST(save_fromSnapshot_rejects_invalid_and_leaves_out_untouched) {
         s.missiles.push_back(Missile{0, Vec2{std::numeric_limits<double>::quiet_NaN(), 1}, 1, true});
     });
     expectRejected("missileCooldown が負", [](BattleSnapshot& s) { s.fleets[0].missileCooldown = -1; });
-    expectRejected("cannonCooldown が負", [](BattleSnapshot& s) { s.fleets[1].cannonCooldown = -1; });
+    expectRejected("beamCarry が負", [](BattleSnapshot& s) { s.fleets[1].beamCarry = -1; });
     expectRejected("beamTarget が -2", [](BattleSnapshot& s) { s.fleets[0].beamTarget = -2; });
     expectRejected("beamTarget が艦隊数と同じ（範囲外）", [](BattleSnapshot& s) {
         s.fleets[0].beamTarget = static_cast<int>(s.fleets.size());
@@ -429,7 +429,7 @@ TEST(save_fromSnapshot_accepts_valid_beamTarget_and_zero_cooldowns) {
     s.fleets[0].beamTarget = 1;
     s.fleets[1].beamTarget = -1;
     s.fleets[0].missileCooldown = 0;
-    s.fleets[0].cannonCooldown = 0;
+    s.fleets[0].beamCarry = 0;
     Battle out(BattleConfig{});
     CHECK(Battle::fromSnapshot(s, out));
     CHECK_EQ(F(out, 0).beamTarget, 1);
@@ -592,7 +592,7 @@ TEST(save_parse_rejects_wrong_first_line) {
     expectParseFails("先頭行が空", restAfterFirstLine(f.text));
     expectParseFails("先頭行を削った", restAfterFirstLine(f.text).substr(1));
     expectParseFails("設定ファイルの内容", "format=2\nvolume.master=5\n");
-    CHECK(firstLine(f.text) == "TDOS-SAVE 7" || firstLine(f.text) == "TDOS-SAVE 7\r");
+    CHECK(firstLine(f.text) == "TDOS-SAVE 8" || firstLine(f.text) == "TDOS-SAVE 8\r");
 }
 
 TEST(save_parse_rejects_other_version) {
@@ -756,10 +756,40 @@ TEST(save_parse_failure_then_success_overwrites_out) {
 
 // ---- 段階 16: 版 2 → 段階 20: 版 3 ----
 
-TEST(save_first_line_is_version_7) {
+TEST(save_first_line_is_version_8) {
     Battle a = makeFought();
     std::string t = serializeSave(mkSave(a.snapshot()));
-    CHECK(t.rfind("TDOS-SAVE 7\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 8\n", 0) == 0);
+}
+
+TEST(save_version7_is_rejected_with_old_format_message) {
+    ParseFixture f;
+    std::string text = "TDOS-SAVE 7" + restAfterFirstLine(f.text);
+    std::string err;
+    CHECK(!parseSave(text, f.out, &err));
+    CHECK(err.find("旧形式") != std::string::npos);
+    CHECK(saveEq(f.before, f.out));
+}
+
+TEST(save_beamCarry_roundtrips_through_snapshot_and_text) {
+    Battle a = makeWithBeam();
+    BattleSnapshot s = a.snapshot();
+    CHECK(s.fleets[0].beamCarry > 0);
+    CHECK_EQ(s.fleets[0].beamCarry, F(a, 0).beamCarry);
+    Battle r(BattleConfig{});
+    CHECK(Battle::fromSnapshot(s, r));
+    CHECK_EQ(F(r, 0).beamCarry, F(a, 0).beamCarry);
+    SaveData p;
+    std::string err;
+    CHECK(parseSave(serializeSave(mkSave(s)), p, &err));
+    CHECK_EQ(p.battle.fleets[0].beamCarry, s.fleets[0].beamCarry);
+    // 往復したあとも同じ未来（繰り越しが保たれている）
+    for (int i = 0; i < 60; ++i) {
+        a.tick();
+        r.tick();
+        CHECK_EQ(F(r, 1).ships, F(a, 1).ships);
+        CHECK_EQ(F(r, 0).beamCarry, F(a, 0).beamCarry);
+    }
 }
 
 TEST(save_version6_is_rejected_with_old_format_message) {
@@ -862,7 +892,7 @@ TEST(save_text_beamTarget_roundtrip_exactly) {
     s.fleets[0].beamTarget = 1;
     s.fleets[1].beamTarget = 0;
     s.fleets[0].missileCooldown = 17;
-    s.fleets[0].cannonCooldown = 9;
+    s.fleets[0].beamCarry = 9;
     SaveData d = mkSave(s);
     SaveData p;
     std::string err;
@@ -870,7 +900,7 @@ TEST(save_text_beamTarget_roundtrip_exactly) {
     CHECK(saveEq(d, p));
     CHECK_EQ(p.battle.fleets[0].beamTarget, 1);
     CHECK_EQ(p.battle.fleets[1].beamTarget, 0);
-    CHECK_EQ(p.battle.fleets[0].cannonCooldown, 9);
+    CHECK_EQ(p.battle.fleets[0].beamCarry, 9);
 }
 
 TEST(save_text_has_no_shell_lines) {

@@ -100,15 +100,16 @@ TEST(rules28_missiles_and_nagato) {
 }
 
 TEST(rules28_firepower) {
-    CHECK_EQ(kMissileBaseDamage, 750);
-    CHECK_EQ(kLaserBaseDamage, 100);
-    CHECK_EQ(missileDamage(40, 30), 843);
-    CHECK_EQ(laserDamage(40, 30), 112);
-    CHECK(laserDamage(40, 30) < missileDamage(40, 30));
-    CHECK(near(kLaserRange, kMissileRange));  // 段階 41: どちらも 1800
-    CHECK(kCannonIntervalTicks < kDefaultMissileIntervalTicks);
-    CHECK(18 * missileDamage(40, 30) >= 15000);
-    CHECK(17 * missileDamage(40, 30) < 15000);
+    WeaponTuning t;
+    CHECK_EQ(kLaserBaseDamage, 375);  // 毎秒の火力
+    CHECK_EQ(t.laserDamage * t.missileDamageRatio / 10, 750);  // ミサイル 1 発の基本 HP = 毎秒 × 2.0
+    CHECK_EQ(missileDamage(40, 30, 750), 843);
+    CHECK_EQ(missileHp(40, 30), 843);
+    CHECK_EQ(beamDps(40, 30), 421);  // レーザーの毎秒（配分込み）
+    CHECK(beamDps(40, 30) < missileHp(40, 30));
+    CHECK(near(kLaserRange, kMissileRange));  // どちらも 900
+    CHECK(18 * missileHp(40, 30) >= 15000);
+    CHECK(17 * missileHp(40, 30) < 15000);
 }
 
 TEST(rules28_merge_still_works_by_circle_radius) {

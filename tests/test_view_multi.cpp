@@ -114,13 +114,10 @@ TEST(orderTorpidFor_fires_one_missile_from_each_listed_fleet) {
 
 TEST(orderCannonFor_connects_one_beam_from_each_listed_fleet) {
     Battle b = duelWithSquads();
-    int c3 = F(b, 3).cannonCooldown, c2 = F(b, 2).cannonCooldown;
     orderCannonFor(b, std::vector<int>{0, 3}, simtest::L(1));
     CHECK_EQ(F(b, 0).beamTarget, 1);  // 旗艦はレーザーを撃つ
     CHECK_EQ(F(b, 3).beamTarget, -1);  // 分隊 3 は撃てない
-    CHECK_EQ(F(b, 0).cannonCooldown, kCannonIntervalTicks);
-    CHECK_EQ(F(b, 3).cannonCooldown, c3);
-    CHECK_EQ(F(b, 2).cannonCooldown, c2);
+    CHECK_EQ(F(b, 2).beamTarget, -1);
 }
 
 TEST(single_versions_remain_available) {

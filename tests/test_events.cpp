@@ -109,7 +109,6 @@ TEST(events_cannon_fire_failure_adds_nothing) {
     Battle b = duel();
     CHECK(b.fireCannon(0, 1));
     b.takeEvents();
-    CHECK(!b.fireCannon(0, 1));  // 間隔中
     CHECK(!b.fireCannon(0, 0));  // 自分
     CHECK(!b.fireCannon(0, 99));
     CHECK(b.takeEvents().empty());
@@ -119,7 +118,7 @@ TEST(events_cannon_out_of_range_adds_nothing) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
     c.enemyCheat = true;
     Battle b(c);
-    CHECK(b.warpFleet(0, Vec2{2500.0, 2801.0}));  // 距離 1801（射程 1800 の外）
+    CHECK(b.warpFleet(0, Vec2{2500.0, 1901.0}));  // 距離 901（射程 900 の外）
     CHECK(!b.fireCannon(1, 0));
     CHECK(b.takeEvents().empty());
 }
@@ -152,16 +151,17 @@ TEST(events_no_hit_event_while_missile_in_flight) {
     CHECK_EQ(countType(b.takeEvents(), BattleEventType::Hit), 0);
 }
 
-TEST(events_beam_hit_every_interval_without_cannon_fired) {
+TEST(events_beam_hit_while_beam_continues_without_cannon_fired) {
     Battle b = duel();
     CHECK(b.fireCannon(0, 1));
     b.takeEvents();
     std::vector<BattleEvent> all;
-    for (int i = 0; i < kCannonIntervalTicks * 3; ++i) {
+    for (int i = 0; i < 30; ++i) {
         b.tick();
         for (const BattleEvent& e : b.takeEvents()) all.push_back(e);
     }
-    CHECK_EQ(countType(all, BattleEventType::Hit), 3);  // 8 tick ごとに 1 回（線が続く間）
+    CHECK(countType(all, BattleEventType::Hit) >= 1);  // 線が続く間、ダメージが入るので Hit が出る（頻度は問わない）
+    CHECK(countType(all, BattleEventType::Hit) <= 30);
     CHECK_EQ(countType(all, BattleEventType::CannonFired), 0);
     for (const BattleEvent& e : all) {
         CHECK(e.type == BattleEventType::Hit);
@@ -176,20 +176,27 @@ TEST(events_cut_beam_adds_nothing) {
     b.takeEvents();
     b.stopCannon(0);
     for (int i = 0; i < 70; ++i) b.tick();
-    CHECK_EQ(F(b, 1).ships, 15000 - laserDamage(100, 0));
+    CHECK_EQ(F(b, 1).ships, 15000);  // つないだだけで切ったので、ダメージは無い
     CHECK(b.takeEvents().empty());
 }
 
 TEST(events_beam_destroyed_follows_hit) {
-    // 段階 41: レーザーは旗艦だけ。敵旗艦を 100 隻にして 1 回で沈める。
+    // 段階 41: レーザーは旗艦だけ。敵旗艦を 100 隻にする（毎秒 1125 で 3 tick 目に沈む）。
     Battle b = withShips(duel(), 1, 100);
     b.takeEvents();
     CHECK(b.fireCannon(0, 1));
     std::vector<BattleEvent> all = b.takeEvents();
+    CHECK(F(b, 1).alive);  // つないだ時点では沈まない
+    CHECK_EQ(countType(all, BattleEventType::CannonFired), 1);
+    CHECK_EQ(countType(all, BattleEventType::Destroyed), 0);
+    for (int i = 0; i < 3; ++i) {
+        b.tick();
+        for (const BattleEvent& e : b.takeEvents()) all.push_back(e);
+    }
     CHECK(!F(b, 1).alive);
     CHECK_EQ(countType(all, BattleEventType::CannonFired), 1);
     CHECK_EQ(countType(all, BattleEventType::Destroyed), 1);
-    for (int i = 0; i < kCannonIntervalTicks * 3; ++i) b.tick();
+    for (int i = 0; i < 90; ++i) b.tick();
     CHECK(b.takeEvents().empty());  // 死んだ相手へは続けない
 }
 

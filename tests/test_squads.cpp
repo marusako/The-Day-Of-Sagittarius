@@ -149,7 +149,7 @@ TEST(squads_cannot_fire_missile_or_cannon) {
     CHECK_EQ(aliveMissiles(r), 0);
     CHECK_EQ(F(r, 2).beamTarget, -1);
     CHECK_EQ(F(r, 2).missiles, 5);
-    CHECK_EQ(F(r, 2).cannonCooldown, 0);
+    CHECK_EQ(F(r, 2).beamCarry, 0);
     CHECK(r.takeEvents().empty());
     // 主艦隊は撃てる
     CHECK(r.warpFleet(0, Vec2{F(r, 1).pos.x, F(r, 1).pos.y + 100.0}));
@@ -164,7 +164,8 @@ TEST(squads_enemy_ai_squadrons_do_not_fire) {
         runAi(b, 1, 0);
         b.tick();
     }
-    for (int id = 2; id < 5; ++id) CHECK_EQ(F(b, id).cannonCooldown, 0);
+    for (int id = 2; id < 5; ++id) CHECK_EQ(F(b, id).beamTarget, -1);
+    for (int id = 2; id < 5; ++id) CHECK_EQ(F(b, id).beamCarry, 0);
 }
 
 TEST(squads_splitFailureReason_messages) {

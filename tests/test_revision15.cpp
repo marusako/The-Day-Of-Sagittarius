@@ -1,5 +1,5 @@
 // 段階 41（修正 15）: 武装の対象制限・射程 9 マス・迎撃・複数ロックオン。仕様は docs/plans/26-revision15.md の「1. core」。
-// レーザーは旗艦だけ、ミサイルは分隊だけを撃つ。射程はどちらも 1800。自分側の艦隊円の中の分隊を狙うミサイルは消える。
+// レーザーは旗艦だけ、ミサイルは分隊だけを撃つ。射程はどちらも 900。自分側の艦隊円の中の分隊を狙うミサイルは消える。
 #include <vector>
 
 #include "core/ai.h"
@@ -66,35 +66,35 @@ Battle withDead(const Battle& b, int id) {
 // ---- 定数 ----
 
 TEST(rev15_constants) {
-    CHECK(near(kLaserRange, 1800.0));
-    CHECK(near(kMissileRange, 1800.0));
-    CHECK(near(kMissileMaxTravel, 1810.0));
+    CHECK(near(kLaserRange, 900.0));
+    CHECK(near(kMissileRange, 900.0));
+    CHECK(near(kMissileMaxTravel, 910.0));
     CHECK(near(kMissileMaxTravel, kMissileRange + 10.0));
     CHECK(near(kFleetCircleRadius, 100.0));
 }
 
 // ---- 射程の境界 ----
 
-TEST(rev15_laser_range_boundary_1800) {
-    for (double d : {1800.0, 1801.0}) {
+TEST(rev15_laser_range_boundary_900) {
+    for (double d : {900.0, 901.0}) {
         Battle b(cfg());
         CHECK(b.splitSquadron(0, 1));  // id 2 が視界を作る
         CHECK(b.warpFleet(0, Vec2{2500.0, 1000.0 + d}));
         CHECK(b.warpFleet(2, Vec2{2500.0, 1250.0}));
         CHECK(b.isVisible(0, 1));
-        if (d <= 1800.0) {
+        if (d <= 900.0) {
             CHECK(b.fireCannon(0, 1));
             CHECK_EQ(F(b, 0).beamTarget, 1);
         } else {
             CHECK(!b.fireCannon(0, 1));
             CHECK(noBeams(b));
-            CHECK_EQ(F(b, 0).cannonCooldown, 0);
+            CHECK_EQ(F(b, 0).beamCarry, 0);
         }
     }
 }
 
-TEST(rev15_missile_range_boundary_1800_at_squad) {
-    for (double d : {1800.0, 1801.0}) {
+TEST(rev15_missile_range_boundary_900_at_squad) {
+    for (double d : {900.0, 901.0}) {
         Battle b(cfg());
         CHECK(b.splitSquadron(0, 1));  // id 2（味方分隊。視界を作る）
         CHECK(b.splitSquadron(1, 1));  // id 3（敵分隊）
@@ -103,7 +103,7 @@ TEST(rev15_missile_range_boundary_1800_at_squad) {
         CHECK(b.warpFleet(0, Vec2{2500.0, 1300.0 + d}));
         CHECK(b.isVisible(0, 3));
         int m0 = F(b, 0).missiles;
-        if (d <= 1800.0) {
+        if (d <= 900.0) {
             CHECK(b.fireMissile(0, 3));
             CHECK_EQ(F(b, 0).missiles, m0 - 1);
             CHECK_EQ(aliveMissiles(b), 1);
@@ -122,7 +122,7 @@ TEST(rev15_fireCannon_fails_at_squadron_and_changes_nothing) {
     for (int sq : {2, 3, 4}) {
         CHECK(!b.fireCannon(0, sq));
         CHECK(noBeams(b));
-        CHECK_EQ(F(b, 0).cannonCooldown, 0);
+        CHECK_EQ(F(b, 0).beamCarry, 0);
     }
     for (const Fleet& f : b.fleets())
         if (f.index >= 2) CHECK_EQ(f.ships, 1);  // 何も変わっていない
@@ -132,7 +132,7 @@ TEST(rev15_fireCannon_succeeds_at_flagship_even_with_squadrons_around) {
     Battle b = squadScene();
     CHECK(b.fireCannon(0, 1));
     CHECK_EQ(F(b, 0).beamTarget, 1);
-    CHECK_EQ(F(b, 0).cannonCooldown, kCannonIntervalTicks);
+    CHECK_EQ(F(b, 0).beamCarry, 0);  // つないだだけ（ダメージは次の tick から）
 }
 
 TEST(rev15_fireMissile_fails_at_flagship_and_changes_nothing) {
@@ -370,7 +370,7 @@ TEST(rev15_view_laser_never_fires_when_only_squadrons_are_visible) {
     autoFireFor(b, Ids{0}, Ids{}, Ids{2});
     autoFireFor(b, Ids{0}, Ids{}, Ids{});
     CHECK(noBeams(b));
-    CHECK_EQ(F(b, 0).cannonCooldown, 0);
+    CHECK_EQ(F(b, 0).beamCarry, 0);
 }
 
 TEST(rev15_view_laser_prefers_locked_flagship_over_nearest) {
@@ -490,7 +490,7 @@ TEST(rev15_ai_laser_does_not_fire_at_squad_when_flagship_is_not_visible) {
     CHECK(b.isVisible(1, 2));
     runAi(b, 1, 1);
     CHECK_EQ(F(b, 1).beamTarget, -1);
-    CHECK_EQ(F(b, 1).cannonCooldown, 0);
+    CHECK_EQ(F(b, 1).beamCarry, 0);
     CHECK_EQ(aliveMissiles(b), 1);
     CHECK_EQ(b.missiles().back().targetFleetId, 2);
 }

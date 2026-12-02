@@ -84,4 +84,24 @@ inline int aliveFleets(const Battle& b, int team, int player) {
     return n;
 }
 
+// 段階 44: レーザーは「毎秒の火力」（既定 375 HP/秒）。テストは実装の式を写さず、プランの式から自前で計算する。
+//   毎 tick: dps = 375 × (50+攻撃) / (50+防御)（整数）、acc += dps、与える HP = acc / kTicksPerSec、acc %= kTicksPerSec。
+inline int beamDps(int attack, int defense, int laserPerSec = 375) { return laserPerSec * (50 + attack) / (50 + defense); }
+
+// 線がつながったあと ticks 回 tick したときの累計 HP 減少（端数の繰り越しを含む）。
+inline int beamLoss(int attack, int defense, int ticks, int laserPerSec = 375) {
+    int acc = 0, hp = 0;
+    for (int i = 0; i < ticks; ++i) {
+        acc += beamDps(attack, defense, laserPerSec);
+        hp += acc / kTicksPerSec;
+        acc %= kTicksPerSec;
+    }
+    return hp;
+}
+
+// ミサイル 1 発の HP = レーザー毎秒 × 倍率(10 分の 1 単位) / 10 に、配分の係数を掛けたもの。
+inline int missileHp(int attack, int defense, int laserPerSec = 375, int ratio = 20) {
+    return laserPerSec * ratio / 10 * (50 + attack) / (50 + defense);
+}
+
 }  // namespace simtest

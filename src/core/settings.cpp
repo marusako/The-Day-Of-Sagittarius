@@ -125,10 +125,9 @@ struct TuneItem {
 };
 const TuneItem kTuneItems[] = {
     {"laserDamage", &WeaponTuning::laserDamage, 1, 5000},
-    {"laserRange", &WeaponTuning::laserRange, 600, 5000},
-    {"laserInterval", &WeaponTuning::laserInterval, 1, 200},
-    {"missileDamage", &WeaponTuning::missileDamage, 1, 5000},
-    {"missileRange", &WeaponTuning::missileRange, 600, 5000},
+    {"laserRange", &WeaponTuning::laserRange, 300, 2500},
+    {"missileDamageRatio", &WeaponTuning::missileDamageRatio, 1, 200},
+    {"missileRange", &WeaponTuning::missileRange, 300, 2500},
     {"missileSpeed", &WeaponTuning::missileSpeed, 50, 1000},
     {"missileHitRadius", &WeaponTuning::missileHitRadius, 1, 50},
     {"missilesPerFullFleet", &WeaponTuning::missilesPerFullFleet, 0, 100},

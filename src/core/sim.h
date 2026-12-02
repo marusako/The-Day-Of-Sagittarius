@@ -24,11 +24,11 @@ struct Fleet {
     int missiles;
     bool alive;
     int missileCooldown;  // 次にミサイルを撃てるまでの tick 数
-    int cannonCooldown;   // 次に砲撃できるまでの tick 数
     double heading;       // 向き（ラジアン）。(cos, sin) が画面座標の向き（y は下向き正）
     bool gathering;       // 分隊が主艦隊へ集合中
     bool ordered;         // 人間が味方 CPU へ出した移動・集合の指示の最中（CPU は移動を止める）
     int beamTarget = -1;  // レーザーを当て続けている敵艦隊の id（-1 なら撃っていない）
+    int beamCarry = 0;    // レーザーの毎 tick 火力の端数の繰り越し（0 以上 kTicksPerSec 未満）
 };
 
 struct Missile {
@@ -60,13 +60,8 @@ struct BattleConfig {
 
 // 1 秒あたりの移動距離。
 double fleetSpeed(int speedLevel, int speedStat);
-// 1 発で減る隻数（常に 1 以上）。
-int missileDamage(int attackStat, int defenseStat);
-// レーザー 1 回で減る隻数（常に 1 以上）。
-int laserDamage(int attackStat, int defenseStat);
-// 基本値を指定する版（調整値用）。
+// ミサイル 1 発で減る隻数（常に 1 以上）。baseDamage は基本 HP（レーザー毎秒火力 × 倍率）、配分の係数を掛ける。
 int missileDamage(int attackStat, int defenseStat, int baseDamage);
-int laserDamage(int attackStat, int defenseStat, int baseDamage);
 int initialMissiles(int ships);
 // 満艦隊の所持数を指定する版（0 以下なら 0）。
 int initialMissiles(int ships, int missilesPerFullFleet);
@@ -112,9 +107,9 @@ public:
     // この中の分隊を狙うミサイルは迎撃されて消える。
     bool inOwnFleetCircle(int fleetId) const;
     bool fireMissile(int fleetId, int targetFleetId);
-    // 見えている射程内（tune().laserRange）の敵へレーザーを向け、その場で 1 回ダメージを与える。以後は条件が続く限り tune().laserInterval ごとに当たる。ミサイルの弾数は使わない。
+    // 見えている射程内（tune().laserRange）の敵へレーザーを向け、線をつなぐだけ（ダメージは次の tick から）。以後は条件が続く限り毎 tick、毎秒火力（tune().laserDamage）の 1 tick 分が当たる。ミサイルの弾数は使わない。
     bool fireCannon(int fleetId, int targetFleetId);
-    // レーザーを止める（beamTarget=-1。cooldown は変えない）。不正な id は無視。
+    // レーザーを止める（beamTarget=-1。beamCarry は変えない）。不正な id は無視。
     void stopCannon(int fleetId);
     // 生きた自分側の分隊 fleetId を、生きている主艦隊へ集合させる（艦隊円に入ると消える）。条件を満たさなければ false。
     bool orderGather(int fleetId);

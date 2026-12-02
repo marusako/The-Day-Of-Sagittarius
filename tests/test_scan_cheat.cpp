@@ -67,7 +67,7 @@ TEST(scan_on_does_not_change_what_the_enemy_team_sees) {
 }
 
 TEST(scan_on_allows_laser_and_missile_at_enemy_seen_through_enemy_vision) {
-    Battle b = duelAt(450.0);  // レーザー射程 1800 の内側（ミサイルは段階 41 で分隊だけ。敵旗艦には撃てない）
+    Battle b = duelAt(450.0);  // レーザー射程 900 の内側（ミサイルは段階 41 で分隊だけ。敵旗艦には撃てない）
     CHECK(!b.fireCannon(0, 1));
     b.setScanCheat(true);
     CHECK(b.fireCannon(0, 1));
@@ -75,11 +75,11 @@ TEST(scan_on_allows_laser_and_missile_at_enemy_seen_through_enemy_vision) {
 }
 
 TEST(scan_on_still_respects_weapon_range) {
-    Battle b = duelAt(1800.0);  // レーザー 1800 ちょうど（内側）
+    Battle b = duelAt(900.0);  // レーザー 900 ちょうど（内側）
     b.setScanCheat(true);
     CHECK(b.isVisible(0, 1));
     CHECK(b.fireCannon(0, 1));
-    Battle c = duelAt(1801.0);  // レーザー 1800 の外
+    Battle c = duelAt(901.0);  // レーザー 900 の外
     c.setScanCheat(true);
     CHECK(c.isVisible(0, 1));
     CHECK(!c.fireCannon(0, 1));

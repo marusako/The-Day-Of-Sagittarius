@@ -14,7 +14,7 @@ TEST(tuning_constants) {
     CHECK(near(mapWidthFor(1), 5000.0));
     CHECK(near(mapHeightFor(1), 10000.0));
     CHECK(near(kSearchRadius, 300.0));
-    CHECK(near(kMissileRange, 1800.0));
+    CHECK(near(kMissileRange, 900.0));
     CHECK(near(kMissileSpeed, 200.0));
     CHECK(near(kMissileHitRadius, 6.0));
     CHECK_EQ(kMissilesPerFullFleet, 20);
@@ -40,21 +40,25 @@ TEST(fleetSpeed_level_is_clamped) {
     CHECK(near(fleetSpeed(-3, 34), 0.0));
 }
 
+namespace {
+constexpr int kBase = 750;  // 既定の 1 発の基本 HP = レーザー毎秒 375 × 2.0
+}
+
 TEST(missileDamage_values) {
-    CHECK_EQ(missileDamage(0, 0), kMissileBaseDamage);
-    CHECK_EQ(missileDamage(50, 0), kMissileBaseDamage * 2);
-    CHECK_EQ(missileDamage(34, 33), kMissileBaseDamage * 84 / 83);  // 整数計算
-    CHECK_EQ(missileDamage(100, 0), kMissileBaseDamage * 3);
-    CHECK_EQ(missileDamage(0, 100), kMissileBaseDamage * 50 / 150);
+    CHECK_EQ(missileDamage(0, 0, kBase), kBase);
+    CHECK_EQ(missileDamage(50, 0, kBase), kBase * 2);
+    CHECK_EQ(missileDamage(34, 33, kBase), kBase * 84 / 83);  // 整数計算
+    CHECK_EQ(missileDamage(100, 0, kBase), kBase * 3);
+    CHECK_EQ(missileDamage(0, 100, kBase), kBase * 50 / 150);
 }
 
 TEST(missileDamage_monotone_and_at_least_one) {
-    for (int a = 0; a < 100; ++a) CHECK(missileDamage(a + 1, 33) >= missileDamage(a, 33));
-    CHECK(missileDamage(100, 33) > missileDamage(0, 33));
-    for (int d = 0; d < 100; ++d) CHECK(missileDamage(33, d + 1) <= missileDamage(33, d));
-    CHECK(missileDamage(33, 100) < missileDamage(33, 0));
+    for (int a = 0; a < 100; ++a) CHECK(missileDamage(a + 1, 33, kBase) >= missileDamage(a, 33, kBase));
+    CHECK(missileDamage(100, 33, kBase) > missileDamage(0, 33, kBase));
+    for (int d = 0; d < 100; ++d) CHECK(missileDamage(33, d + 1, kBase) <= missileDamage(33, d, kBase));
+    CHECK(missileDamage(33, 100, kBase) < missileDamage(33, 0, kBase));
     for (int a = 0; a <= 100; a += 10)
-        for (int d = 0; d <= 100; d += 10) CHECK(missileDamage(a, d) >= 1);
+        for (int d = 0; d <= 100; d += 10) CHECK(missileDamage(a, d, kBase) >= 1);
 }
 
 TEST(initialMissiles_values) {

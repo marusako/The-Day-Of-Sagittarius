@@ -1,6 +1,9 @@
 #include "app.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cwchar>
 
 #include "core/version.h"
 #include "filter.h"
@@ -23,12 +26,12 @@ constexpr int kIdInterval = 432;
 #ifdef TDOS_DEV_FEATURES
 constexpr int kIdFilterCheck0 = 440;  // 440 = タイトル、441 = 戦闘の ON/OFF
 constexpr int kIdFilterReset0 = 442;  // 442 = タイトル、443 = 戦闘の初期値ボタン
-constexpr int kIdTuneTrack0 = 470;    // 470..482 が 武装の調整 13 項目
+constexpr int kIdTuneTrack0 = 470;    // 470..481 が 武装の調整 12 項目
 constexpr int kIdTuneReset = 490;
 constexpr int kIdFilterTrack0 = 500;  // 画面ごとに 16 個ずつ（500.. = タイトル、516.. = 戦闘）。0 番目が「全体」、1.. が各項目
 constexpr int kFilterScreens = 2;     // 0 = タイトル、1 = 戦闘
 constexpr int kFilterRows = 9;        // 全体 + 8 項目（戦闘はハイライトが無いので 8 行）
-constexpr int kTuneItems = 13;
+constexpr int kTuneItems = 12;
 constexpr int kPageCount = 7;  // 5〜7 つ目の「フィルター(タイトル)」「フィルター(戦闘)」「武装」は開発版のビルドだけ
 #else
 constexpr int kPageCount = 4;
@@ -279,36 +282,68 @@ int& filterRef(FilterSet& f, int i) {
 FilterSet& filterOf(Settings& s, int scr) { return scr == 0 ? s.titleFilter : s.battleFilter; }
 int filterRowCount(int scr) { return scr == 0 ? kFilterRows : kFilterRows - 1; }  // 戦闘はハイライトなし
 
-// 武装の調整項目。範囲は core/settings.cpp の kTuneItems と同じにする。
+// 武装の調整項目。範囲は core/settings.cpp の kTuneItems と同じにする（lo・hi は WeaponTuning の内部値の単位）。
+// 単位: Plain = 内部値そのまま、Cells = 半径 int を「直径のマス数」（0.5 刻み）で扱う、Ratio = 10 分の 1 単位の倍率（0.5 刻み）。
+enum class TuneUnit { Plain, Cells, Ratio };
 struct TuneRow {
     const wchar_t* label;
     int WeaponTuning::*field;
     int lo;
     int hi;
-    int page;  // スライダーのページ送りの幅
+    int page;  // スライダーのページ送りの幅（スライダー位置の単位）
+    TuneUnit unit = TuneUnit::Plain;
 };
 const TuneRow kTuneRows[kTuneItems] = {
-    {L"レーザー火力", &WeaponTuning::laserDamage, 1, 5000, 100},
-    {L"レーザー射程", &WeaponTuning::laserRange, 600, 5000, 200},
-    {L"レーザー間隔(tick)", &WeaponTuning::laserInterval, 1, 200, 10},
-    {L"ミサイル火力", &WeaponTuning::missileDamage, 1, 5000, 100},
-    {L"ミサイル射程", &WeaponTuning::missileRange, 600, 5000, 200},
+    {L"レーザー火力（HP/秒）", &WeaponTuning::laserDamage, 1, 5000, 100},
+    {L"レーザー射程（直径・マス）", &WeaponTuning::laserRange, 300, 2500, 4, TuneUnit::Cells},
+    {L"ミサイル火力（レーザー毎秒の何倍）", &WeaponTuning::missileDamageRatio, 1, 200, 2, TuneUnit::Ratio},
+    {L"ミサイル射程（直径・マス）", &WeaponTuning::missileRange, 300, 2500, 4, TuneUnit::Cells},
     {L"ミサイル速度", &WeaponTuning::missileSpeed, 50, 1000, 50},
     {L"ミサイル当たり判定", &WeaponTuning::missileHitRadius, 1, 50, 5},
     {L"ミサイル総弾数", &WeaponTuning::missilesPerFullFleet, 0, 100, 10},
-    {L"艦隊円半径（迎撃）", &WeaponTuning::fleetCircleRadius, 50, 400, 25},
-    {L"艦隊視界円 最小半径", &WeaponTuning::fleetSearchMin, 100, 1000, 50},
-    {L"艦隊視界円 最大半径", &WeaponTuning::fleetSearchMax, 100, 1000, 50},
-    {L"分隊視界円 半径", &WeaponTuning::squadSearchRadius, 100, 1000, 50},
+    {L"艦隊円（直径・マス）", &WeaponTuning::fleetCircleRadius, 50, 400, 2, TuneUnit::Cells},
+    {L"艦隊視界円 最小（直径・マス）", &WeaponTuning::fleetSearchMin, 100, 1000, 2, TuneUnit::Cells},
+    {L"艦隊視界円 最大（直径・マス）", &WeaponTuning::fleetSearchMax, 100, 1000, 2, TuneUnit::Cells},
+    {L"分隊視界円（直径・マス）", &WeaponTuning::squadSearchRadius, 100, 1000, 2, TuneUnit::Cells},
     {L"最大ロック分隊数", &WeaponTuning::lockSquadMax, 0, 5, 1},
 };
+
+// 内部値とスライダー位置の変換（Cells は 0.5 マス刻み = 位置はマス × 2、Ratio は 0.5 倍刻み = 位置は内部値 / 5）。
+int tunePosFromValue(const TuneRow& r, int v) {
+    switch (r.unit) {
+        case TuneUnit::Cells: return static_cast<int>(std::lround(cellsFromRadius(v) * 2.0));
+        case TuneUnit::Ratio: return std::max(1, (v + 2) / 5);
+        default: return v;
+    }
+}
+int tuneValueFromPos(const TuneRow& r, int pos) {
+    int v = pos;
+    switch (r.unit) {
+        case TuneUnit::Cells: v = radiusFromCells(pos / 2.0); break;
+        case TuneUnit::Ratio: v = pos * 5; break;
+        default: break;
+    }
+    return std::max(r.lo, std::min(r.hi, v));
+}
+int tuneMinPos(const TuneRow& r) { return r.unit == TuneUnit::Ratio ? 1 : tunePosFromValue(r, r.lo); }
+int tuneMaxPos(const TuneRow& r) { return tunePosFromValue(r, r.hi); }
+
+std::wstring tuneText(const TuneRow& r, int v) {
+    wchar_t buf[32];
+    switch (r.unit) {
+        case TuneUnit::Cells: swprintf(buf, 32, L"%.1f マス", cellsFromRadius(v)); return buf;
+        case TuneUnit::Ratio: swprintf(buf, 32, L"%.1f 倍", v / 10.0); return buf;
+        default: return std::to_wstring(v);
+    }
+}
 
 void refreshTune(DlgState& st) {
     for (int i = 0; i < kTuneItems; ++i) {
         const int v = st.work.tune.*kTuneRows[i].field;
-        if (static_cast<int>(SendMessageW(st.tuneTrack[i], TBM_GETPOS, 0, 0)) != v)
-            SendMessageW(st.tuneTrack[i], TBM_SETPOS, TRUE, v);
-        SetWindowTextW(st.tuneValue[i], std::to_wstring(v).c_str());
+        const int pos = tunePosFromValue(kTuneRows[i], v);
+        if (static_cast<int>(SendMessageW(st.tuneTrack[i], TBM_GETPOS, 0, 0)) != pos)
+            SendMessageW(st.tuneTrack[i], TBM_SETPOS, TRUE, pos);
+        SetWindowTextW(st.tuneValue[i], tuneText(kTuneRows[i], v).c_str());
     }
 }
 
@@ -471,12 +506,12 @@ void buildDialog(HWND dlg, DlgState& st) {
     // ページ 6: 武装（戦闘への反映は次の戦闘から。ロックできる分隊の数だけ、すぐ反映）
     for (int i = 0; i < kTuneItems; ++i) {
         const int y = py + 4 + i * 22;
-        mk(dlg, st, 6, L"STATIC", kTuneRows[i].label, SS_LEFT, px + 10, y + 3, 190, 18, 0);
-        st.tuneTrack[i] = mk(dlg, st, 6, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, px + 205, y,
-                             pw - 205 - 56, 20, kIdTuneTrack0 + i);
-        SendMessageW(st.tuneTrack[i], TBM_SETRANGE, TRUE, MAKELONG(kTuneRows[i].lo, kTuneRows[i].hi));
+        mk(dlg, st, 6, L"STATIC", kTuneRows[i].label, SS_LEFT, px + 10, y + 3, 225, 18, 0);
+        st.tuneTrack[i] = mk(dlg, st, 6, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, px + 240, y,
+                             pw - 240 - 66, 20, kIdTuneTrack0 + i);
+        SendMessageW(st.tuneTrack[i], TBM_SETRANGE, TRUE, MAKELONG(tuneMinPos(kTuneRows[i]), tuneMaxPos(kTuneRows[i])));
         SendMessageW(st.tuneTrack[i], TBM_SETPAGESIZE, 0, kTuneRows[i].page);
-        st.tuneValue[i] = mk(dlg, st, 6, L"STATIC", L"", SS_LEFT, px + pw - 48, y + 3, 44, 18, 0);
+        st.tuneValue[i] = mk(dlg, st, 6, L"STATIC", L"", SS_LEFT, px + pw - 60, y + 3, 56, 18, 0);
     }
     mk(dlg, st, 6, L"BUTTON", L"初期値に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + ph - 34, 120, 26,
        kIdTuneReset);
@@ -549,7 +584,7 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             for (int i = 0; i < kTuneItems; ++i) {
                 if (src == st->tuneTrack[i]) {
                     int pos = static_cast<int>(SendMessageW(src, TBM_GETPOS, 0, 0));
-                    st->work.tune.*kTuneRows[i].field = std::max(kTuneRows[i].lo, std::min(kTuneRows[i].hi, pos));
+                    st->work.tune.*kTuneRows[i].field = tuneValueFromPos(kTuneRows[i], pos);
                     refreshTune(*st);
                     st->target->tune.lockSquadMax = st->work.tune.lockSquadMax;  // ロックの数だけすぐ反映
                 }

@@ -28,33 +28,36 @@ TEST(ai_cannon_fires_at_visible_enemy_in_range_even_without_missiles) {
     runAi(b, 1, 1);
     CHECK_EQ(aliveMissiles(b), 0);
     CHECK_EQ(F(b, 1).beamTarget, 0);  // 線がつながる
-    CHECK(F(b, 1).cannonCooldown > 0);
-    CHECK(F(b, 0).ships < 15000);
+    CHECK_EQ(F(b, 0).ships, 15000);   // つないだ tick にはまだ減らない
+    b.tick();
+    CHECK(F(b, 0).ships < 15000);     // 次の tick から
 }
 
-TEST(ai_cannon_respects_cooldown) {
+TEST(ai_cannon_repeated_calls_do_not_change_damage_and_do_not_depend_on_cooldown) {
     Battle b = duelEnemyNoMissiles();
     runAi(b, 1, 1);
     CHECK_EQ(F(b, 1).beamTarget, 0);
-    int ships = F(b, 0).ships;
     runAi(b, 1, 1);
     runAi(b, 1, 1);
-    CHECK_EQ(F(b, 0).ships, ships);  // 同じ tick に何度呼んでも増えない
-    for (int i = 0; i < kCannonIntervalTicks; ++i) b.tick();
-    CHECK(F(b, 0).ships < ships);  // 線が続いて 8 tick 後に次のダメージ
-    runAi(b, 1, 1);
-    CHECK(F(b, 1).cannonCooldown > 0);
+    CHECK_EQ(F(b, 0).ships, 15000);  // 同じ tick に何度呼んでもダメージは入らない
+    // CPU が 10 tick ごとに判断しても、毎秒の火力（敵の攻撃 0・味方の防御 0 で 375）のまま
+    for (int i = 0; i < 30; ++i) {
+        if (i % 10 == 0) runAi(b, 1, 1);
+        b.tick();
+    }
+    CHECK_EQ(F(b, 1).beamTarget, 0);
+    CHECK_EQ(15000 - F(b, 0).ships, 375);
 }
 
 TEST(ai_cannon_does_not_fire_when_enemy_not_visible_or_out_of_range) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));  // 距離 3200
     runAi(b, 1, 1);
     CHECK_EQ(F(b, 1).beamTarget, -1);
-    // 見えるが射程（1800）の外: 距離 1850。敵のチートで味方が見える
+    // 見えるが射程（900）の外: 距離 950。敵のチートで味方が見える
     BattleConfig cc = makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0});
     cc.enemyCheat = true;
     Battle c(cc);
-    CHECK(c.warpFleet(0, Vec2{2500.0, 2850.0}));
+    CHECK(c.warpFleet(0, Vec2{2500.0, 1950.0}));
     CHECK(c.isVisible(1, 0));
     runAi(c, 1, 1);
     CHECK_EQ(F(c, 1).beamTarget, -1);
@@ -125,13 +128,11 @@ TEST(ai_beam_keeps_reducing_the_enemy_without_further_calls_and_can_decide_the_b
     Battle b = duelEnemyNoMissiles();
     runAi(b, 1, 1);
     CHECK_EQ(F(b, 1).beamTarget, 0);
-    const int hit = laserDamage(0, 0);
-    const int after1 = F(b, 0).ships;
-    CHECK_EQ(after1, 15000 - hit);
-    // runAi を呼ばなくても、線がつながっている間は 8 tick ごとに減る
-    for (int i = 0; i < kCannonIntervalTicks * 5; ++i) b.tick();
-    CHECK_EQ(F(b, 0).ships, after1 - 5 * hit);
-    // 以後 CPU が 10 tick ごとに判断しても、線で敵を倒し切れる（15000 / 100 = 150 回 = 1200 tick）
+    CHECK_EQ(F(b, 0).ships, 15000);  // つないだ tick には減らない
+    // runAi を呼ばなくても、線がつながっている間は毎秒 375（敵の攻撃 0・味方の防御 0）ずつ減る
+    for (int i = 0; i < 60; ++i) b.tick();
+    CHECK_EQ(F(b, 0).ships, 15000 - 2 * 375);
+    // 以後 CPU が 10 tick ごとに判断しても、線で敵を倒し切れる（15000 / 375 = 40 秒 = 1200 tick）
     for (int i = 0; i < 90 * kTicksPerSec && F(b, 0).alive; ++i) {
         if (i % 10 == 0) runAi(b, 1, 1);
         b.tick();

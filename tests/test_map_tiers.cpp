@@ -159,8 +159,8 @@ TEST(tier_beam_works_inside_the_bigger_1v1_map_below_old_height) {
     CHECK(b.warpFleet(1, Vec2{2500.0, 8940.0}));
     CHECK(b.fireCannon(0, 1));
     CHECK_EQ(F(b, 0).beamTarget, 1);
-    for (int i = 0; i < kCannonIntervalTicks; ++i) b.tick();
-    CHECK_EQ(F(b, 1).ships, 15000 - 2 * laserDamage(100, 0));
+    for (int i = 0; i < 30; ++i) b.tick();
+    CHECK_EQ(F(b, 1).ships, 15000 - 1125);  // 毎秒 375 × 150/50
 }
 
 TEST(tier_beam_works_at_the_right_edge_of_5v5_map) {
@@ -169,8 +169,8 @@ TEST(tier_beam_works_at_the_right_edge_of_5v5_map) {
     CHECK(b.warpFleet(0, Vec2{11940.0, 9000.0}));
     CHECK(b.warpFleet(5, Vec2{12000.0, 9000.0}));
     CHECK(b.fireCannon(0, 5));
-    for (int i = 0; i < kCannonIntervalTicks; ++i) b.tick();
-    CHECK_EQ(F(b, 5).ships, 15000 - 2 * laserDamage(100, 0));
+    for (int i = 0; i < 30; ++i) b.tick();
+    CHECK_EQ(F(b, 5).ships, 15000 - 1125);
 }
 
 // ---- 初期配置と CPU ----
@@ -211,7 +211,7 @@ TEST(tier_save_text_roundtrip_keeps_dimensions_and_version) {
     SaveData d;
     d.battle = a.snapshot();
     std::string t = serializeSave(d);
-    CHECK(t.rfind("TDOS-SAVE 7\n", 0) == 0);  // 形式は変えない
+    CHECK(t.rfind("TDOS-SAVE 8\n", 0) == 0);  // 形式は変えない
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));

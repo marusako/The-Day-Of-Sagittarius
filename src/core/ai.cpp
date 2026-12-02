@@ -37,7 +37,6 @@ void tryFireMissile(Battle& b, int id, int team) {
 // 射程内に見える最寄りの敵旗艦へ砲撃する（ミサイルとは独立。レーザーは旗艦だけ）。
 void tryFireCannon(Battle& b, int id, int team) {
     const Fleet& me = b.fleets()[static_cast<size_t>(id)];
-    if (me.cannonCooldown > 0) return;
     int target = -1;
     double targetDist = 0.0;
     for (const Fleet& e : b.fleets()) {

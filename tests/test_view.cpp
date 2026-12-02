@@ -1244,7 +1244,7 @@ TEST(orderCannon_valid_target_connects_beam) {
     Battle b = cannonDuel();
     CHECK(orderCannon(b, 0, simtest::L(1)));
     CHECK_EQ(F(b, 0).beamTarget, 1);
-    CHECK_EQ(F(b, 0).cannonCooldown, kCannonIntervalTicks);
+    CHECK_EQ(F(b, 1).ships, 15000);  // つないだ tick にはまだ減らない
 }
 
 TEST(orderCannon_minus1_falls_back_to_nearest_in_range) {
@@ -1276,7 +1276,7 @@ TEST(orderCannon_nearest_is_chosen_among_visible_enemies_in_range) {
 }
 
 TEST(orderCannon_out_of_range_flagship_fails_and_never_falls_back_to_squadron) {
-    // 旗艦（id 1）は 2000 先（射程 1800 の外）、分隊（id 2）は 100 先。旗艦は味方分隊 id 3 が見ている。
+    // 旗艦（id 1）は 2000 先（射程 900 の外）、分隊（id 2）は 100 先。旗艦は味方分隊 id 3 が見ている。
     // 段階 41: レーザーは旗艦しか撃たないので、射程外の旗艦しか無ければ撃てない（近い分隊へは向かない）。
     Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
     CHECK(b.splitSquadron(1, 1));  // id 2
@@ -1297,7 +1297,7 @@ TEST(orderCannon_invisible_target_falls_back_but_nothing_to_shoot_gives_false) {
     CHECK(!orderCannon(b, 0, simtest::L(1)));
     CHECK(!orderCannon(b, 0, simtest::L(-1)));
     CHECK_EQ(F(b, 0).beamTarget, -1);
-    CHECK_EQ(F(b, 0).cannonCooldown, 0);
+    CHECK_EQ(F(b, 0).beamCarry, 0);
 }
 
 TEST(orderCannon_visible_but_beyond_range_gives_false) {
@@ -1311,12 +1311,13 @@ TEST(orderCannon_visible_but_beyond_range_gives_false) {
     CHECK_EQ(F(c, 1).beamTarget, -1);
 }
 
-TEST(orderCannon_on_cooldown_gives_false_and_adds_nothing) {
+TEST(orderCannon_has_no_cooldown_repeated_calls_keep_true_without_double_damage) {
     Battle b = cannonDuel();
     CHECK(orderCannon(b, 0, simtest::L(1)));
-    CHECK(!orderCannon(b, 0, simtest::L(1)));
-    CHECK(!orderCannon(b, 0, simtest::L(-1)));
+    CHECK(orderCannon(b, 0, simtest::L(1)));
+    CHECK(orderCannon(b, 0, simtest::L(-1)));
     CHECK_EQ(F(b, 0).beamTarget, 1);
+    CHECK_EQ(F(b, 1).ships, 15000);  // つないだ tick には減らない
 }
 
 TEST(orderCannon_invalid_shooter_gives_false) {

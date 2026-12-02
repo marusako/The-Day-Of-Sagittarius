@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cmath>
+
 namespace tdos {
 
 // 推測の初期値。数値の調整はここだけで行う。
@@ -15,18 +17,17 @@ constexpr double enemyBaseYFor(int playersPerTeam) { return mapHeightFor(players
 constexpr double allyBaseYFor(int playersPerTeam) { return mapHeightFor(playersPerTeam) * 0.9; }   // 味方の本拠（初期位置）の y
 constexpr double kSearchRadius = 300.0;
 constexpr double kSearchSlowBonusPerLevel = 1.0 / 12.0;
-constexpr double kMissileRange = 1800.0;  // ミサイルの射程（半径 9 マス）。分隊だけを撃つ
+constexpr double kMissileRange = 900.0;  // ミサイルの射程（半径。直径 9 マス）。分隊だけを撃つ
 constexpr double kMissileSpeed = 200.0;
 constexpr double kMissileHitRadius = 6.0;
 constexpr int kMissilesPerFullFleet = 20;
-constexpr int kMissileBaseDamage = 750;  // 1 発の基準ダメージ（隻数）。20 発で旗艦 15000 隻をほぼ落とせる火力にする
 constexpr double kDefaultZoom = 0.5;
 constexpr double kZoomMin = 0.1;
 constexpr double kZoomMax = 1.0;
 constexpr double kZoomStep = 0.1;
-constexpr double kLaserRange = 1800.0;  // レーザーの射程（半径 9 マス）。旗艦だけを撃つ。火力・CT・速さの関係は tests/test_weapons.cpp で固定
-constexpr int kLaserBaseDamage = 100;
-constexpr int kCannonIntervalTicks = 8;
+constexpr double kLaserRange = 900.0;  // レーザーの射程（半径。直径 9 マス）。旗艦だけを撃つ
+constexpr int kLaserBaseDamage = 375;  // レーザーの毎秒の火力（HP/秒）。ミサイル 1 発の基本 HP は これ × 倍率（既定 2.0 倍 = 750）
+constexpr int kDefaultMissileDamageRatio = 20;  // ミサイル火力の倍率（10 分の 1 単位。20 = 2.0 倍）
 constexpr int kDefaultMissileIntervalTicks = 60;
 constexpr int kAiIntervalTicks = 10;
 constexpr int kAiScoutCount = 3;
@@ -40,10 +41,9 @@ constexpr double kFleetCircleRadius = 100.0;  // 艦隊円の半径。分隊は�
 
 // 実行中に変えられる武装・視界・速度の調整値（開発版の設定で調整）。既定値は上の定数と同じ。
 struct WeaponTuning {
-    int laserDamage = kLaserBaseDamage;
+    int laserDamage = kLaserBaseDamage;  // 毎秒の火力（HP/秒）
     int laserRange = static_cast<int>(kLaserRange);
-    int laserInterval = kCannonIntervalTicks;
-    int missileDamage = kMissileBaseDamage;
+    int missileDamageRatio = kDefaultMissileDamageRatio;  // ミサイル 1 発の基本 HP = laserDamage × この値 / 10
     int missileRange = static_cast<int>(kMissileRange);
     int missileSpeed = static_cast<int>(kMissileSpeed);
     int missileHitRadius = static_cast<int>(kMissileHitRadius);
@@ -54,6 +54,10 @@ struct WeaponTuning {
     int squadSearchRadius = static_cast<int>(kSearchRadius);  // 分隊の視界円の半径（速度に関係なく固定）
     int lockSquadMax = 1;                                  // ロックできる敵分隊の数（win 側で使う）
 };
+
+// 円の大きさは設定画面では「直径のマス数」で扱う（1 マス = kGridStep、半径 = マス数 × 100）。0.5 マス刻み = 半径 50 刻み。
+inline int radiusFromCells(double cells) { return static_cast<int>(std::floor(cells * 100.0 / 50.0 + 0.5)) * 50; }
+inline double cellsFromRadius(int radius) { return radius / 100.0; }
 
 inline WeaponTuning defaultWeaponTuning() { return WeaponTuning{}; }
 

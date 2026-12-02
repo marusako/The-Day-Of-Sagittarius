@@ -23,14 +23,6 @@ int missileDamage(int attackStat, int defenseStat, int baseDamage) {
     return std::max(1, baseDamage * (50 + attackStat) / (50 + defenseStat));
 }
 
-int missileDamage(int attackStat, int defenseStat) { return missileDamage(attackStat, defenseStat, kMissileBaseDamage); }
-
-int laserDamage(int attackStat, int defenseStat, int baseDamage) {
-    return std::max(1, baseDamage * (50 + attackStat) / (50 + defenseStat));
-}
-
-int laserDamage(int attackStat, int defenseStat) { return laserDamage(attackStat, defenseStat, kLaserBaseDamage); }
-
 int initialMissiles(int ships, int missilesPerFullFleet) {
     if (ships < kMissileMinShips || missilesPerFullFleet <= 0) return 0;
     return std::max(1, ships * missilesPerFullFleet / kFleetShips);
@@ -140,7 +132,7 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
         if (f.ships < 0 || f.ships > kFleetShips) return false;
         if (f.speedLevel < kMinSpeed || f.speedLevel > kMaxSpeed || f.missiles < 0) return false;
         if (f.alive && f.ships == 0) return false;
-        if (f.missileCooldown < 0 || f.cannonCooldown < 0) return false;
+        if (f.missileCooldown < 0 || f.beamCarry < 0) return false;
         if (f.beamTarget < -1 || f.beamTarget >= count) return false;
         if (!std::isfinite(f.pos.x) || !std::isfinite(f.pos.y) || !std::isfinite(f.dest.x) ||
             !std::isfinite(f.dest.y))
@@ -169,7 +161,6 @@ void Battle::tick() {
     for (Fleet& f : fleets_) {
         if (!f.alive) continue;
         f.missileCooldown = std::max(0, f.missileCooldown - 1);
-        f.cannonCooldown = std::max(0, f.cannonCooldown - 1);
     }
     moveFleets();
     moveMissiles();
@@ -307,7 +298,8 @@ void Battle::moveMissiles() {
         if (d <= config_.tune.missileHitRadius || d <= step) {
             m.pos = t.pos;
             m.alive = false;
-            t.ships -= missileDamage(config_.allocation[m.team].attack, config_.allocation[t.team].defense, config_.tune.missileDamage);
+            t.ships -= missileDamage(config_.allocation[m.team].attack, config_.allocation[t.team].defense,
+                                  config_.tune.laserDamage * config_.tune.missileDamageRatio / 10);
             if (t.ships <= 0) {
                 t.ships = 0;
                 t.alive = false;
@@ -334,13 +326,16 @@ void Battle::moveMissiles() {
     }
 }
 
+// 1 tick 分の毎秒火力を与える。端数は beamCarry に繰り越す。
 void Battle::hitByLaser(Fleet& shooter, Fleet& target) {
-    target.ships -= laserDamage(config_.allocation[shooter.team].attack, config_.allocation[target.team].defense, config_.tune.laserDamage);
+    const int perSec = config_.tune.laserDamage * (50 + config_.allocation[shooter.team].attack) / (50 + config_.allocation[target.team].defense);
+    const int acc = shooter.beamCarry + perSec;
+    shooter.beamCarry = acc % kTicksPerSec;
+    target.ships -= acc / kTicksPerSec;
     if (target.ships <= 0) {
         target.ships = 0;
         target.alive = false;
     }
-    shooter.cannonCooldown = config_.tune.laserInterval;
     recordHit(target);
 }
 
@@ -356,7 +351,6 @@ void Battle::processBeams() {
             f.beamTarget = -1;
             continue;
         }
-        if (f.cannonCooldown > 0) continue;
         hitByLaser(f, t);
         if (!t.alive) f.beamTarget = -1;
     }
@@ -458,12 +452,11 @@ bool Battle::fireCannon(int fleetId, int targetFleetId) {
     if (!aliveId(fleetId) || !aliveId(targetFleetId)) return false;
     Fleet& me = fleets_[static_cast<size_t>(fleetId)];
     const Fleet& t = fleets_[static_cast<size_t>(targetFleetId)];
-    if (me.index >= 2 || t.team == me.team || !isFlagship(t.index) || me.cannonCooldown > 0) return false;  // レーザーは旗艦だけ
+    if (me.index >= 2 || t.team == me.team || !isFlagship(t.index)) return false;  // レーザーは旗艦だけ
     const double d = distance(me.pos, t.pos);
     if (!isVisible(me.team, targetFleetId) || d > config_.tune.laserRange) return false;
     me.beamTarget = targetFleetId;
     events_.push_back(BattleEvent{BattleEventType::CannonFired, me.team, fleetId});
-    hitByLaser(me, fleets_[static_cast<size_t>(targetFleetId)]);
     return true;
 }
 
