@@ -13,7 +13,8 @@ using namespace simtest;
 namespace {
 // 味方 id 0 を敵旗艦 id 1 (1000,400) の 250 下に置く。敵（team 1）の弾は 0 発にする。
 Battle duelEnemyNoMissiles() {
-    Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
+    // 段階 45: レーザーは攻撃の配分値に比例するので、撃つ敵（CPU）は攻撃 100、味方は防御 0。
+    Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 0, 100}));
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     BattleSnapshot s = b.snapshot();
     s.fleets[1].missiles = 0;
@@ -40,13 +41,14 @@ TEST(ai_cannon_repeated_calls_do_not_change_damage_and_do_not_depend_on_cooldown
     runAi(b, 1, 1);
     runAi(b, 1, 1);
     CHECK_EQ(F(b, 0).ships, 15000);  // 同じ tick に何度呼んでもダメージは入らない
-    // CPU が 10 tick ごとに判断しても、毎秒の火力（敵の攻撃 0・味方の防御 0 で 375）のまま
+    // CPU が 10 tick ごとに判断しても、毎秒の火力（敵の攻撃 100・味方の防御 0 で 2000）のまま
     for (int i = 0; i < 30; ++i) {
         if (i % 10 == 0) runAi(b, 1, 1);
         b.tick();
     }
     CHECK_EQ(F(b, 1).beamTarget, 0);
-    CHECK_EQ(15000 - F(b, 0).ships, 375);
+    CHECK_EQ(15000 - F(b, 0).ships, beamLoss(100, 0, 30));
+    CHECK_EQ(15000 - F(b, 0).ships, 2000);
 }
 
 TEST(ai_cannon_does_not_fire_when_enemy_not_visible_or_out_of_range) {
@@ -129,10 +131,10 @@ TEST(ai_beam_keeps_reducing_the_enemy_without_further_calls_and_can_decide_the_b
     runAi(b, 1, 1);
     CHECK_EQ(F(b, 1).beamTarget, 0);
     CHECK_EQ(F(b, 0).ships, 15000);  // つないだ tick には減らない
-    // runAi を呼ばなくても、線がつながっている間は毎秒 375（敵の攻撃 0・味方の防御 0）ずつ減る
+    // runAi を呼ばなくても、線がつながっている間は毎秒 2000（敵の攻撃 100・味方の防御 0）ずつ減る
     for (int i = 0; i < 60; ++i) b.tick();
-    CHECK_EQ(F(b, 0).ships, 15000 - 2 * 375);
-    // 以後 CPU が 10 tick ごとに判断しても、線で敵を倒し切れる（15000 / 375 = 40 秒 = 1200 tick）
+    CHECK_EQ(F(b, 0).ships, 15000 - 2 * 2000);
+    // 以後 CPU が 10 tick ごとに判断しても、線で敵を倒し切れる（15000 / 2000 = 7.5 秒）
     for (int i = 0; i < 90 * kTicksPerSec && F(b, 0).alive; ++i) {
         if (i % 10 == 0) runAi(b, 1, 1);
         b.tick();

@@ -203,7 +203,8 @@ Battle makeWithDeadFleet() {
     return b;
 }
 Battle makeFinished() {
-    Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{100, 0, 0}));
+    // 段階 45: レーザーは攻撃の配分値に比例するので、双方とも攻撃を配分する（攻撃 0 では決着しない）。
+    Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{0, 0, 100}));
     fightToEnd(b);
     CHECK(b.winner() != -1);
     return b;
@@ -211,6 +212,7 @@ Battle makeFinished() {
 // レーザーの線がつながっていて、ミサイルとレーザーのクールダウンが残っている状態。
 Battle makeWithBeam() {
     BattleConfig c = fastConfig();
+    c.allocation[0] = StatusAllocation{66, 0, 34};  // 段階 45: 攻撃 0 ではレーザーが当たらない。端数が出る配分（毎秒 226）
     c.missileIntervalTicks = 45;
     Battle b(c);
     CHECK_EQ(squadInPlaceOf(b, 1, 150.0), 2);  // 敵分隊 (1000,400)、敵旗艦はその 150 横

@@ -101,15 +101,14 @@ TEST(rules28_missiles_and_nagato) {
 
 TEST(rules28_firepower) {
     WeaponTuning t;
-    CHECK_EQ(kLaserBaseDamage, 375);  // 毎秒の火力
-    CHECK_EQ(t.laserDamage * t.missileDamageRatio / 10, 750);  // ミサイル 1 発の基本 HP = 毎秒 × 2.0
-    CHECK_EQ(missileDamage(40, 30, 750), 843);
-    CHECK_EQ(missileHp(40, 30), 843);
-    CHECK_EQ(beamDps(40, 30), 421);  // レーザーの毎秒（配分込み）
+    CHECK_EQ(t.laserPercent, 2000);  // 攻撃値の何割か（%）。既定 2000
+    CHECK_EQ(t.missileDamageRatio, 20);  // ミサイル 1 発 = レーザー毎秒 × 2.0
+    CHECK_EQ(missileHp(40, 30), 1000);  // 500 × 2.0
+    CHECK_EQ(beamDps(40, 30), 500);  // レーザーの毎秒（配分込み）40 × 2000 × 50 / (100 × 80)
     CHECK(beamDps(40, 30) < missileHp(40, 30));
     CHECK(near(kLaserRange, kMissileRange));  // どちらも 900
-    CHECK(18 * missileHp(40, 30) >= 15000);
-    CHECK(17 * missileHp(40, 30) < 15000);
+    CHECK(15 * missileHp(40, 30) >= 15000);
+    CHECK(14 * missileHp(40, 30) < 15000);
 }
 
 TEST(rules28_merge_still_works_by_circle_radius) {

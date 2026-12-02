@@ -84,24 +84,26 @@ inline int aliveFleets(const Battle& b, int team, int player) {
     return n;
 }
 
-// 段階 44: レーザーは「毎秒の火力」（既定 375 HP/秒）。テストは実装の式を写さず、プランの式から自前で計算する。
-//   毎 tick: dps = 375 × (50+攻撃) / (50+防御)（整数）、acc += dps、与える HP = acc / kTicksPerSec、acc %= kTicksPerSec。
-inline int beamDps(int attack, int defense, int laserPerSec = 375) { return laserPerSec * (50 + attack) / (50 + defense); }
+// 段階 45: レーザーは「攻撃の配分値に対する割合」。テストは実装の式を写さず、プランの式から自前で計算する。
+//   laserPerSecond = 攻撃 × percent × 50 / (100 × (50+防御))（整数、切り捨て）。既定の percent は kDefaultLaserPercent（2000）。
+//   毎 tick: acc += それ、与える HP = acc / kTicksPerSec、acc %= kTicksPerSec。
+inline int beamDps(int attack, int defense, int percent = kDefaultLaserPercent) { return attack * percent * 50 / (100 * (50 + defense)); }
 
 // 線がつながったあと ticks 回 tick したときの累計 HP 減少（端数の繰り越しを含む）。
-inline int beamLoss(int attack, int defense, int ticks, int laserPerSec = 375) {
+inline int beamLoss(int attack, int defense, int ticks, int percent = kDefaultLaserPercent) {
     int acc = 0, hp = 0;
     for (int i = 0; i < ticks; ++i) {
-        acc += beamDps(attack, defense, laserPerSec);
+        acc += beamDps(attack, defense, percent);
         hp += acc / kTicksPerSec;
         acc %= kTicksPerSec;
     }
     return hp;
 }
 
-// ミサイル 1 発の HP = レーザー毎秒 × 倍率(10 分の 1 単位) / 10 に、配分の係数を掛けたもの。
-inline int missileHp(int attack, int defense, int laserPerSec = 375, int ratio = 20) {
-    return laserPerSec * ratio / 10 * (50 + attack) / (50 + defense);
+// ミサイル 1 発の HP = レーザー毎秒（配分込み）× 倍率(10 分の 1 単位) / 10。最低 1。配分の係数は二重に掛けない。
+inline int missileHp(int attack, int defense, int percent = kDefaultLaserPercent, int ratio = 20) {
+    int v = beamDps(attack, defense, percent) * ratio / 10;
+    return v < 1 ? 1 : v;
 }
 
 }  // namespace simtest

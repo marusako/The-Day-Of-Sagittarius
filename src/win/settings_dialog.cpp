@@ -283,8 +283,8 @@ FilterSet& filterOf(Settings& s, int scr) { return scr == 0 ? s.titleFilter : s.
 int filterRowCount(int scr) { return scr == 0 ? kFilterRows : kFilterRows - 1; }  // 戦闘はハイライトなし
 
 // 武装の調整項目。範囲は core/settings.cpp の kTuneItems と同じにする（lo・hi は WeaponTuning の内部値の単位）。
-// 単位: Plain = 内部値そのまま、Cells = 半径 int を「直径のマス数」（0.5 刻み）で扱う、Ratio = 10 分の 1 単位の倍率（0.5 刻み）。
-enum class TuneUnit { Plain, Cells, Ratio };
+// 単位: Plain = 内部値そのまま、Cells = 半径 int を「直径のマス数」（0.5 刻み）で扱う、Ratio = 10 分の 1 単位の倍率（0.5 刻み）、Percent = % を 50 刻み。
+enum class TuneUnit { Plain, Cells, Ratio, Percent };
 struct TuneRow {
     const wchar_t* label;
     int WeaponTuning::*field;
@@ -294,7 +294,7 @@ struct TuneRow {
     TuneUnit unit = TuneUnit::Plain;
 };
 const TuneRow kTuneRows[kTuneItems] = {
-    {L"レーザー火力（HP/秒）", &WeaponTuning::laserDamage, 1, 5000, 100},
+    {L"レーザー火力（攻撃値の何割・%）", &WeaponTuning::laserPercent, 10, 10000, 10, TuneUnit::Percent},
     {L"レーザー射程（直径・マス）", &WeaponTuning::laserRange, 300, 2500, 4, TuneUnit::Cells},
     {L"ミサイル火力（レーザー毎秒の何倍）", &WeaponTuning::missileDamageRatio, 1, 200, 2, TuneUnit::Ratio},
     {L"ミサイル射程（直径・マス）", &WeaponTuning::missileRange, 300, 2500, 4, TuneUnit::Cells},
@@ -313,6 +313,7 @@ int tunePosFromValue(const TuneRow& r, int v) {
     switch (r.unit) {
         case TuneUnit::Cells: return static_cast<int>(std::lround(cellsFromRadius(v) * 2.0));
         case TuneUnit::Ratio: return std::max(1, (v + 2) / 5);
+        case TuneUnit::Percent: return (v + 25) / 50;
         default: return v;
     }
 }
@@ -321,6 +322,7 @@ int tuneValueFromPos(const TuneRow& r, int pos) {
     switch (r.unit) {
         case TuneUnit::Cells: v = radiusFromCells(pos / 2.0); break;
         case TuneUnit::Ratio: v = pos * 5; break;
+        case TuneUnit::Percent: v = pos * 50; break;
         default: break;
     }
     return std::max(r.lo, std::min(r.hi, v));
@@ -333,6 +335,7 @@ std::wstring tuneText(const TuneRow& r, int v) {
     switch (r.unit) {
         case TuneUnit::Cells: swprintf(buf, 32, L"%.1f マス", cellsFromRadius(v)); return buf;
         case TuneUnit::Ratio: swprintf(buf, 32, L"%.1f 倍", v / 10.0); return buf;
+        case TuneUnit::Percent: return std::to_wstring(v) + L" %";
         default: return std::to_wstring(v);
     }
 }

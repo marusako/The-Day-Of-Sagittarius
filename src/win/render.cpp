@@ -340,7 +340,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     // 画面外では文字を描かない
     if (x < 0 || y < 0 || x > cam.viewW || y > cam.viewH) return;
     std::string label = fleetLabel(f.player, f.index);
-    if (f.player == 1) label = "★" + label;  // 番号が 1 から始まる艦隊（と分隊）だけ★
+    if (f.player == 1 && f.index == 1) label = "★" + label;  // ラベルが「1-1」の艦隊だけ★
     SelectObject(dc, labelFont);
     const int lx = x + std::max(12, ir + 4);  // 文字の大きさは固定。位置だけ図形の外へ
     text(dc, lx, y - 8, widen(label), enemy ? kLabelRed : kLabelBlue);

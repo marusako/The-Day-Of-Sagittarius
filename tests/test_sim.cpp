@@ -40,25 +40,39 @@ TEST(fleetSpeed_level_is_clamped) {
     CHECK(near(fleetSpeed(-3, 34), 0.0));
 }
 
-namespace {
-constexpr int kBase = 750;  // 既定の 1 発の基本 HP = レーザー毎秒 375 × 2.0
+// 段階 45: laserPerSecond(attack, defense, percent) = attack × percent × 50 / (100 × (50+defense))（整数、切り捨て）。
+TEST(laserPerSecond_values) {
+    CHECK_EQ(laserPerSecond(34, 33, 1800), 368);
+    CHECK_EQ(laserPerSecond(34, 33, 2000), 409);  // 既定の配分と既定の割合（409 HP/秒）
+    CHECK_EQ(laserPerSecond(100, 0, 1800), 1800);
+    CHECK_EQ(laserPerSecond(100, 50, 1800), 900);
+    CHECK_EQ(laserPerSecond(40, 30, 1800), 450);
+    CHECK_EQ(laserPerSecond(50, 50, 100), 25);
+    CHECK_EQ(laserPerSecond(100, 100, 10000), 3333);  // 切り捨て
+    CHECK_EQ(laserPerSecond(1, 0, 10), 0);            // 切り捨てで 0 になる小ささ
+    CHECK_EQ(laserPerSecond(100, 0, 100), 100);       // 100% で攻撃値 = HP/秒（防御 0 のとき）
 }
 
-TEST(missileDamage_values) {
-    CHECK_EQ(missileDamage(0, 0, kBase), kBase);
-    CHECK_EQ(missileDamage(50, 0, kBase), kBase * 2);
-    CHECK_EQ(missileDamage(34, 33, kBase), kBase * 84 / 83);  // 整数計算
-    CHECK_EQ(missileDamage(100, 0, kBase), kBase * 3);
-    CHECK_EQ(missileDamage(0, 100, kBase), kBase * 50 / 150);
+TEST(laserPerSecond_zero_attack_is_zero) {
+    for (int d : {0, 33, 100})
+        for (int p : {10, 1800, 10000}) CHECK_EQ(laserPerSecond(0, d, p), 0);
 }
 
-TEST(missileDamage_monotone_and_at_least_one) {
-    for (int a = 0; a < 100; ++a) CHECK(missileDamage(a + 1, 33, kBase) >= missileDamage(a, 33, kBase));
-    CHECK(missileDamage(100, 33, kBase) > missileDamage(0, 33, kBase));
-    for (int d = 0; d < 100; ++d) CHECK(missileDamage(33, d + 1, kBase) <= missileDamage(33, d, kBase));
-    CHECK(missileDamage(33, 100, kBase) < missileDamage(33, 0, kBase));
-    for (int a = 0; a <= 100; a += 10)
-        for (int d = 0; d <= 100; d += 10) CHECK(missileDamage(a, d, kBase) >= 1);
+TEST(laserPerSecond_proportional_to_percent_and_monotone) {
+    for (int p : {10, 100, 500, 1800, 5000, 10000}) CHECK_EQ(laserPerSecond(100, 0, p), p);  // 防御 0・攻撃 100 なら割合 = HP/秒
+    CHECK_EQ(laserPerSecond(50, 0, 3600), 2 * laserPerSecond(50, 0, 1800));
+    CHECK_EQ(laserPerSecond(40, 30, 3600), 2 * laserPerSecond(40, 30, 1800));
+    for (int a = 0; a < 100; ++a) CHECK(laserPerSecond(a + 1, 33, 1800) >= laserPerSecond(a, 33, 1800));
+    CHECK(laserPerSecond(100, 33, 1800) > laserPerSecond(0, 33, 1800));
+    for (int d = 0; d < 100; ++d) CHECK(laserPerSecond(33, d + 1, 1800) <= laserPerSecond(33, d, 1800));
+    CHECK(laserPerSecond(33, 100, 1800) < laserPerSecond(33, 0, 1800));
+    for (int p = 10; p < 10000; p += 137) CHECK(laserPerSecond(34, 33, p + 1) >= laserPerSecond(34, 33, p));
+}
+
+TEST(laserPerSecond_matches_independent_formula) {
+    for (int a = 0; a <= 100; a += 7)
+        for (int d = 0; d <= 100; d += 9)
+            for (int p : {10, 333, 1800, 10000}) CHECK_EQ(laserPerSecond(a, d, p), beamDps(a, d, p));
 }
 
 TEST(initialMissiles_values) {

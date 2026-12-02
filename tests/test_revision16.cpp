@@ -12,7 +12,7 @@ using namespace tdos;
 using namespace simtest;
 
 namespace {
-// 味方（攻撃 100）と敵（防御 0）。発射間隔なし。味方旗艦は 15000 隻、既定ではレーザーが毎秒 1125（攻撃 100・防御 0）減らす。
+// 味方（攻撃 100）と敵（防御 0）。発射間隔なし。味方旗艦は 15000 隻、既定ではレーザーが毎秒 2000（攻撃 100・防御 0・割合 2000%）減らす。
 BattleConfig cfgWith(const WeaponTuning& t) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
     c.tune = t;
@@ -62,7 +62,7 @@ TEST(rev16_default_tune_matches_old_behaviour) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
     CHECK_EQ(c.tune.laserRange, 900);
     CHECK_EQ(c.tune.missileRange, 900);
-    CHECK_EQ(c.tune.laserDamage, 375);
+    CHECK_EQ(c.tune.laserPercent, 2000);
     CHECK_EQ(c.tune.missileDamageRatio, 20);
     Battle b(c);
     CHECK_EQ(F(b, 0).missiles, 20);
@@ -71,7 +71,7 @@ TEST(rev16_default_tune_matches_old_behaviour) {
     CHECK(b.fireCannon(0, 1));
     CHECK_EQ(shipsLost(b, 1, before), 0);  // つないだ tick には減らない
     for (int i = 0; i < 30; ++i) b.tick();
-    CHECK_EQ(shipsLost(b, 1, before), 1125);
+    CHECK_EQ(shipsLost(b, 1, before), 2000);
 }
 
 // ---- 射程 ----
@@ -138,35 +138,52 @@ TEST(rev16_missile_max_travel_follows_missile_range_plus_10) {
 
 // ---- 火力 ----
 
-TEST(rev16_laser_damage_is_per_second_and_scales) {
-    for (int dmg : {375, 750, 188, 1, 5000}) {
+TEST(rev16_laser_percent_scales_damage_per_second) {
+    // 攻撃 100・防御 0 なら、毎秒の火力 = 割合（%）そのまま。
+    for (int pct : {1800, 3600, 900, 100, 10, 10000}) {
         WeaponTuning t = defaultWeaponTuning();
-        t.laserDamage = dmg;
+        t.laserPercent = pct;
         Battle b = laserScene(cfgWith(t), 800.0);
         int before = F(b, 1).ships;
         CHECK(b.fireCannon(0, 1));
         CHECK_EQ(shipsLost(b, 1, before), 0);
         for (int i = 0; i < 30; ++i) b.tick();
-        CHECK_EQ(shipsLost(b, 1, before), beamLoss(100, 0, 30, dmg));  // 1 秒で毎秒の火力 × 配分
-        if (dmg == 375 || dmg == 750 || dmg == 188) CHECK_EQ(shipsLost(b, 1, before), dmg * 3);
+        CHECK_EQ(shipsLost(b, 1, before), beamLoss(100, 0, 30, pct));
+        CHECK_EQ(shipsLost(b, 1, before), pct);
     }
+}
+
+TEST(rev16_laser_percent_with_default_allocation_34_33) {
+    // 既定の配分（攻撃 34・防御 33）では、割合 1800% で約 368 HP/秒、割合を倍にするとほぼ倍。
+    for (int pct : {1800, 900, 3600}) {
+        WeaponTuning t = defaultWeaponTuning();
+        t.laserPercent = pct;
+        BattleConfig c = makeConfig(1, StatusAllocation{66, 0, 34}, StatusAllocation{67, 33, 0});
+        c.tune = t;
+        Battle b = laserScene(c, 800.0);
+        int before = F(b, 1).ships;
+        CHECK(b.fireCannon(0, 1));
+        for (int i = 0; i < 30; ++i) b.tick();
+        CHECK_EQ(shipsLost(b, 1, before), beamLoss(34, 33, 30, pct));
+    }
+    CHECK_EQ(beamLoss(34, 33, 30, 1800), 368);
 }
 
 TEST(rev16_laser_damage_over_96_ticks) {
     WeaponTuning t = defaultWeaponTuning();
-    t.laserDamage = 100;  // 毎秒 300（攻撃 100・防御 0）
+    t.laserPercent = 1000;  // 毎秒 1000（攻撃 100・防御 0）
     Battle b = laserScene(cfgWith(t), 800.0);
     int before = F(b, 1).ships;
     CHECK(b.fireCannon(0, 1));
     for (int i = 0; i < 96; ++i) b.tick();
-    CHECK_EQ(shipsLost(b, 1, before), 960);  // 300 × 96 / 30
+    CHECK_EQ(shipsLost(b, 1, before), 3200);  // 1000 × 96 / 30
 }
 
 TEST(rev16_missile_damage_is_laser_per_second_times_ratio) {
-    struct Case { int laser, ratio; };
-    for (Case k : {Case{375, 20}, Case{375, 40}, Case{375, 10}, Case{750, 20}, Case{200, 15}}) {
+    struct Case { int pct, ratio; };
+    for (Case k : {Case{1800, 20}, Case{1800, 40}, Case{1800, 10}, Case{3600, 20}, Case{1100, 15}}) {
         WeaponTuning t = defaultWeaponTuning();
-        t.laserDamage = k.laser;
+        t.laserPercent = k.pct;
         t.missileDamageRatio = k.ratio;
         Battle b = missileScene(cfgWith(t), 800.0);
         // 敵分隊（1 隻）では大きさを測れないので、snapshot 経由で 15000 隻にする（調整値は config に入れ直す）。
@@ -179,7 +196,8 @@ TEST(rev16_missile_damage_is_laser_per_second_times_ratio) {
         CHECK(r.fireMissile(0, 3));
         int n = ticksUntilMissileGone(r);
         CHECK(n > 0);
-        CHECK_EQ(shipsLost(r, 3, before), missileHp(100, 0, k.laser, k.ratio));
+        CHECK_EQ(shipsLost(r, 3, before), missileHp(100, 0, k.pct, k.ratio));
+        CHECK_EQ(shipsLost(r, 3, before), k.pct * k.ratio / 10);  // 攻撃 100・防御 0: 毎秒 = 割合 なので 割合 × 倍率
     }
 }
 

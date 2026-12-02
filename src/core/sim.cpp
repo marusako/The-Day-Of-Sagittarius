@@ -19,8 +19,8 @@ double fleetSpeed(int speedLevel, int speedStat) {
     return clampSpeed(speedLevel) * (10.0 + speedStat * 0.2);
 }
 
-int missileDamage(int attackStat, int defenseStat, int baseDamage) {
-    return std::max(1, baseDamage * (50 + attackStat) / (50 + defenseStat));
+int laserPerSecond(int attack, int defense, int percent) {
+    return static_cast<int>(static_cast<long long>(attack) * percent * 50 / (100LL * (50 + defense)));
 }
 
 int initialMissiles(int ships, int missilesPerFullFleet) {
@@ -298,8 +298,8 @@ void Battle::moveMissiles() {
         if (d <= config_.tune.missileHitRadius || d <= step) {
             m.pos = t.pos;
             m.alive = false;
-            t.ships -= missileDamage(config_.allocation[m.team].attack, config_.allocation[t.team].defense,
-                                  config_.tune.laserDamage * config_.tune.missileDamageRatio / 10);
+            const int perSec = laserPerSecond(config_.allocation[m.team].attack, config_.allocation[t.team].defense, config_.tune.laserPercent);
+            t.ships -= std::max(1, perSec * config_.tune.missileDamageRatio / 10);
             if (t.ships <= 0) {
                 t.ships = 0;
                 t.alive = false;
@@ -328,7 +328,7 @@ void Battle::moveMissiles() {
 
 // 1 tick 分の毎秒火力を与える。端数は beamCarry に繰り越す。
 void Battle::hitByLaser(Fleet& shooter, Fleet& target) {
-    const int perSec = config_.tune.laserDamage * (50 + config_.allocation[shooter.team].attack) / (50 + config_.allocation[target.team].defense);
+    const int perSec = laserPerSecond(config_.allocation[shooter.team].attack, config_.allocation[target.team].defense, config_.tune.laserPercent);
     const int acc = shooter.beamCarry + perSec;
     shooter.beamCarry = acc % kTicksPerSec;
     target.ships -= acc / kTicksPerSec;

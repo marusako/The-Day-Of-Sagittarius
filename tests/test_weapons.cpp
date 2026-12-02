@@ -49,16 +49,16 @@ Battle squads(int interval = 0) {
 
 TEST(weapons_laser_range_is_900_and_other_constants_unchanged) {
     CHECK(near(kLaserRange, 900.0));
-    CHECK_EQ(kLaserBaseDamage, 375);  // 毎秒の火力（HP/秒）
+    CHECK_EQ(kDefaultLaserPercent, 2000);  // 攻撃値の何割か（%）
     CHECK(near(kMissileRange, 900.0));
     CHECK(near(kMissileSpeed, 200.0));
 }
 
 TEST(weapons_laser_vs_missile_relations) {
     WeaponTuning t;
-    CHECK_EQ(t.laserDamage, 375);
+    CHECK_EQ(t.laserPercent, 2000);
     CHECK_EQ(t.missileDamageRatio, 20);  // 2.0 倍
-    CHECK(t.laserDamage < t.laserDamage * t.missileDamageRatio / 10);  // 1 発はレーザー 1 秒分より大きい
+    CHECK(beamDps(34, 33, t.laserPercent) < missileHp(34, 33, t.laserPercent, t.missileDamageRatio));  // 1 発はレーザー 1 秒分より大きい
     CHECK(near(kLaserRange, kMissileRange));                           // 射程は同じ（どちらも 900）
 }
 
