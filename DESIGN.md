@@ -169,3 +169,9 @@ docs/plans/ 段階ごとのプラン
 ## 段階 46（修正 20）
 - レーザー火力: `laserPerSecond(攻撃, 相手の防御, 倍率) = 攻撃 × 倍率 × (200 − 防御) / 200`（HP/秒、整数、防御は 0 以上）。攻撃 100・防御 0・×1 で 100 HP/秒、防御 100 で軽減率 50%。`WeaponTuning::laserMultiplier`（1〜100、既定 `kDefaultLaserMultiplier` = 10。34/33 で 283 HP/秒、ミサイル 566）。`tune.laserMultiplier`（旧 `laserPercent`/`laserDamage` は読み捨て）。段階 45 の割合（%）式は廃止。ダイアログは ×1 刻みで「×N」表示。
 - バグ修正: `Battle` は開始時に武装設定をコピーして持つため、対戦中に設定ダイアログで変えても円・射程・速度などが古いままだった。`Battle::setTune` を追加し、メニューの設定を閉じた直後（対戦中のみ）に反映する。ミサイルの初期弾数（`missilesPerFullFleet`）は開始時に決まるので遡って変えない。
+
+## 段階 47（修正 21）
+- `SetupConfig::devMode`（既定 false、SAVE には書かない。読み込むと false）。出撃準備の OFFLINE ページの「開発モード」チェック（開発版ビルドのみ表示）。
+- `activeTune(app)` は開発版かつ devMode のときだけ設定の武装値、それ以外は既定値（ロック数も同様）。LOAD した対戦は開発モード OFF。フィルターは今まで通り開発版なら常にライブ反映。
+- 開発モードの対戦中は、設定ダイアログの武装スライダー／初期値ボタンのたび `showSettingsDialog` の `live` コールバックが `Battle::setTune` を呼んで即反映。キャンセルで開いた時点の値へ戻す（`savedTune`）。
+- 設定ダイアログの「適用」ボタンを廃止。ボタンは OK（保存して閉じる）とキャンセルだけ。
