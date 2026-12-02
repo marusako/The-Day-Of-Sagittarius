@@ -623,7 +623,7 @@ std::vector<DWORD> makeTemplate() {
     word(0);
     word(0);
     word(300);  // ダイアログ単位
-    word(220);
+    word(280);  // 高さ（武装タブの 12 行が入る大きさ）
     word(0);  // メニューなし
     word(0);  // 既定のダイアログクラス
     str(L"設定");
