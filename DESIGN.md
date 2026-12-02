@@ -162,6 +162,6 @@ docs/plans/ 段階ごとのプラン
 
 ## 段階 45（修正 19）
 - ★は「1-1」（player 1 の旗艦）だけ。段階 40 の「番号が 1 から始まる艦隊と分隊」は廃止。
-- レーザー火力は「攻撃の配分値に対する割合」: `laserPerSecond(攻撃, 相手の防御, percent) = 攻撃 × percent × 50 / (100 × (50 + 防御))`（HP/秒、整数）。`WeaponTuning::laserPercent`（10〜10000、既定 `kDefaultLaserPercent` = 2000。34/33 で約 409 HP/秒）。攻撃 0 ならレーザーは 0。毎 tick の与え方（`beamCarry`）は段階 44 のまま。
-- ミサイル 1 発の HP＝`max(1, laserPerSecond × missileDamageRatio / 10)`（配分の係数の二重掛けなし。既定で 818）。`missileDamage()` と `kLaserBaseDamage` は廃止。`tune.laserPercent`（旧 `tune.laserDamage` は読み捨て）。
-- 既定を 1800 でなく 2000 にした理由: 5v5 の CPU 同士の対戦（`ai_vs_ai_always_reaches_a_winner_within_25_minutes`）が、1200・1800・1830% では 25 分で決着しない（旗艦が隅で探し続ける膠着）。2000% 付近では決着する。割合に敏感な CPU の膠着は未解決で、CPU 案（段階 27）の課題として残る。
+- レーザー火力は「攻撃の配分値に対する割合」: `laserPerSecond(攻撃, 相手の防御, percent) = 攻撃 × percent × 50 / (100 × (50 + 防御))`（HP/秒、整数）。`WeaponTuning::laserPercent`（0〜1000、既定 `kDefaultLaserPercent` = 1000。34/33 で約 204 HP/秒。ダイアログは 10% 刻み）。攻撃 0 ならレーザーは 0。毎 tick の与え方（`beamCarry`）は段階 44 のまま。
+- ミサイル 1 発の HP＝`max(1, laserPerSecond × missileDamageRatio / 10)`（配分の係数の二重掛けなし。既定で 408）。`missileDamage()` と `kLaserBaseDamage` は廃止。`tune.laserPercent`（旧 `tune.laserDamage` は読み捨て）。
+- 既定を 1800 や 2000 でなく 1000 にした理由（範囲上限が 1000 のため。5v5 は 600〜1000 で決着を確認）。参考: 1800 では: 5v5 の CPU 同士の対戦（`ai_vs_ai_always_reaches_a_winner_within_25_minutes`）が、1200・1800・1830% では 25 分で決着しない（旗艦が隅で探し続ける膠着）。2000% 付近では決着する。割合に敏感な CPU の膠着は未解決で、CPU 案（段階 27）の課題として残る。
