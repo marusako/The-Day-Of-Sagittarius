@@ -137,9 +137,10 @@ bool showSetupDialog(HWND owner, App& app);
 // --- settings_dialog.cpp ---
 // 設定ダイアログ。OK で settings へ書き込んでファイルへ保存する。OK で true。
 // initialTab は最初に開くタブ（0:キー配置 1:音量 2:その他 3:クレジット）。
-// live は武装タブの調整のたびに呼ぶ（開発モードの対戦へ即反映する用）。キャンセル時は開く前の値で呼んで戻す。
+// live は武装タブ（ミサイル間隔を含む）の調整のたびに呼ぶ（開発モードの対戦へ即反映する用。間隔は 10 分の 1 秒単位）。
+// キャンセル時は開く前の値で呼んで戻す。
 bool showSettingsDialog(HWND owner, Settings& settings, int initialTab = 0,
-                        std::function<void(const WeaponTuning&)> live = nullptr);
+                        std::function<void(const WeaponTuning&, int missileIntervalTenths)> live = nullptr);
 
 // 「ウィンドウ」ダイアログ（フルスクリーン / 標準ウィンドウ）。OK で true（fullscreen に選択結果）。
 bool showDisplayDialog(HWND owner, bool& fullscreen);

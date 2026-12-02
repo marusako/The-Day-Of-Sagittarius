@@ -89,6 +89,7 @@ public:
     const WeaponTuning& tune() const { return config_.tune; }
     // 実行中の戦闘の調整値を差し替える（クランプはしない。呼び出し側が範囲内の値を渡す）。
     void setTune(const WeaponTuning& t);
+    void setMissileIntervalTicks(int ticks);
     const std::vector<Fleet>& fleets() const { return fleets_; }
     const std::vector<Missile>& missiles() const { return missiles_; }
     int tickCount() const { return tickCount_; }
@@ -141,7 +142,7 @@ private:
     bool aliveId(int id) const { return validId(id) && fleets_[static_cast<size_t>(id)].alive; }
     void moveFleets();
     void mergeGatherers();
-    void separateFleets();
+    void separateFleets(const std::vector<Vec2>& prevPos);
     void moveMissiles();
     void processBeams();
     void hitByLaser(Fleet& shooter, Fleet& target);

@@ -47,7 +47,7 @@ struct DlgState {
     HWND valueLabel[3] = {nullptr, nullptr, nullptr};
     HWND effectiveLabel = nullptr;
     HWND nameEdit = nullptr;
-    HWND intervalTrack = nullptr;  // ミサイルの攻撃間隔（0.5 秒刻み、位置 0..20 が なし..10.0 秒）
+    HWND intervalTrack = nullptr;  // ミサイルの攻撃間隔（0.5 秒刻み、位置 0..20 が なし..10.0 秒）。開発版は武装タブ、それ以外は「その他」タブ
     HWND intervalLabel = nullptr;
     HWND mouseNote = nullptr;  // キー配置ページの灰色の説明行
     std::vector<HWND> pages[kPageCount];
@@ -57,7 +57,8 @@ struct DlgState {
     HWND filterTrack[kFilterScreens][kFilterRows] = {};  // 0 番目が「全体」
     HWND filterValue[kFilterScreens][kFilterRows] = {};
     WeaponTuning savedTune;  // 最後に保存した（開いたときの）調整値。キャンセルで live に渡して戻す
-    std::function<void(const WeaponTuning&)> live;  // 調整のたびに呼ぶ（なければ空）
+    int savedMissileInterval = 0;  // 同じく開いたときのミサイル間隔（10 分の 1 秒）
+    std::function<void(const WeaponTuning&, int)> live;  // 武装・間隔の調整のたびに呼ぶ（なければ空）
     HWND tuneTrack[kTuneItems] = {};
     HWND tuneValue[kTuneItems] = {};
 #endif
@@ -383,6 +384,7 @@ void applySettings(HWND dlg, DlgState& st) {
     st.savedFilter[0] = st.work.titleFilter;
     st.savedFilter[1] = st.work.battleFilter;
     st.savedTune = st.work.tune;
+    st.savedMissileInterval = st.work.missileInterval;
 #endif
     if (!saveSettings(*st.target)) {
         MessageBoxW(dlg, L"設定ファイルを保存できませんでした。", L"設定", MB_OK | MB_ICONWARNING);
@@ -457,12 +459,14 @@ void buildDialog(HWND dlg, DlgState& st) {
                      kIdName);
     SendMessageW(st.nameEdit, EM_LIMITTEXT, 32, 0);
     mk(dlg, st, 2, L"STATIC", L"（16 文字まで）", SS_LEFT, px + 295, py + 24, 120, 20, 0);
+#ifndef TDOS_DEV_FEATURES
     mk(dlg, st, 2, L"STATIC", L"ミサイルの攻撃間隔", SS_LEFT, px + 10, py + 62, 130, 20, 0);
     st.intervalTrack = mk(dlg, st, 2, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, px + 145, py + 54,
                           pw - 145 - 80, 32, kIdInterval);
     SendMessageW(st.intervalTrack, TBM_SETRANGE, TRUE, MAKELONG(0, 20));
     SendMessageW(st.intervalTrack, TBM_SETTICFREQ, 2, 0);
     st.intervalLabel = mk(dlg, st, 2, L"STATIC", L"", SS_LEFT, px + pw - 70, py + 62, 60, 20, 0);
+#endif
     mk(dlg, st, 2, L"STATIC",
        L"ゲームの説明\n"
        L"艦隊を動かして敵の艦隊を全滅させれば勝ちです。艦隊を左クリックで選び、空いている場所を左クリックして目的地を指定します。"
@@ -504,7 +508,7 @@ void buildDialog(HWND dlg, DlgState& st) {
            kIdFilterReset0 + scr);
     }
 
-    // ページ 6: 武装（戦闘への反映は次の戦闘から。ロックできる分隊の数だけ、すぐ反映）
+    // ページ 6: 武装（OK で次の戦闘・対戦中の戦闘にも反映。開発モードの対戦中は動かすとすぐ反映）
     for (int i = 0; i < kTuneItems; ++i) {
         const int y = py + 4 + i * 22;
         mk(dlg, st, 6, L"STATIC", kTuneRows[i].label, SS_LEFT, px + 10, y + 3, 225, 18, 0);
@@ -514,10 +518,19 @@ void buildDialog(HWND dlg, DlgState& st) {
         SendMessageW(st.tuneTrack[i], TBM_SETPAGESIZE, 0, kTuneRows[i].page);
         st.tuneValue[i] = mk(dlg, st, 6, L"STATIC", L"", SS_LEFT, px + pw - 60, y + 3, 56, 18, 0);
     }
+    {  // 13 行目: ミサイルの攻撃間隔（Settings::missileInterval は tune の外なので専用の行）
+        const int y = py + 4 + kTuneItems * 22;
+        mk(dlg, st, 6, L"STATIC", L"ミサイルの攻撃間隔", SS_LEFT, px + 10, y + 3, 225, 18, 0);
+        st.intervalTrack = mk(dlg, st, 6, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, px + 240, y,
+                              pw - 240 - 66, 20, kIdInterval);
+        SendMessageW(st.intervalTrack, TBM_SETRANGE, TRUE, MAKELONG(0, 20));
+        SendMessageW(st.intervalTrack, TBM_SETPAGESIZE, 0, 2);
+        st.intervalLabel = mk(dlg, st, 6, L"STATIC", L"", SS_LEFT, px + pw - 60, y + 3, 56, 18, 0);
+    }
     mk(dlg, st, 6, L"BUTTON", L"初期値に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + ph - 34, 120, 26,
        kIdTuneReset);
-    mk(dlg, st, 6, L"STATIC", L"開発モードの対戦中は動かすとすぐ反映（OK で保存）", SS_LEFT, px + 140, py + ph - 30,
-       pw - 150, 20, 0);
+    mk(dlg, st, 6, L"STATIC", L"開発モードの対戦中は動かすとすぐ反映（OK で保存・反映）", SS_LEFT, px + 140,
+       py + ph - 30, pw - 150, 20, 0);
 #endif
 
     // 下のボタン
@@ -568,6 +581,9 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                 int pos = static_cast<int>(SendMessageW(src, TBM_GETPOS, 0, 0));
                 st->work.missileInterval = std::max(0, std::min(20, pos)) * 5;
                 refreshInterval(*st);
+#ifdef TDOS_DEV_FEATURES
+                if (st->live) st->live(st->work.tune, st->work.missileInterval);
+#endif
             }
 #ifdef TDOS_DEV_FEATURES
             for (int scr = 0; scr < kFilterScreens; ++scr) {
@@ -585,7 +601,7 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                     int pos = static_cast<int>(SendMessageW(src, TBM_GETPOS, 0, 0));
                     st->work.tune.*kTuneRows[i].field = tuneValueFromPos(kTuneRows[i], pos);
                     refreshTune(*st);
-                    if (st->live) st->live(st->work.tune);
+                    if (st->live) st->live(st->work.tune, st->work.missileInterval);
                 }
             }
 #endif
@@ -613,7 +629,7 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                     st->target->battleFilter = st->savedFilter[1];
                     redrawOwner(dlg);
                 }
-                if (st->live) st->live(st->savedTune);  // すぐ反映していた調整値を戻す
+                if (st->live) st->live(st->savedTune, st->savedMissileInterval);  // すぐ反映していた調整値・間隔を戻す
 #endif
                 EndDialog(dlg, IDCANCEL);
 #ifdef TDOS_DEV_FEATURES
@@ -628,8 +644,10 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                 pushFilter(dlg, *st);
             } else if (id == kIdTuneReset) {
                 st->work.tune = defaultWeaponTuning();
+                st->work.missileInterval = defaultSettings().missileInterval;
                 refreshTune(*st);
-                if (st->live) st->live(st->work.tune);
+                refreshInterval(*st);
+                if (st->live) st->live(st->work.tune, st->work.missileInterval);
 #endif
             } else if (id == kIdUpdate) {
                 HWND mainWnd = GetWindow(dlg, GW_OWNER);
@@ -685,16 +703,21 @@ std::vector<DWORD> makeTemplate() {
 
 }  // namespace
 
-bool showSettingsDialog(HWND owner, Settings& settings, int initialTab, std::function<void(const WeaponTuning&)> live) {
+bool showSettingsDialog(HWND owner, Settings& settings, int initialTab,
+                        std::function<void(const WeaponTuning&, int missileIntervalTenths)> live) {
     DlgState st;
-    st.live = std::move(live);
     st.initialTab = initialTab;
     st.target = &settings;
     st.work = settings;
 #ifdef TDOS_DEV_FEATURES
+    st.live = std::move(live);
     st.savedFilter[0] = settings.titleFilter;
     st.savedFilter[1] = settings.battleFilter;
     st.savedTune = settings.tune;
+    st.savedMissileInterval = settings.missileInterval;
+#endif
+#ifndef TDOS_DEV_FEATURES
+    (void)live;
 #endif
     std::vector<DWORD> tmpl = makeTemplate();
     INT_PTR r = DialogBoxIndirectParamW(GetModuleHandleW(nullptr), reinterpret_cast<const DLGTEMPLATE*>(tmpl.data()),

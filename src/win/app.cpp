@@ -272,10 +272,10 @@ void showNotice(App& app, const std::wstring& text) {
     app.noticeTicks = kNoticeTicks;
 }
 
-// 戦闘に使う武装の調整値。開発版かつ開発モードのときだけ設定の値、それ以外は既定値に固定する。
+// 戦闘に使う武装の調整値。開発版なら設定の値（開発モードかどうかは問わない）、それ以外は既定値に固定する。
 WeaponTuning activeTune(const App& app) {
 #ifdef TDOS_DEV_FEATURES
-    return app.setup.devMode ? app.settings.tune : defaultWeaponTuning();
+    return app.settings.tune;
 #else
     (void)app;
     return defaultWeaponTuning();
@@ -739,7 +739,7 @@ void loadGame(HWND hwnd, App& app, bool fromTitle = false) {
     std::string error;
     Battle restored{BattleConfig()};
     const bool parsed = parseSave(text, d, &error);
-    if (parsed) d.battle.config.tune = defaultWeaponTuning();  // 調整値は SAVE に入れない。読み込んだ戦闘は開発モード OFF（既定値）で動く
+    if (parsed) d.battle.config.tune = activeTune(app);  // 調整値は SAVE に入れない。読み込んだ戦闘は今の設定の値で動く
     if (!parsed || !Battle::fromSnapshot(d.battle, restored)) {
         std::wstring msg = L"セーブデータが壊れているため読み込めませんでした。\n" + widen(error);
         MessageBoxW(hwnd, msg.c_str(), kTitle, MB_OK | MB_ICONERROR);
@@ -785,16 +785,21 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
                 startBattle(hwnd, app);
             return;
         case kMenuSettings:
-            showSettingsDialog(hwnd, app.settings, 0, [&app](const WeaponTuning& t) {
-                // 開発モードの対戦中だけ、動かした調整値をすぐ戦闘へ反映する（ロック数は activeTune 経由で settings.tune を読む）
+            showSettingsDialog(hwnd, app.settings, 0, [&app](const WeaponTuning& t, int missileIntervalTenths) {
+                // 開発モードの対戦中だけ、動かした調整値・間隔をすぐ戦闘へ反映する（ロック数は activeTune 経由で settings.tune を読む）
                 if (app.screen != Screen::Battle || !app.setup.devMode) return;
                 app.settings.tune = t;
+                app.settings.missileInterval = missileIntervalTenths;
                 app.config.tune = t;
+                app.config.missileIntervalTicks = missileIntervalTenths * kTicksPerSec / 10;
                 app.battle.setTune(t);
+                app.battle.setMissileIntervalTicks(app.config.missileIntervalTicks);
             });
-            if (app.screen == Screen::Battle && app.setup.devMode) {  // OK で保存した調整値を反映する
+            if (app.screen == Screen::Battle) {  // OK で保存した調整値・間隔を、開発モードに関係なく反映する
                 app.config.tune = activeTune(app);
-                app.battle.setTune(activeTune(app));
+                app.config.missileIntervalTicks = app.settings.missileInterval * kTicksPerSec / 10;
+                app.battle.setTune(app.config.tune);
+                app.battle.setMissileIntervalTicks(app.config.missileIntervalTicks);
             }
             setBgmVolume(effectiveVolumePercent(app.settings.masterVolume, app.settings.bgmVolume));
             // フィルターの設定が変わっていても映るように、タイトルのボタンごと描き直す

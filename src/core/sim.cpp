@@ -74,6 +74,8 @@ double Battle::searchRadiusOf(int fleetId) const {
 
 void Battle::setTune(const WeaponTuning& t) { config_.tune = t; }
 
+void Battle::setMissileIntervalTicks(int ticks) { config_.missileIntervalTicks = ticks; }
+
 Battle::Battle(const BattleConfig& config) : config_(config) {
     config_.playersPerTeam = std::max(1, std::min(5, config_.playersPerTeam));
     const int n = config_.playersPerTeam;
@@ -187,6 +189,9 @@ void Battle::moveFleets() {
         f.dest = main->pos;
         f.hasDest = true;
     }
+    std::vector<Vec2> prevPos;  // この tick の移動前の位置（separateFleets だけが使う。保存しない）
+    prevPos.reserve(fleets_.size());
+    for (const Fleet& f : fleets_) prevPos.push_back(f.pos);
     for (Fleet& f : fleets_) {
         if (!f.alive || !f.hasDest) continue;
         applySquadSpeed(f);
@@ -206,12 +211,13 @@ void Battle::moveFleets() {
     }
     mergeGatherers();
     for (Fleet& f : fleets_) applySquadSpeed(f);
-    separateFleets();
+    separateFleets(prevPos);
 }
 
 // 自分の分隊以外の艦隊・分隊は、他人の艦隊円（生きている index 1 を中心）の内側に入れない。
-// 内側なら縁まで放射状に押し出す。主艦隊同士は半分ずつ押し合う。
-void Battle::separateFleets() {
+// 分隊は内側なら縁まで放射状に押し出す。主艦隊同士が触れたら、速度が違えば遅い側は動かさず
+// 速い側だけを縁へ戻し、同速なら両方が移動前の位置に戻る（移動前から重なっていたら半分ずつ押して離す）。
+void Battle::separateFleets(const std::vector<Vec2>& prevPos) {
     const double R = config_.tune.fleetCircleRadius;
     for (int iter = 0; iter < 8; ++iter) {
         bool moved = false;
@@ -227,30 +233,36 @@ void Battle::separateFleets() {
                 double dx = f.pos.x - o.pos.x, dy = f.pos.y - o.pos.y;
                 double d = std::sqrt(dx * dx + dy * dy);
                 if (d >= R) continue;
+                if (bothMain && o.speedLevel == f.speedLevel &&
+                    distance(prevPos[i], prevPos[j]) >= R) {
+                    o.pos = prevPos[i];
+                    f.pos = prevPos[j];
+                    moved = true;
+                    continue;
+                }
+                double ux, uy, push;
                 if (d < 1e-9) {
+                    // 同位置: 乱数で決めた向きへ押し出す（実際の距離は 0）
                     const double ang = hashUnit(static_cast<unsigned>(o.id), static_cast<unsigned>(f.id), 0, 3) * 2.0 * kPi;
-                    dx = std::cos(ang);
-                    dy = std::sin(ang);
-                    d = 1.0;
-                    // 同位置: 単位ベクトルを向きとして使う（実際の距離は 0）
-                    const double push = R - 0.0 + 1e-9;
-                    const double ux = dx / d, uy = dy / d;
+                    ux = std::cos(ang);
+                    uy = std::sin(ang);
+                    push = R + 1e-9;
+                } else {
+                    ux = dx / d;
+                    uy = dy / d;
+                    push = R - d + 1e-9;
+                }
+                if (!bothMain || o.speedLevel == f.speedLevel) {
                     if (bothMain) {
                         o.pos = clampToMap(Vec2{o.pos.x - ux * push / 2.0, o.pos.y - uy * push / 2.0});
                         f.pos = clampToMap(Vec2{f.pos.x + ux * push / 2.0, f.pos.y + uy * push / 2.0});
                     } else {
                         f.pos = clampToMap(Vec2{f.pos.x + ux * push, f.pos.y + uy * push});
                     }
-                    moved = true;
-                    continue;
-                }
-                const double push = R - d + 1e-9;
-                const double ux = dx / d, uy = dy / d;
-                if (bothMain) {
-                    o.pos = clampToMap(Vec2{o.pos.x - ux * push / 2.0, o.pos.y - uy * push / 2.0});
-                    f.pos = clampToMap(Vec2{f.pos.x + ux * push / 2.0, f.pos.y + uy * push / 2.0});
-                } else {
+                } else if (f.speedLevel > o.speedLevel) {
                     f.pos = clampToMap(Vec2{f.pos.x + ux * push, f.pos.y + uy * push});
+                } else {
+                    o.pos = clampToMap(Vec2{o.pos.x - ux * push, o.pos.y - uy * push});
                 }
                 moved = true;
             }

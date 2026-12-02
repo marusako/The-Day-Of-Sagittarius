@@ -153,7 +153,7 @@ void createSetupControls(HWND dlg, App& app) {
         HWND d = createChild(dlg, L"BUTTON", L"開発モード", BS_AUTOCHECKBOX | WS_TABSTOP, ox + 20, oy + 98, 130, 24,
                              kIdDevMode, f);
         if (d && app.setup.devMode) SendMessageW(d, BM_SETCHECK, BST_CHECKED, 0);
-        createChild(dlg, L"STATIC", L"武装・フィルターの調整が即反映", SS_LEFT, ox + 250, oy + 102, 220, 20, 0, f);
+        createChild(dlg, L"STATIC", L"動かすとすぐ反映（OFF は OK で反映）", SS_LEFT, ox + 250, oy + 102, 220, 20, 0, f);
     }
 #endif
 
