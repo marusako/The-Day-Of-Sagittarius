@@ -165,3 +165,7 @@ docs/plans/ 段階ごとのプラン
 - レーザー火力は「攻撃の配分値に対する割合」: `laserPerSecond(攻撃, 相手の防御, percent) = 攻撃 × percent × 50 / (100 × (50 + 防御))`（HP/秒、整数）。`WeaponTuning::laserPercent`（0〜1000、既定 `kDefaultLaserPercent` = 1000。34/33 で約 204 HP/秒。ダイアログは 10% 刻み）。攻撃 0 ならレーザーは 0。毎 tick の与え方（`beamCarry`）は段階 44 のまま。
 - ミサイル 1 発の HP＝`max(1, laserPerSecond × missileDamageRatio / 10)`（配分の係数の二重掛けなし。既定で 408）。`missileDamage()` と `kLaserBaseDamage` は廃止。`tune.laserPercent`（旧 `tune.laserDamage` は読み捨て）。
 - 既定を 1800 や 2000 でなく 1000 にした理由（範囲上限が 1000 のため。5v5 は 600〜1000 で決着を確認）。参考: 1800 では: 5v5 の CPU 同士の対戦（`ai_vs_ai_always_reaches_a_winner_within_25_minutes`）が、1200・1800・1830% では 25 分で決着しない（旗艦が隅で探し続ける膠着）。2000% 付近では決着する。割合に敏感な CPU の膠着は未解決で、CPU 案（段階 27）の課題として残る。
+
+## 段階 46（修正 20）
+- レーザー火力: `laserPerSecond(攻撃, 相手の防御, 倍率) = 攻撃 × 倍率 × (200 − 防御) / 200`（HP/秒、整数、防御は 0 以上）。攻撃 100・防御 0・×1 で 100 HP/秒、防御 100 で軽減率 50%。`WeaponTuning::laserMultiplier`（1〜100、既定 `kDefaultLaserMultiplier` = 10。34/33 で 283 HP/秒、ミサイル 566）。`tune.laserMultiplier`（旧 `laserPercent`/`laserDamage` は読み捨て）。段階 45 の割合（%）式は廃止。ダイアログは ×1 刻みで「×N」表示。
+- バグ修正: `Battle` は開始時に武装設定をコピーして持つため、対戦中に設定ダイアログで変えても円・射程・速度などが古いままだった。`Battle::setTune` を追加し、メニューの設定を閉じた直後（対戦中のみ）に反映する。ミサイルの初期弾数（`missilesPerFullFleet`）は開始時に決まるので遡って変えない。
