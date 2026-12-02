@@ -67,23 +67,19 @@ TEST(scan_on_does_not_change_what_the_enemy_team_sees) {
 }
 
 TEST(scan_on_allows_laser_and_missile_at_enemy_seen_through_enemy_vision) {
-    Battle b = duelAt(450.0);  // レーザー射程 900・ミサイル射程 500 の内側
+    Battle b = duelAt(450.0);  // レーザー射程 1800 の内側（ミサイルは段階 41 で分隊だけ。敵旗艦には撃てない）
     CHECK(!b.fireCannon(0, 1));
-    CHECK(!b.fireMissile(0, 1));
     b.setScanCheat(true);
     CHECK(b.fireCannon(0, 1));
-    CHECK(b.fireMissile(0, 1));
     CHECK_EQ(F(b, 0).beamTarget, 1);
-    CHECK_EQ(aliveMissiles(b), 1);
 }
 
 TEST(scan_on_still_respects_weapon_range) {
-    Battle b = duelAt(700.0);  // ミサイル 500 の外、レーザー 900 の内
+    Battle b = duelAt(1800.0);  // レーザー 1800 ちょうど（内側）
     b.setScanCheat(true);
     CHECK(b.isVisible(0, 1));
-    CHECK(!b.fireMissile(0, 1));
     CHECK(b.fireCannon(0, 1));
-    Battle c = duelAt(1000.0);  // レーザー 900 の外
+    Battle c = duelAt(1801.0);  // レーザー 1800 の外
     c.setScanCheat(true);
     CHECK(c.isVisible(0, 1));
     CHECK(!c.fireCannon(0, 1));
@@ -91,9 +87,12 @@ TEST(scan_on_still_respects_weapon_range) {
 }
 
 TEST(scan_missile_lost_follows_the_shared_visibility) {
-    Battle b = duelAt(450.0);
+    Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
+    const int sq = squadInPlaceOf(b, 1);  // 段階 41: ミサイルは分隊だけ。敵分隊（旗艦の円の外）を撃つ
+    CHECK_EQ(sq, 2);
+    CHECK(b.warpFleet(0, Vec2{F(b, sq).pos.x, F(b, sq).pos.y + 450.0}));
     b.setScanCheat(true);
-    CHECK(b.fireMissile(0, 1));
+    CHECK(b.fireMissile(0, sq));
     b.tick();
     CHECK_EQ(aliveMissiles(b), 1);
     CHECK(!b.missiles().back().lost);  // 共有視界の中なので見失わない

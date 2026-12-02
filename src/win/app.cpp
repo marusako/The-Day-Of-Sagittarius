@@ -233,11 +233,11 @@ bool missileButtonDisabled(const App& app) {
     return parentId >= 0 && app.battle.fleets()[static_cast<size_t>(parentId)].missileCooldown > 0;
 }
 
-// ミサイルは単発。押すたびに、今の標的（なければ最寄りの視界内の敵）へ 1 発ずつ撃つ（間隔は core が見る）。
+// ミサイルは単発。押すたびに、ロック中の分隊（なければ最寄りの視界内の敵分隊）へ 1 発ずつ撃つ（間隔は core が見る）。
 void torpid(App& app) {
     const std::vector<int> ids = weaponTargetsOf(app);
     if (ids.empty()) return;
-    autoFireFor(app.battle, {}, ids, app.targetId);
+    autoFireFor(app.battle, {}, ids, app.lockIds);
 }
 
 // レーザー ON の味方艦隊に撃たせる（毎 tick）。
@@ -249,14 +249,22 @@ void autoFireHuman(App& app) {
         if (weaponOn(app.laserOn, f.id)) lasers.push_back(f.id);
     }
     if (lasers.empty()) return;
-    // 標的を変えたら、いまのレーザーを止めて新しい標的へつなぎ替える
-    if (app.targetId >= 0) {
+    // ロックした旗艦が見えているときは、ロック外へ向いているレーザーを止めてロック側へつなぎ替える
+    bool lockedFlagship = false;
+    for (int id : app.lockIds) {
+        const std::vector<Fleet>& fs = app.battle.fleets();
+        if (id >= 0 && id < static_cast<int>(fs.size()) && fs[static_cast<size_t>(id)].alive &&
+            isFlagship(fs[static_cast<size_t>(id)].index))
+            lockedFlagship = true;
+    }
+    if (lockedFlagship) {
         for (int id : lasers) {
             const int cur = app.battle.fleets()[static_cast<size_t>(id)].beamTarget;
-            if (cur != -1 && cur != app.targetId) app.battle.stopCannon(id);
+            if (cur != -1 && std::find(app.lockIds.begin(), app.lockIds.end(), cur) == app.lockIds.end())
+                app.battle.stopCannon(id);
         }
     }
-    autoFireFor(app.battle, lasers, {}, app.targetId);
+    autoFireFor(app.battle, lasers, {}, app.lockIds);
 }
 
 void showNotice(App& app, const std::wstring& text) {
@@ -264,10 +272,18 @@ void showNotice(App& app, const std::wstring& text) {
     app.noticeTicks = kNoticeTicks;
 }
 
-// 攻撃対象が死亡・不可視になったら解除する。
+// ロックが死亡・不可視になったら外す。
 void fixTarget(App& app) {
-    if (app.targetId < 0) return;
-    if (!app.battle.isVisible(kHumanTeam, app.targetId)) app.targetId = -1;  // 死亡・範囲外の id も不可視として扱われる
+    app.lockIds.erase(std::remove_if(app.lockIds.begin(), app.lockIds.end(),
+                                     [&](int id) { return !app.battle.isVisible(kHumanTeam, id); }),  // 死亡・範囲外の id も不可視として扱われる
+                      app.lockIds.end());
+}
+
+// 敵のロックオンを追加する。すでに入っていれば解除する。
+void toggleLock(App& app, int enemyId) {
+    auto it = std::find(app.lockIds.begin(), app.lockIds.end(), enemyId);
+    if (it != app.lockIds.end()) app.lockIds.erase(it);
+    else app.lockIds.push_back(enemyId);
 }
 
 // 選択中の艦隊の親から分隊を 1 個切り離す。操作対象は変えない。
@@ -438,11 +454,6 @@ bool onLeftClick(HWND hwnd, App& app, const Layout& lay, int x, int y) {
             selectFleet(app, id);
             return false;
         }
-        int enemy = pickEnemyFleet(app.battle, kHumanTeam, app.cam, p);
-        if (enemy >= 0) {
-            app.targetId = enemy;
-            return false;
-        }
         orderMove(app, screenToWorld(app.cam, p));
         app.dragOnMinimap = false;
         return true;
@@ -592,7 +603,7 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     app.rightGrab = false;
     app.group.clear();
     app.warpPending = false;
-    app.targetId = -1;
+    app.lockIds.clear();
     app.scan = false;
     app.battle.setScanCheat(false);
     app.cheatBuf.clear();
@@ -972,7 +983,12 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
                 const int x = GET_X_LPARAM(lp);
                 const int y = GET_Y_LPARAM(lp);
-                if (inRect(lay.map, x, y)) {
+                const int enemy = inRect(lay.map, x, y)
+                                      ? pickEnemyFleet(app->battle, kHumanTeam, app->cam, mapPoint(lay, x, y))
+                                      : -1;
+                if (enemy >= 0) {
+                    toggleLock(*app, enemy);  // 敵の上の右クリックはロックオンの追加・解除
+                } else if (inRect(lay.map, x, y)) {
                     // MAP をつかんで視点を動かす（つかんだ点のワールド座標を覚える）
                     app->rightGrab = true;
                     app->grabWorld = screenToWorld(app->cam, mapPoint(lay, x, y));

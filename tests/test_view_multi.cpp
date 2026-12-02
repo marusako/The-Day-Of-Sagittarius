@@ -30,7 +30,9 @@ Battle duelWithSquads() {
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     CHECK(b.warpFleet(2, Vec2{2500.0, 1250.0}));
     CHECK(b.warpFleet(3, Vec2{2500.0, 1250.0}));
-    return b;
+    // 段階 41: ミサイルの目標は分隊だけ。敵分隊 id 4（15000 隻・敵旗艦の円の外）を敵旗艦の横に置く。
+    CHECK_EQ(squadInPlaceOf(b, 1, 120.0), 4);
+    return withShips(b, 4, 15000);
 }
 }  // namespace
 
@@ -113,7 +115,7 @@ TEST(orderTorpidFor_fires_one_missile_from_each_listed_fleet) {
 TEST(orderCannonFor_connects_one_beam_from_each_listed_fleet) {
     Battle b = duelWithSquads();
     int c3 = F(b, 3).cannonCooldown, c2 = F(b, 2).cannonCooldown;
-    orderCannonFor(b, std::vector<int>{0, 3}, 1);
+    orderCannonFor(b, std::vector<int>{0, 3}, simtest::L(1));
     CHECK_EQ(F(b, 0).beamTarget, 1);  // 旗艦はレーザーを撃つ
     CHECK_EQ(F(b, 3).beamTarget, -1);  // 分隊 3 は撃てない
     CHECK_EQ(F(b, 0).cannonCooldown, kCannonIntervalTicks);
@@ -124,5 +126,5 @@ TEST(orderCannonFor_connects_one_beam_from_each_listed_fleet) {
 TEST(single_versions_remain_available) {
     Battle b = duelWithSquads();
     CHECK(orderTorpid(b, 0));
-    CHECK(orderCannon(b, 0, 1));
+    CHECK(orderCannon(b, 0, simtest::L(1)));
 }

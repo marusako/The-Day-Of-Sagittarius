@@ -281,7 +281,7 @@ void Battle::moveMissiles() {
     const double step = kMissileSpeed / kTicksPerSec;
     for (Missile& m : missiles_) {
         if (!m.alive) continue;
-        if (!aliveId(m.targetFleetId)) {
+        if (!aliveId(m.targetFleetId) || inOwnFleetCircle(m.targetFleetId)) {  // 目標が死亡、または自分側の艦隊円に入った（迎撃）
             m.alive = false;
             continue;
         }
@@ -397,6 +397,15 @@ bool Battle::isVisible(int viewerTeam, int fleetId) const {
     return false;
 }
 
+bool Battle::inOwnFleetCircle(int fleetId) const {
+    if (!aliveId(fleetId)) return false;
+    const Fleet& f = fleets_[static_cast<size_t>(fleetId)];
+    if (isFlagship(f.index)) return false;
+    for (const Fleet& m : fleets_)
+        if (m.alive && m.team == f.team && isFlagship(m.index) && distance(f.pos, m.pos) <= kFleetCircleRadius) return true;
+    return false;
+}
+
 int Battle::nearestVisibleEnemy(int fleetId) const {
     if (!aliveId(fleetId)) return -1;
     const Fleet& me = fleets_[static_cast<size_t>(fleetId)];
@@ -418,7 +427,7 @@ bool Battle::fireMissile(int fleetId, int targetFleetId) {
     if (!aliveId(fleetId) || !aliveId(targetFleetId)) return false;
     Fleet& me = fleets_[static_cast<size_t>(fleetId)];
     const Fleet& t = fleets_[static_cast<size_t>(targetFleetId)];
-    if (me.index >= 2 || me.missiles <= 0 || me.missileCooldown > 0 || t.team == me.team) return false;
+    if (me.index >= 2 || me.missiles <= 0 || me.missileCooldown > 0 || t.team == me.team || t.index < 2) return false;  // ミサイルは分隊だけ
     if (!isVisible(me.team, targetFleetId) || distance(me.pos, t.pos) > kMissileRange) return false;
     --me.missiles;
     me.missileCooldown = std::max(0, config_.missileIntervalTicks);
@@ -433,7 +442,7 @@ bool Battle::fireCannon(int fleetId, int targetFleetId) {
     if (!aliveId(fleetId) || !aliveId(targetFleetId)) return false;
     Fleet& me = fleets_[static_cast<size_t>(fleetId)];
     const Fleet& t = fleets_[static_cast<size_t>(targetFleetId)];
-    if (me.index >= 2 || t.team == me.team || me.cannonCooldown > 0) return false;
+    if (me.index >= 2 || t.team == me.team || !isFlagship(t.index) || me.cannonCooldown > 0) return false;  // レーザーは旗艦だけ
     const double d = distance(me.pos, t.pos);
     if (!isVisible(me.team, targetFleetId) || d > kLaserRange) return false;
     me.beamTarget = targetFleetId;

@@ -50,28 +50,32 @@ TEST(ai_cannon_does_not_fire_when_enemy_not_visible_or_out_of_range) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));  // 距離 3200
     runAi(b, 1, 1);
     CHECK_EQ(F(b, 1).beamTarget, -1);
-    // 見えるが射程（900）の外: 距離 950。敵のチートで味方が見える
+    // 見えるが射程（1800）の外: 距離 1850。敵のチートで味方が見える
     BattleConfig cc = makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0});
     cc.enemyCheat = true;
     Battle c(cc);
-    CHECK(c.warpFleet(0, Vec2{2500.0, 1950.0}));
+    CHECK(c.warpFleet(0, Vec2{2500.0, 2850.0}));
     CHECK(c.isVisible(1, 0));
     runAi(c, 1, 1);
     CHECK_EQ(F(c, 1).beamTarget, -1);
     CHECK_EQ(F(c, 0).ships, 15000);
 }
 
-TEST(ai_cannon_targets_nearest_visible_enemy) {
-    Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
-    CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2
-    CHECK(b.warpFleet(0, Vec2{2700.0, 1250.0}));  // 敵旗艦まで約 320、射程内
-    CHECK(b.warpFleet(2, Vec2{2500.0, 1150.0}));  // 敵旗艦まで 150（最寄り）
+TEST(ai_cannon_targets_nearest_visible_flagship_not_a_nearer_squadron) {
+    // 段階 41: レーザーは旗艦だけ。3 対 3 で、CPU（敵 player 1 = id 3）の近くに味方旗艦 id 0, 1, 2 と味方分隊 id 6 を置く。
+    Battle b(makeConfig(3, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
+    CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 6
+    CHECK(b.warpFleet(3, Vec2{4000.0, 4000.0}));
+    CHECK(b.warpFleet(0, Vec2{4000.0, 4300.0}));   // 距離 300
+    CHECK(b.warpFleet(1, Vec2{4000.0, 4150.0}));   // 距離 150（旗艦で最寄り）
+    CHECK(b.warpFleet(2, Vec2{4000.0, 3800.0}));   // 距離 200
+    CHECK(b.warpFleet(6, Vec2{4000.0, 4040.0}));   // 距離 40（分隊。全体で最寄り）
     BattleSnapshot s = b.snapshot();
-    s.fleets[1].missiles = 0;
+    s.fleets[3].missiles = 0;
     Battle r(BattleConfig{});
     CHECK(Battle::fromSnapshot(s, r));
     runAi(r, 1, 1);
-    CHECK_EQ(F(r, 1).beamTarget, 2);  // 最寄り = 分隊 id 2（旗艦 id 0 ではない）
+    CHECK_EQ(F(r, 3).beamTarget, 1);  // 最寄りの旗艦 id 1（分隊 id 6 ではない）
 }
 
 TEST(ai_cannon_squadrons_do_not_fire) {
@@ -109,9 +113,12 @@ TEST(ai_zero_missile_squadron_does_not_hang_and_keeps_acting) {
 TEST(ai_human_side_autoFire_still_missiles_only) {
     Battle b = duelEnemyNoMissiles();
     CHECK(b.warpFleet(1, Vec2{2500.0, 1000.0}));
+    CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2（段階 41: ミサイルの目標は分隊）
+    CHECK(b.warpFleet(2, Vec2{2630.0, 1030.0}));
     runAutoFire(b, 0, 1);
     CHECK_EQ(F(b, 0).beamTarget, -1);  // 人間側の autoFire はレーザーを撃たない
     CHECK_EQ(aliveMissiles(b), 1);
+    CHECK_EQ(b.missiles().back().targetFleetId, 2);
 }
 
 TEST(ai_beam_keeps_reducing_the_enemy_without_further_calls_and_can_decide_the_battle) {

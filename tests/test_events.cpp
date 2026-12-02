@@ -19,6 +19,17 @@ Battle duel() {
     return b;
 }
 
+// 段階 41: ミサイルは分隊しか撃てない。duel() に敵分隊 id 2 (2630,1030) と味方分隊 id 3 (2630,1220) を足す。
+// どちらも相手の旗艦から見え、自分側の旗艦の艦隊円（半径 100）の外にいる。ミサイルは (0, 2)、(1, 3) で撃つ。
+Battle duelSq() {
+    Battle b = duel();
+    CHECK(b.splitSquadron(1, 1));
+    CHECK(b.splitSquadron(0, 1));
+    CHECK(b.warpFleet(2, Vec2{2630.0, 1030.0}));
+    CHECK(b.warpFleet(3, Vec2{2630.0, 1220.0}));
+    return b;
+}
+
 int countType(const std::vector<BattleEvent>& ev, BattleEventType t) {
     int n = 0;
     for (const BattleEvent& e : ev)
@@ -34,8 +45,8 @@ TEST(events_empty_at_start) {
 }
 
 TEST(events_missile_fired_success) {
-    Battle b = duel();
-    CHECK(b.fireMissile(0, 1));
+    Battle b = duelSq();
+    CHECK(b.fireMissile(0, 2));
     std::vector<BattleEvent> ev = b.takeEvents();
     CHECK_EQ(ev.size(), 1u);
     if (ev.size() == 1) {
@@ -50,7 +61,9 @@ TEST(events_missile_fired_by_enemy_has_team1_and_fleet_id) {
     c.enemyCheat = true;
     Battle b(c);
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
-    CHECK(b.fireMissile(1, 0));
+    CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2（旗艦の艦隊円の外）
+    CHECK(b.warpFleet(2, Vec2{2630.0, 1220.0}));
+    CHECK(b.fireMissile(1, 2));
     std::vector<BattleEvent> ev = b.takeEvents();
     CHECK_EQ(ev.size(), 1u);
     if (ev.size() == 1) {
@@ -73,8 +86,10 @@ TEST(events_missile_fire_blocked_by_interval_adds_nothing) {
     c.missileIntervalTicks = 60;
     Battle b(c);
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
-    CHECK(b.fireMissile(0, 1));
-    CHECK(!b.fireMissile(0, 1));
+    CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2（旗艦の艦隊円の外）
+    CHECK(b.warpFleet(2, Vec2{2630.0, 1030.0}));
+    CHECK(b.fireMissile(0, 2));
+    CHECK(!b.fireMissile(0, 2));
     CHECK_EQ(b.takeEvents().size(), 1u);
 }
 
@@ -104,33 +119,33 @@ TEST(events_cannon_out_of_range_adds_nothing) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
     c.enemyCheat = true;
     Battle b(c);
-    CHECK(b.warpFleet(0, Vec2{2500.0, 1901.0}));  // 距離 901（射程 900 の外）
+    CHECK(b.warpFleet(0, Vec2{2500.0, 2801.0}));  // 距離 1801（射程 1800 の外）
     CHECK(!b.fireCannon(1, 0));
     CHECK(b.takeEvents().empty());
 }
 
 TEST(events_missile_hit_after_ticks) {
-    Battle b = duel();
-    CHECK(b.fireMissile(0, 1));
+    Battle b = withShips(duelSq(), 2, 15000);  // 1 発で沈まない大きさの敵分隊
+    CHECK(b.fireMissile(0, 2));
     b.takeEvents();
-    int ships = F(b, 1).ships;
+    int ships = F(b, 2).ships;
     std::vector<BattleEvent> all;
-    for (int i = 0; i < 3 * kTicksPerSec && F(b, 1).ships == ships; ++i) {
+    for (int i = 0; i < 3 * kTicksPerSec && F(b, 2).ships == ships; ++i) {
         b.tick();
         for (const BattleEvent& e : b.takeEvents()) all.push_back(e);
     }
-    CHECK(F(b, 1).ships < ships);
+    CHECK(F(b, 2).ships < ships);
     CHECK_EQ(all.size(), 1u);
     if (all.size() == 1) {
         CHECK(all[0].type == BattleEventType::Hit);
         CHECK_EQ(all[0].team, 1);
-        CHECK_EQ(all[0].fleetId, 1);
+        CHECK_EQ(all[0].fleetId, 2);
     }
 }
 
 TEST(events_no_hit_event_while_missile_in_flight) {
-    Battle b = duel();
-    CHECK(b.fireMissile(0, 1));
+    Battle b = duelSq();
+    CHECK(b.fireMissile(0, 2));
     b.takeEvents();
     b.tick();
     CHECK_EQ(aliveMissiles(b), 1);
@@ -166,13 +181,12 @@ TEST(events_cut_beam_adds_nothing) {
 }
 
 TEST(events_beam_destroyed_follows_hit) {
-    Battle b = duel();
-    CHECK(b.splitSquadron(1, 1));  // 敵の分隊 id 2（1 隻）
-    CHECK(b.warpFleet(2, Vec2{2500.0, 1150.0}));
+    // 段階 41: レーザーは旗艦だけ。敵旗艦を 100 隻にして 1 回で沈める。
+    Battle b = withShips(duel(), 1, 100);
     b.takeEvents();
-    CHECK(b.fireCannon(0, 2));
+    CHECK(b.fireCannon(0, 1));
     std::vector<BattleEvent> all = b.takeEvents();
-    CHECK(!F(b, 2).alive);
+    CHECK(!F(b, 1).alive);
     CHECK_EQ(countType(all, BattleEventType::CannonFired), 1);
     CHECK_EQ(countType(all, BattleEventType::Destroyed), 1);
     for (int i = 0; i < kCannonIntervalTicks * 3; ++i) b.tick();
@@ -208,8 +222,8 @@ TEST(events_destroyed_follows_hit) {
 }
 
 TEST(events_order_is_chronological) {
-    Battle b = duel();
-    CHECK(b.fireMissile(0, 1));
+    Battle b = duelSq();
+    CHECK(b.fireMissile(0, 2));
     CHECK(b.fireCannon(0, 1));
     std::vector<BattleEvent> ev = b.takeEvents();
     CHECK(ev.size() >= 2u);
@@ -218,8 +232,8 @@ TEST(events_order_is_chronological) {
 }
 
 TEST(events_takeEvents_clears) {
-    Battle b = duel();
-    CHECK(b.fireMissile(0, 1));
+    Battle b = duelSq();
+    CHECK(b.fireMissile(0, 2));
     CHECK_EQ(b.takeEvents().size(), 1u);
     CHECK(b.takeEvents().empty());
 }
@@ -233,8 +247,8 @@ TEST(events_not_added_by_split_warp_setDestination) {
 }
 
 TEST(events_snapshot_restore_starts_empty) {
-    Battle b = duel();
-    CHECK(b.fireMissile(0, 1));  // 未回収のイベントがある状態
+    Battle b = duelSq();
+    CHECK(b.fireMissile(0, 2));  // 未回収のイベントがある状態
     BattleSnapshot s = b.snapshot();
     Battle r(BattleConfig{});
     CHECK(Battle::fromSnapshot(s, r));

@@ -87,11 +87,37 @@ Vec2 minimapToWorld(Vec2 m, int mmW, int mmH, Vec2 mapSize) {
     return clampToMap(w, mapSize);
 }
 
-bool orderTorpid(Battle& b, int fleetId) {
-    int target = b.nearestVisibleEnemy(fleetId);
-    if (target < 0) return false;
-    return b.fireMissile(fleetId, target);
+namespace {
+// shooter から見て撃てる目標のうち最寄りの id。squad=true は分隊（ミサイル）、false は旗艦（レーザー）。
+// locked が空でなければ、まずロック済みの中から選び、無ければ見える敵全体から選ぶ。無ければ -1。
+int pickWeaponTarget(const Battle& b, int fleetId, const std::vector<int>& locked, bool squad, double range) {
+    const std::vector<Fleet>& fs = b.fleets();
+    if (fleetId < 0 || fleetId >= static_cast<int>(fs.size()) || !fs[static_cast<size_t>(fleetId)].alive) return -1;
+    const Fleet& me = fs[static_cast<size_t>(fleetId)];
+    auto usable = [&](const Fleet& e) {
+        if (!e.alive || e.team == me.team || (e.index >= 2) != squad || !b.isVisible(me.team, e.id)) return false;
+        return std::hypot(me.pos.x - e.pos.x, me.pos.y - e.pos.y) <= range;
+    };
+    auto nearest = [&](const std::vector<int>* only) {
+        int best = -1;
+        double bestDist = 0.0;
+        for (const Fleet& e : fs) {
+            if (!usable(e)) continue;
+            if (only != nullptr && std::find(only->begin(), only->end(), e.id) == only->end()) continue;
+            double d = std::hypot(me.pos.x - e.pos.x, me.pos.y - e.pos.y);
+            if (best == -1 || d < bestDist) {
+                best = e.id;
+                bestDist = d;
+            }
+        }
+        return best;
+    };
+    int t = locked.empty() ? -1 : nearest(&locked);
+    return t >= 0 ? t : nearest(nullptr);
 }
+}  // namespace
+
+bool orderTorpid(Battle& b, int fleetId) { return orderTorpidAt(b, fleetId, std::vector<int>{}); }
 
 int pickEnemyFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos, double radiusPx) {
     int best = -1;
@@ -109,28 +135,14 @@ int pickEnemyFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos,
     return best;
 }
 
-bool orderTorpidAt(Battle& b, int fleetId, int targetId) {
-    if (targetId >= 0 && b.fireMissile(fleetId, targetId)) return true;
-    return orderTorpid(b, fleetId);
+bool orderTorpidAt(Battle& b, int fleetId, const std::vector<int>& locked) {
+    int t = pickWeaponTarget(b, fleetId, locked, true, kMissileRange);
+    return t >= 0 && b.fireMissile(fleetId, t);
 }
 
-bool orderCannon(Battle& b, int fleetId, int targetId) {
-    if (b.fireCannon(fleetId, targetId)) return true;
-    const std::vector<Fleet>& fs = b.fleets();
-    if (fleetId < 0 || fleetId >= static_cast<int>(fs.size()) || !fs[static_cast<size_t>(fleetId)].alive) return false;
-    const Fleet& me = fs[static_cast<size_t>(fleetId)];
-    int best = -1;
-    double bestDist = 0.0;
-    for (const Fleet& e : fs) {
-        if (!e.alive || e.team == me.team || !b.isVisible(me.team, e.id)) continue;
-        double d = std::hypot(me.pos.x - e.pos.x, me.pos.y - e.pos.y);
-        if (d > kLaserRange) continue;
-        if (best == -1 || d < bestDist) {
-            best = e.id;
-            bestDist = d;
-        }
-    }
-    return best >= 0 && b.fireCannon(fleetId, best);
+bool orderCannon(Battle& b, int fleetId, const std::vector<int>& locked) {
+    int t = pickWeaponTarget(b, fleetId, locked, false, kLaserRange);
+    return t >= 0 && b.fireCannon(fleetId, t);
 }
 
 int newestSquadronId(const Battle& b, int team, int player) {
@@ -253,14 +265,14 @@ void orderTorpidFor(Battle& b, const std::vector<int>& fleetIds) {
 }
 
 void autoFireFor(Battle& b, const std::vector<int>& laserFleetIds, const std::vector<int>& missileFleetIds,
-                 int targetId) {
+                 const std::vector<int>& locked) {
     // レーザーは当てた瞬間にダメージが入り目標が沈みうるので、ミサイルを先に撃つ
-    for (int id : missileFleetIds) orderTorpidAt(b, id, targetId);
-    for (int id : laserFleetIds) orderCannon(b, id, targetId);
+    for (int id : missileFleetIds) orderTorpidAt(b, id, locked);
+    for (int id : laserFleetIds) orderCannon(b, id, locked);
 }
 
-void orderCannonFor(Battle& b, const std::vector<int>& fleetIds, int targetId) {
-    for (int id : fleetIds) orderCannon(b, id, targetId);
+void orderCannonFor(Battle& b, const std::vector<int>& fleetIds, const std::vector<int>& locked) {
+    for (int id : fleetIds) orderCannon(b, id, locked);
 }
 
 void orderGatherFor(Battle& b, const std::vector<int>& fleetIds) {

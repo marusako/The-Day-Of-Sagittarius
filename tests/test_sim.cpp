@@ -14,7 +14,7 @@ TEST(tuning_constants) {
     CHECK(near(mapWidthFor(1), 5000.0));
     CHECK(near(mapHeightFor(1), 10000.0));
     CHECK(near(kSearchRadius, 300.0));
-    CHECK(near(kMissileRange, 600.0));
+    CHECK(near(kMissileRange, 1800.0));
     CHECK(near(kMissileSpeed, 200.0));
     CHECK(near(kMissileHitRadius, 6.0));
     CHECK_EQ(kMissilesPerFullFleet, 20);
@@ -387,8 +387,10 @@ TEST(warpFleet_dead_fleet_returns_false_and_changes_nothing) {
 TEST(warpFleet_does_not_touch_other_fleets_missiles_or_tick) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 2));  // 味方 id 0, 2, 3 と敵 id 1
-    CHECK(moveTo(b, 0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 300.0}));
-    CHECK(b.fireMissile(0, 1));  // 飛行中のミサイルを作る
+    const int es = squadInPlaceOf(b, 1);  // 敵分隊（段階 41: ミサイルの目標は分隊）。味方旗艦の円の外
+    CHECK(es >= 4);
+    CHECK(moveTo(b, 0, Vec2{F(b, es).pos.x, F(b, es).pos.y + 300.0}));
+    CHECK(b.fireMissile(0, es));  // 飛行中のミサイルを作る
     runSeconds(b, 0.2);
     CHECK(aliveMissiles(b) >= 1);
 

@@ -16,38 +16,32 @@ std::vector<int> aliveIds(const Battle& b, int team, int player) {
     return ids;
 }
 
-// 射程内に見えている敵がいれば発射する。大将（敵 player 1 の旗艦）を最優先、次に旗艦、なければ最も近い敵。
-// 旗艦は弾を温存し、敵の旗艦だけを狙う。
+// 射程内に見えている敵分隊のうち最寄りへ発射する（ミサイルは分隊だけ）。
 void tryFireMissile(Battle& b, int id, int team) {
     const Fleet& me = b.fleets()[static_cast<size_t>(id)];
     if (me.missiles <= 0) return;
-    const bool squadron = me.index >= 2;
     int target = -1;
-    int bestRank = 3;
     double targetDist = 0.0;
     for (const Fleet& e : b.fleets()) {
-        if (!e.alive || e.team == team || !b.isVisible(team, e.id)) continue;
+        if (!e.alive || e.team == team || e.index < 2 || !b.isVisible(team, e.id)) continue;
         double d = distance(me.pos, e.pos);
         if (d > kMissileRange) continue;
-        int rank = (e.index == 1 && e.player == 1) ? 0 : (e.index == 1 ? 1 : 2);
-        if (!squadron && rank == 2) continue;
-        if (target == -1 || rank < bestRank || (rank == bestRank && d < targetDist)) {
+        if (target == -1 || d < targetDist) {
             target = e.id;
-            bestRank = rank;
             targetDist = d;
         }
     }
     if (target >= 0) b.fireMissile(id, target);
 }
 
-// 射程内に見える最寄りの敵へ砲撃する（ミサイルとは独立）。
+// 射程内に見える最寄りの敵旗艦へ砲撃する（ミサイルとは独立。レーザーは旗艦だけ）。
 void tryFireCannon(Battle& b, int id, int team) {
     const Fleet& me = b.fleets()[static_cast<size_t>(id)];
     if (me.cannonCooldown > 0) return;
     int target = -1;
     double targetDist = 0.0;
     for (const Fleet& e : b.fleets()) {
-        if (!e.alive || e.team == team || !b.isVisible(team, e.id)) continue;
+        if (!e.alive || e.team == team || e.index != 1 || !b.isVisible(team, e.id)) continue;
         double d = distance(me.pos, e.pos);
         if (d > kLaserRange) continue;
         if (target == -1 || d < targetDist) {

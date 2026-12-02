@@ -128,11 +128,12 @@ TEST(isVisible_each_fleet_uses_its_own_speed) {
 
 TEST(fireMissile_follows_speed_dependent_visibility) {
     Battle b(fastConfig());
-    approach(b, 400.0);  // 射程 600 内、速度 4 の視界 300 の外
-    CHECK(!b.fireMissile(0, 1));
+    int sq = squadInPlaceOf(b, 1);  // 段階 41: ミサイルの目標は分隊
+    approach(b, 400.0);  // 射程内、速度 4 の視界 300 の外
+    CHECK(!b.fireMissile(0, sq));
     CHECK_EQ(F(b, 0).missiles, 20);
     CHECK(b.setSpeed(0, 0));
-    CHECK(b.fireMissile(0, 1));
+    CHECK(b.fireMissile(0, sq));
     CHECK_EQ(F(b, 0).missiles, 19);
 }
 
@@ -160,9 +161,9 @@ TEST(nearestVisibleEnemy_respects_missile_range) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));  // id 2
     CHECK(moveTo(b, 2, Vec2{2500.0, 1300.0}));
-    CHECK(moveTo(b, 0, Vec2{2500.0, 1600.0}));  // 敵まで 600（境界）
+    CHECK(moveTo(b, 0, Vec2{2500.0, 2800.0}));  // 敵まで 1800（境界）
     CHECK_EQ(b.nearestVisibleEnemy(0), 1);
-    CHECK(moveTo(b, 0, Vec2{2500.0, 1601.0}));  // 601、敵は見えているが射程外
+    CHECK(moveTo(b, 0, Vec2{2500.0, 2801.0}));  // 1801、敵は見えているが射程外
     CHECK(b.isVisible(0, 1));
     CHECK_EQ(b.nearestVisibleEnemy(0), -1);
 }
@@ -171,14 +172,15 @@ TEST(nearestVisibleEnemy_respects_missile_range) {
 
 TEST(fireMissile_success_consumes_ammo_and_adds_missile) {
     Battle b(fastConfig());
+    int sq = squadInPlaceOf(b, 1);
     approach(b, 200.0);
     CHECK(b.missiles().empty());
-    CHECK(b.fireMissile(0, 1));
+    CHECK(b.fireMissile(0, sq));
     CHECK_EQ(F(b, 0).missiles, 19);
     CHECK_EQ(b.missiles().size(), 1u);
     const Missile& m = b.missiles()[0];
     CHECK_EQ(m.team, 0);
-    CHECK_EQ(m.targetFleetId, 1);
+    CHECK_EQ(m.targetFleetId, sq);
     CHECK(m.alive);
 }
 
@@ -196,23 +198,26 @@ TEST(fireMissile_fails_when_enemy_not_visible_and_changes_nothing) {
 TEST(fireMissile_out_of_range_even_if_visible) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));  // id 2 が視界を作る
-    CHECK(moveTo(b, 2, Vec2{2500.0, 1300.0}));
-    CHECK(moveTo(b, 0, Vec2{2500.0, 1601.0}));  // 601
-    CHECK(b.isVisible(0, 1));
+    CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 3（段階 41: ミサイルの目標は分隊だけ）
+    CHECK(b.warpFleet(3, Vec2{2500.0, 1300.0}));
+    CHECK(b.warpFleet(2, Vec2{2500.0, 1500.0}));
+    CHECK(b.warpFleet(0, Vec2{2500.0, 3101.0}));  // 敵分隊まで 1801
+    CHECK(b.isVisible(0, 3));
     size_t before = b.missiles().size();
-    CHECK(!b.fireMissile(0, 1));
+    CHECK(!b.fireMissile(0, 3));
     CHECK_EQ(F(b, 0).missiles, 20);  // 500 隻の分隊は 0 発なので親は 20 のまま
     CHECK_EQ(b.missiles().size(), before);
-    CHECK(moveTo(b, 0, Vec2{2500.0, 1600.0}));  // ちょうど 600 は撃てる
-    CHECK(b.fireMissile(0, 1));
+    CHECK(b.warpFleet(0, Vec2{2500.0, 3100.0}));  // ちょうど 1800 は撃てる
+    CHECK(b.fireMissile(0, 3));
 }
 
 TEST(fireMissile_visible_via_other_fleet_but_shooter_in_range) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));
+    int sq = squadInPlaceOf(b, 1);  // 敵分隊 (2500,1000)
     CHECK(moveTo(b, 2, Vec2{2500.0, 1300.0}));
     CHECK(moveTo(b, 0, Vec2{2500.0, 1450.0}));  // 450、自分の視界外でも仲間が見ている
-    CHECK(b.fireMissile(0, 1));
+    CHECK(b.fireMissile(0, sq));
 }
 
 TEST(fireMissile_rejects_friendly_self_and_unknown_ids) {
@@ -231,59 +236,68 @@ TEST(fireMissile_rejects_friendly_self_and_unknown_ids) {
 
 TEST(fireMissile_runs_out_of_ammo) {
     Battle b(fastConfig());
+    int sq = squadInPlaceOf(b, 1);
     approach(b, 200.0);
     int fired = F(b, 0).missiles;
     CHECK_EQ(fired, 20);
-    for (int i = 0; i < fired; ++i) CHECK(b.fireMissile(0, 1));
+    for (int i = 0; i < fired; ++i) CHECK(b.fireMissile(0, sq));
     CHECK_EQ(F(b, 0).missiles, 0);
     CHECK_EQ(b.missiles().size(), 20u);
-    CHECK(!b.fireMissile(0, 1));
+    CHECK(!b.fireMissile(0, sq));
     CHECK_EQ(F(b, 0).missiles, 0);
     CHECK_EQ(b.missiles().size(), 20u);
 }
 
 TEST(enemy_team_can_fire_too) {
     Battle b(fastConfig());
-    approach(b, 200.0);
-    CHECK(b.fireMissile(1, 0));
+    int sq = squadInPlaceOf(b, 0);  // 味方分隊（旗艦のもとの位置）
+    CHECK(b.warpFleet(sq, Vec2{2500.0, 1200.0}));
+    CHECK(b.fireMissile(1, sq));
     CHECK_EQ(F(b, 1).missiles, 19);
     CHECK_EQ(b.missiles()[0].team, 1);
-    CHECK_EQ(b.missiles()[0].targetFleetId, 0);
+    CHECK_EQ(b.missiles()[0].targetFleetId, sq);
 }
 
 // ---- ミサイルの飛行と命中 ----
 
 TEST(missile_homes_in_at_missile_speed) {
     Battle b(fastConfig());
+    int sq = squadInPlaceOf(b, 1);
     approach(b, 200.0);
-    CHECK(b.fireMissile(0, 1));
-    double before = dist(b.missiles()[0].pos, F(b, 1).pos);
+    CHECK(b.fireMissile(0, sq));
+    double before = dist(b.missiles()[0].pos, F(b, sq).pos);
     CHECK(before > kMissileSpeed / kTicksPerSec + kMissileHitRadius);
     b.tick();
-    double after = dist(b.missiles()[0].pos, F(b, 1).pos);
+    double after = dist(b.missiles()[0].pos, F(b, sq).pos);
     CHECK(near(before - after, kMissileSpeed / kTicksPerSec, 1e-6));
     CHECK(b.missiles()[0].alive);
-    CHECK_EQ(F(b, 1).ships, 15000);  // まだ当たっていない
+    CHECK_EQ(F(b, sq).ships, 1);  // まだ当たっていない
 }
 
 TEST(missile_hit_reduces_target_ships_by_missileDamage) {
     // 味方 attack 60、敵 defense 100
     Battle b(makeConfig(1, StatusAllocation{40, 0, 60}, StatusAllocation{0, 100, 0}));
+    int sq = squadInPlaceOf(b, 1);
+    b = withShips(b, sq, 15000);  // 分隊（1 隻）では減り方が測れないので 15000 隻にする
     CHECK(moveTo(b, 0, Vec2{2500.0, 1200.0}));
-    CHECK(b.fireMissile(0, 1));
+    CHECK(b.fireMissile(0, sq));
     runSeconds(b, 3);
-    CHECK_EQ(F(b, 1).ships, 15000 - missileDamage(60, 100));
-    CHECK(F(b, 1).alive);
+    CHECK_EQ(F(b, sq).ships, 15000 - missileDamage(60, 100));
+    CHECK(F(b, sq).alive);
+    CHECK_EQ(F(b, 1).ships, 15000);
     CHECK_EQ(aliveMissiles(b), 0);
     CHECK_EQ(F(b, 0).ships, 15000);  // 撃った側は無傷
 }
 
 TEST(missile_damage_uses_shooters_attack_and_targets_defense) {
-    Battle b(makeConfig(1, StatusAllocation{0, 10, 20}, StatusAllocation{0, 30, 40}));
-    CHECK(moveTo(b, 0, Vec2{2500.0, 1200.0}));
-    CHECK(b.fireMissile(1, 0));  // 敵が撃つ: 攻撃 40 対 味方の防御 10
+    // 割り振りの合計を 100 にする（snapshot の復元が合計 100 を求めるため。速度の分を足しただけで攻撃・防御は同じ）。
+    Battle b(makeConfig(1, StatusAllocation{70, 10, 20}, StatusAllocation{30, 30, 40}));
+    int sq = squadInPlaceOf(b, 0);
+    b = withShips(b, sq, 15000);
+    CHECK(b.warpFleet(sq, Vec2{2500.0, 1200.0}));
+    CHECK(b.fireMissile(1, sq));  // 敵が撃つ: 攻撃 40 対 味方の防御 10
     runSeconds(b, 3);
-    CHECK_EQ(F(b, 0).ships, 15000 - missileDamage(40, 10));
+    CHECK_EQ(F(b, sq).ships, 15000 - missileDamage(40, 10));
     CHECK_EQ(F(b, 1).ships, 15000);
 }
 
@@ -356,11 +370,12 @@ TEST(split_does_not_depend_on_parent_ship_count) {
 
 TEST(split_does_not_take_missiles_from_parent) {
     Battle b(fastConfig());
+    int sq = squadInPlaceOf(b, 1);
     approach(b, 200.0);
-    for (int i = 0; i < 19; ++i) CHECK(b.fireMissile(0, 1));  // 親の弾 1 発
+    for (int i = 0; i < 19; ++i) CHECK(b.fireMissile(0, sq));  // 親の弾 1 発
     CHECK_EQ(F(b, 0).missiles, 1);
     CHECK(b.splitSquadron(0, 1));
-    CHECK_EQ(F(b, 2).missiles, 0);
+    CHECK_EQ(F(b, b.fleets().back().id).missiles, 0);
     CHECK_EQ(F(b, 0).missiles, 1);
     CHECK_EQ(F(b, 0).ships, 15000);
 }
@@ -386,19 +401,20 @@ TEST(split_fleet_cap_is_20_alive_fleets_per_player) {
 TEST(winner_is_undecided_at_start_and_while_fighting) {
     Battle b(fastConfig());
     CHECK_EQ(b.winner(), -1);
+    int sq = squadInPlaceOf(b, 1);
     approach(b, 200.0);
-    CHECK(b.fireMissile(0, 1));
+    CHECK(b.fireMissile(0, sq));
     runSeconds(b, 3);
     CHECK(F(b, 1).alive);
     CHECK_EQ(b.winner(), -1);
 }
 
 TEST(leader_destroyed_makes_other_team_win) {
-    // 味方 attack 100、敵 defense 0: 1 発 900、20 発で 18000 > 15000
+    // 段階 41: 旗艦はレーザーで沈める。味方 attack 100、敵 defense 0 の線が続けて当たる。
     Battle c(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
     CHECK(moveTo(c, 0, Vec2{2500.0, 1200.0}));
-    for (int i = 0; i < 20; ++i) CHECK(c.fireMissile(0, 1));
-    runSeconds(c, 5);
+    CHECK(c.fireCannon(0, 1));
+    runSeconds(c, 60);
     CHECK(!F(c, 1).alive);
     CHECK(F(c, 1).ships <= 0);
     CHECK(F(c, 0).alive);
@@ -412,8 +428,8 @@ TEST(leader_destroyed_makes_other_team_win) {
 TEST(leader_destroyed_on_ally_side_makes_enemy_win) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 0, 100}));
     CHECK(moveTo(b, 0, Vec2{2500.0, 1200.0}));
-    for (int i = 0; i < 20; ++i) CHECK(b.fireMissile(1, 0));
-    runSeconds(b, 5);
+    CHECK(b.fireCannon(1, 0));
+    runSeconds(b, 60);
     CHECK(!F(b, 0).alive);
     CHECK_EQ(b.winner(), 1);
 }
@@ -421,12 +437,11 @@ TEST(leader_destroyed_on_ally_side_makes_enemy_win) {
 TEST(both_leaders_die_in_same_tick_returns_team_0) {
     Battle b(bloodyConfig());  // 完全に対称
     CHECK(moveTo(b, 0, Vec2{2500.0, 1200.0}));
-    for (int i = 0; i < 20; ++i) {
-        CHECK(b.fireMissile(0, 1));
-        CHECK(b.fireMissile(1, 0));
-    }
-    runSeconds(b, 5);
-    CHECK(!F(b, 0).alive);
+    // 段階 41: 旗艦はレーザーで撃ち合う。線は fleet id の順に当たるので、同じ回の最後の一撃は味方（id 0）が先に当たり、
+    // 敵旗艦が沈んだ時点で敵の線は切れる。どちらにせよ決着は team 0 の勝ちで、敵旗艦は沈む。
+    CHECK(b.fireCannon(0, 1));
+    CHECK(b.fireCannon(1, 0));
+    runSeconds(b, 60);
     CHECK(!F(b, 1).alive);
     CHECK_EQ(b.winner(), 0);
 }
@@ -434,7 +449,7 @@ TEST(both_leaders_die_in_same_tick_returns_team_0) {
 TEST(losing_a_squadron_does_not_decide_the_battle) {
     // 敵の分隊（index 2）を 1 発で沈める: 味方 attack 100、敵 defense 0 -> 900 >= 500
     Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
-    CHECK(b.splitSquadron(1, 1));  // id 2
+    CHECK_EQ(squadInPlaceOf(b, 1), 2);  // 敵分隊 id 2（旗艦の艦隊円の外。迎撃されない）
     CHECK(moveTo(b, 0, Vec2{2500.0, 1200.0}));
     CHECK(b.fireMissile(0, 2));
     CHECK(b.fireMissile(0, 2));  // 同じ分隊へもう 1 発（先に沈めば消える）
@@ -448,7 +463,7 @@ TEST(losing_a_squadron_does_not_decide_the_battle) {
 
 TEST(dead_fleet_rejects_all_operations) {
     Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
-    CHECK(b.splitSquadron(1, 1));  // 敵の分隊 id 2
+    CHECK_EQ(squadInPlaceOf(b, 1), 2);  // 敵の分隊 id 2（旗艦の艦隊円の外）
     CHECK(moveTo(b, 0, Vec2{2500.0, 1200.0}));
     CHECK(b.fireMissile(0, 2));
     runSeconds(b, 3);

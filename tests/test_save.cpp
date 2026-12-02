@@ -109,22 +109,26 @@ BattleConfig bloodyConfig() {
 // ---- 状況づくり（公開 API だけ） ----
 
 // 近づいて撃ち合い、ミサイルが飛んでいる途中で止める。
+// 段階 41: ミサイルは分隊だけを撃てる。敵旗艦の横に敵分隊（id 2）、味方分隊（id 3）を置いて撃ち合う。
 void fightInFlight(Battle& b) {
-    CHECK(moveTo(b, 0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 100.0}));  // 敵 (1000,400) まで 100
+    CHECK_EQ(squadInPlaceOf(b, 1), 2);                                   // 敵分隊 (1000,400)、敵旗艦は +600
+    CHECK(b.splitSquadron(0, 1));                                        // 味方分隊 id 3
+    CHECK(moveTo(b, 0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 100.0}));  // 敵分隊まで 100
+    CHECK(b.warpFleet(3, Vec2{mapWidthFor(1) / 2.0 + 400.0, enemyBaseYFor(1) + 100.0}));  // 味方旗艦の円の外
     for (int i = 0; i < 3; ++i) {
-        b.fireMissile(0, 1);
-        b.fireMissile(1, 0);
+        b.fireMissile(0, 2);
+        b.fireMissile(1, 3);
         b.tick();
     }
     b.tick();
 }
 
-// 決着か打ち切りまで撃ち合う。
+// 決着か打ち切りまで撃ち合う（段階 41: 旗艦を落とせるのはレーザーだけ）。
 void fightToEnd(Battle& b) {
     CHECK(moveTo(b, 0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 100.0}));
     for (int i = 0; i < 60 * kTicksPerSec && b.winner() == -1; ++i) {
-        b.fireMissile(0, 1);
-        b.fireMissile(1, 0);
+        b.fireCannon(0, 1);
+        b.fireCannon(1, 0);
         b.tick();
     }
 }
@@ -188,7 +192,7 @@ Battle makeSquadrons() {
 // 分隊が撃破された状態（試合は続く）。
 Battle makeWithDeadFleet() {
     Battle b(bloodyConfig());
-    CHECK(b.splitSquadron(1, 1));  // 敵の分隊 id 2
+    CHECK_EQ(squadInPlaceOf(b, 1), 2);  // 敵の分隊 id 2（敵旗艦の円の外）
     CHECK(moveTo(b, 0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 100.0}));
     for (int i = 0; i < 20 * kTicksPerSec && F(b, 2).alive; ++i) {
         b.fireMissile(0, 2);
@@ -199,7 +203,7 @@ Battle makeWithDeadFleet() {
     return b;
 }
 Battle makeFinished() {
-    Battle b(bloodyConfig());
+    Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{100, 0, 0}));
     fightToEnd(b);
     CHECK(b.winner() != -1);
     return b;
@@ -209,8 +213,9 @@ Battle makeWithBeam() {
     BattleConfig c = fastConfig();
     c.missileIntervalTicks = 45;
     Battle b(c);
-    CHECK(b.warpFleet(0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 200.0}));  // 敵 (1000,400) まで 200
-    CHECK(b.fireMissile(0, 1));
+    CHECK_EQ(squadInPlaceOf(b, 1, 150.0), 2);  // 敵分隊 (1000,400)、敵旗艦はその 150 横
+    CHECK(b.warpFleet(0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 200.0}));  // 敵分隊まで 200、敵旗艦まで 250
+    CHECK(b.fireMissile(0, 2));
     CHECK(b.fireCannon(0, 1));
     b.tick();
     b.tick();

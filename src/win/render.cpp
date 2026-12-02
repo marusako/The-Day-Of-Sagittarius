@@ -451,7 +451,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
             drawFleet(dc, app.cam, f, f.id == app.selected, inGroup(app, f.id), false, f.player == kHumanPlayer, false,
                       f.id == rangeFleetId, app.smallFont, app.font);
         } else if (app.scan || app.battle.isVisible(0, f.id)) {
-            drawFleet(dc, app.cam, f, false, false, true, false, f.id == app.targetId, false, app.smallFont, app.font);
+            drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, app.smallFont, app.font);
         }
     }
     for (const Missile& ms : app.battle.missiles()) {

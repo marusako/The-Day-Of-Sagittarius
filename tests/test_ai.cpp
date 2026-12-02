@@ -170,6 +170,7 @@ TEST(ai_runAi_heads_to_visible_enemy_position_including_flagship) {
 TEST(ai_runAi_fires_one_missile_per_fleet_when_in_range) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, kAiScoutCount));
+    int enemySq = squadInPlaceOf(b, 1);  // 段階 41: ミサイルの目標は分隊
     approachEnemy(b);
     int before = F(b, 0).missiles;
     CHECK(before > 0);
@@ -179,6 +180,7 @@ TEST(ai_runAi_fires_one_missile_per_fleet_when_in_range) {
     runAi(b, 0, 1);
     CHECK_EQ(F(b, 0).missiles, before - 1);  // 1 回の呼び出しで 1 発まで
     CHECK(aliveMissiles(b) > firedBefore);
+    CHECK_EQ(b.missiles().back().targetFleetId, enemySq);
     for (const Fleet& f : b.fleets()) {
         if (f.team != 0) continue;
         int d = mBefore[static_cast<size_t>(f.id)] - f.missiles;
@@ -193,6 +195,8 @@ TEST(ai_runAi_respects_missile_cooldown) {
     c.missileIntervalTicks = 60;
     Battle b(c);
     CHECK(b.splitSquadron(0, kAiScoutCount));
+    int enemySq = squadInPlaceOf(b, 1);
+    b = withShips(b, enemySq, 15000);  // 1 発目が当たっても沈まない大きさ
     approachEnemy(b);
     int before = F(b, 0).missiles;
     runAi(b, 0, 1);
@@ -236,10 +240,12 @@ TEST(ai_runAi_nonexistent_player_or_team_does_nothing) {
 TEST(ai_runAi_out_of_missiles_does_not_crash_or_go_negative) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, kAiScoutCount));
+    int enemySq = squadInPlaceOf(b, 1);
+    b = withShips(b, enemySq, 15000);  // 撃ち切るまで（最後の 1 発が当たるまで）沈まない大きさ（snapshot の上限は 15000 隻）
     approachEnemy(b);
     for (int i = 0; i < 60; ++i) {
         for (const Fleet& f : b.fleets())
-            if (f.team == 0 && f.alive) b.fireMissile(f.id, 1);
+            if (f.team == 0 && f.alive) b.fireMissile(f.id, enemySq);
         runSeconds(b, 1.0);
     }
     for (const Fleet& f : b.fleets())

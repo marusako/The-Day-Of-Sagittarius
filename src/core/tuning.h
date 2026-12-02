@@ -15,7 +15,7 @@ constexpr double enemyBaseYFor(int playersPerTeam) { return mapHeightFor(players
 constexpr double allyBaseYFor(int playersPerTeam) { return mapHeightFor(playersPerTeam) * 0.9; }   // 味方の本拠（初期位置）の y
 constexpr double kSearchRadius = 300.0;
 constexpr double kSearchSlowBonusPerLevel = 1.0 / 12.0;
-constexpr double kMissileRange = 600.0;  // ミサイルの射程（直径 6 マス）
+constexpr double kMissileRange = 1800.0;  // ミサイルの射程（半径 9 マス）。分隊だけを撃つ
 constexpr double kMissileSpeed = 200.0;
 constexpr double kMissileHitRadius = 6.0;
 constexpr int kMissilesPerFullFleet = 20;
@@ -24,7 +24,7 @@ constexpr double kDefaultZoom = 0.5;
 constexpr double kZoomMin = 0.1;
 constexpr double kZoomMax = 1.0;
 constexpr double kZoomStep = 0.1;
-constexpr double kLaserRange = 900.0;  // レーザーの射程（直径 9 マス）。火力・CT・速さの関係は tests/test_weapons.cpp で固定
+constexpr double kLaserRange = 1800.0;  // レーザーの射程（半径 9 マス）。旗艦だけを撃つ。火力・CT・速さの関係は tests/test_weapons.cpp で固定
 constexpr int kLaserBaseDamage = 100;
 constexpr int kCannonIntervalTicks = 8;
 constexpr int kDefaultMissileIntervalTicks = 60;
@@ -33,7 +33,7 @@ constexpr int kAiScoutCount = 3;
 constexpr int kMissileMinShips = 1000;  // これ未満の隻数の艦隊はミサイルを持たない
 constexpr double kGridStep = 200.0;           // グリッドの 1 マス（ワールド座標）。円の大きさはマス数で決める
 constexpr double kMissileLostTurnRate = 1.0;  // 視界を外れたミサイルが回れる角速度（rad/秒）。速度 2 は当たり、速度 4 で横へ動く目標は外れる（仮。tests の rev8_ の場面で調整）
-constexpr double kMissileMaxTravel = 610.0;   // 誘導が弱まった（lost）ミサイルの最大飛距離（射程 600 より少し長い）。超えたら消える。速度 4 が逃げ切れる上限は約 620（仮。実機で調整）
+constexpr double kMissileMaxTravel = kMissileRange + 10.0;   // 誘導が弱まった（lost）ミサイルの最大飛距離（射程より少し長い）。超えたら消える（仮。実機で調整）
 constexpr double kFleetRadius = 20.0;   // 艦隊の大きさ（重ならない距離の半分）
 constexpr double kSquadRadius = 6.0;    // 分隊の大きさ
 constexpr double kFleetCircleRadius = 100.0;  // 艦隊円の半径。分隊はこの中に出現し、集合した分隊がここに入ると合体する

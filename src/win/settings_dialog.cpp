@@ -350,7 +350,7 @@ void buildDialog(HWND dlg, DlgState& st) {
                  px + 8, py + 46, pw - 16, ph - 46 - 44 - 22, kIdList);
     int tabStop = 110;  // ダイアログ単位
     SendMessageW(st.list, LB_SETTABSTOPS, 1, reinterpret_cast<LPARAM>(&tabStop));
-    st.mouseNote = mk(dlg, st, 0, L"STATIC", L"マウス: 左クリック=移動・選択 / 右クリック=戻る（変更不可）", SS_LEFT,
+    st.mouseNote = mk(dlg, st, 0, L"STATIC", L"マウス: 左クリック=移動・選択 / 右クリック=ロックオン・解除（変更不可）", SS_LEFT,
                       px + 8, py + ph - 40 - 18, pw - 16, 18, 0);
     mk(dlg, st, 0, L"BUTTON", L"変更", BS_PUSHBUTTON | WS_TABSTOP, px + 8, py + ph - 36, 100, 26, kIdChange);
     mk(dlg, st, 0, L"BUTTON", L"初期設定に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 118, py + ph - 36, 140, 26,
@@ -384,7 +384,7 @@ void buildDialog(HWND dlg, DlgState& st) {
     mk(dlg, st, 2, L"STATIC",
        L"ゲームの説明\n"
        L"艦隊を動かして敵の艦隊を全滅させれば勝ちです。艦隊を左クリックで選び、空いている場所を左クリックして目的地を指定します。"
-       L"速度は 0〜4 の 5 段階です。ミサイルは、キーかボタンを押すたびに 1 発ずつ撃ちます。レーザーは、キーかボタンで ON にすると射程内の敵を自動で撃ちます（初期は OFF）。R で分隊を 1 個切り離し、F で 1 個発艦して操作を移せます。",
+       L"速度は 0〜4 の 5 段階です。敵の艦隊・分隊を右クリックするとロックオンし、もう一度右クリックすると解除します（複数可）。ミサイルは分隊だけを撃ち、キーかボタンを押すたびに 1 発ずつ飛びます。敵の分隊が自分の艦隊円の中に入ると、狙っているミサイルは迎撃されて消えます。レーザーは艦隊だけを撃ち、キーかボタンで ON にすると射程内の敵艦隊を自動で撃ちます（初期は OFF）。射程はどちらも 9 マスです。R で分隊を 1 個切り離し、F で 1 個発艦して操作を移せます。",
        SS_LEFT, px + 10, py + 100, pw - 20, ph - 180, 0);
     mk(dlg, st, 2, L"STATIC", (L"バージョンアップデート  現在の版数: " + widen(kVersionString)).c_str(), SS_LEFT,
        px + 10, py + ph - 66, pw - 20, 20, 0);

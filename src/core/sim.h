@@ -99,6 +99,9 @@ public:
     void setScanCheat(bool on) { scanCheat_ = on; }
     bool scanCheat() const { return scanCheat_; }
     int nearestVisibleEnemy(int fleetId) const;
+    // 分隊が、自分と同じ team の生きている旗艦から kFleetCircleRadius 以下（境界含む）にいるか。無効 id・旗艦・死亡は false。
+    // この中の分隊を狙うミサイルは迎撃されて消える。
+    bool inOwnFleetCircle(int fleetId) const;
     bool fireMissile(int fleetId, int targetFleetId);
     // 見えている射程内（kLaserRange）の敵へレーザーを向け、その場で 1 回ダメージを与える。以後は条件が続く限り kCannonIntervalTicks ごとに当たる。ミサイルの弾数は使わない。
     bool fireCannon(int fleetId, int targetFleetId);

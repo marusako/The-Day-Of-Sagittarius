@@ -1,6 +1,7 @@
 // 段階 2 のテスト共通の小さな道具。実装の内部には触れず、公開の API だけで状況を作る。
 #pragma once
 #include <cmath>
+#include <vector>
 #include "core/sim.h"
 #include "core/tuning.h"
 
@@ -43,6 +44,30 @@ inline bool moveTo(Battle& b, int id, Vec2 dest) {
         b.tick();
     }
     return !F(b, id).hasDest && near(F(b, id).pos.x, dest.x) && near(F(b, id).pos.y, dest.y);
+}
+
+// 段階 41: 目標 id 1 つをロック済み一覧の形にする（-1 や無効 id でも 1 要素として渡す）。
+inline std::vector<int> L(int id) { return std::vector<int>{id}; }
+
+// 段階 41: ミサイルは分隊しか撃てないので、旗艦 flagId の隣に分隊を出し、旗艦を awayX だけ横へ逃がして、
+// 分隊を旗艦のもとの位置に置く（旗艦の艦隊円の外になり、迎撃されない。距離の設計は旗艦のときと変わらない）。
+// 戻り値は分隊の id。切り出せなければ -1。
+inline int squadInPlaceOf(Battle& b, int flagId, double awayX = 600.0) {
+    Vec2 p = F(b, flagId).pos;
+    if (!b.splitSquadron(flagId, 1)) return -1;
+    int id = b.fleets().back().id;
+    b.warpFleet(flagId, Vec2{p.x + awayX, p.y});
+    b.warpFleet(id, p);
+    return id;
+}
+
+// 艦隊 id の隻数を ships にした Battle（snapshot 経由）。分隊（1 隻）をダメージの大きさを測れる大きさにするのに使う。
+inline Battle withShips(const Battle& b, int id, int ships) {
+    BattleSnapshot s = b.snapshot();
+    s.fleets[static_cast<size_t>(id)].ships = ships;
+    Battle r(BattleConfig{});
+    Battle::fromSnapshot(s, r);
+    return r;
 }
 
 inline int aliveMissiles(const Battle& b) {

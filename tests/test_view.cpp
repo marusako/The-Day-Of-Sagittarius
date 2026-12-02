@@ -252,25 +252,38 @@ TEST(view_minimapToWorld_clamps_outside_values) {
 
 // ---- TORPID ----
 
-TEST(view_orderTorpid_fires_at_nearest_visible_enemy) {
+namespace {
+// 段階 41: ミサイルは分隊だけを撃てる。味方旗艦を (2500,1300) へ置き、敵旗艦（id 1）の横に敵分隊 id 2
+// （15000 隻・旗艦の円の外）を出す。敵が撃つ場合のために、味方分隊 id 3 も味方旗艦の円の外へ出す。
+Battle squadDuel() {
     Battle b(fastConfig());
     CHECK(moveTo(b, 0, Vec2{2500.0, 1300.0}));
-    CHECK_EQ(b.nearestVisibleEnemy(0), 1);
+    CHECK_EQ(squadInPlaceOf(b, 1, 150.0), 2);
+    b = withShips(b, 2, 15000);
+    CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 3
+    CHECK(b.warpFleet(3, Vec2{F(b, 0).pos.x + 150.0, F(b, 0).pos.y}));
+    b = withShips(b, 3, 15000);
+    return b;
+}
+}  // namespace
+
+TEST(view_orderTorpid_fires_at_nearest_visible_enemy) {
+    Battle b = squadDuel();
+    CHECK_EQ(b.nearestVisibleEnemy(0), 2);  // 最寄りは敵分隊（旗艦は 150 先）
     int before = F(b, 0).missiles;
     CHECK(orderTorpid(b, 0));
     CHECK_EQ(F(b, 0).missiles, before - 1);
     CHECK_EQ(aliveMissiles(b), 1);
-    CHECK_EQ(b.missiles().back().targetFleetId, 1);
+    CHECK_EQ(b.missiles().back().targetFleetId, 2);
     CHECK_EQ(b.missiles().back().team, 0);
 }
 
 TEST(view_orderTorpid_works_for_enemy_side_too) {
-    Battle b(fastConfig());
-    CHECK(moveTo(b, 0, Vec2{2500.0, 1300.0}));
+    Battle b = squadDuel();
     int before = F(b, 1).missiles;
     CHECK(orderTorpid(b, 1));
     CHECK_EQ(F(b, 1).missiles, before - 1);
-    CHECK_EQ(b.missiles().back().targetFleetId, 0);
+    CHECK_EQ(b.missiles().back().targetFleetId, 3);
 }
 
 TEST(view_orderTorpid_fails_without_visible_target) {
@@ -282,8 +295,7 @@ TEST(view_orderTorpid_fails_without_visible_target) {
 }
 
 TEST(view_orderTorpid_fails_when_out_of_missiles) {
-    Battle b(fastConfig());
-    CHECK(moveTo(b, 0, Vec2{2500.0, 1300.0}));
+    Battle b = squadDuel();
     for (int i = 0; i < 100 && F(b, 0).missiles > 0; ++i) CHECK(orderTorpid(b, 0));
     CHECK_EQ(F(b, 0).missiles, 0);
     int shots = aliveMissiles(b);
@@ -392,7 +404,7 @@ namespace {
 bool killAllyFlagship(Battle& b) {
     if (!moveTo(b, 0, Vec2{2500.0, 1200.0})) return false;
     for (int i = 0; i < 40 && F(b, 0).alive; ++i) {
-        b.fireMissile(1, 0);
+        b.fireCannon(1, 0);  // 段階 41: 旗艦を撃てるのはレーザーだけ
         runSeconds(b, 3.0);
     }
     return !F(b, 0).alive;
@@ -982,10 +994,12 @@ namespace {
 Battle twoTargets() {
     Battle b(fastConfig());
     CHECK(moveTo(b, 0, Vec2{2500.0, 1300.0}));
-    CHECK(b.splitSquadron(0, 1));  // id 2
+    CHECK(b.splitSquadron(0, 2));  // id 2, 3
     CHECK(moveTo(b, 2, Vec2{2500.0, 1250.0}));
+    CHECK(moveTo(b, 3, Vec2{2500.0, 1290.0}));  // 距離 290（分隊 2 のほうが近い）
     CHECK(b.isVisible(1, 0));
     CHECK(b.isVisible(1, 2));
+    CHECK(b.isVisible(1, 3));
     CHECK_EQ(b.nearestVisibleEnemy(1), 2);
     return b;
 }
@@ -994,16 +1008,16 @@ Battle twoTargets() {
 TEST(orderTorpidAt_valid_target_is_used_even_if_not_nearest) {
     Battle b = twoTargets();
     int before = F(b, 1).missiles;
-    CHECK(orderTorpidAt(b, 1, 0));
+    CHECK(orderTorpidAt(b, 1, simtest::L(3)));  // 段階 41: ミサイルの目標は分隊。遠いほうの分隊 3 を指定
     CHECK_EQ(F(b, 1).missiles, before - 1);
     CHECK_EQ(aliveMissiles(b), 1);
-    CHECK_EQ(b.missiles().back().targetFleetId, 0);
+    CHECK_EQ(b.missiles().back().targetFleetId, 3);
     CHECK_EQ(b.missiles().back().team, 1);
 }
 
 TEST(orderTorpidAt_valid_target_nearest_too) {
     Battle b = twoTargets();
-    CHECK(orderTorpidAt(b, 1, 2));
+    CHECK(orderTorpidAt(b, 1, simtest::L(2)));
     CHECK_EQ(b.missiles().back().targetFleetId, 2);
     CHECK_EQ(aliveMissiles(b), 1);
 }
@@ -1011,7 +1025,7 @@ TEST(orderTorpidAt_valid_target_nearest_too) {
 TEST(orderTorpidAt_minus1_falls_back_to_nearest) {
     Battle b = twoTargets();
     int before = F(b, 1).missiles;
-    CHECK(orderTorpidAt(b, 1, -1));
+    CHECK(orderTorpidAt(b, 1, simtest::L(-1)));
     CHECK_EQ(F(b, 1).missiles, before - 1);
     CHECK_EQ(aliveMissiles(b), 1);
     CHECK_EQ(b.missiles().back().targetFleetId, 2);
@@ -1019,11 +1033,11 @@ TEST(orderTorpidAt_minus1_falls_back_to_nearest) {
 
 TEST(orderTorpidAt_invalid_ids_fall_back_to_nearest) {
     Battle b = twoTargets();
-    CHECK(orderTorpidAt(b, 1, 99));  // 範囲外
+    CHECK(orderTorpidAt(b, 1, simtest::L(99)));  // 範囲外
     CHECK_EQ(b.missiles().back().targetFleetId, 2);
-    CHECK(orderTorpidAt(b, 1, -7));
+    CHECK(orderTorpidAt(b, 1, simtest::L(-7)));
     CHECK_EQ(b.missiles().back().targetFleetId, 2);
-    CHECK(orderTorpidAt(b, 1, 1));  // 自分自身（味方）は撃てない
+    CHECK(orderTorpidAt(b, 1, simtest::L(1)));  // 自分自身（味方）は撃てない
     CHECK_EQ(b.missiles().back().targetFleetId, 2);
     CHECK_EQ(aliveMissiles(b), 3);
 }
@@ -1034,51 +1048,51 @@ TEST(orderTorpidAt_invisible_target_falls_back_to_nearest) {
     CHECK(!b.isVisible(1, 0));
     CHECK(b.isVisible(1, 2));
     int before = F(b, 1).missiles;
-    CHECK(orderTorpidAt(b, 1, 0));
+    CHECK(orderTorpidAt(b, 1, simtest::L(0)));
     CHECK_EQ(F(b, 1).missiles, before - 1);
     CHECK_EQ(b.missiles().back().targetFleetId, 2);
 }
 
 TEST(orderTorpidAt_out_of_range_target_falls_back_to_nearest) {
     Battle b = twoTargets();
-    CHECK(moveTo(b, 0, Vec2{2500.0, 1550.0}));  // 距離 550（射程 500 の外）
+    CHECK(moveTo(b, 0, Vec2{2500.0, 1550.0}));  // 距離 550（旗艦はミサイルの目標にならない）
     CHECK(!b.fireMissile(1, 0));
     int before = F(b, 1).missiles;
-    CHECK(orderTorpidAt(b, 1, 0));
+    CHECK(orderTorpidAt(b, 1, simtest::L(0)));
     CHECK_EQ(F(b, 1).missiles, before - 1);
     CHECK_EQ(b.missiles().back().targetFleetId, 2);
 }
 
 TEST(orderTorpidAt_out_of_ammo_returns_false) {
     Battle b = twoTargets();
-    for (int i = 0; i < 100 && F(b, 1).missiles > 0; ++i) CHECK(orderTorpidAt(b, 1, 0));
+    for (int i = 0; i < 100 && F(b, 1).missiles > 0; ++i) CHECK(orderTorpidAt(b, 1, simtest::L(0)));
     CHECK_EQ(F(b, 1).missiles, 0);
     int shots = aliveMissiles(b);
-    CHECK(!orderTorpidAt(b, 1, 0));
-    CHECK(!orderTorpidAt(b, 1, -1));
+    CHECK(!orderTorpidAt(b, 1, simtest::L(0)));
+    CHECK(!orderTorpidAt(b, 1, simtest::L(-1)));
     CHECK_EQ(aliveMissiles(b), shots);
 }
 
 TEST(orderTorpidAt_no_visible_enemy_returns_false) {
     Battle b(fastConfig());
     int before = F(b, 0).missiles;
-    CHECK(!orderTorpidAt(b, 0, 1));
-    CHECK(!orderTorpidAt(b, 0, -1));
+    CHECK(!orderTorpidAt(b, 0, simtest::L(1)));
+    CHECK(!orderTorpidAt(b, 0, simtest::L(-1)));
     CHECK_EQ(F(b, 0).missiles, before);
     CHECK_EQ(aliveMissiles(b), 0);
 }
 
 TEST(orderTorpidAt_invalid_shooter_returns_false) {
     Battle b = twoTargets();
-    CHECK(!orderTorpidAt(b, -1, 0));
-    CHECK(!orderTorpidAt(b, 99, 0));
+    CHECK(!orderTorpidAt(b, -1, simtest::L(0)));
+    CHECK(!orderTorpidAt(b, 99, simtest::L(0)));
     CHECK_EQ(aliveMissiles(b), 0);
 }
 
 TEST(orderTorpidAt_same_as_orderTorpid_for_single_target) {
-    Battle a = visibleDuel();
-    Battle c = visibleDuel();
-    CHECK(orderTorpidAt(a, 0, 1));
+    Battle a = squadDuel();
+    Battle c = squadDuel();
+    CHECK(orderTorpidAt(a, 0, simtest::L(2)));
     CHECK(orderTorpid(c, 0));
     CHECK_EQ(F(a, 0).missiles, F(c, 0).missiles);
     CHECK_EQ(a.missiles().back().targetFleetId, c.missiles().back().targetFleetId);
@@ -1228,59 +1242,60 @@ Battle cannonDuel() {
 
 TEST(orderCannon_valid_target_connects_beam) {
     Battle b = cannonDuel();
-    CHECK(orderCannon(b, 0, 1));
+    CHECK(orderCannon(b, 0, simtest::L(1)));
     CHECK_EQ(F(b, 0).beamTarget, 1);
     CHECK_EQ(F(b, 0).cannonCooldown, kCannonIntervalTicks);
 }
 
 TEST(orderCannon_minus1_falls_back_to_nearest_in_range) {
     Battle b = cannonDuel();
-    CHECK(orderCannon(b, 0, -1));
+    CHECK(orderCannon(b, 0, simtest::L(-1)));
     CHECK_EQ(F(b, 0).beamTarget, 1);
 }
 
 TEST(orderCannon_invalid_or_friendly_target_falls_back_to_nearest) {
     Battle b = cannonDuel();
-    CHECK(orderCannon(b, 0, 99));
+    CHECK(orderCannon(b, 0, simtest::L(99)));
     CHECK_EQ(F(b, 0).beamTarget, 1);
     b = cannonDuel();
-    CHECK(orderCannon(b, 0, 0));  // 自分自身
+    CHECK(orderCannon(b, 0, simtest::L(0)));  // 自分自身
     CHECK_EQ(F(b, 0).beamTarget, 1);
 }
 
 TEST(orderCannon_nearest_is_chosen_among_visible_enemies_in_range) {
-    // 敵 id 1 は (1000,400)。分隊を作って (600,400) と (1000,550) へ動かし、味方旗艦から見て最も近いものへ撃つ。
-    Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
-    CHECK(b.splitSquadron(1, 1));  // 敵の分隊 id 2
+    // 段階 41: レーザーは旗艦だけ。敵旗艦 id 2, 3 を味方旗艦 id 0 の近く（150 と 250）へ置き、近いほうへ撃つ。
+    Battle b(makeConfig(2, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
     CHECK(b.warpFleet(2, Vec2{2500.0, 1150.0}));
-    CHECK(b.warpFleet(0, Vec2{2500.0, 1300.0}));  // 旗艦 id 1 は (1000,400): 300、分隊 id 2: 150
-    CHECK(orderCannon(b, 0, -1));
-    CHECK_EQ(F(b, 0).beamTarget, 2);  // 最寄りの分隊（150）へ。旗艦までは 250
+    CHECK(b.warpFleet(3, Vec2{2500.0, 1050.0}));
+    CHECK(b.warpFleet(0, Vec2{2500.0, 1300.0}));  // 旗艦 id 2: 150、旗艦 id 3: 250
+    CHECK(orderCannon(b, 0, simtest::L(-1)));
+    CHECK_EQ(F(b, 0).beamTarget, 2);  // 最寄りの旗艦（150）へ
     for (int i = 0; i < 20; ++i) b.tick();
-    CHECK(!F(b, 2).alive);  // 分隊は 1 隻なので被弾で沈む
-    CHECK_EQ(F(b, 1).ships, 15000);  // 旗艦は被弾していない
+    CHECK(F(b, 2).ships < 15000);     // 近いほうだけ被弾している
+    CHECK_EQ(F(b, 3).ships, 15000);
 }
 
-TEST(orderCannon_out_of_range_target_falls_back_to_nearest_in_range) {
-    // 旗艦（id 1）は 1000 先（射程 900 の外）、分隊（id 2）は 100 先。旗艦は味方分隊 id 3 が見ている。
+TEST(orderCannon_out_of_range_flagship_fails_and_never_falls_back_to_squadron) {
+    // 旗艦（id 1）は 2000 先（射程 1800 の外）、分隊（id 2）は 100 先。旗艦は味方分隊 id 3 が見ている。
+    // 段階 41: レーザーは旗艦しか撃たないので、射程外の旗艦しか無ければ撃てない（近い分隊へは向かない）。
     Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
     CHECK(b.splitSquadron(1, 1));  // id 2
     CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 3
     CHECK(b.warpFleet(2, Vec2{2500.0, 1500.0}));
-    CHECK(b.warpFleet(0, Vec2{2500.0, 1900.0}));
-    CHECK(b.warpFleet(1, Vec2{2500.0, 900.0}));  // 旗艦 id 1 は距離 1000（射程外）
+    CHECK(b.warpFleet(0, Vec2{2500.0, 2900.0}));
+    CHECK(b.warpFleet(1, Vec2{2500.0, 900.0}));  // 旗艦 id 1 は距離 2000（射程外）
     CHECK(b.warpFleet(3, Vec2{2500.0, 1300.0}));
     CHECK_EQ(F(b, 3).speedLevel, 0);  // 分隊は速度 0 で出る。速度 0 は索敵半径が広い（420）ので、旗艦（距離 400）が見える
     CHECK(b.isVisible(0, 1));
     CHECK(!b.fireCannon(0, 1));
-    CHECK(orderCannon(b, 0, 1));
-    CHECK_EQ(F(b, 0).beamTarget, 2);  // 射程内で最寄りの分隊へ
+    CHECK(!orderCannon(b, 0, simtest::L(1)));
+    CHECK_EQ(F(b, 0).beamTarget, -1);  // 分隊（id 2）には撃たない
 }
 
 TEST(orderCannon_invisible_target_falls_back_but_nothing_to_shoot_gives_false) {
     Battle b(fastConfig());  // 距離 3200: 見えない
-    CHECK(!orderCannon(b, 0, 1));
-    CHECK(!orderCannon(b, 0, -1));
+    CHECK(!orderCannon(b, 0, simtest::L(1)));
+    CHECK(!orderCannon(b, 0, simtest::L(-1)));
     CHECK_EQ(F(b, 0).beamTarget, -1);
     CHECK_EQ(F(b, 0).cannonCooldown, 0);
 }
@@ -1288,33 +1303,33 @@ TEST(orderCannon_invisible_target_falls_back_but_nothing_to_shoot_gives_false) {
 TEST(orderCannon_visible_but_beyond_range_gives_false) {
     Battle b(fastConfig());
     CHECK(b.warpFleet(0, Vec2{2500.0, 1400.0}));  // 距離 400: 見えない（300 超）
-    CHECK(!orderCannon(b, 0, 1));
+    CHECK(!orderCannon(b, 0, simtest::L(1)));
     Battle c(fastConfig());
     c.setEnemyCheat(true);  // 敵側が見える。距離 3200 は射程外
-    CHECK(!orderCannon(c, 1, 0));
-    CHECK(!orderCannon(c, 1, -1));
+    CHECK(!orderCannon(c, 1, simtest::L(0)));
+    CHECK(!orderCannon(c, 1, simtest::L(-1)));
     CHECK_EQ(F(c, 1).beamTarget, -1);
 }
 
 TEST(orderCannon_on_cooldown_gives_false_and_adds_nothing) {
     Battle b = cannonDuel();
-    CHECK(orderCannon(b, 0, 1));
-    CHECK(!orderCannon(b, 0, 1));
-    CHECK(!orderCannon(b, 0, -1));
+    CHECK(orderCannon(b, 0, simtest::L(1)));
+    CHECK(!orderCannon(b, 0, simtest::L(1)));
+    CHECK(!orderCannon(b, 0, simtest::L(-1)));
     CHECK_EQ(F(b, 0).beamTarget, 1);
 }
 
 TEST(orderCannon_invalid_shooter_gives_false) {
     Battle b = cannonDuel();
-    CHECK(!orderCannon(b, -1, 1));
-    CHECK(!orderCannon(b, 99, 1));
+    CHECK(!orderCannon(b, -1, simtest::L(1)));
+    CHECK(!orderCannon(b, 99, simtest::L(1)));
     CHECK_EQ(F(b, 0).beamTarget, -1);
 }
 
 TEST(orderCannon_does_not_consume_missiles) {
     Battle b = cannonDuel();
     int m = F(b, 0).missiles;
-    CHECK(orderCannon(b, 0, 1));
+    CHECK(orderCannon(b, 0, simtest::L(1)));
     CHECK_EQ(F(b, 0).missiles, m);
     CHECK_EQ(aliveMissiles(b), 0);
 }

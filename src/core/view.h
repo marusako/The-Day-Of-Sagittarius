@@ -41,10 +41,10 @@ Vec2 worldToMinimap(Vec2 w, int mmW, int mmH, Vec2 mapSize = {5000.0, 10000.0});
 Vec2 minimapToWorld(Vec2 m, int mmW, int mmH, Vec2 mapSize = {5000.0, 10000.0});
 
 bool orderTorpid(Battle& b, int fleetId);
-// targetId を撃てればそれを、撃てなければ（未指定 -1 も含む）最寄りの見える敵を撃つ。
-bool orderTorpidAt(Battle& b, int fleetId, int targetId);
-// 射撃は fireCannon。targetId が撃てなければ（-1 も含む）射程内で最も近い見える敵を撃つ。
-bool orderCannon(Battle& b, int fleetId, int targetId);
+// ミサイルは分隊だけを撃つ。ロック済み（locked）のうち撃てる分隊の最寄り、無ければ見える敵分隊の最寄り。無ければ撃たず false。
+bool orderTorpidAt(Battle& b, int fleetId, const std::vector<int>& locked);
+// レーザーは旗艦だけを撃つ。ロック済みのうち射程内の旗艦の最寄り、無ければ射程内の見える敵旗艦の最寄り。無ければ false。
+bool orderCannon(Battle& b, int fleetId, const std::vector<int>& locked);
 // (team, player) の生きている分艦隊（旗艦以外）のうち id が最大のもの。なければ -1。
 int newestSquadronId(const Battle& b, int team, int player);
 int nextFleetId(const Battle& b, int team, int currentId);
@@ -67,10 +67,10 @@ void followFleet(Camera& cam, const Battle& b, int fleetId);
 void orderMoveFor(Battle& b, const std::vector<int>& fleetIds, Vec2 dest);
 void setSpeedFor(Battle& b, const std::vector<int>& fleetIds, int level);
 void orderTorpidFor(Battle& b, const std::vector<int>& fleetIds);
-// 攻撃 ON の艦隊に撃たせる（毎 tick 呼ぶ）。targetId が撃てなければ最寄りの見える敵。撃てない艦隊は何もしない。
+// 攻撃 ON の艦隊に撃たせる（毎 tick 呼ぶ）。ロック済みが撃てなければ種類が合う最寄りの見える敵。撃てない艦隊は何もしない。
 void autoFireFor(Battle& b, const std::vector<int>& laserFleetIds, const std::vector<int>& missileFleetIds,
-                 int targetId);
-void orderCannonFor(Battle& b, const std::vector<int>& fleetIds, int targetId);
+                 const std::vector<int>& locked);
+void orderCannonFor(Battle& b, const std::vector<int>& fleetIds, const std::vector<int>& locked);
 // 主艦隊が含まれていれば同じ team・player の全分隊を、分隊だけならその分隊を集合させる。
 void orderGatherFor(Battle& b, const std::vector<int>& fleetIds);
 // splitSquadron が成功する条件なら空文字、失敗するなら理由（日本語）。

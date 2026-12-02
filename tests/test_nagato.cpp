@@ -228,8 +228,9 @@ TEST(nagato_orderAllSpeed_sets_all_alive_fleets_of_player_only) {
 
 TEST(nagato_orderAllTorpid_counts_fleets_that_fired) {
     Battle b(fastConfig());
+    CHECK(squadInPlaceOf(b, 1) >= 2);  // 段階 41: ミサイルの目標は分隊。敵分隊を (2500,1000) に置く
     CHECK(moveTo(b, 0, Vec2{2500.0, 1250.0}));
-    CHECK(b.splitSquadron(0, 2));  // 分隊（各 2 発）は旗艦と同じ位置
+    CHECK(b.splitSquadron(0, 2));  // 味方分隊（弾 0 発）は旗艦と同じ位置
     std::vector<int> before;
     for (const Fleet& f : b.fleets()) before.push_back(f.missiles);
     int n = orderAllTorpid(b, 0, 1);

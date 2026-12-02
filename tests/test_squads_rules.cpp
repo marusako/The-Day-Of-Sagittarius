@@ -105,7 +105,7 @@ TEST(rules28_firepower) {
     CHECK_EQ(missileDamage(40, 30), 843);
     CHECK_EQ(laserDamage(40, 30), 112);
     CHECK(laserDamage(40, 30) < missileDamage(40, 30));
-    CHECK(kLaserRange > kMissileRange);
+    CHECK(near(kLaserRange, kMissileRange));  // 段階 41: どちらも 1800
     CHECK(kCannonIntervalTicks < kDefaultMissileIntervalTicks);
     CHECK(18 * missileDamage(40, 30) >= 15000);
     CHECK(17 * missileDamage(40, 30) < 15000);
