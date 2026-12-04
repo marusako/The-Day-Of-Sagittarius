@@ -248,7 +248,7 @@ docs/plans/ 段階ごとのプラン
 
 ## α版の配布（段階 59。上の配布の記述より優先）
 - アプリ名は「TDOS-α版」、配布物は `TDOS-alpha.zip`（中身 `TDOS-alpha.exe`）。push のたびに pre-release `alpha` を更新し、自動更新は `alpha` を見る（名前は `src/core/version.h`）。開発画面は入れたまま。タイトルのロゴは変えない。
-- pre-release `dev` は移行用に残す。旧ビルドが探す名前（`TheDayOfSagittarius3.zip`、`win.zip`）で同じ実行ファイルを置く。移行した PC の exe のファイル名は旧名のまま。
+- pre-release `dev` は廃止（旧 `dev` 版は自動更新できないので、`TDOS-alpha.zip` を手で入れ直す。設定とセーブは同じフォルダに置けば引き継がれる想定で、実機未確認）。
 - リポジトリは PUBLIC なので、配布ページは誰でも見られる。
 
 ## ゲームの既定値（段階 58。上の「既定」の記述より優先）

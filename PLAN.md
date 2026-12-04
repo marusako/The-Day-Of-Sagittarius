@@ -3,7 +3,7 @@
 設計は `DESIGN.md`、各段階の詳細（外から見える形・受け入れ条件）は `docs/plans/` を参照。
 
 ## 進め方
-- 新しい機能は、プラン → tester（受け入れテストを書き、落ちることを確認）→ implementer（テストを通す実装）→ 本体がテストを走らせて確認 → commit・push → CI → dev pre-release 更新、の順で回す
+- 新しい機能は、プラン → tester（受け入れテストを書き、落ちることを確認）→ implementer（テストを通す実装）→ 本体がテストを走らせて確認 → commit・push → CI → alpha pre-release 更新（公開される）、の順で回す
 - 実装は確認待ちをせず一気に進め、一通り済んでから実機で確認して修正点をまとめて直す
 - 検証: core は `g++ -std=c++17 -Wall -Wextra -Isrc src/core/*.cpp tests/*.cpp`、Windows は CI（`gh run list` と `gh release view dev`）
 - 個人情報（名前・メール・ユーザー名入りパス）をファイル・コミットに入れない。push 前に差分を確認する
@@ -69,7 +69,7 @@
 | 56 | 1v1 の CONDITION 欄に敵の情報 | 完了（実機確認待ち） | docs/plans/41-revision30.md |
 | 57 | WAY のキーを原作の比率に、CONDITION に轟沈した味方を残す | 完了（実機確認待ち） | docs/plans/42-revision31.md |
 | 58 | 開発版で調整した値（武装・ミサイル間隔・フィルター）をゲームの既定値にする | 完了（実機確認待ち） | DESIGN.md「ゲームの既定値」 |
-| 59 | α版: アプリ名と配布物を TDOS-α版 にし、配布先を `alpha` に（`dev` は移行用） | 完了（実機確認待ち） | DESIGN.md「α版の配布」 |
+| 59 | α版: アプリ名と配布物を TDOS-α版 にし、配布先を `alpha` に（`dev` は廃止） | 完了（実機確認待ち） | DESIGN.md「α版の配布」 |
 
 全体の元プランは `docs/plans/00-overall.md`。
 

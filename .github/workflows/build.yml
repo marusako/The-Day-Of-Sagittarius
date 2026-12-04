@@ -31,32 +31,22 @@ jobs:
           $exe = Get-ChildItem -Path build -Recurse -Filter TDOS-alpha.exe | Select-Object -First 1
           if (-not $exe) { throw "TDOS-alpha.exe not found" }
           Compress-Archive -Path $exe.FullName -DestinationPath TDOS-alpha.zip -Force
-          # 以下は旧 dev 版の自動更新が α版へ移るための橋渡し。中身は同じ実行ファイル（旧版が探す名前にする）
-          New-Item -ItemType Directory -Path bridge -Force | Out-Null
-          Copy-Item $exe.FullName bridge/TheDayOfSagittarius3.exe
-          Copy-Item $exe.FullName bridge/tdos.exe
-          Compress-Archive -Path bridge/TheDayOfSagittarius3.exe -DestinationPath TheDayOfSagittarius3.zip -Force
-          Compress-Archive -Path bridge/tdos.exe -DestinationPath win.zip -Force
-          foreach ($zip in "TDOS-alpha.zip", "TheDayOfSagittarius3.zip", "win.zip") {
-            $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
-            "$hash  $zip" | Out-File -FilePath "$zip.sha256" -Encoding ascii
-          }
+          $hash = (Get-FileHash TDOS-alpha.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  TDOS-alpha.zip" | Out-File -FilePath TDOS-alpha.zip.sha256 -Encoding ascii
           "$env:GITHUB_SHA" | Out-File -FilePath build-id.txt -Encoding ascii
 
-      - name: Publish pre-releases
+      - name: Publish alpha pre-release
         shell: pwsh
         run: |
-          function Publish($tag, $title, $notes, $assets) {
-            gh release view $tag *> $null
-            if ($LASTEXITCODE -ne 0) {
-              gh release create $tag $assets --prerelease --target $env:GITHUB_SHA --title $title --notes $notes
-            } else {
-              git tag -f $tag $env:GITHUB_SHA
-              git push -f origin "refs/tags/$tag"
-              gh release upload $tag $assets --clobber
-              gh release edit $tag --prerelease --title $title --notes $notes
-            }
-            if ($LASTEXITCODE -ne 0) { throw "publish $tag failed" }
+          $assets = "TDOS-alpha.zip", "TDOS-alpha.zip.sha256", "build-id.txt"
+          $title = "TDOS-α版"
+          $notes = "TDOS-alpha.zip をダウンロードして、中の TDOS-alpha.exe を起動してください。"
+          gh release view alpha *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create alpha $assets --prerelease --target $env:GITHUB_SHA --title $title --notes $notes
+          } else {
+            git tag -f alpha $env:GITHUB_SHA
+            git push -f origin refs/tags/alpha
+            gh release upload alpha $assets --clobber
+            gh release edit alpha --prerelease --title $title --notes $notes
           }
-          Publish "alpha" "TDOS-α版" "TDOS-alpha.zip をダウンロードして、中の TDOS-alpha.exe を起動してください。" @("TDOS-alpha.zip", "TDOS-alpha.zip.sha256", "build-id.txt")
-          Publish "dev" "dev（旧版の移行用）" "新しく遊ぶ場合は TDOS-α版（alpha）を使ってください。ここは旧版の自動更新が α版へ移るためのものです。" @("TheDayOfSagittarius3.zip", "TheDayOfSagittarius3.zip.sha256", "win.zip", "win.zip.sha256", "build-id.txt")
