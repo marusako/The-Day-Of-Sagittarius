@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "app.h"
+#include "header_art.h"
 
 namespace tdos {
 namespace win {
@@ -31,6 +32,8 @@ const COLORREF kHeadYellow = RGB(240, 230, 60);
 const COLORREF kOrange = RGB(240, 110, 30);
 const COLORREF kOrangeLight = RGB(255, 170, 90);
 const COLORREF kHeaderRedBg = RGB(90, 15, 25);     // COMMAND の見出し帯
+const COLORREF kHeaderArtRed = RGB(230, 5, 14);
+const COLORREF kHeaderArtDark = RGB(172, 35, 57);
 const COLORREF kBtnFill = RGB(185, 35, 30);
 const COLORREF kBtnEdge = RGB(255, 100, 60);
 const COLORREF kBtnLitFill = RGB(255, 200, 60);  // 攻撃 ON のボタン（点灯）
@@ -131,15 +134,6 @@ void strokePoly(HDC dc, const POINT* pts, int n, COLORREF color, int width) {
     DeleteObject(pen);
 }
 
-void drawLine(HDC dc, int x0, int y0, int x1, int y1, COLORREF color, int width) {
-    HPEN pen = CreatePen(PS_SOLID, width, color);
-    HGDIOBJ oldPen = SelectObject(dc, pen);
-    MoveToEx(dc, x0, y0, nullptr);
-    LineTo(dc, x1, y1);
-    SelectObject(dc, oldPen);
-    DeleteObject(pen);
-}
-
 // 右向きの小さな三角（行頭の印）。中心の高さ cy、左端 x。
 void drawMarker(HDC dc, int x, int cy, int size, COLORREF color) {
     POINT t[3] = {{x, cy - size}, {x, cy + size}, {x + size + 2, cy}};
@@ -183,21 +177,27 @@ void drawTitleBar(HDC dc, const RECT& r, const std::wstring& title, HFONT font) 
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 }
 
-// COMMAND の見出し帯。赤い縁取りの枠の左上に赤い直角三角形、その斜辺と平行な斜め線、線より右の中央に黄色い文字。
+// COMMAND の見出し帯。ドット絵（header_art.h）を等倍で描き、幅が足りない分は 1 列を伸ばす。
+// 文字は斜め線より右の中央に黄色で重ねる。
 void drawSectionHeader(HDC dc, const RECT& r, const wchar_t* label, HFONT font) {
-    const int l = r.left;
-    const int t = r.top;
-    const int b = r.bottom - 1;
-    const int h = r.bottom - r.top;
-    const int slant = h * 11 / 10;  // 三角形の上辺の長さ（斜め線の水平の幅も同じ）
+    using namespace headerart;
     fillRectColor(dc, r, kHeaderRedBg);
-    frameRect(dc, r, kRed, 2);
-    POINT tri[3] = {{l, t}, {l + slant, t}, {l, b}};
-    fillPoly(dc, tri, 3, kRed, kRed, 1);
-    drawLine(dc, l + h * 4 / 10, b, l + h * 4 / 10 + slant, t, kRed, 2);
+    const int extra = std::max(0, static_cast<int>(r.right - r.left) - kWidth);
+    for (int y = 0; y < kHeight; ++y) {
+        for (int x = 0; x < kWidth; ++x) {
+            const char c = kRows[y][x];
+            if (c == '.') continue;
+            int left = r.left + x;
+            int width = 1;
+            if (x == kStretchColumn) width += extra;
+            if (x > kStretchColumn) left += extra;
+            const RECT cell = {left, r.top + y, left + width, r.top + y + 1};
+            fillRectColor(dc, cell, c == 'D' ? kHeaderArtDark : kHeaderArtRed);
+        }
+    }
     SelectObject(dc, font);
     SetTextColor(dc, kHeadYellow);
-    RECT tr = {l + h * 12 / 10, t, r.right, r.bottom};
+    RECT tr = {r.left + 22, r.top, r.right - kRightEdge, r.bottom};
     DrawTextW(dc, label, -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
 }
 
