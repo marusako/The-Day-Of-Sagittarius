@@ -44,27 +44,60 @@ int soundPriority(SoundId s) {
 
 std::vector<float> synthesizeSound(SoundId s, int sampleRate) {
     if (sampleRate <= 0 || s == SoundId::None) return {};
-    double seconds = 0.2, f0 = 400.0, f1 = 400.0, noiseMix = 0.0, decay = 12.0;
+    double seconds = 0.0;
     switch (s) {
         case SoundId::None: break;  // 上で返している
-        case SoundId::MissileFired: seconds = 0.2; f0 = 900.0; f1 = 300.0; noiseMix = 0.2; decay = 8.0; break;
-        case SoundId::CannonFired: seconds = 0.18; f0 = 160.0; f1 = 60.0; noiseMix = 0.4; decay = 14.0; break;
-        case SoundId::Hit: seconds = 0.15; f0 = 220.0; f1 = 120.0; noiseMix = 0.6; decay = 18.0; break;
-        case SoundId::Destroyed: seconds = 0.6; f0 = 140.0; f1 = 40.0; noiseMix = 0.7; decay = 6.0; break;
+        case SoundId::MissileFired: seconds = 0.3; break;
+        case SoundId::CannonFired: seconds = 0.28; break;
+        case SoundId::Hit: seconds = 0.2; break;
+        case SoundId::Destroyed: seconds = 0.8; break;
     }
     const size_t n = static_cast<size_t>(std::lround(seconds * sampleRate));
     const size_t fade = std::max<size_t>(1, static_cast<size_t>(0.005 * sampleRate));
     std::vector<float> out(n);
     uint32_t rng = 12345u;  // 固定シードのノイズ（同じ入力から同じ列）
-    double phase = 0.0;
+    double phase = 0.0, phase2 = 0.0, low = 0.0;
+    // 周波数 f の正弦波の位相を 1 サンプル進める。
+    auto advance = [sampleRate](double& p, double f) { p += 2.0 * kPi * f / sampleRate; };
+    // ノイズを cutoff より低い成分だけにする（1 次のローパス）。
+    auto lowpass = [&low, sampleRate](double x, double cutoff) {
+        low += (1.0 - std::exp(-2.0 * kPi * cutoff / sampleRate)) * (x - low);
+        return low;
+    };
     for (size_t i = 0; i < n; ++i) {
         const double t = static_cast<double>(i) / sampleRate;
         const double k = static_cast<double>(i) / static_cast<double>(n);
-        phase += 2.0 * kPi * (f0 + (f1 - f0) * k) / sampleRate;
         rng = rng * 1664525u + 1013904223u;
         const double noise = static_cast<double>(rng >> 8) / 8388608.0 - 1.0;
-        double v = (1.0 - noiseMix) * std::sin(phase) + noiseMix * noise;
-        v *= std::exp(-decay * t);
+        double v = 0.0;
+        switch (s) {
+            case SoundId::None: break;
+            case SoundId::MissileFired: {  // 噴射の「シュッ」: 明るさが上がって下がるノイズと、下がる笛の音
+                const double swell = std::sin(kPi * std::min(1.0, k * 1.2));
+                advance(phase, 1300.0 - 900.0 * k);
+                v = (1.25 * lowpass(noise, 500.0 + 4500.0 * swell) + 0.25 * std::sin(phase)) * std::exp(-5.0 * t);
+                break;
+            }
+            case SoundId::CannonFired: {  // レーザーの「ピューン」: 急に下がる 2 本の音を少しずらして重ねる
+                const double f = 220.0 + 1700.0 * std::exp(-14.0 * t);
+                advance(phase, f);
+                advance(phase2, f * 1.012);
+                auto soft = [](double p) { return std::tanh(3.0 * std::sin(p)); };
+                v = 0.45 * (soft(phase) + soft(phase2)) * std::exp(-9.0 * t);
+                break;
+            }
+            case SoundId::Hit: {  // 命中の「ドッ」: 低い打撃音と、一瞬の破片のノイズ
+                advance(phase, 55.0 + 140.0 * std::exp(-25.0 * t));
+                v = std::sin(phase) * std::exp(-16.0 * t) + 0.8 * lowpass(noise, 3000.0) * std::exp(-45.0 * t);
+                break;
+            }
+            case SoundId::Destroyed: {  // 爆発の「ドゴォン」: だんだんこもるノイズと、沈む重低音
+                advance(phase, 38.0 + 90.0 * std::exp(-6.0 * t));
+                const double rumble = lowpass(noise, 150.0 + 2500.0 * std::exp(-7.0 * t));
+                v = std::tanh(2.2 * (1.8 * rumble + 0.7 * std::sin(phase))) * std::exp(-3.5 * t);
+                break;
+            }
+        }
         double edge = 1.0;
         if (i < fade) edge = static_cast<double>(i) / fade;
         if (n - 1 - i < fade) edge = std::min(edge, static_cast<double>(n - 1 - i) / fade);
