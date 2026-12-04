@@ -39,7 +39,7 @@ jobs:
         shell: pwsh
         run: |
           $assets = "TDOS-alpha.zip", "TDOS-alpha.zip.sha256", "build-id.txt"
-          $title = "TDOS-α版"
+          $title = "α版"
           $notes = "TDOS-alpha.zip をダウンロードして、中の TDOS-alpha.exe を起動してください。"
           gh release view alpha *> $null
           if ($LASTEXITCODE -ne 0) {

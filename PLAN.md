@@ -93,7 +93,7 @@
 2. 数値の調整（`src/core/tuning.h`）。旧版の動きに寄せる
 3. 未実装の仕上げ: 本物の効果音への差し替え
 4. 原作寄せのデザイン（仮素材の差し替え）
-5. β版（flat6 で公開し、自動更新の取得先を変える）
+5. β版（GitHub で公開。友達向けの release と開発中の pre-release を分ける）
 6. 深層学習 CPU（AI の選択肢の追加。`kAiCount` と `AiRunner` の拡張）
 7. ONLINE 対戦
 8. SOS団 CPU（5v5 専用）
