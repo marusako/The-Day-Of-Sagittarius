@@ -192,7 +192,7 @@ docs/plans/ 段階ごとのプラン
 
 ## 段階 50（修正 24）
 詳細は `docs/plans/35-revision24.md`。上の記述と食い違うところはこちらが正しい。
-- 配布は `TheDayOfSagittarius3.zip`（中身 `TheDayOfSagittarius3.exe`、アイコンは `assets/app.ico` の仮素材）。旧ビルドの自動更新用に、同じ exe を `tdos.exe` にした `win.zip` も当面公開する。自動更新の入れ替えは自分の実行ファイル名が基準。
+- 配布は zip に実行ファイル 1 つ（アイコンは `assets/app.ico` の仮素材。名前は「α版の配布」を参照）。自動更新の入れ替えは自分の実行ファイル名が基準。
 - COMMAND の WAY は押している間の視点移動（艦隊は動かない）。
 - MAP の右ドラッグは分隊の四角選択（`squadsInRect`）。視点をつかむ移動は Ctrl+左ドラッグ。
 - 表示の ×1 は内部ズーム 0.3。×0.5〜×5 を 0.5 刻み（`zoomLabel`）、開始は ×1。
