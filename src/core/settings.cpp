@@ -126,21 +126,28 @@ struct TuneItem {
 const TuneItem kTuneItems[] = {
     {"laserMultiplier", &WeaponTuning::laserMultiplier, 1, 100},
     {"laserRange", &WeaponTuning::laserRange, 300, 2500},
-    {"missileDamageRatio", &WeaponTuning::missileDamageRatio, 1, 200},
     {"missileRange", &WeaponTuning::missileRange, 300, 2500},
     {"missileSpeed", &WeaponTuning::missileSpeed, 50, 1000},
-    {"missileHitRadius", &WeaponTuning::missileHitRadius, 1, 50},
     {"missilesPerFullFleet", &WeaponTuning::missilesPerFullFleet, 0, 100},
     {"fleetCircleRadius", &WeaponTuning::fleetCircleRadius, 50, 400},
     {"fleetSearchMin", &WeaponTuning::fleetSearchMin, 100, 1000},
     {"fleetSearchMax", &WeaponTuning::fleetSearchMax, 100, 1000},
     {"squadSearchRadius", &WeaponTuning::squadSearchRadius, 100, 1000},
     {"lockSquadMax", &WeaponTuning::lockSquadMax, 0, 5},
+    {"squadSpeed", &WeaponTuning::squadSpeed, 1, kMaxSquadSpeed},
 };
 
 // 艦隊視界の最大が最小より小さければ最小に引き上げる。
 void fixSearchRange(WeaponTuning& t) {
     if (t.fleetSearchMax < t.fleetSearchMin) t.fleetSearchMax = t.fleetSearchMin;
+}
+
+// 調整値を範囲内に丸めて "tune.<名前>=値" の行にする。
+void appendTuneLines(std::string& t, WeaponTuning tune) {
+    for (const TuneItem& it : kTuneItems) tune.*it.field = clampInt(tune.*it.field, it.lo, it.hi);
+    fixSearchRange(tune);
+    for (const TuneItem& it : kTuneItems)
+        t += std::string("tune.") + it.name + "=" + std::to_string(tune.*it.field) + "\n";
 }
 
 bool keysUnique(const Settings& s) {
@@ -258,11 +265,14 @@ std::string serializeSettings(const Settings& s) {
     t += "combat.missileInterval=" + std::to_string(clampInt(s.missileInterval, kMinMissileInterval, kMaxMissileInterval)) + "\n";
     appendFilterSet(t, "title", s.titleFilter);
     appendFilterSet(t, "battle", s.battleFilter);
-    WeaponTuning tune = s.tune;
-    for (const TuneItem& it : kTuneItems) tune.*it.field = clampInt(tune.*it.field, it.lo, it.hi);
-    fixSearchRange(tune);
-    for (const TuneItem& it : kTuneItems)
-        t += std::string("tune.") + it.name + "=" + std::to_string(tune.*it.field) + "\n";
+    appendTuneLines(t, s.tune);
+    return t;
+}
+
+std::string formatTuneLines(const WeaponTuning& tune, int missileIntervalTenths) {
+    std::string t;
+    appendTuneLines(t, tune);
+    t += "tune.missileInterval=" + std::to_string(clampInt(missileIntervalTenths, kMinMissileInterval, kMaxMissileInterval)) + "\n";
     return t;
 }
 

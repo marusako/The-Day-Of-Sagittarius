@@ -75,7 +75,6 @@ TEST(rev20_setTune_replaces_tune_returned_by_tune) {
     t.laserRange = 1200;
     t.missileRange = 1300;
     t.missileSpeed = 321;
-    t.missileHitRadius = 11;
     t.fleetCircleRadius = 250;
     t.fleetSearchMin = 350;
     t.fleetSearchMax = 650;
@@ -86,7 +85,6 @@ TEST(rev20_setTune_replaces_tune_returned_by_tune) {
     CHECK_EQ(b.tune().laserRange, 1200);
     CHECK_EQ(b.tune().missileRange, 1300);
     CHECK_EQ(b.tune().missileSpeed, 321);
-    CHECK_EQ(b.tune().missileHitRadius, 11);
     CHECK_EQ(b.tune().fleetCircleRadius, 250);
     CHECK_EQ(b.tune().fleetSearchMin, 350);
     CHECK_EQ(b.tune().fleetSearchMax, 650);
@@ -143,7 +141,7 @@ TEST(rev20_setTune_fleet_circle_enlarged_during_flight_intercepts_missile) {
     CHECK(control.fireMissile(0, 3));
     CHECK(ticksUntilMissileGone(control) > 0);
     int hit = 15000 - F(control, 3).ships;
-    CHECK_EQ(hit, missileHp(100, 0));
+    CHECK_EQ(hit, 15000);  // 当たれば 1 発で撃破（段階 49）
 
     Battle b = squadCircleScene(150.0);
     CHECK(b.fireMissile(0, 3));
@@ -296,24 +294,7 @@ TEST(rev20_setTune_missile_speed_changes_flight_midway) {
     CHECK(20 + rest2 > base + 20);  // 半分の速さなので、ずっと遅れる
 }
 
-TEST(rev20_setTune_missile_hit_radius_changes_when_missile_hits) {
-    Battle control = missileScene(900.0);
-    CHECK(control.fireMissile(0, 3));
-    int base = ticksUntilMissileGone(control);
-    CHECK(base > 0);
-
-    Battle b = missileScene(900.0);
-    CHECK(b.fireMissile(0, 3));
-    for (int i = 0; i < 20; ++i) b.tick();
-    WeaponTuning t = defaultWeaponTuning();
-    t.missileHitRadius = 50;  // 当たり判定を広げると、手前で当たる
-    b.setTune(t);
-    int rest = ticksUntilMissileGone(b);
-    CHECK(rest > 0);
-    CHECK(20 + rest < base);
-}
-
-// ---- レーザー倍率・ミサイルの HP ----
+// ---- レーザー倍率 ----
 
 TEST(rev20_setTune_laser_multiplier_applies_from_next_tick) {
     Battle b = laserScene(800.0);
@@ -330,17 +311,6 @@ TEST(rev20_setTune_laser_multiplier_applies_from_next_tick) {
     b.setTune(t);
     for (int i = 0; i < 30; ++i) b.tick();
     CHECK_EQ(15000 - F(b, 1).ships, 1000 + 2000 + 100);
-}
-
-TEST(rev20_setTune_laser_multiplier_changes_missile_hp_of_missiles_fired_after) {
-    Battle b = squadCircleScene(600.0);  // 敵分隊は旗艦から 600 離れた円の外
-    WeaponTuning t = defaultWeaponTuning();
-    t.laserMultiplier = 5;
-    b.setTune(t);
-    CHECK(b.fireMissile(0, 3));
-    CHECK(ticksUntilMissileGone(b) > 0);
-    CHECK_EQ(15000 - F(b, 3).ships, missileHp(100, 0, 5));  // 100 × 5 × 2.0 = 1000
-    CHECK_EQ(15000 - F(b, 3).ships, 1000);
 }
 
 TEST(rev20_setTune_does_not_remove_live_missiles) {

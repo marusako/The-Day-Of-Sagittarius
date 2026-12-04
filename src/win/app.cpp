@@ -46,6 +46,9 @@ HMENU createMainMenu() {
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(play), L"プレイ(&P)");
     AppendMenuW(bar, MF_STRING, kMenuSettings, L"設定(&E)");     // 直接ダイアログを開く
     AppendMenuW(bar, MF_STRING, kMenuDisplay, L"ウィンドウ(&W)");  // 直接ダイアログを開く
+#ifdef TDOS_DEV_FEATURES
+    AppendMenuW(bar, MF_STRING, kMenuDev, L"開発(&D)");  // 直接ダイアログを開く
+#endif
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(save), L"保存(&S)");
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(help), L"ヘルプ(&H)");
     return bar;
@@ -233,7 +236,7 @@ bool missileButtonDisabled(const App& app) {
     return parentId >= 0 && app.battle.fleets()[static_cast<size_t>(parentId)].missileCooldown > 0;
 }
 
-// ミサイルは単発。押すたびに、ロック中の分隊（なければ最寄りの視界内の敵分隊）へ 1 発ずつ撃つ（間隔は core が見る）。
+// 押すたびに、ロック中の撃てる分隊すべてへ 1 発ずつ（なければ最寄りの視界内の敵分隊へ 1 発）撃つ（間隔は core が見る）。
 void torpid(App& app) {
     const std::vector<int> ids = weaponTargetsOf(app);
     if (ids.empty()) return;
@@ -280,6 +283,15 @@ WeaponTuning activeTune(const App& app) {
     (void)app;
     return defaultWeaponTuning();
 #endif
+}
+
+// 対戦中なら、保存した調整値・ミサイル間隔を開発モードに関係なく戦闘へ反映する。
+void applyBattleSettings(App& app) {
+    if (app.screen != Screen::Battle) return;
+    app.config.tune = activeTune(app);
+    app.config.missileIntervalTicks = app.settings.missileInterval * kTicksPerSec / 10;
+    app.battle.setTune(app.config.tune);
+    app.battle.setMissileIntervalTicks(app.config.missileIntervalTicks);
 }
 
 // ロックできる敵分隊の数の上限。
@@ -785,7 +797,15 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
                 startBattle(hwnd, app);
             return;
         case kMenuSettings:
-            showSettingsDialog(hwnd, app.settings, 0, [&app](const WeaponTuning& t, int missileIntervalTenths) {
+            showSettingsDialog(hwnd, app.settings);
+            applyBattleSettings(app);
+            setBgmVolume(effectiveVolumePercent(app.settings.masterVolume, app.settings.bgmVolume));
+            // 閉じたあとはタイトルのボタンごと描き直す
+            RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+            return;
+#ifdef TDOS_DEV_FEATURES
+        case kMenuDev:
+            showDevDialog(hwnd, app.settings, [&app](const WeaponTuning& t, int missileIntervalTenths) {
                 // 開発モードの対戦中だけ、動かした調整値・間隔をすぐ戦闘へ反映する（ロック数は activeTune 経由で settings.tune を読む）
                 if (app.screen != Screen::Battle || !app.setup.devMode) return;
                 app.settings.tune = t;
@@ -795,16 +815,11 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
                 app.battle.setTune(t);
                 app.battle.setMissileIntervalTicks(app.config.missileIntervalTicks);
             });
-            if (app.screen == Screen::Battle) {  // OK で保存した調整値・間隔を、開発モードに関係なく反映する
-                app.config.tune = activeTune(app);
-                app.config.missileIntervalTicks = app.settings.missileInterval * kTicksPerSec / 10;
-                app.battle.setTune(app.config.tune);
-                app.battle.setMissileIntervalTicks(app.config.missileIntervalTicks);
-            }
-            setBgmVolume(effectiveVolumePercent(app.settings.masterVolume, app.settings.bgmVolume));
+            applyBattleSettings(app);
             // フィルターの設定が変わっていても映るように、タイトルのボタンごと描き直す
             RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
             return;
+#endif
         case kMenuDisplay:
             windowSettings(hwnd, app);
             return;

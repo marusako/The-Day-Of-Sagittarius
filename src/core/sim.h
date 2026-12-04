@@ -102,6 +102,8 @@ public:
     bool isVisible(int viewerTeam, int fleetId) const;
     // 視界円の半径。旗艦は tune の最小〜最大を速度レベルで直線補間、分隊は squadSearchRadius 固定。無効 id は 0。
     double searchRadiusOf(int fleetId) const;
+    // p が team の生きているいずれかの艦隊の視界円（searchRadiusOf）に入るか。チートによる視界は含まない。
+    bool isPointVisible(int team, Vec2 p) const;
     // チート scan 用の実行時の旗。true の間、人間側（team 0）の視界に敵（team 1）の視界も加わる。設定・セーブには入れない。
     void setScanCheat(bool on) { scanCheat_ = on; }
     bool scanCheat() const { return scanCheat_; }
@@ -110,6 +112,8 @@ public:
     // この中の分隊を狙うミサイルは迎撃されて消える。
     bool inOwnFleetCircle(int fleetId) const;
     bool fireMissile(int fleetId, int targetFleetId);
+    // targets のうち撃てる敵分隊へ、順に 1 発ずつ（弾が尽きるまで、重複は 1 回）同時に撃つ。クールダウンは全体で 1 回。戻り値は発射数。
+    int fireMissileVolley(int fleetId, const std::vector<int>& targets);
     // 見えている射程内（tune().laserRange）の敵へレーザーを向け、線をつなぐだけ（ダメージは次の tick から）。以後は条件が続く限り毎 tick、毎秒火力（laserPerSecond。tune().laserMultiplier）の 1 tick 分が当たる。ミサイルの弾数は使わない。
     bool fireCannon(int fleetId, int targetFleetId);
     // レーザーを止める（beamTarget=-1。beamCarry は変えない）。不正な id は無視。
@@ -143,7 +147,11 @@ private:
     void moveFleets();
     void mergeGatherers();
     void separateFleets(const std::vector<Vec2>& prevPos);
+    bool separateSquads();
     void moveMissiles();
+    bool canFireMissile(int fleetId) const;
+    bool isMissileTarget(const Fleet& me, int targetFleetId) const;
+    void launchMissile(Fleet& me, int targetFleetId);
     void processBeams();
     void hitByLaser(Fleet& shooter, Fleet& target);
     void judge();

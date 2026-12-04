@@ -330,8 +330,8 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
         HPEN ring = CreatePen(PS_SOLID, 2, RGB(255, 0, 0));
         oldPen = SelectObject(dc, ring);
         oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-        circle(dc, x, y, roundi(ir * 1.45));
-        circle(dc, x, y, roundi(ir * 2.0));
+        circle(dc, x, y, std::max(roundi(ir * 1.45), 8));  // 分隊の小さい図形でも目立つ下限
+        circle(dc, x, y, std::max(roundi(ir * 2.0), 14));
         SelectObject(dc, oldBrush);
         SelectObject(dc, oldPen);
         DeleteObject(ring);
@@ -456,6 +456,8 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     }
     for (const Missile& ms : app.battle.missiles()) {
         if (!ms.alive) continue;
+        // 敵のミサイルは味方の視界内にあるときだけ描く
+        if (ms.team != kHumanTeam && !app.scan && !app.battle.isPointVisible(kHumanTeam, ms.pos)) continue;
         Vec2 s = worldToScreen(app.cam, ms.pos);
         int x = roundi(s.x);
         int y = roundi(s.y);
@@ -469,7 +471,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         DeleteObject(b);
     }
 
-    // レーザー（射手から目標へ引く線）。味方は黄色、敵は赤。敵の線は目標か射手が味方の視界に入っているときだけ
+    // レーザー（射手から目標へ引く線）。味方は黄色、敵は赤。敵の線は射手が味方の視界に入っているときだけ
     HPEN beamYellow = CreatePen(PS_SOLID, 2, kYellow);
     HPEN beamRed = CreatePen(PS_SOLID, 2, kRed);
     HGDIOBJ oldBeamPen = SelectObject(dc, beamYellow);
@@ -477,7 +479,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive || f.beamTarget < 0 || f.beamTarget >= fleetCount) continue;
         const Fleet& t = app.battle.fleets()[static_cast<size_t>(f.beamTarget)];
-        if (f.team != 0 && !app.battle.isVisible(0, f.id) && !app.battle.isVisible(0, t.id)) continue;
+        if (f.team != 0 && !app.scan && !app.battle.isVisible(0, f.id)) continue;
         SelectObject(dc, f.team == 0 ? beamYellow : beamRed);
         const Vec2 a = worldToScreen(app.cam, f.pos);
         const Vec2 b = worldToScreen(app.cam, t.pos);

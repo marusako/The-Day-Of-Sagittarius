@@ -84,14 +84,14 @@ TEST(ai_runAi_does_not_split_when_squadrons_already_exist) {
 
 // ---- runAi: 速度と目的地（見えている敵がいない）----
 
-TEST(ai_runAi_speeds_flagship_2_squadron_4) {
+TEST(ai_runAi_speeds_flagship_2_squadron_5) {
     Battle b(BattleConfig{});
     runAi(b, 0, 1);
     CHECK_EQ(F(b, 0).speedLevel, 2);
     for (int idx = 2; idx <= 4; ++idx) {
         int id = idOf(b, 0, 1, idx);
         CHECK(id >= 0);
-        if (id >= 0) CHECK_EQ(F(b, id).speedLevel, 4);
+        if (id >= 0) CHECK_EQ(F(b, id).speedLevel, 5);  // 分隊は tune.squadSpeed（既定 5）
     }
 }
 
@@ -196,7 +196,9 @@ TEST(ai_runAi_respects_missile_cooldown) {
     Battle b(c);
     CHECK(b.splitSquadron(0, kAiScoutCount));
     int enemySq = squadInPlaceOf(b, 1);
-    b = withShips(b, enemySq, 15000);  // 1 発目が当たっても沈まない大きさ
+    Vec2 sp = F(b, enemySq).pos;
+    CHECK(b.splitSquadron(1, 1));  // 1 発目で目標が沈むので、次の目標をもう 1 つ用意する
+    CHECK(b.warpFleet(b.fleets().back().id, Vec2{sp.x + 40.0, sp.y}));
     approachEnemy(b);
     int before = F(b, 0).missiles;
     runAi(b, 0, 1);
@@ -241,16 +243,15 @@ TEST(ai_runAi_out_of_missiles_does_not_crash_or_go_negative) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, kAiScoutCount));
     int enemySq = squadInPlaceOf(b, 1);
-    b = withShips(b, enemySq, 15000);  // 撃ち切るまで（最後の 1 発が当たるまで）沈まない大きさ（snapshot の上限は 15000 隻）
     approachEnemy(b);
-    for (int i = 0; i < 60; ++i) {
+    // 当たると目標が沈むので、tick を進めずに（間隔 0）撃ち切る。目標は生きたまま runAi を呼べる。
+    for (int i = 0; i < 100; ++i)
         for (const Fleet& f : b.fleets())
             if (f.team == 0 && f.alive) b.fireMissile(f.id, enemySq);
-        runSeconds(b, 1.0);
-    }
     for (const Fleet& f : b.fleets())
         if (f.team == 0) CHECK_EQ(f.missiles, 0);
     CHECK(F(b, 1).alive);
+    CHECK(F(b, enemySq).alive);
     runAi(b, 0, 1);
     for (const Fleet& f : b.fleets())
         if (f.team == 0) CHECK_EQ(f.missiles, 0);

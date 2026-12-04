@@ -57,8 +57,6 @@ TEST(weapons_laser_range_is_900_and_other_constants_unchanged) {
 TEST(weapons_laser_vs_missile_relations) {
     WeaponTuning t;
     CHECK_EQ(t.laserMultiplier, 10);
-    CHECK_EQ(t.missileDamageRatio, 20);  // 2.0 倍
-    CHECK(beamDps(34, 33, t.laserMultiplier) < missileHp(34, 33, t.laserMultiplier, t.missileDamageRatio));  // 1 発はレーザー 1 秒分より大きい
     CHECK(near(kLaserRange, kMissileRange));                           // 射程は同じ（どちらも 900）
 }
 
@@ -163,6 +161,8 @@ TEST(autoFireFor_unshootable_target_falls_back_to_nearest) {
 
 TEST(autoFireFor_respects_missile_cooldown_but_laser_has_none) {
     Battle b = squads(60);
+    CHECK(b.splitSquadron(1, 1));  // 1 発目で分隊 4 が沈むので、次の目標（分隊 4 より少し遠い）
+    CHECK(b.warpFleet(b.fleets().back().id, Vec2{2440.0, 1000.0}));
     autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));
     CHECK_EQ(F(b, 0).beamTarget, 1);
     CHECK_EQ(aliveMissiles(b), 1);

@@ -40,6 +40,7 @@ constexpr int kMenuRestart = 107;  // 対戦中のみ有効
 constexpr int kMenuSave = 109;
 constexpr int kMenuLoad = 110;
 constexpr int kMenuAbout = 111;
+constexpr int kMenuDev = 112;       // 「開発」ウィンドウ（上帯の直接コマンド。開発版だけ）
 
 // タイトル・出撃準備の部品の ID（出撃ボタンは IDOK）。
 constexpr int kIdStart = 301;
@@ -137,10 +138,16 @@ bool showSetupDialog(HWND owner, App& app);
 // --- settings_dialog.cpp ---
 // 設定ダイアログ。OK で settings へ書き込んでファイルへ保存する。OK で true。
 // initialTab は最初に開くタブ（0:キー配置 1:音量 2:その他 3:クレジット）。
+bool showSettingsDialog(HWND owner, Settings& settings, int initialTab = 0);
+
+#ifdef TDOS_DEV_FEATURES
+// --- dev_dialog.cpp ---
+// 「開発」ウィンドウ（フィルター・武装の調整）。OK で settings の該当項目へ書き込んでファイルへ保存する。OK で true。
 // live は武装タブ（ミサイル間隔を含む）の調整のたびに呼ぶ（開発モードの対戦へ即反映する用。間隔は 10 分の 1 秒単位）。
 // キャンセル時は開く前の値で呼んで戻す。
-bool showSettingsDialog(HWND owner, Settings& settings, int initialTab = 0,
-                        std::function<void(const WeaponTuning&, int missileIntervalTenths)> live = nullptr);
+bool showDevDialog(HWND owner, Settings& settings,
+                   std::function<void(const WeaponTuning&, int missileIntervalTenths)> live);
+#endif
 
 // 「ウィンドウ」ダイアログ（フルスクリーン / 標準ウィンドウ）。OK で true（fullscreen に選択結果）。
 bool showDisplayDialog(HWND owner, bool& fullscreen);

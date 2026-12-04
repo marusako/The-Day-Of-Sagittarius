@@ -165,16 +165,21 @@ TEST(rev8_own_squadron_inside_own_circle_is_not_pushed) {
     CHECK(near(F(b, 2).pos.y, c.y));
 }
 
-TEST(rev8_overlap_of_squadrons_and_fleets_outside_circles_is_allowed) {
+TEST(rev8_squadrons_outside_fleet_circles_move_only_to_keep_squad_gap) {
+    // 艦隊円の外では艦隊円の規則は働かない。分隊どうしは段階 49 から距離 12 未満だけ離れる。
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2
     CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 3
     Vec2 p{mapWidthFor(1) / 2.0, mapHeightFor(1) / 2.0};
+    Vec2 q{p.x + 20.0, p.y};
     CHECK(b.warpFleet(2, p));
-    CHECK(b.warpFleet(3, p));
+    CHECK(b.warpFleet(3, q));
     for (int i = 0; i < 3; ++i) b.tick();
     CHECK(near(F(b, 2).pos.x, p.x) && near(F(b, 2).pos.y, p.y));
-    CHECK(near(F(b, 3).pos.x, p.x) && near(F(b, 3).pos.y, p.y));
+    CHECK(near(F(b, 3).pos.x, q.x) && near(F(b, 3).pos.y, q.y));
+    CHECK(b.warpFleet(3, p));
+    b.tick();
+    CHECK(dist(F(b, 2).pos, F(b, 3).pos) >= 12.0 - 1e-6);
 }
 
 TEST(rev8_launched_squadrons_are_in_own_circle_and_outside_others) {

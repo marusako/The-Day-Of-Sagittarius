@@ -1,6 +1,6 @@
 // 段階 45・46（修正 19・20）: レーザー火力は攻撃の配分値 × 倍率（防御で最大半分に減る）。仕様は docs/plans/31-revision20.md の「1. レーザー式」。
 // laserPerSecond の式そのものは test_sim.cpp、WeaponTuning::laserMultiplier の保存は test_settings_tune.cpp にある。
-// ここでは戦闘の中で、レーザーとミサイルが配分（攻撃・防御）と倍率どおりに HP を減らすことを確かめる。
+// ここでは戦闘の中で、レーザーが配分（攻撃・防御）と倍率どおりに HP を減らすことを確かめる。
 #include <vector>
 
 #include "core/sim.h"
@@ -27,25 +27,6 @@ int laserLoss(int atk, int def, int mul, int ticks) {
     CHECK(b.fireCannon(0, 1));
     for (int i = 0; i < ticks; ++i) b.tick();
     return 15000 - F(b, 1).ships;
-}
-
-// ミサイル 1 発（味方旗艦 → 敵分隊）の HP。敵分隊は 15000 隻にして、1 発で沈まないようにする。
-int missileLoss(int atk, int def, int mul, int ratio) {
-    BattleConfig c = cfg(atk, def, mul);
-    c.tune.missileDamageRatio = ratio;
-    Battle b(c);
-    CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2（旗艦の艦隊円の外へ）
-    CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
-    CHECK(b.warpFleet(2, Vec2{2630.0, 1030.0}));
-    BattleSnapshot s = b.snapshot();
-    s.fleets[2].ships = 15000;
-    s.config.tune = c.tune;
-    Battle r(c);
-    CHECK(Battle::fromSnapshot(s, r));
-    CHECK(r.fireMissile(0, 2));
-    for (int i = 0; i < 3000 && aliveMissiles(r) > 0; ++i) r.tick();
-    CHECK_EQ(aliveMissiles(r), 0);
-    return 15000 - F(r, 2).ships;
 }
 
 }  // namespace
@@ -103,33 +84,4 @@ TEST(rev19_laser_scales_with_attack_and_multiplier_and_falls_with_defense) {
 TEST(rev19_laser_carry_adds_up_over_many_ticks) {
     // 毎秒 283（攻撃 34・防御 33）。端数を繰り越すので、何 tick 目でも自前の累計と一致する。
     for (int ticks : {1, 2, 3, 4, 7, 29, 30, 31, 59, 60, 61, 120}) CHECK_EQ(laserLoss(34, 33, kDefaultLaserMultiplier, ticks), beamLoss(34, 33, ticks));
-}
-
-// ---- ミサイル ----
-
-TEST(rev19_missile_default_is_566) {
-    CHECK_EQ(missileLoss(34, 33, kDefaultLaserMultiplier, 20), 566);  // 283 × 20 / 10
-}
-
-TEST(rev19_missile_is_laser_per_second_times_ratio_without_double_multiplying_allocation) {
-    struct Case { int atk, def, mul, ratio, expect; };
-    // expect = laserPerSecond × ratio / 10。配分の係数を更に掛けない。
-    for (Case k : {Case{100, 0, 10, 20, 2000}, Case{60, 100, 10, 20, 600}, Case{40, 10, 10, 20, 760}, Case{100, 0, 10, 10, 1000},
-                   Case{100, 0, 10, 40, 4000}, Case{100, 0, 5, 20, 1000}, Case{34, 33, 5, 20, 282}}) {
-        CHECK_EQ(missileLoss(k.atk, k.def, k.mul, k.ratio), k.expect);
-        CHECK_EQ(missileHp(k.atk, k.def, k.mul, k.ratio), k.expect);
-    }
-}
-
-TEST(rev19_missile_follows_laser_multiplier_proportionally) {
-    int base = missileLoss(100, 0, 10, 20);
-    CHECK_EQ(base, 2000);
-    CHECK_EQ(missileLoss(100, 0, 5, 20), base / 2);
-    CHECK_EQ(missileLoss(100, 0, 20, 20), base * 2);
-}
-
-TEST(rev19_missile_is_at_least_one_even_when_laser_is_zero) {
-    CHECK_EQ(missileLoss(0, 0, 10, 20), 1);
-    CHECK_EQ(missileLoss(1, 100, 1, 10), 1);  // laserPerSecond が切り捨てで 0 になる小ささ
-    CHECK_EQ(missileHp(0, 0), 1);
 }

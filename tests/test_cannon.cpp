@@ -146,20 +146,22 @@ TEST(missileInterval_config_default_and_fleet_initial_cooldowns) {
 
 TEST(missileCooldown_blocks_second_shot_until_interval_has_passed) {
     Battle b = duelSq(60);
+    CHECK(b.splitSquadron(1, 1));  // 1 発目で目標が沈むので、次の目標 id 4
+    CHECK(b.warpFleet(4, Vec2{2370.0, 1030.0}));
     CHECK(b.fireMissile(0, kEnemySquad));
     CHECK_EQ(F(b, 0).missileCooldown, 60);
     int ammo = F(b, 0).missiles;
     size_t n = b.missiles().size();
-    CHECK(!b.fireMissile(0, kEnemySquad));  // 失敗は何も変えない
+    CHECK(!b.fireMissile(0, 4));  // 失敗は何も変えない
     CHECK_EQ(F(b, 0).missiles, ammo);
     CHECK_EQ(b.missiles().size(), n);
     CHECK_EQ(F(b, 0).missileCooldown, 60);
     tickN(b, 59);
     CHECK_EQ(F(b, 0).missileCooldown, 1);
-    CHECK(!b.fireMissile(0, kEnemySquad));
+    CHECK(!b.fireMissile(0, 4));
     b.tick();
     CHECK_EQ(F(b, 0).missileCooldown, 0);
-    CHECK(b.fireMissile(0, kEnemySquad));
+    CHECK(b.fireMissile(0, 4));
     CHECK_EQ(F(b, 0).missileCooldown, 60);
 }
 
@@ -602,7 +604,7 @@ TEST(autoFire_fires_one_missile_per_fleet_in_range_and_does_not_move) {
     CHECK(near(F(b, 0).pos.x, f0.pos.x) && near(F(b, 0).pos.y, f0.pos.y));
     CHECK(F(b, kAllySquad).hasDest == f2.hasDest);
     CHECK(near(F(b, kAllySquad).dest.x, f2.dest.x) && near(F(b, kAllySquad).dest.y, f2.dest.y));
-    CHECK_EQ(F(b, kAllySquad).speedLevel, 4);  // 目的地ありの分隊は 4
+    CHECK_EQ(F(b, kAllySquad).speedLevel, 5);  // 目的地ありの分隊は tune.squadSpeed（既定 5）
     // 敵側は触らない
     CHECK_EQ(F(b, 1).missiles, e.missiles);
     CHECK_EQ(F(b, 1).missileCooldown, e.missileCooldown);
@@ -612,6 +614,8 @@ TEST(autoFire_fires_one_missile_per_fleet_in_range_and_does_not_move) {
 
 TEST(autoFire_respects_cooldown) {
     Battle b = duelSq(60);
+    CHECK(b.splitSquadron(1, 1));  // 1 発目で目標が沈むので、次の目標 id 4
+    CHECK(b.warpFleet(4, Vec2{2370.0, 1030.0}));
     runAutoFire(b, 0, 1);
     CHECK_EQ(F(b, 0).missiles, 19);
     runAutoFire(b, 0, 1);

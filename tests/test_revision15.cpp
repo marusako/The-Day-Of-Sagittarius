@@ -305,13 +305,22 @@ TEST(rev15_view_missile_prefers_locked_squad_over_nearest) {
     CHECK_EQ(b.missiles().back().targetFleetId, 3);  // 最寄りは 2 だがロック済みの 3
 }
 
-TEST(rev15_view_missile_picks_nearest_among_locked) {
+TEST(rev15_view_missile_fires_at_every_locked_squad) {
+    // 段階 49: ロックした有効な分隊すべてへ 1 発ずつ（ロックの順）。
     Battle b = squadScene();
     autoFireFor(b, Ids{}, Ids{0}, Ids{3, 4});
-    CHECK_EQ(b.missiles().back().targetFleetId, 4);  // 距離 230 < 250
+    CHECK_EQ(b.missiles().size(), 2u);
+    if (b.missiles().size() == 2u) {
+        CHECK_EQ(b.missiles()[0].targetFleetId, 3);
+        CHECK_EQ(b.missiles()[1].targetFleetId, 4);
+    }
     Battle c = squadScene();
-    autoFireFor(c, Ids{}, Ids{0}, Ids{4, 3});  // 順序に依らない
-    CHECK_EQ(c.missiles().back().targetFleetId, 4);
+    autoFireFor(c, Ids{}, Ids{0}, Ids{4, 3});
+    CHECK_EQ(c.missiles().size(), 2u);
+    if (c.missiles().size() == 2u) {
+        CHECK_EQ(c.missiles()[0].targetFleetId, 4);
+        CHECK_EQ(c.missiles()[1].targetFleetId, 3);
+    }
 }
 
 TEST(rev15_view_missile_empty_lock_uses_nearest_squad) {

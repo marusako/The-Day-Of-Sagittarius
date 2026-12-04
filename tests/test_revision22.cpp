@@ -215,6 +215,8 @@ Battle missileDuel(int interval) {
 
 TEST(rev22_setMissileIntervalTicks_changes_the_cooldown_from_the_next_shot) {
     Battle b = missileDuel(0);
+    CHECK(b.splitSquadron(1, 1));  // 当たると分隊 2 は沈むので、間隔明けの目標 id 3
+    CHECK(b.warpFleet(3, Vec2{2370.0, 1030.0}));
     CHECK(b.fireMissile(0, 2));
     CHECK_EQ(F(b, 0).missileCooldown, 0);
     b.setMissileIntervalTicks(60);
@@ -223,7 +225,7 @@ TEST(rev22_setMissileIntervalTicks_changes_the_cooldown_from_the_next_shot) {
     CHECK_EQ(F(b, 0).missileCooldown, 60);
     CHECK(!b.fireMissile(0, 2));
     for (int i = 0; i < 60; ++i) b.tick();
-    CHECK(b.fireMissile(0, 2));
+    CHECK(b.fireMissile(0, 3));
     CHECK_EQ(F(b, 0).missileCooldown, 60);
 }
 

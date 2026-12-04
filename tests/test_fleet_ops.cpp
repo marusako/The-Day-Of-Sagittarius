@@ -266,7 +266,7 @@ TEST(missile_homes_in_at_missile_speed) {
     approach(b, 200.0);
     CHECK(b.fireMissile(0, sq));
     double before = dist(b.missiles()[0].pos, F(b, sq).pos);
-    CHECK(before > kMissileSpeed / kTicksPerSec + kMissileHitRadius);
+    CHECK(before > kMissileSpeed / kTicksPerSec);
     b.tick();
     double after = dist(b.missiles()[0].pos, F(b, sq).pos);
     CHECK(near(before - after, kMissileSpeed / kTicksPerSec, 1e-6));
@@ -274,7 +274,7 @@ TEST(missile_homes_in_at_missile_speed) {
     CHECK_EQ(F(b, sq).ships, 1);  // まだ当たっていない
 }
 
-TEST(missile_hit_reduces_target_ships_by_missileDamage) {
+TEST(missile_hit_destroys_target_squad_in_one_hit) {
     // 味方 attack 60、敵 defense 100
     Battle b(makeConfig(1, StatusAllocation{40, 0, 60}, StatusAllocation{0, 100, 0}));
     int sq = squadInPlaceOf(b, 1);
@@ -282,14 +282,14 @@ TEST(missile_hit_reduces_target_ships_by_missileDamage) {
     CHECK(moveTo(b, 0, Vec2{2500.0, 1200.0}));
     CHECK(b.fireMissile(0, sq));
     runSeconds(b, 3);
-    CHECK_EQ(F(b, sq).ships, 15000 - missileHp(60, 100));  // レーザー毎秒 60×10×100/200 = 300 × 2.0 = 600
-    CHECK(F(b, sq).alive);
+    CHECK_EQ(F(b, sq).ships, 0);  // 段階 49: ミサイルが当たった分隊は 1 発で撃破（威力は攻撃・防御に依らない）
+    CHECK(!F(b, sq).alive);
     CHECK_EQ(F(b, 1).ships, 15000);
     CHECK_EQ(aliveMissiles(b), 0);
     CHECK_EQ(F(b, 0).ships, 15000);  // 撃った側は無傷
 }
 
-TEST(missile_damage_uses_shooters_attack_and_targets_defense) {
+TEST(missile_kills_squad_regardless_of_attack_and_defense) {
     // 割り振りの合計を 100 にする（snapshot の復元が合計 100 を求めるため。速度の分を足しただけで攻撃・防御は同じ）。
     Battle b(makeConfig(1, StatusAllocation{70, 10, 20}, StatusAllocation{30, 30, 40}));
     int sq = squadInPlaceOf(b, 0);
@@ -297,7 +297,7 @@ TEST(missile_damage_uses_shooters_attack_and_targets_defense) {
     CHECK(b.warpFleet(sq, Vec2{2500.0, 1200.0}));
     CHECK(b.fireMissile(1, sq));  // 敵が撃つ: 攻撃 40 対 味方の防御 10
     runSeconds(b, 3);
-    CHECK_EQ(F(b, sq).ships, 15000 - missileHp(40, 10));  // レーザー毎秒 40×10×190/200 = 380 × 2.0 = 760
+    CHECK_EQ(F(b, sq).ships, 0);  // 1 発で撃破
     CHECK_EQ(F(b, 1).ships, 15000);
 }
 

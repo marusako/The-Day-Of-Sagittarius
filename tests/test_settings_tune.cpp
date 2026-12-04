@@ -12,8 +12,8 @@ bool has(const std::string& t, const std::string& line) { return t.find(line + "
 
 bool sameTune(const WeaponTuning& a, const WeaponTuning& b) {
     return a.laserRange == b.laserRange && a.missileRange == b.missileRange && a.laserMultiplier == b.laserMultiplier &&
-           a.missileDamageRatio == b.missileDamageRatio &&
-           a.missileSpeed == b.missileSpeed && a.missileHitRadius == b.missileHitRadius &&
+           a.squadSpeed == b.squadSpeed &&
+           a.missileSpeed == b.missileSpeed &&
            a.missilesPerFullFleet == b.missilesPerFullFleet && a.fleetCircleRadius == b.fleetCircleRadius &&
            a.fleetSearchMin == b.fleetSearchMin && a.fleetSearchMax == b.fleetSearchMax &&
            a.squadSearchRadius == b.squadSearchRadius && a.lockSquadMax == b.lockSquadMax;
@@ -25,9 +25,8 @@ WeaponTuning distinct() {
     t.laserRange = 1000;
     t.missileRange = 2000;
     t.laserMultiplier = 75;
-    t.missileDamageRatio = 35;
+    t.squadSpeed = 8;
     t.missileSpeed = 300;
-    t.missileHitRadius = 9;
     t.missilesPerFullFleet = 30;
     t.fleetCircleRadius = 150;
     t.fleetSearchMin = 250;
@@ -44,9 +43,8 @@ TEST(tune_default_values) {
     CHECK_EQ(t.missileRange, 900);
     CHECK_EQ(t.laserMultiplier, kDefaultLaserMultiplier);
     CHECK_EQ(t.laserMultiplier, 10);
-    CHECK_EQ(t.missileDamageRatio, 20);
+    CHECK_EQ(t.squadSpeed, 5);
     CHECK_EQ(t.missileSpeed, 200);
-    CHECK_EQ(t.missileHitRadius, 6);
     CHECK_EQ(t.missilesPerFullFleet, 20);
     CHECK_EQ(t.fleetCircleRadius, 100);
     CHECK_EQ(t.fleetSearchMin, 300);
@@ -66,11 +64,10 @@ TEST(tune_serialize_default_lines_and_format_unchanged) {
     CHECK(has(s, "tune.laserMultiplier=10"));
     CHECK(s.find("tune.laserPercent") == std::string::npos);  // 旧項目は書かない
     CHECK(s.find("tune.laserDamage") == std::string::npos);  // 旧項目は書かない
-    CHECK(has(s, "tune.missileDamageRatio=20"));
+    CHECK(has(s, "tune.squadSpeed=5"));
     CHECK(s.find("tune.laserInterval") == std::string::npos);  // 旧項目は書かない
     CHECK(s.find("tune.missileDamage=") == std::string::npos);
     CHECK(has(s, "tune.missileSpeed=200"));
-    CHECK(has(s, "tune.missileHitRadius=6"));
     CHECK(has(s, "tune.missilesPerFullFleet=20"));
     CHECK(has(s, "tune.fleetCircleRadius=100"));
     CHECK(has(s, "tune.fleetSearchMin=300"));
@@ -90,11 +87,10 @@ TEST(tune_serialize_each_item_distinct) {
     CHECK(has(t, "tune.laserMultiplier=75"));
     CHECK(t.find("tune.laserPercent") == std::string::npos);
     CHECK(t.find("tune.laserDamage") == std::string::npos);
-    CHECK(has(t, "tune.missileDamageRatio=35"));
+    CHECK(has(t, "tune.squadSpeed=8"));
     CHECK(t.find("tune.laserInterval") == std::string::npos);
     CHECK(t.find("tune.missileDamage=") == std::string::npos);
     CHECK(has(t, "tune.missileSpeed=300"));
-    CHECK(has(t, "tune.missileHitRadius=9"));
     CHECK(has(t, "tune.missilesPerFullFleet=30"));
     CHECK(has(t, "tune.fleetCircleRadius=150"));
     CHECK(has(t, "tune.fleetSearchMin=250"));
@@ -113,8 +109,8 @@ TEST(tune_roundtrip_default_and_modified) {
 
 TEST(tune_parse_reads_lines) {
     Settings r = parseSettings(
-        "format=5\ntune.laserRange=1000\ntune.missileRange=2000\ntune.laserMultiplier=75\ntune.missileDamageRatio=35\n"
-        "tune.missileSpeed=300\ntune.missileHitRadius=9\ntune.missilesPerFullFleet=30\n"
+        "format=5\ntune.laserRange=1000\ntune.missileRange=2000\ntune.laserMultiplier=75\ntune.squadSpeed=8\n"
+        "tune.missileSpeed=300\ntune.missilesPerFullFleet=30\n"
         "tune.fleetCircleRadius=150\ntune.fleetSearchMin=250\ntune.fleetSearchMax=700\ntune.squadSearchRadius=450\ntune.lockSquadMax=3\n");
     CHECK(sameTune(r.tune, distinct()));
 }
@@ -128,7 +124,7 @@ TEST(tune_parse_missing_lines_keep_defaults_per_item) {
 
 TEST(tune_parse_non_numeric_keeps_default_only_that_item) {
     Settings r = parseSettings(
-        "format=5\ntune.laserRange=abc\ntune.missileRange=\ntune.laserMultiplier=9x\ntune.missileDamageRatio=1.5\n"
+        "format=5\ntune.laserRange=abc\ntune.missileRange=\ntune.laserMultiplier=9x\ntune.squadSpeed=1.5\n"
         "tune.missileSpeed=300\n");
     WeaponTuning e = defaultWeaponTuning();
     e.missileSpeed = 300;
@@ -136,18 +132,17 @@ TEST(tune_parse_non_numeric_keeps_default_only_that_item) {
 }
 
 TEST(tune_parse_clamps_to_ranges) {
-    // 範囲: 射程 300..2500、レーザー倍率 1..100、ミサイル倍率 1..200、速度 50..1000、当たり判定 1..50、
+    // 範囲: 射程 300..2500、レーザー倍率 1..100、分隊の速力 1..10、ミサイルの速さ 50..1000、
     // 所持数 0..100、円半径 50..400、艦隊視界 最小/最大 100..1000、分隊視界 100..1000、lockSquadMax 0..5
     Settings lo = parseSettings(
-        "tune.laserRange=-1\ntune.missileRange=-1\ntune.laserMultiplier=-1\ntune.missileDamageRatio=-1\n"
-        "tune.missileSpeed=-1\ntune.missileHitRadius=-1\ntune.missilesPerFullFleet=-1\n"
+        "tune.laserRange=-1\ntune.missileRange=-1\ntune.laserMultiplier=-1\ntune.squadSpeed=-1\n"
+        "tune.missileSpeed=-1\ntune.missilesPerFullFleet=-1\n"
         "tune.fleetCircleRadius=-1\ntune.fleetSearchMin=-1\ntune.fleetSearchMax=-1\ntune.squadSearchRadius=-1\ntune.lockSquadMax=-1\n");
     CHECK_EQ(lo.tune.laserRange, 300);
     CHECK_EQ(lo.tune.missileRange, 300);
     CHECK_EQ(lo.tune.laserMultiplier, 1);
-    CHECK_EQ(lo.tune.missileDamageRatio, 1);
+    CHECK_EQ(lo.tune.squadSpeed, 1);
     CHECK_EQ(lo.tune.missileSpeed, 50);
-    CHECK_EQ(lo.tune.missileHitRadius, 1);
     CHECK_EQ(lo.tune.missilesPerFullFleet, 0);
     CHECK_EQ(lo.tune.fleetCircleRadius, 50);
     CHECK_EQ(lo.tune.fleetSearchMin, 100);
@@ -156,16 +151,15 @@ TEST(tune_parse_clamps_to_ranges) {
     CHECK_EQ(lo.tune.lockSquadMax, 0);
 
     Settings hi = parseSettings(
-        "tune.laserRange=999999\ntune.missileRange=999999\ntune.laserMultiplier=999999\ntune.missileDamageRatio=999999\n"
-        "tune.missileSpeed=999999\ntune.missileHitRadius=999999\n"
+        "tune.laserRange=999999\ntune.missileRange=999999\ntune.laserMultiplier=999999\ntune.squadSpeed=999999\n"
+        "tune.missileSpeed=999999\n"
         "tune.missilesPerFullFleet=999999\ntune.fleetCircleRadius=999999\ntune.fleetSearchMin=999999\n"
         "tune.fleetSearchMax=999999\ntune.squadSearchRadius=999999\ntune.lockSquadMax=999999\n");
     CHECK_EQ(hi.tune.laserRange, 2500);
     CHECK_EQ(hi.tune.missileRange, 2500);
     CHECK_EQ(hi.tune.laserMultiplier, 100);
-    CHECK_EQ(hi.tune.missileDamageRatio, 200);
+    CHECK_EQ(hi.tune.squadSpeed, 10);
     CHECK_EQ(hi.tune.missileSpeed, 1000);
-    CHECK_EQ(hi.tune.missileHitRadius, 50);
     CHECK_EQ(hi.tune.missilesPerFullFleet, 100);
     CHECK_EQ(hi.tune.fleetCircleRadius, 400);
     CHECK_EQ(hi.tune.fleetSearchMin, 1000);
@@ -176,15 +170,14 @@ TEST(tune_parse_clamps_to_ranges) {
 
 TEST(tune_parse_range_edges_kept) {
     Settings r = parseSettings(
-        "tune.laserRange=300\ntune.missileRange=2500\ntune.laserMultiplier=1\ntune.missileDamageRatio=200\n"
-        "tune.missileSpeed=50\ntune.missileHitRadius=50\ntune.missilesPerFullFleet=0\n"
+        "tune.laserRange=300\ntune.missileRange=2500\ntune.laserMultiplier=1\ntune.squadSpeed=10\n"
+        "tune.missileSpeed=50\ntune.missilesPerFullFleet=0\n"
         "tune.fleetCircleRadius=400\ntune.fleetSearchMin=100\ntune.fleetSearchMax=1000\ntune.squadSearchRadius=100\ntune.lockSquadMax=5\n");
     CHECK_EQ(r.tune.laserRange, 300);
     CHECK_EQ(r.tune.missileRange, 2500);
     CHECK_EQ(r.tune.laserMultiplier, 1);
-    CHECK_EQ(r.tune.missileDamageRatio, 200);
+    CHECK_EQ(r.tune.squadSpeed, 10);
     CHECK_EQ(r.tune.missileSpeed, 50);
-    CHECK_EQ(r.tune.missileHitRadius, 50);
     CHECK_EQ(r.tune.missilesPerFullFleet, 0);
     CHECK_EQ(r.tune.fleetCircleRadius, 400);
     CHECK_EQ(r.tune.fleetSearchMin, 100);
@@ -197,12 +190,12 @@ TEST(tune_serialize_clamps_out_of_range) {
     Settings s = defaultSettings();
     s.tune.laserRange = -1;
     s.tune.missileRange = 999999;
-    s.tune.missileDamageRatio = 0;
+    s.tune.squadSpeed = 0;
     s.tune.lockSquadMax = 99;
     std::string t = serializeSettings(s);
     CHECK(has(t, "tune.laserRange=300"));
     CHECK(has(t, "tune.missileRange=2500"));
-    CHECK(has(t, "tune.missileDamageRatio=1"));
+    CHECK(has(t, "tune.squadSpeed=1"));
     CHECK(has(t, "tune.lockSquadMax=5"));
 }
 
@@ -265,23 +258,20 @@ TEST(tune_parse_crlf) {
 
 TEST(tune_legacy_laserInterval_and_missileDamage_lines_are_ignored) {
     Settings r = parseSettings(
-        "format=5\ntune.laserInterval=20\ntune.missileDamage=900\ntune.laserMultiplier=75\ntune.missileDamageRatio=30\n"
+        "format=5\ntune.laserInterval=20\ntune.missileDamage=900\ntune.laserMultiplier=75\n"
         "tune.lockSquadMax=2\nvolume.bgm=3\n");
     WeaponTuning e = defaultWeaponTuning();
     e.laserMultiplier = 75;
-    e.missileDamageRatio = 30;
     e.lockSquadMax = 2;
     CHECK(sameTune(r.tune, e));  // 旧行は他の項目に影響しない
     CHECK_EQ(r.bgmVolume, 3);
     // 旧行だけなら既定のまま
     Settings o = parseSettings("format=5\ntune.laserInterval=20\ntune.missileDamage=900\n");
     CHECK(sameTune(o.tune, defaultWeaponTuning()));
-    CHECK_EQ(o.tune.missileDamageRatio, 20);
     // 書き戻しても旧行は出ない
     std::string t = serializeSettings(r);
     CHECK(t.find("tune.laserInterval") == std::string::npos);
     CHECK(t.find("tune.missileDamage=") == std::string::npos);
-    CHECK(has(t, "tune.missileDamageRatio=30"));
 }
 
 TEST(tune_old_saved_range_1800_is_kept_within_new_range) {

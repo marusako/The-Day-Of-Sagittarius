@@ -22,12 +22,12 @@ add_test(NAME tdos_tests COMMAND tdos_tests)
 
 # 版の識別子。CI がコミット SHA を渡す。ローカルビルドは "dev"（更新確認をしない）。
 set(TDOS_BUILD_ID "dev" CACHE STRING "Build identifier used by the updater")
-# 開発版限定の機能（設定ダイアログの「開発」タブ）。正式版では OFF にする。
+# 開発版限定の機能（「開発」ウィンドウ）。正式版では OFF にする。
 option(TDOS_DEV_FEATURES "Enable development-only features" ON)
 
 if(WIN32)
   add_executable(tdos WIN32 src/win/main.cpp src/win/app.cpp src/win/render.cpp src/win/dialogs.cpp
-      src/win/screens.cpp src/win/filter.cpp src/win/settings_dialog.cpp src/win/settings_io.cpp src/win/layout.cpp src/win/save_io.cpp
+      src/win/screens.cpp src/win/filter.cpp src/win/settings_dialog.cpp src/win/dev_dialog.cpp src/win/tabbed_dialog.cpp src/win/settings_io.cpp src/win/layout.cpp src/win/save_io.cpp
       src/win/display_mode.cpp src/win/topbar.cpp src/win/cheat_window.cpp src/win/updater.cpp src/win/bgm.cpp src/win/se.cpp)
   target_compile_definitions(tdos PRIVATE UNICODE _UNICODE TDOS_BUILD_ID="${TDOS_BUILD_ID}")
   if(TDOS_DEV_FEATURES)

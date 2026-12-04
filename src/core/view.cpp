@@ -136,7 +136,8 @@ int pickEnemyFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos,
 }
 
 bool orderTorpidAt(Battle& b, int fleetId, const std::vector<int>& locked) {
-    int t = pickWeaponTarget(b, fleetId, locked, true, b.tune().missileRange);
+    if (b.fireMissileVolley(fleetId, locked) > 0) return true;  // ロックした分隊には全部に撃つ
+    int t = pickWeaponTarget(b, fleetId, std::vector<int>{}, true, b.tune().missileRange);
     return t >= 0 && b.fireMissile(fleetId, t);
 }
 

@@ -76,4 +76,7 @@ std::string clampFleetName(const std::string& utf8);
 std::string serializeSettings(const Settings& s);
 Settings parseSettings(const std::string& text);
 
+// 調整値を既定値として書き出すための行（tune.<名前>=値 と tune.missileInterval=10 分の 1 秒）。値は範囲内に丸める。
+std::string formatTuneLines(const WeaponTuning& tune, int missileIntervalTenths);
+
 }  // namespace tdos

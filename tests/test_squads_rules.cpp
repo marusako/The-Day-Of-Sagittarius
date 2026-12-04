@@ -58,36 +58,36 @@ TEST(rules28_squadron_setSpeed_is_rejected_and_fleet_setSpeed_still_works) {
     CHECK(!b.setSpeed(2, 3));
     CHECK_EQ(F(b, 2).speedLevel, 0);
     CHECK(b.setDestination(2, Vec2{F(b, 2).pos.x, F(b, 2).pos.y - 300.0}));
-    CHECK_EQ(F(b, 2).speedLevel, 4);
+    CHECK_EQ(F(b, 2).speedLevel, 5);
     CHECK(!b.setSpeed(2, 1));
-    CHECK_EQ(F(b, 2).speedLevel, 4);
+    CHECK_EQ(F(b, 2).speedLevel, 5);
     CHECK(b.setSpeed(0, 2));
     CHECK_EQ(F(b, 0).speedLevel, 2);
 }
 
-TEST(rules28_squadron_speed_4_while_moving_0_on_arrival) {
+TEST(rules28_squadron_speed_5_while_moving_0_on_arrival) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));
     CHECK(b.setDestination(2, Vec2{F(b, 2).pos.x, F(b, 2).pos.y - 100.0}));
     for (int i = 0; i < 3; ++i) {
         b.tick();
         CHECK(F(b, 2).hasDest);
-        CHECK_EQ(F(b, 2).speedLevel, 4);
+        CHECK_EQ(F(b, 2).speedLevel, 5);  // 段階 49: 分隊は tune.squadSpeed（既定 5）
     }
     for (int i = 0; i < 60 * kTicksPerSec && F(b, 2).hasDest; ++i) b.tick();
     CHECK(!F(b, 2).hasDest);
     CHECK_EQ(F(b, 2).speedLevel, 0);
 }
 
-TEST(rules28_squadron_speed_4_while_gathering) {
+TEST(rules28_squadron_speed_5_while_gathering) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));
     CHECK(b.warpFleet(2, Vec2{F(b, 0).pos.x, F(b, 0).pos.y - 600.0}));
     CHECK_EQ(F(b, 2).speedLevel, 0);
     CHECK(b.orderGather(2));
-    CHECK_EQ(F(b, 2).speedLevel, 4);
+    CHECK_EQ(F(b, 2).speedLevel, 5);
     b.tick();
-    CHECK_EQ(F(b, 2).speedLevel, 4);
+    CHECK_EQ(F(b, 2).speedLevel, 5);
 }
 
 TEST(rules28_missiles_and_nagato) {
@@ -102,13 +102,8 @@ TEST(rules28_missiles_and_nagato) {
 TEST(rules28_firepower) {
     WeaponTuning t;
     CHECK_EQ(t.laserMultiplier, 10);  // レーザー火力の整数倍。既定 ×10
-    CHECK_EQ(t.missileDamageRatio, 20);  // ミサイル 1 発 = レーザー毎秒 × 2.0
-    CHECK_EQ(missileHp(40, 30), 680);  // 340 × 2.0
     CHECK_EQ(beamDps(40, 30), 340);  // レーザーの毎秒（配分込み）40 × 10 × (200 − 30) / 200
-    CHECK(beamDps(40, 30) < missileHp(40, 30));
     CHECK(near(kLaserRange, kMissileRange));  // どちらも 900
-    CHECK(23 * missileHp(40, 30) >= 15000);  // 680 × 23 = 15640
-    CHECK(22 * missileHp(40, 30) < 15000);   // 680 × 22 = 14960
 }
 
 TEST(rules28_merge_still_works_by_circle_radius) {

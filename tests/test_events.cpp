@@ -134,11 +134,13 @@ TEST(events_missile_hit_after_ticks) {
         for (const BattleEvent& e : b.takeEvents()) all.push_back(e);
     }
     CHECK(F(b, 2).ships < ships);
-    CHECK_EQ(all.size(), 1u);
-    if (all.size() == 1) {
-        CHECK(all[0].type == BattleEventType::Hit);
-        CHECK_EQ(all[0].team, 1);
-        CHECK_EQ(all[0].fleetId, 2);
+    // 1 発で撃破するので、命中（Hit）と撃破（Destroyed）の 2 件。
+    CHECK_EQ(all.size(), 2u);
+    CHECK_EQ(countType(all, BattleEventType::Hit), 1);
+    CHECK_EQ(countType(all, BattleEventType::Destroyed), 1);
+    for (const BattleEvent& e : all) {
+        CHECK_EQ(e.team, 1);
+        CHECK_EQ(e.fleetId, 2);
     }
 }
 

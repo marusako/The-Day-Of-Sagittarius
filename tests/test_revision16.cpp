@@ -63,7 +63,7 @@ TEST(rev16_default_tune_matches_old_behaviour) {
     CHECK_EQ(c.tune.laserRange, 900);
     CHECK_EQ(c.tune.missileRange, 900);
     CHECK_EQ(c.tune.laserMultiplier, 10);
-    CHECK_EQ(c.tune.missileDamageRatio, 20);
+    CHECK_EQ(c.tune.squadSpeed, 5);
     Battle b(c);
     CHECK_EQ(F(b, 0).missiles, 20);
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
@@ -179,29 +179,7 @@ TEST(rev16_laser_damage_over_96_ticks) {
     CHECK_EQ(shipsLost(b, 1, before), 1920);  // 600 × 96 / 30
 }
 
-TEST(rev16_missile_damage_is_laser_per_second_times_ratio) {
-    struct Case { int mul, ratio; };
-    for (Case k : {Case{10, 20}, Case{10, 40}, Case{10, 10}, Case{5, 20}, Case{6, 15}}) {
-        WeaponTuning t = defaultWeaponTuning();
-        t.laserMultiplier = k.mul;
-        t.missileDamageRatio = k.ratio;
-        Battle b = missileScene(cfgWith(t), 800.0);
-        // 敵分隊（1 隻）では大きさを測れないので、snapshot 経由で 15000 隻にする（調整値は config に入れ直す）。
-        BattleSnapshot s = b.snapshot();
-        s.fleets[3].ships = 15000;
-        s.config.tune = t;
-        Battle r(cfgWith(t));
-        CHECK(Battle::fromSnapshot(s, r));
-        int before = F(r, 3).ships;
-        CHECK(r.fireMissile(0, 3));
-        int n = ticksUntilMissileGone(r);
-        CHECK(n > 0);
-        CHECK_EQ(shipsLost(r, 3, before), missileHp(100, 0, k.mul, k.ratio));
-        CHECK_EQ(shipsLost(r, 3, before), k.mul * 100 * k.ratio / 10);  // 攻撃 100・防御 0: 毎秒 = 倍率 × 100
-    }
-}
-
-// ---- ミサイルの速度・当たり判定・所持数 ----
+// ---- ミサイルの速度・所持数 ----
 
 TEST(rev16_missile_speed_changes_flight_ticks) {
     int ticks[3] = {0, 0, 0};
@@ -217,22 +195,6 @@ TEST(rev16_missile_speed_changes_flight_ticks) {
     // 距離 900: 速度 200 で約 135 tick。速度 2 倍で約半分、半分で約 2 倍（10% 以内）。
     CHECK(std::abs(ticks[1] * 2 - ticks[0]) <= ticks[0] / 10 + 2);
     CHECK(std::abs(ticks[2] - ticks[0] * 2) <= ticks[0] / 5 + 4);
-}
-
-TEST(rev16_missile_hit_radius_changes_flight_ticks) {
-    int ticks[2] = {0, 0};
-    int idx = 0;
-    for (int r : {6, 50}) {
-        WeaponTuning t = defaultWeaponTuning();
-        t.missileHitRadius = r;
-        Battle b = missileScene(cfgWith(t), 900.0);
-        CHECK(b.fireMissile(0, 3));
-        ticks[idx++] = ticksUntilMissileGone(b);
-        CHECK(F(b, 3).ships < 1 || !F(b, 3).alive);
-    }
-    // 当たり判定が 44 広いと、1 tick 約 6.7 進むので 5 tick 以上早く当たる。
-    CHECK(ticks[0] > 0 && ticks[1] > 0);
-    CHECK(ticks[1] + 4 <= ticks[0]);
 }
 
 TEST(rev16_missiles_per_full_fleet_tuned) {

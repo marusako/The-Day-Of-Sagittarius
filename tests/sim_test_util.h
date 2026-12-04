@@ -104,10 +104,4 @@ inline int beamLoss(int attack, int defense, int ticks, int multiplier = kDefaul
     return hp;
 }
 
-// ミサイル 1 発の HP = レーザー毎秒（配分込み）× 倍率(10 分の 1 単位) / 10。最低 1。配分の係数は二重に掛けない。
-inline int missileHp(int attack, int defense, int multiplier = kDefaultLaserMultiplier, int ratio = 20) {
-    int v = beamDps(attack, defense, multiplier) * ratio / 10;
-    return v < 1 ? 1 : v;
-}
-
 }  // namespace simtest
