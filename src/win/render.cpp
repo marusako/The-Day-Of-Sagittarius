@@ -184,7 +184,7 @@ void drawTitleBar(HDC dc, const RECT& r, const std::wstring& title, HFONT font) 
     DeleteObject(pen);
     SelectObject(dc, font);
     SetTextColor(dc, kBarText);
-    RECT tr = {bar.left + 5, bar.top, bar.right - 31, bar.bottom};
+    RECT tr = {bar.left + 5, bar.top, bar.right - 30, bar.bottom};
     DrawTextW(dc, title.c_str(), static_cast<int>(title.size()), &tr,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 }
