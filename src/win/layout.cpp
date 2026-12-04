@@ -76,15 +76,16 @@ Layout computeLayout(int vpW, int vpH) {
     const int sl = cl + std::max(0, (cr - cl - 5 * sw) / 2);
     for (int i = 0; i < 5; ++i) lay.speedButton[i] = makeRect(sl + i * sw, cy, sl + (i + 1) * sw, cy + 24);
     cy += 24 + 4;
-    // WAY: 横長の十字（幅 82・高さ 60）。中央は空け、左上の空きに小見出し。
+    // WAY: 横長の十字（幅 74・高さ 50）。矢印の先端を中心の近くに寄せ、左上の空きに小見出し。
     const int mid = (cl + cr) / 2;
     const int halfW = 11;  // 上下のキーの幅の半分
     const int sideW = 30;  // 左右のキーの幅
     lay.wayLabel = makeRect(cl, cy, mid - halfW, cy + 18);
     lay.wayButton[0] = makeRect(mid - halfW, cy, mid + halfW, cy + 22);
-    lay.wayButton[1] = makeRect(mid - halfW, cy + 38, mid + halfW, cy + 60);
-    lay.wayButton[2] = makeRect(mid - halfW - sideW, cy + 21, mid - halfW, cy + 39);
-    lay.wayButton[3] = makeRect(mid + halfW, cy + 21, mid + halfW + sideW, cy + 39);
+    lay.wayButton[1] = makeRect(mid - halfW, cy + 28, mid + halfW, cy + 50);
+    const int sideTip = halfW - 4;  // 左右の先端の中心からの距離
+    lay.wayButton[2] = makeRect(mid - sideTip - sideW, cy + 16, mid - sideTip, cy + 34);
+    lay.wayButton[3] = makeRect(mid + sideTip, cy + 16, mid + sideTip + sideW, cy + 34);
 
     // LOCATION: 縦長（幅 : 高さ = 1 : 2）のミニマップ。枠の幅は上でミニマップに合わせてある。
     const int mx = lay.location.left + minimapMargin;
