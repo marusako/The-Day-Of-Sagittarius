@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <vector>
 
 #include "app.h"
@@ -615,17 +616,51 @@ void drawStatus(HDC dc, const App& app, const Layout& lay) {
     }
 }
 
+// 敵の情報の 3 行（オレンジの矢印 ＋ 見出し ＋ 右寄せの値）。文字は呼び出し側で選んだものを使う。
+void drawEnemyIntel(HDC dc, const App& app, const Layout& lay) {
+    const EnemyIntel info = app.intel.intel(app.battle, kHumanTeam, kHumanPlayer);
+    std::wstring flagship;
+    switch (info.flagship) {
+        case EnemyIntel::Flagship::Unknown: flagship = L"未発見"; break;
+        case EnemyIntel::Flagship::Visible: flagship = L"発見中"; break;
+        case EnemyIntel::Flagship::Lost: flagship = widen(enemyIntelAgoText(info.secondsSinceSeen)); break;
+        case EnemyIntel::Flagship::Destroyed: flagship = L"撃破"; break;
+    }
+    const wchar_t* const labels[3] = {L"見えている敵分隊", L"敵旗艦", L"方向"};
+    const std::wstring values[3] = {std::to_wstring(info.visibleSquads), flagship,
+                                    info.direction.empty() ? std::wstring(L"—") : widen(info.direction)};
+    for (int row = 0; row < 3; ++row) {
+        const RECT r = conditionRowRect(lay, row);
+        drawMarker(dc, r.left + 4, (r.top + r.bottom) / 2, 5, kOrange);
+        const std::wstring& value = values[row];
+        SIZE valueSize = {0, 0};
+        GetTextExtentPoint32W(dc, value.c_str(), static_cast<int>(value.size()), &valueSize);
+        SetTextColor(dc, kWhite);
+        RECT vr = r;
+        vr.right -= 2;
+        DrawTextW(dc, value.c_str(), static_cast<int>(value.size()), &vr,
+                  DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+        RECT tr = r;
+        tr.left += 18;
+        tr.right = vr.right - valueSize.cx - 6;
+        DrawTextW(dc, labels[row], -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    }
+}
+
 void drawCondition(HDC dc, const App& app, const Layout& lay) {
     drawPanelBackground(dc, lay.condition);
     drawTitleBar(dc, lay.condition, L"CONDITION OF YOUR SIDE", app.panelFont);
     const std::vector<int> ids = conditionIds(app.battle, app.selected, app.lockIds);
+    // 味方にほかのプレイヤーの旗艦がいなければ（1v1）、艦隊の一覧の代わりに敵の情報を出す
+    const bool showIntel = app.selected >= 0 && !hasAllyFlagships(app.battle, app.selected);
     // 文字の大きさは、4 行がちょうど枠に収まる行の高さから決める
     const RECT first = conditionRowRect(lay, 0);
     const int fontH = static_cast<int>(first.bottom - first.top) * 2 / 3;
     HFONT font = CreateFontW(fontH, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                              CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Meiryo UI");
     HGDIOBJ oldFont = SelectObject(dc, font);
-    for (int row = 0; row < static_cast<int>(ids.size()); ++row) {
+    if (showIntel) drawEnemyIntel(dc, app, lay);
+    for (int row = 0; !showIntel && row < static_cast<int>(ids.size()); ++row) {
         const Fleet& f = app.battle.fleets()[static_cast<size_t>(ids[static_cast<size_t>(row)])];
         const RECT r = conditionRowRect(lay, row);
         // オレンジの矢印 ＋ 艦隊名（入りきらなければ「…」で省略）＋ 隻数（右寄せ）

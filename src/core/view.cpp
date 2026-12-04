@@ -337,6 +337,15 @@ int parentFleetId(const Battle& b, int id) {
     return -1;
 }
 
+bool hasAllyFlagships(const Battle& b, int selectedId) {
+    const std::vector<Fleet>& fs = b.fleets();
+    if (selectedId < 0 || selectedId >= static_cast<int>(fs.size())) return false;
+    const Fleet& me = fs[static_cast<size_t>(selectedId)];
+    return std::any_of(fs.begin(), fs.end(), [&](const Fleet& f) {
+        return f.alive && f.team == me.team && f.player != me.player && isFlagship(f.index);
+    });
+}
+
 std::vector<int> conditionIds(const Battle& b, int selectedId, const std::vector<int>& lockIds) {
     constexpr size_t kMaxRows = 4;
     std::vector<int> ids;
@@ -345,10 +354,12 @@ std::vector<int> conditionIds(const Battle& b, int selectedId, const std::vector
     if (selectedId < 0 || selectedId >= n) return ids;
     const int team = fs[static_cast<size_t>(selectedId)].team;
     const int player = fs[static_cast<size_t>(selectedId)].player;
-    for (const Fleet& f : fs)
-        if (ids.size() < kMaxRows && f.alive && f.team == team && f.player != player && isFlagship(f.index))
-            ids.push_back(f.id);
-    if (!ids.empty()) return ids;
+    if (hasAllyFlagships(b, selectedId)) {
+        for (const Fleet& f : fs)
+            if (ids.size() < kMaxRows && f.alive && f.team == team && f.player != player && isFlagship(f.index))
+                ids.push_back(f.id);
+        return ids;
+    }
     for (const bool flagships : {true, false}) {
         for (int id : lockIds) {
             if (ids.size() >= kMaxRows) return ids;
@@ -360,6 +371,72 @@ std::vector<int> conditionIds(const Battle& b, int selectedId, const std::vector
         }
     }
     return ids;
+}
+
+void EnemyIntelTracker::update(const Battle& b, int team) {
+    for (const Fleet& f : b.fleets())
+        if (f.team != team && isFlagship(f.index) && b.isVisible(team, f.id))
+            seen_[f.id] = Sighting{f.pos, b.tickCount()};
+}
+
+void EnemyIntelTracker::reset() { seen_.clear(); }
+
+EnemyIntel EnemyIntelTracker::intel(const Battle& b, int team, int player) const {
+    EnemyIntel info;
+    const Fleet* own = findFlagship(b, team, player);
+    auto distanceSq = [&](Vec2 p) {
+        if (!own) return 0.0;
+        const double dx = p.x - own->pos.x;
+        const double dy = p.y - own->pos.y;
+        return dx * dx + dy * dy;
+    };
+    bool anyFlagship = false;
+    bool anyAlive = false;
+    const Fleet* visible = nullptr;
+    const Sighting* last = nullptr;
+    for (const Fleet& f : b.fleets()) {
+        if (f.team == team) continue;
+        if (!isFlagship(f.index)) {
+            if (f.alive && b.isVisible(team, f.id)) ++info.visibleSquads;
+            continue;
+        }
+        anyFlagship = true;
+        if (!f.alive) continue;
+        anyAlive = true;
+        if (b.isVisible(team, f.id)) {
+            if (!visible || distanceSq(f.pos) < distanceSq(visible->pos)) visible = &f;
+        } else {
+            const auto it = seen_.find(f.id);
+            if (it != seen_.end() && (!last || it->second.tick > last->tick)) last = &it->second;
+        }
+    }
+    if (visible) {
+        info.flagship = EnemyIntel::Flagship::Visible;
+        if (own) info.direction = compassDirection(own->pos, visible->pos);
+    } else if (last) {
+        info.flagship = EnemyIntel::Flagship::Lost;
+        info.secondsSinceSeen = (b.tickCount() - last->tick) / kTicksPerSec;
+        if (own) info.direction = compassDirection(own->pos, last->pos);
+    } else if (anyFlagship && !anyAlive) {
+        info.flagship = EnemyIntel::Flagship::Destroyed;
+    }
+    return info;
+}
+
+std::string compassDirection(Vec2 from, Vec2 to) {
+    const double dx = to.x - from.x;
+    const double dy = to.y - from.y;
+    if (dx == 0.0 && dy == 0.0) return "";
+    static const char* const kNames[8] = {"北", "北東", "東", "南東", "南", "南西", "西", "北西"};
+    const double octant = std::atan(1.0);                // 45 度
+    const double fromNorth = std::atan2(dx, -dy);        // 北が 0、時計回りが正（-180..180 度）
+    const int sector = static_cast<int>(std::floor(fromNorth / octant + 0.5));
+    return kNames[(sector + 8) % 8];
+}
+
+std::string enemyIntelAgoText(int seconds) {
+    if (seconds < 60) return std::to_string(seconds) + " 秒前";
+    return std::to_string(seconds / 60) + " 分前";
 }
 
 std::string elapsedText(int seconds) {

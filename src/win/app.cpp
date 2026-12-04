@@ -454,8 +454,9 @@ void dragMoveToCursor(HWND hwnd, App& app) {
         orderMove(app, screenToWorld(app.cam, mapPoint(lay, pt.x, pt.y)));
 }
 
-// CONDITION の行 (x, y) にある味方の艦隊の id。なければ -1（ロックした敵の行は押しても何もしない）。
+// CONDITION の行 (x, y) にある味方の艦隊の id。なければ -1。
 int conditionFleetAt(const App& app, const Layout& lay, int x, int y) {
+    if (!hasAllyFlagships(app.battle, app.selected)) return -1;  // 敵の情報の行は押しても何もしない
     const std::vector<int> ids = conditionIds(app.battle, app.selected, app.lockIds);
     for (int row = 0; row < static_cast<int>(ids.size()); ++row) {
         if (!inRect(conditionRowRect(lay, row), x, y)) continue;
@@ -740,6 +741,7 @@ void startBattle(HWND hwnd, App& app) {
     app.battle = Battle(app.config);
     app.laserOn.clear();
     app.ai = std::make_unique<AiRunner>(app.setup);
+    app.intel.reset();
     app.lastSquadronId = -1;
     app.launchedSquadId = -1;
     app.lockMain = false;
@@ -807,6 +809,7 @@ void loadGame(HWND hwnd, App& app, bool fromTitle = false) {
     app.battle = restored;
     app.laserOn.clear();
     app.ai = std::make_unique<AiRunner>(app.setup);
+    app.intel.reset();
     app.selected = d.selectedFleetId;
     app.lastSquadronId = d.lastSquadronId;
     app.launchedSquadId = -1;
@@ -1009,6 +1012,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         if (app->ai) app->ai->update(app->battle);
                     }
                     app->battle.tick();
+                    app->intel.update(app->battle, kHumanTeam);
                     const std::vector<BattleEvent> events = app->battle.takeEvents();
                     for (const BattleEvent& e : events) {
                         // 目標が視界から外れた艦隊のレーザーは OFF にする

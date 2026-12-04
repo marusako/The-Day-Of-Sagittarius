@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 #include <string>
 #include <vector>
 
@@ -82,10 +83,42 @@ void orderGatherFor(Battle& b, const std::vector<int>& fleetIds);
 // splitSquadron が成功する条件なら空文字、失敗するなら理由（日本語）。
 std::string splitFailureReason(const Battle& b, int fleetId, int count);
 
+// selectedId の team に、操作中の親（同じ player）を除く生きている旗艦があるか。selectedId が不正なら false。
+bool hasAllyFlagships(const Battle& b, int selectedId);
+
 // CONDITION に並べる id（最大 4）。selectedId の team の、操作中の親を除く生きている旗艦（id 順）。
 // それが無ければ lockIds のうち、生きていて相手の team で視界内のもの（旗艦が先、次に分隊。重複は 1 回）。
 // selectedId が不正なら空。
 std::vector<int> conditionIds(const Battle& b, int selectedId, const std::vector<int>& lockIds);
+
+// 1v1 の CONDITION に出す敵の情報。
+struct EnemyIntel {
+    int visibleSquads = 0;  // team から見えている、生きている敵分隊の数
+    enum class Flagship { Unknown, Visible, Lost, Destroyed } flagship = Flagship::Unknown;
+    int secondsSinceSeen = 0;  // Lost のとき
+    std::string direction;     // 自分の旗艦から見た敵旗艦の 8 方位（UTF-8）。分からなければ空
+};
+
+// 敵旗艦を最後に見た位置と tick を覚える（セーブはしない）。
+class EnemyIntelTracker {
+public:
+    void update(const Battle& b, int team);  // 毎 tick 呼ぶ。見えている敵旗艦を覚える
+    void reset();                            // 新しい対戦・ロードのとき
+    // 敵旗艦が複数なら、見えているもの（(team, player) の旗艦に近い順）、無ければ最後に見たのが新しいものを対象にする。
+    EnemyIntel intel(const Battle& b, int team, int player) const;
+
+private:
+    struct Sighting {
+        Vec2 pos;
+        int tick;
+    };
+    std::map<int, Sighting> seen_;  // キーは敵旗艦の id
+};
+
+// from から to への 8 方位（UTF-8。上 = -y が北）。同じ点なら空。
+std::string compassDirection(Vec2 from, Vec2 to);
+// 「12 秒前」「2 分前」（60 秒以上は分、切り捨て）。
+std::string enemyIntelAgoText(int seconds);
 
 // 艦隊用の命令の向かう先。id が index 1 ならそのまま、分隊なら同じ team・player の生きている index 1 の id。無効・親が死亡なら -1。
 int parentFleetId(const Battle& b, int id);
