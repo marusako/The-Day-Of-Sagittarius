@@ -30,7 +30,6 @@ const COLORREF kHeadYellow = RGB(240, 230, 60);
 const COLORREF kOrange = RGB(240, 110, 30);
 const COLORREF kOrangeLight = RGB(255, 170, 90);
 const COLORREF kHeaderRedBg = RGB(90, 15, 25);     // COMMAND の見出し帯
-const COLORREF kHeaderRedLine = RGB(200, 40, 40);
 const COLORREF kBtnFill = RGB(185, 35, 30);
 const COLORREF kBtnEdge = RGB(255, 100, 60);
 const COLORREF kBtnLitFill = RGB(255, 200, 60);  // 攻撃 ON のボタン（点灯）
@@ -183,23 +182,22 @@ void drawTitleBar(HDC dc, const RECT& r, const std::wstring& title, HFONT font) 
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 }
 
-// COMMAND の見出し帯。赤い縁取りの枠に、左の赤い矢じり形の旗と斜めの区切り線、右寄せの黄色い文字。
+// COMMAND の見出し帯。赤い縁取りの枠の左上に赤い直角三角形、その斜辺と平行な斜め線、線より右の中央に黄色い文字。
 void drawSectionHeader(HDC dc, const RECT& r, const wchar_t* label, HFONT font) {
     const int l = r.left;
     const int t = r.top;
     const int b = r.bottom - 1;
+    const int h = r.bottom - r.top;
+    const int slant = h * 11 / 10;  // 三角形の上辺の長さ（斜め線の水平の幅も同じ）
     fillRectColor(dc, r, kHeaderRedBg);
-    frameRect(dc, r, kHeaderRedLine, 1);
-    RECT inner = {r.left + 1, r.top + 1, r.right - 1, r.bottom - 1};
-    frameRect(dc, inner, kHeaderRedLine, 1);
-    const int cy = (t + b) / 2;
-    POINT flag[4] = {{l + 5, cy - 5}, {l + 19, cy}, {l + 5, cy + 5}, {l + 9, cy}};
-    fillPoly(dc, flag, 4, kBtnEdge, kBtnEdge, 1);
-    drawLine(dc, l + 24, b - 3, l + 33, t + 3, kHeaderRedLine, 2);
+    frameRect(dc, r, kRed, 2);
+    POINT tri[3] = {{l, t}, {l + slant, t}, {l, b}};
+    fillPoly(dc, tri, 3, kRed, kRed, 1);
+    drawLine(dc, l + h * 4 / 10, b, l + h * 4 / 10 + slant, t, kRed, 2);
     SelectObject(dc, font);
     SetTextColor(dc, kHeadYellow);
-    RECT tr = {l + 34, t, r.right - 5, b};
-    DrawTextW(dc, label, -1, &tr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+    RECT tr = {l + h * 12 / 10, t, r.right, r.bottom};
+    DrawTextW(dc, label, -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
 }
 
 // 赤い三角 ＋ 白の太字の小見出し。
