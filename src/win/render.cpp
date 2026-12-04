@@ -269,6 +269,19 @@ void drawPadKey(HDC dc, const RECT& r, int dir, bool on) {
     fillPoly(dc, pts, 5, on ? kPadOn : kPadFill, on ? kYellow : kPadEdge, 1);
 }
 
+// 分隊のロックオン・選択の輪。点の半径 ir に対して、すき間 0.3・太さ 0.2（ユーザーの画像の比率）。
+void drawSquadRing(HDC dc, int x, int y, int ir, COLORREF color) {
+    const int gap = std::max(2, roundi(ir * 0.3));
+    const int width = std::max(2, roundi(ir * 0.2));
+    HPEN pen = CreatePen(PS_SOLID, width, color);
+    HGDIOBJ oldPen = SelectObject(dc, pen);
+    HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    circle(dc, x, y, ir + gap + width / 2);
+    SelectObject(dc, oldBrush);
+    SelectObject(dc, oldPen);
+    DeleteObject(pen);
+}
+
 void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool grouped, bool enemy, bool human,
                bool target, bool showRange, bool showMoveLine, const WeaponTuning& tune, HFONT labelFont, HFONT normalFont) {
     Vec2 s = worldToScreen(cam, f.pos);
@@ -300,7 +313,9 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     SelectObject(dc, oldPen);
     DeleteObject(solid);
 
-    const bool framed = selected || grouped;  // 操作対象（主選択とグループ）は黄枠
+    const bool squad = f.index >= 2;
+    const bool chosen = selected || grouped;  // 操作対象（主選択とグループ）
+    const bool framed = chosen && !squad;     // 艦隊は黄枠、分隊は輪で示す
     HPEN pen = CreatePen(PS_SOLID, framed ? 3 : 1, framed ? kYellow : col);
     HBRUSH brush = CreateSolidBrush(col);
     oldPen = SelectObject(dc, pen);
@@ -315,12 +330,14 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     DeleteObject(pen);
     DeleteObject(brush);
 
-    if (target) {
-        // 攻撃対象に選んだ敵の赤い二重丸
+    if (squad && (chosen || target)) {
+        drawSquadRing(dc, x, y, ir, target ? kRed : col);
+    } else if (target) {
+        // 攻撃対象に選んだ敵艦隊の赤い二重丸
         HPEN ring = CreatePen(PS_SOLID, 2, RGB(255, 0, 0));
         oldPen = SelectObject(dc, ring);
         oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-        circle(dc, x, y, std::max(roundi(ir * 1.45), 8));  // 分隊の小さい図形でも目立つ下限
+        circle(dc, x, y, std::max(roundi(ir * 1.45), 8));  // 小さい図形でも目立つ下限
         circle(dc, x, y, std::max(roundi(ir * 2.0), 14));
         SelectObject(dc, oldBrush);
         SelectObject(dc, oldPen);
