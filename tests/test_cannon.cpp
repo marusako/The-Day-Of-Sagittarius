@@ -338,6 +338,7 @@ TEST(fireCannon_dead_shooter_or_target_is_rejected) {
     CHECK(b.splitSquadron(1, 1));  // 敵の分隊 id 2
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     CHECK(b.warpFleet(2, Vec2{2500.0, 1200.0}));
+    CHECK(b.warpFleet(1, Vec2{1500.0, 1000.0}));  // 敵分隊を安全圏の外にする
     CHECK(b.fireMissile(0, 2));
     runSeconds(b, 3.0);  // attack 100・防御 0 の 1 発 = 2250 で分隊 500 隻は沈む
     CHECK(!F(b, 2).alive);

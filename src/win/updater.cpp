@@ -24,7 +24,12 @@ constexpr const char* kBuildId = TDOS_BUILD_ID;
 
 const wchar_t kBaseUrl[] = L"https://github.com/marusako/The-Day-Of-Sagittarius/releases/download/dev/";
 const wchar_t kMsgTitle[] = L"アップデート";
-const wchar_t kZipName[] = L"win.zip";
+const wchar_t kZipName[] = L"TheDayOfSagittarius3.zip";    // 配布物の名前
+const wchar_t kExeInZip[] = L"TheDayOfSagittarius3.exe";    // 配布物の中の実行ファイル
+const wchar_t kDownloadName[] = L"tdos_update.zip";         // 取得した配布物の一時保存先（利用者の zip と重ならない名前）
+// 旧版（tdos.exe・win.zip）が残しうる一時ファイル。
+const wchar_t* const kLegacyLeftovers[] = {L"win.zip", L"tdos.new.exe"};
+const wchar_t kLegacyOldExe[] = L"tdos.old.exe";
 const wchar_t kTmpDirName[] = L"tdos_update_tmp";
 
 constexpr size_t kMaxTextBytes = 4096;
@@ -45,6 +50,12 @@ std::wstring selfPath() {
 std::wstring folderOf(const std::wstring& path) {
     size_t p = path.find_last_of(L"\\/");
     return p == std::wstring::npos ? std::wstring() : path.substr(0, p + 1);  // 末尾の区切りを含む
+}
+
+// 実行ファイルのパスから拡張子を除いたもの。入れ替え用の一時ファイル名の元にする。
+std::wstring stemOf(const std::wstring& path) {
+    const size_t dot = path.find_last_of(L'.');
+    return dot == std::wstring::npos || dot < folderOf(path).size() ? path : path.substr(0, dot);
 }
 
 // ---------- HTTP ----------
@@ -279,10 +290,10 @@ struct DownloadResult {
     std::wstring error;  // ok が false のときの日本語メッセージ
 };
 
-// win.zip を取得して検証し、展開して tdos.new.exe を作る。
+// 配布の zip を取得して検証し、展開して newExe を作る。
 DownloadResult downloadAndPrepare(const std::wstring& folder, const std::wstring& newExe) {
     DownloadResult res;
-    const std::wstring zipPath = folder + kZipName;
+    const std::wstring zipPath = folder + kDownloadName;
     const std::wstring tmpDir = folder + kTmpDirName;
 
     std::string shaText;
@@ -310,7 +321,7 @@ DownloadResult downloadAndPrepare(const std::wstring& folder, const std::wstring
         return res;
     }
     DeleteFileW(newExe.c_str());
-    const bool moved = MoveFileExW((tmpDir + L"\\tdos.exe").c_str(), newExe.c_str(), 0) != 0;
+    const bool moved = MoveFileExW((tmpDir + L"\\" + kExeInZip).c_str(), newExe.c_str(), 0) != 0;
     deleteTree(tmpDir);
     DeleteFileW(zipPath.c_str());
     if (!moved) {
@@ -354,8 +365,8 @@ bool performUpdate(HWND owner, HWND mainWnd) {
         return false;
     }
     const std::wstring folder = folderOf(self);
-    const std::wstring oldExe = folder + L"tdos.old.exe";
-    const std::wstring newExe = folder + L"tdos.new.exe";
+    const std::wstring oldExe = stemOf(self) + L".old.exe";  // 置き換え先は今の自分の名前のまま
+    const std::wstring newExe = stemOf(self) + L".new.exe";
 
     DownloadResult res;
     runWithProgress(owner, L"更新ファイルを取得しています…", [&]() { res = downloadAndPrepare(folder, newExe); });
@@ -385,18 +396,26 @@ DWORD WINAPI backgroundProc(LPVOID p) {
     return 0;
 }
 
+// ファイルを消す。消せたか、もともと無ければ true。
+bool removeFile(const std::wstring& path) {
+    return DeleteFileW(path.c_str()) || GetLastError() == ERROR_FILE_NOT_FOUND;
+}
+
 // 旧プロセスの終了を待ちながら、残りを消す（旧 exe は直後まで実行中で消せないことがある）。
 DWORD WINAPI cleanupProc(LPVOID p) {
-    std::wstring* folder = static_cast<std::wstring*>(p);
-    const std::wstring oldExe = *folder + L"tdos.old.exe";
+    std::wstring* self = static_cast<std::wstring*>(p);
+    const std::wstring folder = folderOf(*self);
     for (int i = 0; i < 20; ++i) {
-        DeleteFileW((*folder + kZipName).c_str());
-        deleteTree(*folder + kTmpDirName);
-        DeleteFileW((*folder + L"tdos.new.exe").c_str());
-        if (DeleteFileW(oldExe.c_str()) || GetLastError() == ERROR_FILE_NOT_FOUND) break;
+        removeFile(folder + kDownloadName);
+        deleteTree(folder + kTmpDirName);
+        removeFile(stemOf(*self) + L".new.exe");
+        for (const wchar_t* name : kLegacyLeftovers) removeFile(folder + name);
+        const bool ownGone = removeFile(stemOf(*self) + L".old.exe");
+        const bool legacyGone = removeFile(folder + kLegacyOldExe);
+        if (ownGone && legacyGone) break;
         Sleep(500);
     }
-    delete folder;
+    delete self;
     return 0;
 }
 
@@ -405,7 +424,7 @@ DWORD WINAPI cleanupProc(LPVOID p) {
 void cleanupUpdateLeftovers() {
     const std::wstring self = selfPath();
     if (self.empty()) return;
-    HANDLE th = CreateThread(nullptr, 0, cleanupProc, new std::wstring(folderOf(self)), 0, nullptr);
+    HANDLE th = CreateThread(nullptr, 0, cleanupProc, new std::wstring(self), 0, nullptr);
     if (th) CloseHandle(th);
 }
 

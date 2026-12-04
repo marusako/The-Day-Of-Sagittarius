@@ -41,13 +41,20 @@ struct Missile {
     double travelled = 0.0;  // 飛んだ距離。射程+10 を超えたら消える
 };
 
-enum class BattleEventType { MissileFired, CannonFired, Hit, Destroyed };
+enum class BattleEventType { MissileFired, CannonFired, Hit, Destroyed, BeamLost };  // BeamLost はレーザーが視界外で切れた
 
 // 戦闘中に起きた出来事（効果音などの通知用。snapshot には含めない）。
 struct BattleEvent {
     BattleEventType type;
-    int team;     // 発射は撃った側、Hit/Destroyed は被弾側の team
+    int team;     // 発射と BeamLost は撃った側、Hit/Destroyed は被弾側の team
     int fleetId;  // 同上の艦隊
+};
+
+// team 0 から見えなくなった敵の記録（画面の「？」用。snapshot には含めない）。
+struct LostMark {
+    int fleetId;
+    Vec2 pos;  // 最後に見えていた位置
+    int tick;  // 見えなくなった tick
 };
 
 struct BattleConfig {
@@ -92,6 +99,8 @@ public:
     void setMissileIntervalTicks(int ticks);
     const std::vector<Fleet>& fleets() const { return fleets_; }
     const std::vector<Missile>& missiles() const { return missiles_; }
+    // 見えなくなった敵の記録（1 敵 1 件、kLostMarkTicks の間だけ残る。再び見えるか撃破されたら消える）。
+    const std::vector<LostMark>& lostMarks() const { return lostMarks_; }
     int tickCount() const { return tickCount_; }
     int elapsedSeconds() const { return tickCount_ / kTicksPerSec; }
 
@@ -108,7 +117,7 @@ public:
     void setScanCheat(bool on) { scanCheat_ = on; }
     bool scanCheat() const { return scanCheat_; }
     int nearestVisibleEnemy(int fleetId) const;
-    // 分隊が、自分と同じ team の生きている旗艦から tune().fleetCircleRadius 以下（境界含む）にいるか。無効 id・旗艦・死亡は false。
+    // 分隊が、自分と同じ team・player の生きている旗艦の視界半径（searchRadiusOf）以下（境界含む）にいるか。無効 id・旗艦・死亡は false。
     // この中の分隊を狙うミサイルは迎撃されて消える。
     bool inOwnFleetCircle(int fleetId) const;
     bool fireMissile(int fleetId, int targetFleetId);
@@ -146,6 +155,13 @@ private:
     bool aliveId(int id) const { return validId(id) && fleets_[static_cast<size_t>(id)].alive; }
     void moveFleets();
     void mergeGatherers();
+    bool isForeignCircle(const Fleet& owner, const Fleet& f) const;
+    bool isFreeSpot(const Fleet& f, Vec2 p) const;
+    Vec2 squadGoal(const Fleet& f) const;
+    bool isContested(const Fleet& f, Vec2 goal) const;
+    bool isNearForeignCircle(const Fleet& f, Vec2 p) const;
+    Vec2 steerSquad(const Fleet& f, Vec2 goal) const;
+    void updateLostMarks();
     void separateFleets(const std::vector<Vec2>& prevPos);
     bool separateSquads();
     void moveMissiles();
@@ -165,6 +181,9 @@ private:
     int winner_ = -1;
     bool scanCheat_ = false;
     std::vector<BattleEvent> events_;
+    std::vector<LostMark> lostMarks_;
+    std::vector<Vec2> lastSeen_;  // 添字は艦隊 id。seen_ が true の敵の、直前の tick の位置
+    std::vector<bool> seen_;      // 添字は艦隊 id。直前の tick で team 0 から見えていた敵
 };
 
 }  // namespace tdos

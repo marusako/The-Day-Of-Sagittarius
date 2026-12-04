@@ -112,43 +112,46 @@ TEST(rev20_setTune_midbattle_keeps_fleets_ships_and_ammo) {
     CHECK_EQ(b.fleets().size(), n);
 }
 
-// ---- 艦隊円 ----
+// ---- 安全圏（段階 50 から自軍旗艦の視界半径）----
 
-TEST(rev20_setTune_fleet_circle_radius_changes_inside_outside) {
-    Battle b = squadCircleScene(150.0);  // 敵分隊は敵旗艦から 150（既定の円 100 の外）
+TEST(rev20_setTune_flagship_sight_changes_inside_outside) {
+    Battle b = squadCircleScene(450.0);  // 敵分隊は敵旗艦から 450（既定の視界の外）
     CHECK(!b.inOwnFleetCircle(3));
     WeaponTuning big = defaultWeaponTuning();
-    big.fleetCircleRadius = 200;
+    big.fleetSearchMin = 500;
+    big.fleetSearchMax = 500;
     b.setTune(big);
-    CHECK(b.inOwnFleetCircle(3));  // 円を広げたので中
+    CHECK(b.inOwnFleetCircle(3));  // 視界を広げたので中
     b.tick();
     CHECK(b.inOwnFleetCircle(3));  // 次の tick でも新しい値のまま（分隊は動かない）
     WeaponTuning small = defaultWeaponTuning();
-    small.fleetCircleRadius = 50;
+    small.fleetSearchMin = 200;
+    small.fleetSearchMax = 200;
     b.setTune(small);
     CHECK(!b.inOwnFleetCircle(3));
     b.setTune(defaultWeaponTuning());
-    Battle c = squadCircleScene(80.0);  // 既定の円（100）の内側
+    Battle c = squadCircleScene(250.0);  // 既定の視界の内側
     CHECK(c.inOwnFleetCircle(3));
     c.setTune(small);
     CHECK(!c.inOwnFleetCircle(3));  // 狭めたので外
 }
 
-TEST(rev20_setTune_fleet_circle_enlarged_during_flight_intercepts_missile) {
-    // 円の外の敵分隊（旗艦から 150）に撃ったミサイルが、飛行中に円を広げると迎撃されて、分隊は無傷になる。
+TEST(rev20_setTune_flagship_sight_enlarged_during_flight_intercepts_missile) {
+    // 視界の外の敵分隊（旗艦から 450）に撃ったミサイルが、飛行中に視界を広げると迎撃されて、分隊は無傷になる。
     // 比較対象（setTune しない）では当たる。
-    Battle control = squadCircleScene(150.0);
+    Battle control = squadCircleScene(450.0);
     CHECK(control.fireMissile(0, 3));
     CHECK(ticksUntilMissileGone(control) > 0);
     int hit = 15000 - F(control, 3).ships;
     CHECK_EQ(hit, 15000);  // 当たれば 1 発で撃破（段階 49）
 
-    Battle b = squadCircleScene(150.0);
+    Battle b = squadCircleScene(450.0);
     CHECK(b.fireMissile(0, 3));
     for (int i = 0; i < 5; ++i) b.tick();
     CHECK(aliveMissiles(b) == 1);
     WeaponTuning big = defaultWeaponTuning();
-    big.fleetCircleRadius = 200;
+    big.fleetSearchMin = 500;
+    big.fleetSearchMax = 500;
     b.setTune(big);
     CHECK(ticksUntilMissileGone(b) > 0);
     CHECK_EQ(F(b, 3).ships, 15000);  // 迎撃された

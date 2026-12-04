@@ -20,7 +20,8 @@ Battle duel() {
 }
 
 // 段階 41: ミサイルは分隊しか撃てない。duel() に敵分隊 id 2 (2630,1030) と味方分隊 id 3 (2630,1220) を足す。
-// どちらも相手の旗艦から見え、自分側の旗艦の艦隊円（半径 100）の外にいる。ミサイルは (0, 2)、(1, 3) で撃つ。
+// ミサイルは (0, 2)、(1, 3) で撃つ。
+// 分隊は旗艦の視界（段階 50 の安全圏）の中なので、命中まで見るテストは敵旗艦を遠くへ退ける。
 Battle duelSq() {
     Battle b = duel();
     CHECK(b.splitSquadron(1, 1));
@@ -125,6 +126,7 @@ TEST(events_cannon_out_of_range_adds_nothing) {
 
 TEST(events_missile_hit_after_ticks) {
     Battle b = withShips(duelSq(), 2, 15000);  // 1 発で沈まない大きさの敵分隊
+    CHECK(b.warpFleet(1, Vec2{1500.0, 1000.0}));  // 敵分隊を安全圏の外にする
     CHECK(b.fireMissile(0, 2));
     b.takeEvents();
     int ships = F(b, 2).ships;
@@ -146,6 +148,7 @@ TEST(events_missile_hit_after_ticks) {
 
 TEST(events_no_hit_event_while_missile_in_flight) {
     Battle b = duelSq();
+    CHECK(b.warpFleet(1, Vec2{1500.0, 1000.0}));  // 敵分隊を安全圏の外にする
     CHECK(b.fireMissile(0, 2));
     b.takeEvents();
     b.tick();
@@ -209,6 +212,7 @@ TEST(events_destroyed_follows_hit) {
     CHECK(b.splitSquadron(1, 1));  // 敵の分隊 id 2
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     CHECK(b.warpFleet(2, Vec2{2500.0, 1200.0}));
+    CHECK(b.warpFleet(1, Vec2{1500.0, 1000.0}));  // 安全圏の外にする
     b.takeEvents();
     CHECK(b.fireMissile(0, 2));
     std::vector<BattleEvent> all = b.takeEvents();  // MissileFired

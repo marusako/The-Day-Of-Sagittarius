@@ -255,18 +255,18 @@ TEST(tier_panCamera_clamps_with_camera_map_size) {
 }
 
 TEST(tier_zoomCamera_clamps_with_camera_map_size) {
-    // zoom 0.1 の半幅 4000・半高 3000。8000x14000 では x は中央 4000 に固定、y は [3000, 11000]。
+    // zoom 0.15 の半幅 2666.7・半高 2000。8000x14000 では x は [2666.7, 5333.3]、y は [2000, 12000]。
     Camera c = camWith(Vec2{4000.0, 12000.0}, 0.5, 8000.0, 14000.0);
     for (int i = 0; i < 9; ++i) zoomCamera(c, -1, Vec2{400.0, 300.0});
-    CHECK_EQ(c.zoom, 0.1);
-    CHECK(near(c.center.x, 4000.0, 1e-6));
-    CHECK(c.center.y >= 3000.0 - 1e-6 && c.center.y <= 11000.0 + 1e-6);
+    CHECK(near(c.zoom, 0.15, 1e-12));
+    CHECK(c.center.x >= 400.0 / 0.15 - 1e-6 && c.center.x <= 8000.0 - 400.0 / 0.15 + 1e-6);
+    CHECK(c.center.y >= 2000.0 - 1e-6 && c.center.y <= 12000.0 + 1e-6);
     // 12000x18000 の右下端でのズームイン後も、画面がマップ内に収まる
-    Camera d = camWith(Vec2{11200.0, 17400.0}, 0.5, 12000.0, 18000.0);
+    Camera d = camWith(Vec2{12000.0 - 400.0 / 0.6, 18000.0 - 300.0 / 0.6}, 0.6, 12000.0, 18000.0);
     zoomCamera(d, 2, Vec2{800.0, 600.0});
-    CHECK_EQ(d.zoom, 0.7);
-    CHECK(near(d.center.x, 12000.0 - 400.0 / 0.7, 1e-6));
-    CHECK(near(d.center.y, 18000.0 - 300.0 / 0.7, 1e-6));
+    CHECK(near(d.zoom, 0.9, 1e-12));
+    CHECK(near(d.center.x, 12000.0 - 400.0 / 0.9, 1e-6));
+    CHECK(near(d.center.y, 18000.0 - 300.0 / 0.9, 1e-6));
 }
 
 TEST(tier_screenToWorld_is_not_affected_by_map_size) {

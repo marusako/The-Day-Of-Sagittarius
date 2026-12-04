@@ -25,6 +25,12 @@ void panCamera(Camera& cam, double dxPixels, double dyPixels);
 // ホイール steps ノッチ分ズームを変える（kZoomStep 刻み、kZoomMin..kZoomMax）。anchorScreen の下のワールド座標が動かないよう center を補正する。
 void zoomCamera(Camera& cam, int steps, Vec2 anchorScreen);
 
+// ズームの表示（kDefaultZoom が ×1.0）。UTF-8。
+std::string zoomLabel(double zoom);
+
+// ワールド座標の 2 点を対角とする矩形（境界含む）にいる、(team, player) の生きている分隊の id（昇順）。
+std::vector<int> squadsInRect(const Battle& b, int team, int player, Vec2 a, Vec2 c);
+
 // team から見える（isVisible）敵艦隊のうち screenPos に最も近く radiusPx 以内のものの id。なければ -1。
 int pickEnemyFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos, double radiusPx = 16.0);
 

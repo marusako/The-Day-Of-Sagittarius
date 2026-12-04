@@ -5,7 +5,7 @@
 
 namespace tdos {
 
-enum class SoundId { MissileFired, CannonFired, Hit, Destroyed };
+enum class SoundId { None, MissileFired, CannonFired, Hit, Destroyed };  // None は無音
 
 SoundId soundForEvent(const BattleEvent& e);
 // 大きいほど優先（Destroyed > Hit > CannonFired > MissileFired）。

@@ -20,6 +20,24 @@ constexpr int kIdInterval = 432;
 #endif
 constexpr int kPageCount = 4;
 
+// 世界観の段落、空行、遊び方の順。EDIT 欄の改行は CR+LF。
+const wchar_t kGameDescription[] =
+    L"原作『涼宮ハルヒの暴走』収録の「射手座の日」に登場する作中ゲームを再現した、非公式のファンメイド艦隊戦ゲームです。"
+    L"舞台は、コンピ研と SOS団が艦隊を率いて対戦する宇宙の戦場です。\r\n"
+    L"\r\n"
+    L"敵の主艦隊（★1-1）を撃破すれば勝ち、自分の主艦隊を失うと負けです。\r\n"
+    L"艦隊や分隊を左クリックで選び、空いている場所を左クリックして目的地を指定します。MAP を右ドラッグすると、四角の中の自分の分隊をまとめて選べます。"
+    L"速度は 0〜4 の 5 段階です。\r\n"
+    L"視点は WASD・矢印キー、WAY ボタン（押している間）、Ctrl+左ドラッグで動かし、ホイールで拡大・縮小します。"
+    L"C で視点を操作中の艦隊に固定、X で自分の分隊の移動線を表示・非表示、Esc で一時停止します。\r\n"
+    L"敵の艦隊・分隊を左クリックするとロックオンし、もう一度左クリックすると解除します（艦隊 1＋分隊は上限まで同時）。\r\n"
+    L"ミサイル（E）は分隊だけを撃ち、押すたびに、ロックしている分隊へ 1 発ずつ（撃てるロックがなければ最寄りの分隊へ 1 発）飛びます。"
+    L"分隊が味方の艦隊の視界の中にいると、その分隊を狙うミサイルは迎撃されて消えます。\r\n"
+    L"レーザー（Q）は艦隊だけを撃ち、ON にすると射程内の敵艦隊を自動で撃ちます（初期は OFF）。目標が視界から外れると OFF に戻ります。\r\n"
+    L"見失った敵の位置には、しばらく「？」が出ます。\r\n"
+    L"R で分隊を 1 個切り離し、F で 1 個発艦して操作を移せます。Tab で艦隊と分隊を切り替え、G で分隊を集合させます。\r\n"
+    L"（キーは初期設定の場合です）";
+
 struct DlgState : TabbedDialog {
     Settings* target = nullptr;
     Settings work;
@@ -234,11 +252,13 @@ void buildDialog(HWND dlg, DlgState& st) {
        py + 8, pw - 16, 34, 0);
     st.list = mk(dlg, st, 0, L"LISTBOX", L"",
                  WS_BORDER | WS_VSCROLL | LBS_NOTIFY | LBS_USETABSTOPS | LBS_NOINTEGRALHEIGHT | WS_TABSTOP,
-                 px + 8, py + 46, pw - 16, ph - 46 - 44 - 38, kIdList);
+                 px + 8, py + 46, pw - 16, ph - 46 - 66 - 38, kIdList);
     int tabStop = 110;  // ダイアログ単位
     SendMessageW(st.list, LB_SETTABSTOPS, 1, reinterpret_cast<LPARAM>(&tabStop));
-    st.mouseNote = mk(dlg, st, 0, L"STATIC", L"マウス: 左クリック=ロックオン／解除（艦隊 1＋分隊は上限まで同時）・移動・選択（変更不可）", SS_LEFT,
-                      px + 8, py + ph - 40 - 34, pw - 16, 34, 0);
+    st.mouseNote = mk(dlg, st, 0, L"STATIC", L"マウス（変更不可）: 左クリック=選択・移動・ロックオン／解除、右ドラッグ=四角で分隊を選択、"
+                      L"Ctrl+左ドラッグ=視点移動、ホイール=拡大・縮小、CONDITION の右クリック=グループに追加／解除\n"
+                      L"固定キー: 矢印=視点移動、Esc=一時停止、X=分隊の移動線の表示切り替え（X を操作に割り当てると、その操作が優先）",
+                      SS_LEFT, px + 8, py + ph - 40 - 62, pw - 16, 62, 0);
     mk(dlg, st, 0, L"BUTTON", L"変更", BS_PUSHBUTTON | WS_TABSTOP, px + 8, py + ph - 36, 100, 26, kIdChange);
     mk(dlg, st, 0, L"BUTTON", L"初期設定に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 118, py + ph - 36, 140, 26,
        kIdReset);
@@ -270,11 +290,15 @@ void buildDialog(HWND dlg, DlgState& st) {
     SendMessageW(st.intervalTrack, TBM_SETTICFREQ, 2, 0);
     st.intervalLabel = mk(dlg, st, 2, L"STATIC", L"", SS_LEFT, px + pw - 70, py + 62, 60, 20, 0);
 #endif
-    mk(dlg, st, 2, L"STATIC",
-       L"ゲームの説明\n"
-       L"艦隊を動かして敵の艦隊を全滅させれば勝ちです。艦隊を左クリックで選び、空いている場所を左クリックして目的地を指定します。"
-       L"速度は 0〜4 の 5 段階です。敵の艦隊・分隊を左クリックするとロックオンし、もう一度左クリックすると解除します（艦隊 1＋分隊は上限まで同時）。ミサイルは分隊だけを撃ち、キーかボタンを押すたびに、ロックしている分隊へ 1 発ずつ（撃てるロックがなければ最寄りの分隊へ 1 発）飛びます。敵の分隊が自分の艦隊円の中に入ると、狙っているミサイルは迎撃されて消えます。レーザーは艦隊だけを撃ち、キーかボタンで ON にすると射程内の敵艦隊を自動で撃ちます（初期は OFF）。射程はどちらも 9 マスです。R で分隊を 1 個切り離し、F で 1 個発艦して操作を移せます。",
-       SS_LEFT, px + 10, py + 100, pw - 20, ph - 180, 0);
+    // 長いので、スクロールできる読み取り専用の欄にする
+#ifdef TDOS_DEV_FEATURES
+    const int aboutTop = py + 56;
+#else
+    const int aboutTop = py + 92;
+#endif
+    mk(dlg, st, 2, L"STATIC", L"ゲームの説明", SS_LEFT, px + 10, aboutTop, 120, 18, 0);
+    mk(dlg, st, 2, L"EDIT", kGameDescription, WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY, px + 10, aboutTop + 20,
+       pw - 20, py + ph - 74 - (aboutTop + 20), 0);
     mk(dlg, st, 2, L"STATIC", (L"バージョンアップデート  現在の版数: " + widen(kVersionString)).c_str(), SS_LEFT,
        px + 10, py + ph - 66, pw - 20, 20, 0);
     mk(dlg, st, 2, L"BUTTON", L"更新を確認", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + ph - 38, 120, 28, kIdUpdate);

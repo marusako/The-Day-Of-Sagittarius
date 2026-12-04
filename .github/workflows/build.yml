@@ -28,22 +28,29 @@ jobs:
       - name: Package
         shell: pwsh
         run: |
-          $exe = Get-ChildItem -Path build -Recurse -Filter tdos.exe | Select-Object -First 1
-          if (-not $exe) { throw "tdos.exe not found" }
-          Compress-Archive -Path $exe.FullName -DestinationPath win.zip -Force
-          $hash = (Get-FileHash win.zip -Algorithm SHA256).Hash.ToLower()
-          "$hash  win.zip" | Out-File -FilePath win.zip.sha256 -Encoding ascii
+          $exe = Get-ChildItem -Path build -Recurse -Filter TheDayOfSagittarius3.exe | Select-Object -First 1
+          if (-not $exe) { throw "TheDayOfSagittarius3.exe not found" }
+          # win.zip は旧版（tdos.exe を探す自動更新）の移行用。中身は同じ実行ファイル
+          New-Item -ItemType Directory -Path legacy -Force | Out-Null
+          Copy-Item $exe.FullName legacy/tdos.exe
+          Compress-Archive -Path $exe.FullName -DestinationPath TheDayOfSagittarius3.zip -Force
+          Compress-Archive -Path legacy/tdos.exe -DestinationPath win.zip -Force
+          foreach ($zip in "TheDayOfSagittarius3.zip", "win.zip") {
+            $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+            "$hash  $zip" | Out-File -FilePath "$zip.sha256" -Encoding ascii
+          }
           "$env:GITHUB_SHA" | Out-File -FilePath build-id.txt -Encoding ascii
 
       - name: Publish dev pre-release
         shell: pwsh
         run: |
+          $assets = "TheDayOfSagittarius3.zip", "TheDayOfSagittarius3.zip.sha256", "win.zip", "win.zip.sha256", "build-id.txt"
           gh release view dev *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create dev win.zip win.zip.sha256 build-id.txt --prerelease --target $env:GITHUB_SHA --title "dev" --notes "Latest build from main"
+            gh release create dev $assets --prerelease --target $env:GITHUB_SHA --title "dev" --notes "Latest build from main"
           } else {
             git tag -f dev $env:GITHUB_SHA
             git push -f origin refs/tags/dev
-            gh release upload dev win.zip win.zip.sha256 build-id.txt --clobber
+            gh release upload dev $assets --clobber
             gh release edit dev --prerelease
           }

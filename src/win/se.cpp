@@ -26,6 +26,7 @@ void playBattleSounds(const std::vector<BattleEvent>& events, int volumePercent)
         SoundId s = soundForEvent(e);
         if (soundPriority(s) > soundPriority(best)) best = s;
     }
+    if (best == SoundId::None) return;  // 音のない出来事だけの tick
     const int pri = soundPriority(best);
     if (g_callCount - g_lastPlayed < kMinGap && pri <= g_lastPriority) return;
     g_bytes = makeWavBytes(synthesizeSound(best, 22050), 22050, volumePercent);

@@ -4,6 +4,7 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <memory>
 
 #include "bgm.h"
@@ -26,7 +27,13 @@ const wchar_t kClassName[] = L"TdosMainWindow";
 const wchar_t kTitle[] = L"The Day of Sagittarius";
 constexpr UINT_PTR kTimerId = 1;
 constexpr UINT kTimerMs = 33;
-constexpr double kPanPixelsPerTick = 20.0;  // 視点移動の速さ（等速）
+constexpr UINT_PTR kPanTimerId = 2;           // 視点移動だけの短い周期（戦闘の進行より細かく動かして滑らかにする）
+constexpr UINT kPanTimerMs = 15;
+constexpr double kPanPixelsPerSec = 600.0;    // 視点移動の速さ（画面上のピクセル。ズームによらず一定）
+constexpr double kMaxPanStepSec = 0.05;       // 処理が遅れても一度に飛ばない上限
+constexpr int kDragPixels = 4;                // これを超えて動かしたらドラッグとみなす
+constexpr int kToggleLinesKey = 'X';          // 分隊の移動線の表示切り替え（固定キー）
+constexpr int kAppIconId = 1;                 // app.rc のアイコン
 constexpr int kNoticeTicks = 90;
 
 HMENU createMainMenu() {
@@ -118,26 +125,21 @@ void onActivateApp(HWND hwnd, App& app, bool active) {
     }
 }
 
-// WAY の移動を覚えるのをやめる（移動命令はそのまま。カーソル操作で別の命令を出したとき用）。
-void clearWay(App& app) {
-    app.wayDir = -1;
-    app.wayFleets.clear();
-}
-
-// WAY で動かしていた艦隊を、今の位置を移動先にして止める。
-void stopWay(App& app) {
-    const std::vector<Fleet>& fs = app.battle.fleets();
-    for (int id : app.wayFleets) {
-        if (id < 0 || id >= static_cast<int>(fs.size()) || !fs[static_cast<size_t>(id)].alive) continue;
-        orderMoveFor(app.battle, std::vector<int>{id}, fs[static_cast<size_t>(id)].pos);
-    }
-    clearWay(app);
+// 押している最中のマウス操作をすべて取り消す。
+void clearMouseState(App& app) {
+    app.dragMove = false;
+    app.dragOnMinimap = false;
+    app.pressedButton = -1;
+    app.ctrlPress = false;
+    app.ctrlPan = false;
+    app.boxPress = false;
+    app.boxing = false;
+    app.wayHeld = -1;
 }
 
 // 艦隊を選ぶ。分隊なら SwitchMain の戻り先として覚える。
 void selectFleet(App& app, int id) {
     if (id != app.launchedSquadId) app.launchedSquadId = -1;  // 手で別の艦隊・分隊を選んだら、発艦直後の扱いは終わり
-    if (id != app.selected) stopWay(app);  // 選択の切り替え・解除で、WAY で動かしていた艦隊を止める
     app.selected = id;
     app.group.clear();  // 選択を変えたらグループは解除
     if (id >= 0 && id < static_cast<int>(app.battle.fleets().size()) &&
@@ -188,7 +190,7 @@ void centerOnSelected(App& app) {
 
 // チート ON で Ctrl を押しているときは、全艦隊への一括命令にする。
 bool nagatoCtrl(const App& app) {
-    return app.setup.nagatoMode && (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+    return app.setup.nagatoMode && (app.ctrlClick || (GetKeyState(VK_CONTROL) & 0x8000) != 0);
 }
 
 void setSpeed(App& app, int level) {
@@ -390,7 +392,6 @@ void returnFromLaunched(App& app) {
 
 // 操作中の艦隊（主選択 + グループ。Ctrl で全艦隊）の移動先を決める。
 void orderMove(App& app, Vec2 dest) {
-    clearWay(app);  // マップ上・ミニマップのカーソル操作で WAY の移動は終わる
     if (nagatoCtrl(app)) {
         orderAllDestination(app.battle, kHumanTeam, kHumanPlayer, dest);
     } else {
@@ -423,26 +424,6 @@ void dragMoveToCursor(HWND hwnd, App& app) {
         orderMove(app, screenToWorld(app.cam, mapPoint(lay, pt.x, pt.y)));
 }
 
-// WAY ボタン: 操作中の艦隊・分隊（主選択 + グループ）を、その向きのマップの端へ動かし続ける。
-// 止めるのは stopWay（選択の切り替え）か clearWay（カーソルでの別の命令）。
-void startWay(App& app, int dir) {
-    const std::vector<int> ids = targetsOf(app);
-    clearWay(app);
-    for (int id : ids) {
-        if (id < 0 || id >= static_cast<int>(app.battle.fleets().size())) continue;
-        Vec2 d = app.battle.fleets()[static_cast<size_t>(id)].pos;
-        switch (dir) {
-            case 0: d.y = 0.0; break;         // 上
-            case 1: d.y = app.cam.mapH; break;  // 下
-            case 2: d.x = 0.0; break;         // 左
-            default: d.x = app.cam.mapW; break;  // 右
-        }
-        orderMoveFor(app.battle, std::vector<int>{id}, d);  // マップ内へはクランプされる
-        app.wayFleets.push_back(id);
-    }
-    app.wayDir = dir;
-}
-
 // CONDITION の行 (x, y) にある艦隊の id。なければ -1。
 int conditionFleetAt(const App& app, const Layout& lay, int x, int y) {
     const std::vector<int> ids = conditionFleetIds(app.battle, app.selected);
@@ -464,13 +445,27 @@ void toggleGroup(App& app, int id) {
         app.group.push_back(id);
 }
 
+// 右ドラッグの四角の中にいる自分の分隊を、まとめて操作対象にする（いなければ選択は変えない）。
+void selectSquadsInBox(App& app) {
+    const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+    const Vec2 a = screenToWorld(app.cam, mapPoint(lay, app.pressPoint.x, app.pressPoint.y));
+    const Vec2 b = screenToWorld(app.cam, mapPoint(lay, app.boxEnd.x, app.boxEnd.y));
+    const std::vector<int> ids = squadsInRect(app.battle, kHumanTeam, kHumanPlayer, a, b);
+    if (ids.empty()) return;
+    selectFleet(app, ids.front());
+    app.group.assign(ids.begin() + 1, ids.end());
+    app.launchedSquadId = -1;  // 手で選び直したので、発艦直後の扱いは終わり
+}
+
+// 押した点からドラッグとみなすだけ動いたか。
+bool movedFromPress(const App& app, int x, int y) {
+    return std::abs(x - app.pressPoint.x) > kDragPixels || std::abs(y - app.pressPoint.y) > kDragPixels;
+}
+
 // チートのコマンド入力ウィンドウを開き、入力されたコマンドを実行する。開いている間は進行が止まる。
 void openCheatWindow(HWND hwnd, App& app) {
     app.cheatOpen = true;
-    app.dragMove = false;
-    app.dragOnMinimap = false;
-    app.pressedButton = -1;
-    app.rightGrab = false;
+    clearMouseState(app);
     if (GetCapture() == hwnd) ReleaseCapture();
     CheatCommand cmd = CheatCommand::Unknown;
     const bool ok = showCheatWindow(hwnd, cmd);
@@ -498,7 +493,14 @@ void openCheatWindow(HWND hwnd, App& app) {
 }
 
 // 左クリックの処理。空き地で移動を指定したとき（長押しで追従を始めてよいとき）だけ true。
-bool onLeftClick(HWND hwnd, App& app, const Layout& lay, int x, int y) {
+bool onLeftClick(App& app, const Layout& lay, int x, int y) {
+    // WAY は視点を動かすだけなので、一時停止中も使える
+    for (int i = 0; i < 4; ++i) {
+        if (inRect(lay.wayButton[i], x, y)) {
+            app.wayHeld = i;
+            return false;
+        }
+    }
     if (app.warpPending) {
         if (inRect(lay.map, x, y) && app.selected >= 0) {
             app.battle.warpFleet(app.selected, screenToWorld(app.cam, mapPoint(lay, x, y)));
@@ -551,12 +553,6 @@ bool onLeftClick(HWND hwnd, App& app, const Layout& lay, int x, int y) {
         squadronDetach(app);
         return false;
     }
-    for (int i = 0; i < 4; ++i) {
-        if (inRect(lay.wayButton[i], x, y)) {
-            startWay(app, i);
-            return false;
-        }
-    }
     const int cid = conditionFleetAt(app, lay, x, y);
     if (cid >= 0) selectFleet(app, cid);  // selectFleet が group を空にする
     return false;
@@ -585,18 +581,25 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
         InvalidateRect(hwnd, nullptr, FALSE);
         return;
     }
-    if (app.paused) return;  // 停止中は命令を受け付けない（視点移動は毎 tick のキー状態で行う）
+    if (app.paused) return;  // 停止中は命令を受け付けない（視点移動はキーの押下状態で行う）
     Action a = Action::PanUp;
     bool found = false;
     a = actionForKey(app.settings, static_cast<int>(key), &found);
-    if (!found && !fallbackAction(key, a)) return;
     const bool repeat = (lp & (1 << 30)) != 0;  // 押しっぱなしの繰り返し
+    if (!found && !fallbackAction(key, a)) {
+        // 固定キー。X を設定でほかの操作に割り当てた場合は、そちらが優先
+        if (key == kToggleLinesKey && !repeat) {
+            app.showSquadLines = !app.showSquadLines;
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        return;
+    }
     switch (a) {
         case Action::PanUp:
         case Action::PanDown:
         case Action::PanLeft:
         case Action::PanRight:
-            break;  // 視点移動は毎 tick のキー状態で行う（panByKeys）
+            break;  // 視点移動はキーの押下状態で行う（panByInput）
         case Action::Speed0: setSpeed(app, 0); break;
         case Action::Speed1: setSpeed(app, 1); break;
         case Action::Speed2: setSpeed(app, 2); break;
@@ -605,10 +608,7 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
         case Action::Torpid: torpid(app); break;
         case Action::Cannon: cannon(app); break;
         case Action::SquadronGather:
-            if (!repeat) {
-                clearWay(app);  // 集合命令で WAY の移動は終わる
-                orderGatherFor(app.battle, targetsOf(app));
-            }
+            if (!repeat) orderGatherFor(app.battle, targetsOf(app));
             break;
         case Action::SquadronDetach:
             if (!repeat) squadronDetach(app);
@@ -631,27 +631,44 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
 
 bool keyDown(int vk) { return vk > 0 && (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
-// 毎 tick、視点固定中は操作中の艦隊（無効なら主艦隊）を追い、そうでなければ視点移動のキー（設定のキーと矢印キー）で等速に動かす。
-void panByKeys(HWND hwnd, App& app) {
-    if (app.lockMain) {
-        int id = app.selected;
-        const std::vector<Fleet>& fs = app.battle.fleets();
-        if (id < 0 || id >= static_cast<int>(fs.size()) || !fs[static_cast<size_t>(id)].alive) {
-            id = -1;
-            for (const Fleet& f : fs)
-                if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer && isFlagship(f.index)) id = f.id;
-        }
-        if (id >= 0) followFleet(app.cam, app.battle, id);
-        return;
+// 高分解能の現在時刻（ミリ秒）。
+double nowMs() {
+    LARGE_INTEGER freq, count;
+    QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&count);
+    return static_cast<double>(count.QuadPart) * 1000.0 / static_cast<double>(freq.QuadPart);
+}
+
+// 毎 tick、視点固定中は操作中の艦隊（無効なら主艦隊）を追う。
+void followLocked(App& app) {
+    if (!app.lockMain) return;
+    int id = app.selected;
+    const std::vector<Fleet>& fs = app.battle.fleets();
+    if (id < 0 || id >= static_cast<int>(fs.size()) || !fs[static_cast<size_t>(id)].alive) {
+        id = -1;
+        for (const Fleet& f : fs)
+            if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer && isFlagship(f.index)) id = f.id;
     }
+    if (id >= 0) followFleet(app.cam, app.battle, id);
+}
+
+// 視点移動のキー（設定のキーと矢印キー）か WAY ボタンを押している間、等速で視点を動かす（視点固定中は動かさない）。
+void panByInput(HWND hwnd, App& app) {
+    const double now = nowMs();
+    const double seconds = std::min((now - app.lastPanMs) / 1000.0, kMaxPanStepSec);
+    app.lastPanMs = now;
+    if (app.lockMain) return;
     if (GetForegroundWindow() != hwnd || !IsWindowEnabled(hwnd)) return;  // 非アクティブ・ダイアログ中
     const int* k = app.settings.keys;
-    bool up = keyDown(k[static_cast<int>(Action::PanUp)]) || keyDown(VK_UP);
-    bool down = keyDown(k[static_cast<int>(Action::PanDown)]) || keyDown(VK_DOWN);
-    bool left = keyDown(k[static_cast<int>(Action::PanLeft)]) || keyDown(VK_LEFT);
-    bool right = keyDown(k[static_cast<int>(Action::PanRight)]) || keyDown(VK_RIGHT);
-    Vec2 d = panDirection(up, down, left, right);
-    if (d.x != 0.0 || d.y != 0.0) panCamera(app.cam, d.x * kPanPixelsPerTick, d.y * kPanPixelsPerTick);
+    const bool up = app.wayHeld == 0 || keyDown(k[static_cast<int>(Action::PanUp)]) || keyDown(VK_UP);
+    const bool down = app.wayHeld == 1 || keyDown(k[static_cast<int>(Action::PanDown)]) || keyDown(VK_DOWN);
+    const bool left = app.wayHeld == 2 || keyDown(k[static_cast<int>(Action::PanLeft)]) || keyDown(VK_LEFT);
+    const bool right = app.wayHeld == 3 || keyDown(k[static_cast<int>(Action::PanRight)]) || keyDown(VK_RIGHT);
+    const Vec2 d = panDirection(up, down, left, right);
+    if (d.x == 0.0 && d.y == 0.0) return;
+    const double pixels = kPanPixelsPerSec * seconds;
+    panCamera(app.cam, d.x * pixels, d.y * pixels);
+    InvalidateRect(hwnd, nullptr, FALSE);
 }
 
 // 画面を切り替える（部品を作り直す）。
@@ -661,11 +678,8 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     destroyScreenControls(app);
     app.screen = next;
     app.paused = false;
-    app.dragMove = false;
-    app.dragOnMinimap = false;
-    clearWay(app);
-    app.pressedButton = -1;
-    app.rightGrab = false;
+    clearMouseState(app);
+    if (GetCapture() == hwnd) ReleaseCapture();
     app.group.clear();
     app.warpPending = false;
     app.lockIds.clear();
@@ -699,7 +713,6 @@ void startBattle(HWND hwnd, App& app) {
     app.lockMain = false;
     app.notice.clear();
     app.noticeTicks = 0;
-    clearWay(app);  // 前の対戦の艦隊 id を持ち越さない
     selectFleet(app, nextPlayerFleetId(app.battle, kHumanTeam, kHumanPlayer, -1));
     app.cam.mapW = app.battle.mapW();
     app.cam.mapH = app.battle.mapH();
@@ -847,6 +860,23 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
     }
 }
 
+#ifdef TDOS_DEV_FEATURES
+// 開発版だけ: 1 枚の描画（フィルター込み）にかかった時間と、前の描画からの間隔を左下の隅に出す。
+void drawFrameTime(HDC dc, const App& app, double drawMs, double startMs) {
+    static double lastStartMs = 0.0;
+    const double interval = startMs - lastStartMs;
+    lastStartMs = startMs;
+    wchar_t buf[64] = {};
+    wsprintfW(buf, L"draw %d ms / interval %d ms", static_cast<int>(drawMs + 0.5),
+              static_cast<int>(std::min(interval, 9999.0) + 0.5));
+    HGDIOBJ oldFont = SelectObject(dc, app.smallFont);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, RGB(160, 160, 160));
+    TextOutW(dc, 2, kGameScreenHeight - 13, buf, lstrlenW(buf));
+    SelectObject(dc, oldFont);
+}
+#endif
+
 void onPaint(HWND hwnd, App& app) {
     PAINTSTRUCT ps;
     HDC dc = BeginPaint(hwnd, &ps);
@@ -875,11 +905,17 @@ void onPaint(HWND hwnd, App& app) {
     if (!bmp) bmp = CreateCompatibleBitmap(dc, w, h);
     HGDIOBJ oldBmp = SelectObject(mem, bmp);
     if (app.screen == Screen::Battle) {
+#ifdef TDOS_DEV_FEATURES
+        const double start = nowMs();
+#endif
         renderBattle(mem, app, computeLayout(w, h), w, h);
         if (!ownBmp && app.settings.battleFilter.enabled) {
             GdiFlush();  // GDI の描画を終わらせてから、画素を直接処理する
             applyBattleFilter(static_cast<unsigned int*>(battleBits), w, h, app.settings.battleFilter);
         }
+#ifdef TDOS_DEV_FEATURES
+        drawFrameTime(mem, app, nowMs() - start, start);
+#endif
     } else {
         RECT all = {0, 0, w, h};
         FillRect(mem, &all, GetSysColorBrush(COLOR_BTNFACE));
@@ -916,6 +952,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                                        DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
             showScreen(hwnd, *a, Screen::Title);
             SetTimer(hwnd, kTimerId, kTimerMs, nullptr);
+            SetTimer(hwnd, kPanTimerId, kPanTimerMs, nullptr);
             return 0;
         }
         case WM_ACTIVATEAPP:
@@ -931,17 +968,24 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         if (app->ai) app->ai->update(app->battle);
                     }
                     app->battle.tick();
-                    playBattleSounds(app->battle.takeEvents(),
-                                     effectiveVolumePercent(app->settings.masterVolume, app->settings.seVolume));
+                    const std::vector<BattleEvent> events = app->battle.takeEvents();
+                    for (const BattleEvent& e : events) {
+                        // 目標が視界から外れた艦隊のレーザーは OFF にする
+                        if (e.type == BattleEventType::BeamLost && e.team == kHumanTeam && weaponOn(app->laserOn, e.fleetId))
+                            app->laserOn[static_cast<size_t>(e.fleetId)] = 0;
+                    }
+                    playBattleSounds(events, effectiveVolumePercent(app->settings.masterVolume, app->settings.seVolume));
                     fixSelection(*app);
                     pruneGroup(*app);
                     fixTarget(*app);
                     if (app->noticeTicks > 0 && --app->noticeTicks == 0) app->notice.clear();
                 }
-                panByKeys(hwnd, *app);
+                followLocked(*app);
                 InvalidateRect(hwnd, nullptr, FALSE);
             } else if (app && wp == kTimerId && app->screen == Screen::Title) {
                 updateTitleHover(hwnd, *app);
+            } else if (app && wp == kPanTimerId && app->screen == Screen::Battle) {
+                panByInput(hwnd, *app);
             }
             return 0;
         case WM_DRAWITEM:
@@ -964,10 +1008,18 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 showScreen(hwnd, *app, Screen::Title);  // 終了後の左クリック: 確認なしでタイトルへ
                 return 0;
             }
-            if (app && app->screen == Screen::Battle) {
+            if (app && app->screen == Screen::Battle && !app->boxPress) {
                 const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
                 const int px = GET_X_LPARAM(lp);
                 const int py = GET_Y_LPARAM(lp);
+                if ((wp & MK_CONTROL) != 0 && !app->warpPending && inRect(lay.map, px, py)) {
+                    // クリックかドラッグ（視点移動）かは、動かすか離すかで決まる
+                    app->ctrlPress = true;
+                    app->pressPoint = POINT{px, py};
+                    app->grabWorld = screenToWorld(app->cam, mapPoint(lay, px, py));
+                    SetCapture(hwnd);
+                    return 0;
+                }
                 int pressed = -1;  // 押し込み表示の対象（LASER / MISSILE / DEPLOY / DETACH）
                 if (!app->paused && !app->warpPending) {
                     const RECT* bs[4] = {&lay.laserButton, &lay.torpidButton, &lay.deployButton, &lay.changeButton};
@@ -975,7 +1027,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         if (inRect(*bs[i], px, py)) pressed = i;
                     if (pressed == 1 && missileButtonDisabled(*app)) pressed = -1;  // 無効のボタンはくぼまない
                 }
-                bool drag = onLeftClick(hwnd, *app, lay, px, py);
+                bool drag = onLeftClick(*app, lay, px, py);
                 if (pressed >= 0 && (GetKeyState(VK_LBUTTON) & 0x8000) != 0) {
                     app->pressedButton = pressed;  // 動作は押した瞬間に 1 回済み。離すまでくぼんだ表示
                     SetCapture(hwnd);
@@ -984,16 +1036,38 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     app->dragMove = true;
                     SetCapture(hwnd);  // ウィンドウの外へ出ても追従する
                 }
+                if (app->wayHeld >= 0) SetCapture(hwnd);  // 離すまで視点を動かし続ける
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;
         case WM_MOUSEMOVE:
-            if (app && app->rightGrab) {
-                // つかんだ点が常にカーソルの下に来るよう視点を動かす
-                Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
-                const Vec2 p = mapPoint(lay, GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
-                centerCamera(app->cam, Vec2{app->grabWorld.x - (p.x - app->cam.viewW / 2.0) / app->cam.zoom,
-                                            app->grabWorld.y - (p.y - app->cam.viewH / 2.0) / app->cam.zoom});
+            if (app && app->ctrlPress) {
+                const int x = GET_X_LPARAM(lp);
+                const int y = GET_Y_LPARAM(lp);
+                if (!app->ctrlPan && movedFromPress(*app, x, y)) {
+                    app->ctrlPan = true;
+                    app->lockMain = false;
+                }
+                if (app->ctrlPan) {
+                    // つかんだ点が常にカーソルの下に来るよう視点を動かす
+                    const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+                    const Vec2 p = mapPoint(lay, x, y);
+                    centerCamera(app->cam, Vec2{app->grabWorld.x - (p.x - app->cam.viewW / 2.0) / app->cam.zoom,
+                                                app->grabWorld.y - (p.y - app->cam.viewH / 2.0) / app->cam.zoom});
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                }
+                return 0;
+            }
+            if (app && app->boxPress) {
+                const int x = GET_X_LPARAM(lp);
+                const int y = GET_Y_LPARAM(lp);
+                if (!app->boxing && movedFromPress(*app, x, y)) app->boxing = true;
+                if (app->boxing) {
+                    const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+                    app->boxEnd.x = std::max<LONG>(lay.map.left, std::min<LONG>(x, lay.map.right - 1));
+                    app->boxEnd.y = std::max<LONG>(lay.map.top, std::min<LONG>(y, lay.map.bottom - 1));
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                }
                 return 0;
             }
             if (app && app->dragMove && !app->paused && app->battle.winner() == -1) {
@@ -1005,21 +1079,28 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_LBUTTONUP:
-            if (app && (app->dragMove || app->pressedButton >= 0)) {
+            if (app && app->ctrlPress) {
+                const bool click = !app->ctrlPan;
+                app->ctrlPress = false;
+                app->ctrlPan = false;
+                if (GetCapture() == hwnd) ReleaseCapture();
+                if (click && app->battle.winner() == -1) {
+                    const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+                    app->ctrlClick = true;
+                    if (onLeftClick(*app, lay, app->pressPoint.x, app->pressPoint.y)) returnFromLaunched(*app);
+                    app->ctrlClick = false;
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                }
+                return 0;
+            }
+            if (app && (app->dragMove || app->pressedButton >= 0 || app->wayHeld >= 0)) {
                 if (app->dragMove) returnFromLaunched(*app);  // 移動地点の指定が終わったら、発艦直後の分隊は親の艦隊へ戻す
-                app->dragMove = false;
-                app->dragOnMinimap = false;
-                app->pressedButton = -1;
+                clearMouseState(*app);
                 if (GetCapture() == hwnd) ReleaseCapture();
             }
             return 0;
         case WM_CAPTURECHANGED:
-            if (app) {
-                app->dragMove = false;
-                app->dragOnMinimap = false;
-                app->pressedButton = -1;
-                app->rightGrab = false;
-            }
+            if (app) clearMouseState(*app);
             return 0;
         case WM_MOUSEWHEEL:
             if (app && app->screen == Screen::Battle) {
@@ -1065,15 +1146,15 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 startBattle(hwnd, *app);  // 終了後の右クリック: 同じ出撃設定で再戦
                 return 0;
             }
-            if (app && app->screen == Screen::Battle && !app->dragMove) {
+            if (app && app->screen == Screen::Battle && !app->dragMove && !app->ctrlPress && app->wayHeld < 0) {
                 const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
                 const int x = GET_X_LPARAM(lp);
                 const int y = GET_Y_LPARAM(lp);
                 if (inRect(lay.map, x, y)) {
-                    // MAP をつかんで視点を動かす（つかんだ点のワールド座標を覚える）
-                    app->rightGrab = true;
-                    app->grabWorld = screenToWorld(app->cam, mapPoint(lay, x, y));
-                    app->lockMain = false;
+                    // MAP の右ドラッグは四角選択（動かさなければ何もしない）
+                    app->boxPress = true;
+                    app->pressPoint = POINT{x, y};
+                    app->boxEnd = app->pressPoint;
                     SetCapture(hwnd);
                 } else {
                     toggleGroup(*app, conditionFleetAt(*app, lay, x, y));
@@ -1082,9 +1163,12 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_RBUTTONUP:
-            if (app && app->rightGrab) {
-                app->rightGrab = false;
+            if (app && app->boxPress) {
+                if (app->boxing) selectSquadsInBox(*app);
+                app->boxPress = false;
+                app->boxing = false;
                 if (GetCapture() == hwnd) ReleaseCapture();
+                InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;
         case WM_KEYDOWN:
@@ -1098,6 +1182,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         case WM_DESTROY:
             KillTimer(hwnd, kTimerId);
+            KillTimer(hwnd, kPanTimerId);
             stopBgm();
             stopSe();
             if (app) {
@@ -1175,6 +1260,9 @@ int runApp(HINSTANCE inst, int showCmd) {
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = wndProc;
     wc.hInstance = inst;
+    wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(kAppIconId));
+    wc.hIconSm = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(kAppIconId), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
+                                               GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = reinterpret_cast<HBRUSH>(static_cast<INT_PTR>(COLOR_BTNFACE + 1));
     wc.lpszClassName = kClassName;

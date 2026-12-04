@@ -26,14 +26,16 @@ set(TDOS_BUILD_ID "dev" CACHE STRING "Build identifier used by the updater")
 option(TDOS_DEV_FEATURES "Enable development-only features" ON)
 
 if(WIN32)
-  add_executable(tdos WIN32 src/win/main.cpp src/win/app.cpp src/win/render.cpp src/win/dialogs.cpp
+  enable_language(RC)
+  add_executable(tdos WIN32 src/win/app.rc src/win/main.cpp src/win/app.cpp src/win/render.cpp src/win/dialogs.cpp
       src/win/screens.cpp src/win/filter.cpp src/win/settings_dialog.cpp src/win/dev_dialog.cpp src/win/tabbed_dialog.cpp src/win/settings_io.cpp src/win/layout.cpp src/win/save_io.cpp
       src/win/display_mode.cpp src/win/topbar.cpp src/win/cheat_window.cpp src/win/updater.cpp src/win/bgm.cpp src/win/se.cpp)
+  set_target_properties(tdos PROPERTIES OUTPUT_NAME TheDayOfSagittarius3)
   target_compile_definitions(tdos PRIVATE UNICODE _UNICODE TDOS_BUILD_ID="${TDOS_BUILD_ID}")
   if(TDOS_DEV_FEATURES)
     target_compile_definitions(tdos PRIVATE TDOS_DEV_FEATURES)
   endif()
-  target_link_libraries(tdos PRIVATE tdos_core comctl32 winhttp bcrypt winmm)
+  target_link_libraries(tdos PRIVATE tdos_core comctl32 winhttp bcrypt winmm msimg32)
   if(MSVC)
     target_link_options(tdos PRIVATE /ENTRY:wWinMainCRTStartup)
   else()

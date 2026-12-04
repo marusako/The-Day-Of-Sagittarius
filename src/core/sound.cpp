@@ -26,12 +26,14 @@ SoundId soundForEvent(const BattleEvent& e) {
         case BattleEventType::CannonFired: return SoundId::CannonFired;
         case BattleEventType::Hit: return SoundId::Hit;
         case BattleEventType::Destroyed: return SoundId::Destroyed;
+        case BattleEventType::BeamLost: return SoundId::None;
     }
-    return SoundId::MissileFired;
+    return SoundId::None;
 }
 
 int soundPriority(SoundId s) {
     switch (s) {
+        case SoundId::None: return 0;
         case SoundId::MissileFired: return 1;
         case SoundId::CannonFired: return 2;
         case SoundId::Hit: return 3;
@@ -41,9 +43,10 @@ int soundPriority(SoundId s) {
 }
 
 std::vector<float> synthesizeSound(SoundId s, int sampleRate) {
-    if (sampleRate <= 0) return {};
+    if (sampleRate <= 0 || s == SoundId::None) return {};
     double seconds = 0.2, f0 = 400.0, f1 = 400.0, noiseMix = 0.0, decay = 12.0;
     switch (s) {
+        case SoundId::None: break;  // 上で返している
         case SoundId::MissileFired: seconds = 0.2; f0 = 900.0; f1 = 300.0; noiseMix = 0.2; decay = 8.0; break;
         case SoundId::CannonFired: seconds = 0.18; f0 = 160.0; f1 = 60.0; noiseMix = 0.4; decay = 14.0; break;
         case SoundId::Hit: seconds = 0.15; f0 = 220.0; f1 = 120.0; noiseMix = 0.6; decay = 18.0; break;

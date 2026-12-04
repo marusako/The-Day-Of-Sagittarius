@@ -20,10 +20,11 @@ constexpr double kSearchSlowBonusPerLevel = 1.0 / 12.0;
 constexpr double kMissileRange = 900.0;  // ミサイルの射程（半径。直径 9 マス）。分隊だけを撃つ
 constexpr double kMissileSpeed = 200.0;
 constexpr int kMissilesPerFullFleet = 20;
-constexpr double kDefaultZoom = 0.5;
-constexpr double kZoomMin = 0.1;
-constexpr double kZoomMax = 1.0;
-constexpr double kZoomStep = 0.1;
+constexpr double kZoomStep = 0.15;            // ホイール 1 ノッチ（表示の ×0.5 ぶん）
+constexpr double kZoomMin = kZoomStep;        // 表示 ×0.5
+constexpr double kZoomMax = 10 * kZoomStep;   // 表示 ×5
+constexpr double kDefaultZoom = 2 * kZoomStep;  // 表示 ×1
+constexpr int kLostMarkTicks = 3 * kTicksPerSec;  // 見失った敵の記録が残る時間
 constexpr double kLaserRange = 900.0;  // レーザーの射程（半径。直径 9 マス）。旗艦だけを撃つ
 constexpr int kDefaultLaserMultiplier = 10;  // レーザー火力の倍率（整数）。毎秒の火力 = 攻撃の配分値 × これ × (200 − 防御) / 200
 constexpr int kDefaultMissileIntervalTicks = 60;

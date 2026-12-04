@@ -9,7 +9,7 @@ constexpr UINT kMsgUpdateAvailable = WM_APP + 1;
 // 入れ替えと新しい版の起動が済み、このプロセスを確認なしで終了してよいときに届く。
 constexpr UINT kMsgUpdateQuit = WM_APP + 2;
 
-// 前回の更新の残り（tdos.old.exe・win.zip・一時フォルダ）を消す。起動時に呼ぶ。
+// 前回の更新の残り（入れ替え前の exe・取得した zip・一時フォルダ。旧版の名前のものも）を消す。起動時に呼ぶ。
 void cleanupUpdateLeftovers();
 
 // 起動時の確認。別スレッドで確認し、新しい版があれば notify へ kMsgUpdateAvailable を送る。

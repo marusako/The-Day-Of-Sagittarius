@@ -154,21 +154,22 @@ TEST(rev15_fireMissile_succeeds_at_squadron) {
     CHECK(b.missiles().back().alive);
 }
 
-// ---- inOwnFleetCircle ----
+// ---- inOwnFleetCircle（段階 50 から半径は自軍旗艦の視界半径）----
 
-TEST(rev15_inOwnFleetCircle_enemy_squad_boundary_100_inclusive) {
+TEST(rev15_inOwnFleetCircle_enemy_squad_boundary_sight_inclusive) {
     Battle b(cfg());
     CHECK(b.splitSquadron(1, 1));  // id 2
     Vec2 e = F(b, 1).pos;
-    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 100.0}));
+    const double r = b.searchRadiusOf(1);
+    CHECK(b.warpFleet(2, Vec2{e.x, e.y + r}));
     CHECK(b.inOwnFleetCircle(2));
-    CHECK(b.warpFleet(2, Vec2{e.x + 100.0, e.y}));
+    CHECK(b.warpFleet(2, Vec2{e.x + r, e.y}));
     CHECK(b.inOwnFleetCircle(2));
     CHECK(b.warpFleet(2, Vec2{e.x, e.y + 50.0}));
     CHECK(b.inOwnFleetCircle(2));
-    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 101.0}));
+    CHECK(b.warpFleet(2, Vec2{e.x, e.y + r + 1.0}));
     CHECK(!b.inOwnFleetCircle(2));
-    CHECK(b.warpFleet(2, Vec2{e.x - 300.0, e.y}));
+    CHECK(b.warpFleet(2, Vec2{e.x - r - 100.0, e.y}));
     CHECK(!b.inOwnFleetCircle(2));
 }
 
@@ -176,9 +177,10 @@ TEST(rev15_inOwnFleetCircle_ally_squad_uses_ally_flagship) {
     Battle b(cfg());
     CHECK(b.splitSquadron(0, 1));  // id 2
     Vec2 a = F(b, 0).pos;
-    CHECK(b.warpFleet(2, Vec2{a.x, a.y - 100.0}));
+    const double r = b.searchRadiusOf(0);
+    CHECK(b.warpFleet(2, Vec2{a.x, a.y - r}));
     CHECK(b.inOwnFleetCircle(2));
-    CHECK(b.warpFleet(2, Vec2{a.x, a.y - 101.0}));
+    CHECK(b.warpFleet(2, Vec2{a.x, a.y - r - 1.0}));
     CHECK(!b.inOwnFleetCircle(2));
     // 敵の旗艦の円の中でも、自分側ではないので false。
     Vec2 e = F(b, 1).pos;
@@ -219,8 +221,8 @@ TEST(rev15_missile_at_squad_outside_circle_keeps_flying_and_hits) {
     Battle b(cfg());
     CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
     Vec2 e = F(b, 1).pos;
-    CHECK(b.warpFleet(0, Vec2{e.x, e.y + 250.0}));
-    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 101.0}));
+    CHECK(b.warpFleet(0, Vec2{e.x, e.y + b.searchRadiusOf(1) + 150.0}));
+    CHECK(b.warpFleet(2, Vec2{e.x, e.y + b.searchRadiusOf(1) + 1.0}));
     CHECK(b.fireMissile(0, 2));
     b.tick();
     CHECK_EQ(aliveMissiles(b), 1);
@@ -247,8 +249,8 @@ TEST(rev15_missile_in_flight_is_removed_when_squad_enters_circle) {
     Battle b(cfg());
     CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
     Vec2 e = F(b, 1).pos;
-    CHECK(b.warpFleet(0, Vec2{e.x, e.y + 450.0}));
-    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 300.0}));  // 円の外
+    CHECK(b.warpFleet(0, Vec2{e.x, e.y + 750.0}));
+    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 600.0}));  // 視界の外
     CHECK(b.fireMissile(0, 2));
     for (int i = 0; i < 3; ++i) b.tick();
     CHECK_EQ(aliveMissiles(b), 1);  // まだ飛んでいる
@@ -283,16 +285,17 @@ TEST(rev15_intercept_only_affects_missiles_aimed_at_the_squad_in_the_circle) {
 TEST(rev15_enemy_missile_at_ally_squad_inside_ally_circle_is_removed) {
     BattleConfig c = cfg();
     c.enemyCheat = true;  // 敵側から味方が見える
-    for (double off : {100.0, 101.0}) {
+    const double r = Battle(c).searchRadiusOf(0);
+    for (double off : {r, r + 1.0}) {
         Battle b(c);
         CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2
         Vec2 a = F(b, 0).pos;
         CHECK(b.warpFleet(2, Vec2{a.x, a.y + off}));
-        CHECK(b.warpFleet(1, Vec2{a.x, a.y - 300.0}));
+        CHECK(b.warpFleet(1, Vec2{a.x, a.y - r - 200.0}));
         CHECK(b.isVisible(1, 2));
         CHECK(b.fireMissile(1, 2));
         b.tick();
-        CHECK_EQ(aliveMissiles(b), off <= 100.0 ? 0 : 1);
+        CHECK_EQ(aliveMissiles(b), off <= r ? 0 : 1);
     }
 }
 

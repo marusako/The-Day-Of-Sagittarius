@@ -68,7 +68,7 @@ TEST(view_worldToScreen_exact_values) {
     CHECK(nearV(worldToScreen(d, Vec2{10.0, -5.0}), Vec2{340.0, 230.0}));
 }
 
-TEST(view_default_zoom_is_half) { CHECK(near(kDefaultZoom, 0.5)); }
+TEST(view_default_zoom_is_display_x1) { CHECK(near(kDefaultZoom, 0.3)); }
 
 TEST(view_screenToWorld_exact_values) {
     Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.5);
@@ -692,65 +692,40 @@ TEST(game_screen_is_4_3) {
 // ---- 段階 14: ズーム ----
 
 TEST(zoom_constants) {
-    CHECK(near(kZoomMin, 0.1));
-    CHECK(near(kZoomMax, 1.0));
-    CHECK(near(kZoomStep, 0.1));
+    CHECK(near(kZoomMin, 0.15));
+    CHECK(near(kZoomMax, 1.5));
+    CHECK(near(kZoomStep, 0.15));
 }
 
 TEST(zoom_steps_change_zoom_by_step) {
-    Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.5);
+    Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.6);
     zoomCamera(c, 1, Vec2{400.0, 300.0});
-    CHECK_EQ(c.zoom, 0.6);
+    CHECK(near(c.zoom, 0.75, 1e-12));
     zoomCamera(c, -2, Vec2{400.0, 300.0});
-    CHECK_EQ(c.zoom, 0.4);
+    CHECK(near(c.zoom, 0.45, 1e-12));
     zoomCamera(c, 3, Vec2{400.0, 300.0});
-    CHECK_EQ(c.zoom, 0.7);
+    CHECK(near(c.zoom, 0.9, 1e-12));
 }
 
-TEST(zoom_result_is_exact_multiple_of_tenth) {
-    // 0.1 刻みを繰り返しても 0.30000000000000004 のような値にならない。
-    Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.1);
-    zoomCamera(c, 1, Vec2{400.0, 300.0});
-    CHECK_EQ(c.zoom, 0.2);
-    zoomCamera(c, 1, Vec2{400.0, 300.0});
-    CHECK_EQ(c.zoom, 0.3);
-    zoomCamera(c, 1, Vec2{400.0, 300.0});
-    CHECK_EQ(c.zoom, 0.4);
-    zoomCamera(c, 1, Vec2{400.0, 300.0});
-    CHECK_EQ(c.zoom, 0.5);
-    zoomCamera(c, 1, Vec2{400.0, 300.0});
-    CHECK_EQ(c.zoom, 0.6);
-    zoomCamera(c, 1, Vec2{400.0, 300.0});
-    CHECK_EQ(c.zoom, 0.7);
-    zoomCamera(c, 1, Vec2{400.0, 300.0});
-    CHECK_EQ(c.zoom, 0.8);
-    zoomCamera(c, 1, Vec2{400.0, 300.0});
-    CHECK_EQ(c.zoom, 0.9);
-    zoomCamera(c, 1, Vec2{400.0, 300.0});
-    CHECK_EQ(c.zoom, 1.0);
-    for (int i = 0; i < 9; ++i) zoomCamera(c, -1, Vec2{400.0, 300.0});
-    CHECK_EQ(c.zoom, 0.1);
-}
-
-TEST(zoom_rounds_non_multiple_start_to_tenth) {
-    Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.34);
-    zoomCamera(c, 1, Vec2{400.0, 300.0});  // 0.44 -> 0.4
-    CHECK_EQ(c.zoom, 0.4);
-    Camera d = makeCam(Vec2{1000.0, 2000.0}, 0.76);
-    zoomCamera(d, -1, Vec2{400.0, 300.0});  // 0.66 -> 0.7
-    CHECK_EQ(d.zoom, 0.7);
+TEST(zoom_rounds_non_multiple_start_to_step) {
+    Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.47);
+    zoomCamera(c, 1, Vec2{400.0, 300.0});  // 0.62 -> 0.6
+    CHECK(near(c.zoom, 0.6, 1e-12));
+    Camera d = makeCam(Vec2{1000.0, 2000.0}, 0.88);
+    zoomCamera(d, -1, Vec2{400.0, 300.0});  // 0.73 -> 0.75
+    CHECK(near(d.zoom, 0.75, 1e-12));
 }
 
 TEST(zoom_clamps_to_max_and_min) {
-    Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.5);
+    Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.6);
     zoomCamera(c, 100, Vec2{400.0, 300.0});
-    CHECK_EQ(c.zoom, 1.0);
-    Camera d = makeCam(Vec2{1000.0, 2000.0}, 0.5);
+    CHECK(near(c.zoom, 1.5, 1e-12));
+    Camera d = makeCam(Vec2{1000.0, 2000.0}, 0.6);
     zoomCamera(d, -100, Vec2{400.0, 300.0});
-    CHECK_EQ(d.zoom, 0.1);
-    Camera e = makeCam(Vec2{1000.0, 2000.0}, 0.9);
+    CHECK(near(d.zoom, 0.15, 1e-12));
+    Camera e = makeCam(Vec2{1000.0, 2000.0}, 1.35);
     zoomCamera(e, 5, Vec2{100.0, 100.0});
-    CHECK_EQ(e.zoom, 1.0);
+    CHECK(near(e.zoom, 1.5, 1e-12));
 }
 
 TEST(zoom_steps_zero_changes_nothing) {
@@ -762,20 +737,20 @@ TEST(zoom_steps_zero_changes_nothing) {
 }
 
 TEST(zoom_already_at_limit_changes_neither_zoom_nor_center) {
-    Camera c = makeCam(Vec2{1000.0, 2000.0}, 1.0);
+    Camera c = makeCam(Vec2{2500.0, 5000.0}, 1.5);
     zoomCamera(c, 1, Vec2{100.0, 50.0});
-    CHECK_EQ(c.zoom, 1.0);
-    CHECK(nearV(c.center, Vec2{1000.0, 2000.0}, 1e-9));
+    CHECK(near(c.zoom, 1.5, 1e-12));
+    CHECK(nearV(c.center, Vec2{2500.0, 5000.0}, 1e-9));
     zoomCamera(c, 50, Vec2{700.0, 500.0});
-    CHECK_EQ(c.zoom, 1.0);
-    CHECK(nearV(c.center, Vec2{1000.0, 2000.0}, 1e-9));
-    Camera d = makeCam(Vec2{1000.0, 2000.0}, 0.1);
+    CHECK(near(c.zoom, 1.5, 1e-12));
+    CHECK(nearV(c.center, Vec2{2500.0, 5000.0}, 1e-9));
+    Camera d = makeCam(Vec2{2500.0, 5000.0}, 0.15);
     zoomCamera(d, -1, Vec2{100.0, 50.0});
-    CHECK_EQ(d.zoom, 0.1);
-    CHECK(nearV(d.center, Vec2{1000.0, 2000.0}, 1e-9));
+    CHECK(near(d.zoom, 0.15, 1e-12));
+    CHECK(nearV(d.center, Vec2{2500.0, 5000.0}, 1e-9));
     zoomCamera(d, -50, Vec2{700.0, 500.0});
-    CHECK_EQ(d.zoom, 0.1);
-    CHECK(nearV(d.center, Vec2{1000.0, 2000.0}, 1e-9));
+    CHECK(near(d.zoom, 0.15, 1e-12));
+    CHECK(nearV(d.center, Vec2{2500.0, 5000.0}, 1e-9));
 }
 
 namespace {
@@ -792,9 +767,9 @@ TEST(zoom_anchor_world_point_stays_under_cursor) {
     const int steps[] = {1, -1, 3, -3, 2};
     for (Vec2 a : anchors) {
         for (int s : steps) {
-            Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.5);
+            Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.6);
             Vec2 before = screenToWorld(c, a);
-            double newZoom = std::lround((0.5 + s * kZoomStep) * 10.0) / 10.0;
+            double newZoom = std::min(10, std::max(1, 4 + s)) * 0.15;  // 0.6 は 4 段目
             // ズーム後に anchor を動かさないために必要な center
             Vec2 need{before.x - (a.x - 400.0) / newZoom, before.y - (a.y - 300.0) / newZoom};
             Vec2 expected{clampAxis(need.x, 400.0 / newZoom, mapWidthFor(1)), clampAxis(need.y, 300.0 / newZoom, mapHeightFor(1))};
@@ -811,11 +786,11 @@ TEST(zoom_anchor_world_point_stays_under_cursor) {
 }
 
 TEST(zoom_anchor_stays_when_zoom_is_clamped_partway) {
-    Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.8);
+    Camera c = makeCam(Vec2{1000.0, 2000.0}, 1.2);
     Vec2 a{650.0, 120.0};
     Vec2 before = screenToWorld(c, a);
-    zoomCamera(c, 10, a);  // 1.0 で頭打ち
-    CHECK_EQ(c.zoom, 1.0);
+    zoomCamera(c, 10, a);  // 1.5 で頭打ち
+    CHECK(near(c.zoom, 1.5, 1e-12));
     Vec2 after = screenToWorld(c, a);
     CHECK(near(before.x, after.x, 1e-6));
     CHECK(near(before.y, after.y, 1e-6));
@@ -862,16 +837,16 @@ TEST(zoom_center_is_clamped_to_visible_range) {
 }
 
 TEST(zoom_in_at_corner_stops_at_lower_and_upper_bounds) {
-    Camera e = makeCam(Vec2{800.0, 600.0}, 0.5);
-    zoomCamera(e, 2, Vec2{0.0, 0.0});  // zoom 0.7: x [571.43,1428.57]、y [428.57,3571.43]
-    CHECK_EQ(e.zoom, 0.7);
-    CHECK(near(e.center.x, 400.0 / 0.7, 1e-6));
-    CHECK(near(e.center.y, 300.0 / 0.7, 1e-6));
-    Camera f = makeCam(Vec2{mapWidthFor(1) - 800.0, mapHeightFor(1) - 600.0}, 0.5);
+    Camera e = makeCam(Vec2{400.0 / 0.6, 300.0 / 0.6}, 0.6);
+    zoomCamera(e, 2, Vec2{0.0, 0.0});  // zoom 0.9 の左上端
+    CHECK(near(e.zoom, 0.9, 1e-12));
+    CHECK(near(e.center.x, 400.0 / 0.9, 1e-6));
+    CHECK(near(e.center.y, 300.0 / 0.9, 1e-6));
+    Camera f = makeCam(Vec2{mapWidthFor(1) - 400.0 / 0.6, mapHeightFor(1) - 300.0 / 0.6}, 0.6);
     zoomCamera(f, 2, Vec2{800.0, 600.0});
-    CHECK_EQ(f.zoom, 0.7);
-    CHECK(near(f.center.x, mapWidthFor(1) - 400.0 / 0.7, 1e-6));
-    CHECK(near(f.center.y, mapHeightFor(1) - 300.0 / 0.7, 1e-6));
+    CHECK(near(f.zoom, 0.9, 1e-12));
+    CHECK(near(f.center.x, mapWidthFor(1) - 400.0 / 0.9, 1e-6));
+    CHECK(near(f.center.y, mapHeightFor(1) - 300.0 / 0.9, 1e-6));
 }
 
 TEST(zoom_keeps_view_size) {
@@ -1174,9 +1149,9 @@ TEST(camera_clamp_zoom_out_never_exposes_outside_of_map_on_fitting_axes) {
         double hx = 400.0 / c.zoom;
         if (hx <= mapWidthFor(1) - hx) CHECK(c.center.x >= hx - 1e-9);
     }
-    CHECK_EQ(c.zoom, 0.1);
+    CHECK(near(c.zoom, 0.15, 1e-12));
     CHECK(near(c.center.x, mapWidthFor(1) / 2.0, 1e-9));
-    CHECK(near(c.center.y, 300.0 / 0.1, 1e-6));  // 高さ 8000 は 3000 に収まらないので下限（上端）
+    CHECK(near(c.center.y, 300.0 / 0.15, 1e-6));  // 高さは収まるので下限（上端）
 }
 
 TEST(camera_clamp_follows_other_view_size) {

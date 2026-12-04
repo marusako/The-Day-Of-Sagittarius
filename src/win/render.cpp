@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 #include "app.h"
 
@@ -43,6 +44,7 @@ const COLORREF kPadOn = RGB(220, 190, 40);
 const COLORREF kMiniBg = RGB(5, 12, 30);
 const COLORREF kMiniScan = RGB(14, 30, 60);
 const COLORREF kEnemySight = RGB(150, 50, 50);   // scan で見せる敵の視界円（赤系の細い実線）
+const COLORREF kSelectBox = RGB(120, 200, 255);  // 右ドラッグの四角選択
 const int kMinIconRadius = 2;                  // 艦隊・分隊の描画半径の下限（px）
 
 int roundi(double v) { return static_cast<int>(std::lround(v)); }
@@ -50,14 +52,6 @@ int roundi(double v) { return static_cast<int>(std::lround(v)); }
 // 艦隊・分隊の描画半径（ワールドの大きさ × ズーム。最小 kMinIconRadius px）。
 int iconRadius(const Fleet& f, double zoom) {
     return std::max(kMinIconRadius, roundi((f.index >= 2 ? kSquadRadius : kFleetRadius) * zoom));
-}
-
-// ズーム倍率の表示（例 0.5 -> "×0.5"、0.25 -> "×0.25"）。
-std::wstring zoomText(double zoom) {
-    const int v = roundi(zoom * 100.0);
-    std::wstring t = L"\u00D7" + std::to_wstring(v / 100) + L"." + std::to_wstring((v / 10) % 10);
-    if (v % 10 != 0) t += std::to_wstring(v % 10);
-    return t;
 }
 
 void text(HDC dc, int x, int y, const std::wstring& s, COLORREF color) {
@@ -280,7 +274,7 @@ void drawPadKey(HDC dc, const RECT& r, int dir, bool on) {
 }
 
 void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool grouped, bool enemy, bool human,
-               bool target, bool showRange, const WeaponTuning& tune, HFONT labelFont, HFONT normalFont) {
+               bool target, bool showRange, bool showMoveLine, const WeaponTuning& tune, HFONT labelFont, HFONT normalFont) {
     Vec2 s = worldToScreen(cam, f.pos);
     int x = roundi(s.x);
     int y = roundi(s.y);
@@ -301,7 +295,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
         if (f.index == 1) circle(dc, x, y, roundi(tune.fleetCircleRadius * cam.zoom));
     }
     // 移動先
-    if (!enemy && (human || f.ordered) && f.hasDest) {  // 味方 CPU は人間が指示した間だけ移動先を出す
+    if (showMoveLine && !enemy && (human || f.ordered) && f.hasDest) {  // 味方 CPU は人間が指示した間だけ移動先を出す
         Vec2 d = worldToScreen(cam, f.dest);
         MoveToEx(dc, x, y, nullptr);
         LineTo(dc, roundi(d.x), roundi(d.y));
@@ -350,6 +344,47 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     }
 }
 
+// 画面（幅 w・高さ h）に出す視界円の和集合。呼び出し側が DeleteObject する。
+// 領域の合成は重いので、画面に掛からない円と、別の円にすっぽり入る円は省く（見た目は変わらない）。
+HRGN createSightRegion(const App& app, int w, int h) {
+    struct Disc {
+        int x, y, r;
+    };
+    std::vector<Disc> discs;
+    for (const Fleet& f : app.battle.fleets()) {
+        if (!f.alive || (f.team != kHumanTeam && !app.scan)) continue;
+        const Vec2 s = worldToScreen(app.cam, f.pos);
+        const Disc d = {roundi(s.x), roundi(s.y), roundi(app.battle.searchRadiusOf(f.id) * app.cam.zoom)};
+        if (d.x + d.r < 0 || d.y + d.r < 0 || d.x - d.r > w || d.y - d.r > h) continue;
+        discs.push_back(d);
+    }
+    HRGN sight = CreateRectRgn(0, 0, 0, 0);
+    for (const Disc& d : discs) {
+        const bool covered = std::any_of(discs.begin(), discs.end(), [&d](const Disc& o) {
+            return std::hypot(static_cast<double>(d.x - o.x), static_cast<double>(d.y - o.y)) + d.r + 1 <= o.r;
+        });
+        if (covered) continue;
+        HRGN e = CreateEllipticRgn(d.x - d.r, d.y - d.r, d.x + d.r + 1, d.y + d.r + 1);
+        CombineRgn(sight, sight, e, RGN_OR);
+        DeleteObject(e);
+    }
+    return sight;
+}
+
+// 右ドラッグの四角選択の枠（薄い半透明の塗り ＋ 細い縁）。r はマップ内の座標。
+void drawSelectionBox(HDC dc, const RECT& r) {
+    HDC src = CreateCompatibleDC(dc);
+    HBITMAP bmp = CreateCompatibleBitmap(dc, 1, 1);
+    HGDIOBJ old = SelectObject(src, bmp);
+    SetPixel(src, 0, 0, kSelectBox);
+    const BLENDFUNCTION blend = {AC_SRC_OVER, 0, 56, 0};
+    AlphaBlend(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, src, 0, 0, 1, 1, blend);
+    SelectObject(src, old);
+    DeleteObject(bmp);
+    DeleteDC(src);
+    frameRect(dc, r, kSelectBox, 1);
+}
+
 void drawMap(HDC dc, const App& app, const Layout& lay) {
     int saved = SaveDC(dc);
     const RECT& m = lay.map;
@@ -364,27 +399,8 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     all.bottom = m.bottom - m.top;
     FillRect(dc, &all, black);
 
-    // 視界円の和集合（味方の生きている全艦隊の索敵半径。isVisible と同じ半径）
-    HRGN sight = CreateRectRgn(0, 0, 0, 0);
-    for (const Fleet& f : app.battle.fleets()) {
-        if (!f.alive || f.team != kHumanTeam) continue;
-        Vec2 s = worldToScreen(app.cam, f.pos);
-        int r = roundi(app.battle.searchRadiusOf(f.id) * app.cam.zoom);
-        HRGN e = CreateEllipticRgn(roundi(s.x) - r, roundi(s.y) - r, roundi(s.x) + r + 1, roundi(s.y) + r + 1);
-        CombineRgn(sight, sight, e, RGN_OR);
-        DeleteObject(e);
-    }
-    // scan 中は敵の視界円も明るい領域に加える（core の isVisible と同じ半径）
-    if (app.scan) {
-        for (const Fleet& f : app.battle.fleets()) {
-            if (!f.alive || f.team == kHumanTeam) continue;
-            Vec2 s = worldToScreen(app.cam, f.pos);
-            int r = roundi(app.battle.searchRadiusOf(f.id) * app.cam.zoom);
-            HRGN e = CreateEllipticRgn(roundi(s.x) - r, roundi(s.y) - r, roundi(s.x) + r + 1, roundi(s.y) + r + 1);
-            CombineRgn(sight, sight, e, RGN_OR);
-            DeleteObject(e);
-        }
-    }
+    // 視界円の和集合（味方の生きている全艦隊の索敵半径。isVisible と同じ半径。scan 中は敵の視界円も加える）
+    HRGN sight = createSightRegion(app, all.right, all.bottom);
 
     // グリッド（ワールド座標で 200 ごと。マップの範囲の中だけ）
     auto drawGrid = [&](COLORREF color) {
@@ -448,10 +464,11 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive) continue;
         if (f.team == 0) {
+            const bool ownSquad = f.player == kHumanPlayer && !isFlagship(f.index);
             drawFleet(dc, app.cam, f, f.id == app.selected, inGroup(app, f.id), false, f.player == kHumanPlayer, false,
-                      f.id == rangeFleetId, app.battle.tune(), app.smallFont, app.font);
+                      f.id == rangeFleetId, app.showSquadLines || !ownSquad, app.battle.tune(), app.smallFont, app.font);
         } else if (app.scan || app.battle.isVisible(0, f.id)) {
-            drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, app.battle.tune(), app.smallFont, app.font);
+            drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, false, app.battle.tune(), app.smallFont, app.font);
         }
     }
     for (const Missile& ms : app.battle.missiles()) {
@@ -479,6 +496,8 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive || f.beamTarget < 0 || f.beamTarget >= fleetCount) continue;
         const Fleet& t = app.battle.fleets()[static_cast<size_t>(f.beamTarget)];
+        // レーザーは旗艦が敵の旗艦を撃つ線だけ（生きているもの同士）
+        if (!t.alive || t.team == f.team || !isFlagship(f.index) || !isFlagship(t.index)) continue;
         if (f.team != 0 && !app.scan && !app.battle.isVisible(0, f.id)) continue;
         SelectObject(dc, f.team == 0 ? beamYellow : beamRed);
         const Vec2 a = worldToScreen(app.cam, f.pos);
@@ -489,6 +508,14 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     SelectObject(dc, oldBeamPen);
     DeleteObject(beamYellow);
     DeleteObject(beamRed);
+
+    // 見失った敵の位置に「？」
+    SelectObject(dc, app.midFont);
+    for (const LostMark& mark : app.battle.lostMarks()) {
+        const Vec2 s = worldToScreen(app.cam, mark.pos);
+        const RECT r = {roundi(s.x) - 12, roundi(s.y) - 12, roundi(s.x) + 12, roundi(s.y) + 12};
+        textCentered(dc, r, L"？", kRed);
+    }
 
     // 艦隊のラベル描画で選ばれたままのフォントが文字の太さを変えないよう、通常のフォントへ戻す
     SelectObject(dc, app.font);
@@ -505,7 +532,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         }
         const std::wstring missile = std::to_wstring(src.missiles);
         const std::wstring laser = weaponOn(app.laserOn, src.id) ? L"ON" : L"OFF";
-        text(dc, 8, 6, zoomText(app.cam.zoom), kWhite);
+        text(dc, 8, 6, widen(zoomLabel(app.cam.zoom)), kWhite);
         text(dc, 8, 24, L"経過 " + widen(elapsedText(app.battle.elapsedSeconds())), kWhite);
         text(dc, 8, 42, std::to_wstring(alive) + L" / " + std::to_wstring(kMaxFleets), kWhite);
         text(dc, 8, 60, L"SPEED " + std::to_wstring(src.speedLevel), kWhite);
@@ -518,6 +545,13 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     if (app.scan) text(dc, all.right - 80, 42, L"SCAN", kYellow);
     if (!app.notice.empty()) text(dc, 8, all.bottom - 26, app.notice, kYellow);
     if (app.warpPending) text(dc, 8, all.bottom - 46, L"ワープ先をクリックしてください（Esc で取消）", kYellow);
+
+    if (app.boxing) {
+        const RECT box = {std::min(app.pressPoint.x, app.boxEnd.x) - m.left, std::min(app.pressPoint.y, app.boxEnd.y) - m.top,
+                          std::max(app.pressPoint.x, app.boxEnd.x) - m.left + 1,
+                          std::max(app.pressPoint.y, app.boxEnd.y) - m.top + 1};
+        drawSelectionBox(dc, box);
+    }
 
     // 勝敗
     int w = app.battle.winner();
@@ -648,7 +682,7 @@ void drawCommand(HDC dc, const App& app, const Layout& lay) {
 
     SelectObject(dc, f);
     textCentered(dc, lay.wayLabel, L"WAY", kWhite);
-    for (int i = 0; i < 4; ++i) drawPadKey(dc, lay.wayButton[i], i, app.wayDir == i);
+    for (int i = 0; i < 4; ++i) drawPadKey(dc, lay.wayButton[i], i, app.wayHeld == i);
 }
 
 void drawLocation(HDC dc, const App& app, const Layout& lay) {

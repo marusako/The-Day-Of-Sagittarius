@@ -215,12 +215,13 @@ TEST(rev16_zero_missiles_cannot_fire) {
     CHECK_EQ(aliveMissiles(b), 0);
 }
 
-// ---- 艦隊円の半径 ----
+// ---- 安全圏の半径（段階 50 から自軍旗艦の視界半径）----
 
 TEST(rev16_fleet_circle_radius_tuned) {
-    for (int r : {200, 50}) {
+    for (int r : {600, 150}) {
         WeaponTuning t = defaultWeaponTuning();
-        t.fleetCircleRadius = r;
+        t.fleetSearchMin = r;
+        t.fleetSearchMax = r;
         Battle b(cfgWith(t));
         CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
         Vec2 e = F(b, 1).pos;
@@ -233,14 +234,15 @@ TEST(rev16_fleet_circle_radius_tuned) {
     }
 }
 
-TEST(rev16_fleet_circle_widened_intercepts_missile_at_150) {
+TEST(rev16_flagship_sight_widened_intercepts_missile_at_450) {
     WeaponTuning t = defaultWeaponTuning();
-    t.fleetCircleRadius = 200;
+    t.fleetSearchMin = 500;
+    t.fleetSearchMax = 500;
     Battle b(cfgWith(t));
     CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
     Vec2 e = F(b, 1).pos;
-    CHECK(b.warpFleet(0, Vec2{e.x, e.y + 450.0}));
-    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 150.0}));  // 既定の円（100）の外、広げた円（200）の中
+    CHECK(b.warpFleet(0, Vec2{e.x, e.y + 700.0}));
+    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 450.0}));  // 既定の視界（最大 400）の外、広げた視界（500）の中
     CHECK(b.fireMissile(0, 2));
     b.tick();
     CHECK_EQ(aliveMissiles(b), 0);

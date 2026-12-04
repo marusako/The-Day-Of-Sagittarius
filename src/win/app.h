@@ -74,10 +74,17 @@ struct App {
     bool dragMove = false;       // 左ボタンを押している間、移動先を更新し続ける
     bool dragOnMinimap = false;  // dragMove の基準がミニマップ（false ならマップ）
     int pressedButton = -1;      // 押している間くぼむボタン（0 LASER 1 MISSILE 2 DEPLOY 3 DETACH、-1 はなし）
-    bool rightGrab = false;      // MAP を右ボタンでつかんで視点を動かしている
+    bool ctrlPress = false;      // MAP で Ctrl+左ボタンを押している（離すまでクリックかドラッグかは未定）
+    bool ctrlPan = false;        // そのまま動かして、MAP をつかんで視点を動かしている
+    bool ctrlClick = false;      // 動かさず離した Ctrl+クリックを処理中（Ctrl を先に離しても一括命令にする）
     Vec2 grabWorld = {0.0, 0.0};  // つかんだ点のワールド座標
-    int wayDir = -1;             // WAY で動かし続けている向き（0 上 1 下 2 左 3 右、-1 は動かしていない）
-    std::vector<int> wayFleets;  // WAY で動かしている艦隊・分隊の id（選択の切り替えで止める）
+    bool boxPress = false;       // MAP で右ボタンを押している
+    bool boxing = false;         // そのまま動かして、四角選択の枠を出している
+    POINT pressPoint = {0, 0};   // Ctrl+左・右ボタンを押した点（クライアント座標）
+    POINT boxEnd = {0, 0};       // 四角選択のもう一方の角（クライアント座標。MAP 内）
+    int wayHeld = -1;            // 押している WAY ボタン（0 上 1 下 2 左 3 右、-1 はなし）。押している間、視点を動かす
+    double lastPanMs = 0.0;      // 前回の視点移動の処理の時刻
+    bool showSquadLines = true;  // 自分の分隊の移動線を出す（X で切り替え）
     std::vector<int> lockIds;    // ロックオン中の敵艦隊・分隊の id（左クリックで追加・解除。旗艦と分隊が混ざる。空は未選択）
     std::vector<char> laserOn;    // 艦隊 id ごとのレーザー攻撃 ON（範囲外の id は OFF。戦闘開始・ロードで全 OFF）
     bool scan = false;           // チート scan: 敵と敵の視界円を常に表示

@@ -39,14 +39,30 @@ void panCamera(Camera& cam, double dxPixels, double dyPixels) {
 
 void zoomCamera(Camera& cam, int steps, Vec2 anchorScreen) {
     if (steps == 0) return;
-    double tenths = std::round(cam.zoom * 10.0) + steps;
-    tenths = std::min(std::max(tenths, std::round(kZoomMin * 10.0)), std::round(kZoomMax * 10.0));
-    double newZoom = tenths / 10.0;
+    double notches = std::round(cam.zoom / kZoomStep) + steps;
+    notches = std::min(std::max(notches, std::round(kZoomMin / kZoomStep)), std::round(kZoomMax / kZoomStep));
+    double newZoom = notches * kZoomStep;
     if (newZoom == cam.zoom) return;
     Vec2 w = screenToWorld(cam, anchorScreen);
     cam.zoom = newZoom;
     cam.center = clampCenter(cam, newZoom, Vec2{w.x - (anchorScreen.x - cam.viewW / 2.0) / newZoom,
                                                 w.y - (anchorScreen.y - cam.viewH / 2.0) / newZoom});
+}
+
+std::string zoomLabel(double zoom) {
+    const long tenths = std::lround(zoom / kDefaultZoom * 10.0);
+    return "\xC3\x97" + std::to_string(tenths / 10) + "." + std::to_string(tenths % 10);  // "×1.0"
+}
+
+std::vector<int> squadsInRect(const Battle& b, int team, int player, Vec2 a, Vec2 c) {
+    std::vector<int> ids;
+    for (const Fleet& f : b.fleets()) {
+        if (!f.alive || f.team != team || f.player != player || isFlagship(f.index)) continue;
+        if (f.pos.x < std::min(a.x, c.x) || f.pos.x > std::max(a.x, c.x)) continue;
+        if (f.pos.y < std::min(a.y, c.y) || f.pos.y > std::max(a.y, c.y)) continue;
+        ids.push_back(f.id);
+    }
+    return ids;
 }
 
 static int pickFleetImpl(const Battle& b, int team, int player, const Camera& cam, Vec2 screenPos,

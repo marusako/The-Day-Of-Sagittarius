@@ -39,8 +39,9 @@ Battle squads(int interval = 0) {
     Battle b(c);
     CHECK(b.splitSquadron(0, 2));
     for (int id : {0, 2, 3}) CHECK(b.warpFleet(id, Vec2{2500.0, 1250.0}));
-    // 段階 41: ミサイルの目標は分隊だけ。敵分隊 id 4（15000 隻・敵旗艦の円の外）を敵旗艦の横に置く。
+    // 段階 41: ミサイルの目標は分隊だけ。敵分隊 id 4（15000 隻・敵旗艦の視界の外）を置き、敵旗艦は撃つ側の後ろへ回す。
     CHECK_EQ(squadInPlaceOf(b, 1, 120.0), 4);
+    CHECK(b.warpFleet(1, Vec2{2500.0, 1500.0}));
     return withShips(b, 4, 15000);
 }
 }  // namespace
