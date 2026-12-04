@@ -162,18 +162,29 @@ void drawPanelBackground(HDC dc, const RECT& r) {
     frameRect(dc, inner, kPanelInner, 1);
 }
 
-// 薄い灰青の帯に暗い青の太字。右端に枠だけの小さな正方形 2 つ。
+// 薄い灰青の帯に暗い青の太字。右端に最小化と閉じるのボタンの形（飾り。押しても何も起きない）。
 void drawTitleBar(HDC dc, const RECT& r, const std::wstring& title, HFONT font) {
     RECT bar = {r.left + 4, r.top + 4, r.right - 4, r.top + 22};
     fillRectColor(dc, bar, kBarBg);
-    for (int i = 0; i < 2; ++i) {
-        int r0 = bar.right - 4 - i * 11;
-        RECT sq = {r0 - 8, bar.top + 5, r0, bar.top + 13};
-        frameRect(dc, sq, kBarText, 1);
-    }
+    // 12×12 の枠を右端に 2 つ。左が最小化（下の横線）、右が閉じる（×）。
+    const int top = bar.top + 3;
+    const RECT minimize = {bar.right - 29, top, bar.right - 17, top + 12};
+    const RECT close = {bar.right - 15, top, bar.right - 3, top + 12};
+    frameRect(dc, minimize, kBarText, 1);
+    frameRect(dc, close, kBarText, 1);
+    const RECT dash = {minimize.left + 3, minimize.bottom - 4, minimize.right - 3, minimize.bottom - 2};
+    fillRectColor(dc, dash, kBarText);
+    HPEN pen = CreatePen(PS_SOLID, 2, kBarText);
+    HGDIOBJ oldPen = SelectObject(dc, pen);
+    MoveToEx(dc, close.left + 3, close.top + 3, nullptr);
+    LineTo(dc, close.right - 3, close.bottom - 3);
+    MoveToEx(dc, close.right - 4, close.top + 3, nullptr);
+    LineTo(dc, close.left + 2, close.bottom - 3);
+    SelectObject(dc, oldPen);
+    DeleteObject(pen);
     SelectObject(dc, font);
     SetTextColor(dc, kBarText);
-    RECT tr = {bar.left + 5, bar.top, bar.right - 30, bar.bottom};
+    RECT tr = {bar.left + 5, bar.top, bar.right - 31, bar.bottom};
     DrawTextW(dc, title.c_str(), static_cast<int>(title.size()), &tr,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 }
