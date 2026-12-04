@@ -3,7 +3,6 @@
 #include <string>
 #include <vector>
 
-#include "core/ai.h"
 #include "core/save.h"
 #include "core/sim.h"
 #include "core/tuning.h"
@@ -56,17 +55,6 @@ TEST(map_initial_y_follows_base_constants) {
             CHECK(near(f.pos.y, f.team == 0 ? allyBaseYFor(n) : enemyBaseYFor(n)));
             CHECK(f.pos.x >= 0.0 && f.pos.x <= mapWidthFor(n));
         }
-    }
-}
-
-TEST(map_ai_scouts_head_to_the_other_base_in_y) {
-    Battle b(BattleConfig{});
-    runAi(b, 0, 1);
-    runAi(b, 1, 1);
-    for (const Fleet& f : b.fleets()) {
-        CHECK(f.hasDest);
-        CHECK(near(f.dest.y, f.team == 0 ? enemyBaseYFor(1) : allyBaseYFor(1)));
-        CHECK(f.dest.x >= 0.0 && f.dest.x <= mapWidthFor(1));
     }
 }
 
@@ -198,49 +186,6 @@ TEST(ordered_stays_while_travelling) {
     runSeconds(b, 2.0);
     CHECK(F(b, 0).hasDest);
     CHECK(F(b, 0).ordered);
-}
-
-// ---- runAi と ordered ----
-
-TEST(ordered_runAi_does_not_change_destination_or_speed_of_ordered_fleet) {
-    Battle b(BattleConfig{});
-    orderMoveFor(b, std::vector<int>{0}, Vec2{1500.0, 7600.0});
-    CHECK(b.setSpeed(0, 3));
-    Fleet before = F(b, 0);
-    for (int i = 0; i < 5; ++i) runAi(b, 0, 1);
-    CHECK(F(b, 0).ordered);
-    CHECK(F(b, 0).hasDest == before.hasDest);
-    CHECK(near(F(b, 0).dest.x, before.dest.x));
-    CHECK(near(F(b, 0).dest.y, before.dest.y));
-    CHECK_EQ(F(b, 0).speedLevel, 3);
-}
-
-TEST(ordered_runAi_still_changes_destination_or_speed_when_not_ordered) {
-    Battle b(BattleConfig{});
-    CHECK(b.setDestination(0, Vec2{1500.0, 7600.0}));
-    CHECK(b.setSpeed(0, 3));
-    runAi(b, 0, 1);
-    CHECK(!(near(F(b, 0).dest.x, 500.0) && near(F(b, 0).dest.y, 4000.0)) || F(b, 0).speedLevel != 3);
-}
-
-TEST(ordered_runAi_still_fires_for_ordered_fleet) {
-    Battle b(BattleConfig{});
-    CHECK(b.warpFleet(0, Vec2{F(b, 1).pos.x, F(b, 1).pos.y + 250.0}));
-    CHECK(b.setDestination(0, Vec2{F(b, 1).pos.x + 1000.0, F(b, 1).pos.y + 250.0}));
-    b.setOrdered(0, true);
-    CHECK(b.isVisible(0, 1));
-    Vec2 dest = F(b, 0).dest;
-    runAi(b, 0, 1);
-    CHECK(F(b, 0).beamTarget >= 0 || aliveMissiles(b) > 0);
-    CHECK(near(F(b, 0).dest.x, dest.x));
-    CHECK(near(F(b, 0).dest.y, dest.y));
-}
-
-TEST(ordered_runAi_still_launches_scouts_for_ordered_lone_flagship) {
-    Battle b(BattleConfig{});
-    b.setOrdered(0, true);
-    runAi(b, 0, 1);
-    CHECK_EQ(aliveFleets(b, 0, 1), 1 + kAiScoutCount);
 }
 
 // ---- 3. セーブ版 4 ----

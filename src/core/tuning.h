@@ -29,7 +29,6 @@ constexpr double kLaserRange = 900.0;  // レーザーの射程（半径。直�
 constexpr int kDefaultLaserMultiplier = 10;  // レーザー火力の倍率（整数）。毎秒の火力 = 攻撃の配分値 × これ × (200 − 防御) / 200
 constexpr int kDefaultMissileIntervalTicks = 60;
 constexpr int kAiIntervalTicks = 10;
-constexpr int kAiScoutCount = 3;
 constexpr int kMissileMinShips = 1000;  // これ未満の隻数の艦隊はミサイルを持たない
 constexpr double kGridStep = 200.0;           // グリッドの 1 マス（ワールド座標）。円の大きさはマス数で決める
 constexpr double kMissileLostTurnRate = 1.0;  // 視界を外れたミサイルが回れる角速度（rad/秒）。速度 2 は当たり、速度 4 で横へ動く目標は外れる（仮。tests の rev8_ の場面で調整）

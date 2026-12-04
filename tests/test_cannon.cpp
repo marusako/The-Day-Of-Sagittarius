@@ -674,7 +674,7 @@ TEST(autoFire_fleet_beyond_missile_range_does_not_fire_and_squadrons_never_fire)
 
 TEST(autoFire_flagship_fires_at_visible_squadron_and_squadrons_never_fire) {
     // 段階 41: ミサイルは分隊だけを撃つ。敵分隊 id 2 を (2500,1300) に置く。味方旗艦 id 0 は (2500,2000)（700 先）で、
-    // 味方分隊 id 3 (2500,1500) が見ている。旗艦が撃ち、分隊は撃たない。
+    // 味方分隊 id 3 (2500,1500) が見ていても旗艦の視界外なら撃たない（段階 52）。旗艦の視界に入れば旗艦が撃ち、分隊は撃たない。
     Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
     CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
     CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 3
@@ -682,6 +682,9 @@ TEST(autoFire_flagship_fires_at_visible_squadron_and_squadrons_never_fire) {
     CHECK(b.warpFleet(0, Vec2{2500.0, 2000.0}));
     CHECK(b.warpFleet(3, Vec2{2500.0, 1500.0}));
     int m0 = F(b, 0).missiles;
+    runAutoFire(b, 0, 1);
+    CHECK_EQ(F(b, 0).missiles, m0);
+    CHECK(b.warpFleet(0, Vec2{2500.0, 1550.0}));  // 敵分隊まで 250
     runAutoFire(b, 0, 1);
     CHECK_EQ(F(b, 0).missiles, m0 - 1);
     CHECK_EQ(F(b, 3).missiles, 0);

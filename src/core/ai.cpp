@@ -1,47 +1,93 @@
+// CPU の行動原理（docs/plans/37-revision26.md）。コメントの①〜⑦は原理の番号。乱数は使わず、同じ状態からは同じ動きになる。
 #include "core/ai.h"
 
+#include <algorithm>
 #include <cmath>
-#include <vector>
+
+#include "core/rules.h"
 
 namespace tdos {
 
 namespace {
 
+constexpr double kPi = 3.14159265358979323846;
+
+constexpr int kUnitsPerLevel = 5;  // Lv ごとに増える艦隊の数（旗艦を含む）
+constexpr int kMaxLevel = 4;
+constexpr int kFlagshipSpeed = 2;
+constexpr double kArriveRadius = 2.0 * kGridStep;  // 旗艦が中継点・本拠に着いたとみなす距離
+
+constexpr int kAttackDivisor = 3;  // ① 分隊の 1/3（切り捨て）が攻撃用、残りは陣形用
+
+constexpr double kAttackViewRatio = 0.7;  // ② 敵旗艦を囲む距離（分隊の視界半径に対する割合）
+constexpr double kWaitAhead = 600.0;      // ② 敵旗艦が不明なときに待つ、自旗艦の前方の距離
+constexpr double kWaitSpacing = 200.0;    // ② 待つときの横の間隔
+
+constexpr int kPatrolTicks = 30 * kTicksPerSec;  // ③ 格子の中で位置を変える間隔
+constexpr double kPatrolShift = 0.3;             // ③ 格子の中心からずらす量（マスの幅・高さに対する割合）
+
+constexpr double kDetourMinRatio = 0.2;     // ④ 横へずらす量の下限（マップ幅に対する割合）
+constexpr double kDetourSpreadRatio = 0.15; // ④ 下限に足す量の幅（同上）
+constexpr double kDetourAlong = 0.5;        // ④ 中継点の前後位置（開始位置から敵の本拠までの割合）
+constexpr int kDetourDeadlineTicks = 10 * kTicksPerSec;  // ④ これより後に判断を始めたら（ロードなど）遠回りしない
+
+constexpr double kSuspectMergeRadius = 300.0;          // ⑥ これより近い地点は 1 つにまとめる
+constexpr double kSuspectArriveRadius = 200.0;         // ⑥ 味方の分隊がここまで来て
+constexpr double kSuspectClearRadius = 400.0;          // ⑥ この中に見える敵がいなければ忘れる
+constexpr int kSuspectTicks = 60 * kTicksPerSec;       // ⑥ 忘れるまでの時間
+constexpr int kMaxSuspects = 3;                        // ⑥ 覚える地点の数（古いものから捨てる）
+constexpr double kSuspectFlagshipClearance = 300.0;    // ⑥ 旗艦の行き先をこれより近づけない
+
+constexpr double kWatchViewRatio = 0.85;           // ⑦ 見張りの距離（分隊の視界半径に対する割合）
+constexpr double kSightingArriveRadius = 150.0;    // ⑦ 最後に見た位置まで来ていなければ忘れる
+constexpr int kSightingTicks = 90 * kTicksPerSec;  // ⑦ 忘れるまでの時間
+
+constexpr double kLaserStandoffRatio = 0.9;  // 旗艦が敵旗艦へ近づく距離（レーザー射程に対する割合）
+
 double distance(Vec2 a, Vec2 b) { return std::hypot(a.x - b.x, a.y - b.y); }
 
-std::vector<int> aliveIds(const Battle& b, int team, int player) {
-    std::vector<int> ids;
+const Fleet& fleetOf(const Battle& b, int id) { return b.fleets()[static_cast<size_t>(id)]; }
+
+// center から toward の向きに radius 離れた点。
+Vec2 pointToward(Vec2 center, Vec2 toward, double radius) {
+    const double d = distance(center, toward);
+    if (d < 1e-9) return Vec2{center.x + radius, center.y};
+    return Vec2{center.x + (toward.x - center.x) / d * radius, center.y + (toward.y - center.y) / d * radius};
+}
+
+int flagshipOf(const Battle& b, int team, int player) {
     for (const Fleet& f : b.fleets())
-        if (f.alive && f.team == team && f.player == player) ids.push_back(f.id);
-    return ids;
+        if (f.alive && f.team == team && f.player == player && isFlagship(f.index)) return f.id;
+    return -1;
 }
 
-// 射程内に見えている敵分隊のうち最寄りへ発射する（ミサイルは分隊だけ）。
-void tryFireMissile(Battle& b, int id, int team) {
-    const Fleet& me = b.fleets()[static_cast<size_t>(id)];
-    if (me.missiles <= 0) return;
-    int target = -1;
-    double targetDist = 0.0;
+// ⑤ 旗艦の視界に入った敵分隊だけを、近い順にロック上限の数まで撃つ。
+void fireMissiles(Battle& b, int id) {
+    const Fleet& me = fleetOf(b, id);
+    const double view = b.searchRadiusOf(id);
+    std::vector<std::pair<double, int>> found;
     for (const Fleet& e : b.fleets()) {
-        if (!e.alive || e.team == team || e.index < 2 || !b.isVisible(team, e.id)) continue;
-        double d = distance(me.pos, e.pos);
-        if (d > b.tune().missileRange) continue;
-        if (target == -1 || d < targetDist) {
-            target = e.id;
-            targetDist = d;
-        }
+        if (!e.alive || e.team == me.team || isFlagship(e.index)) continue;
+        const double d = distance(me.pos, e.pos);
+        if (d <= view && d <= b.tune().missileRange) found.emplace_back(d, e.id);
     }
-    if (target >= 0) b.fireMissile(id, target);
+    std::sort(found.begin(), found.end());
+    std::vector<int> targets;
+    for (const auto& t : found) {
+        if (static_cast<int>(targets.size()) >= b.tune().lockSquadMax) break;
+        targets.push_back(t.second);
+    }
+    if (!targets.empty()) b.fireMissileVolley(id, targets);
 }
 
-// 射程内に見える最寄りの敵旗艦へ砲撃する（ミサイルとは独立。レーザーは旗艦だけ）。
-void tryFireCannon(Battle& b, int id, int team) {
-    const Fleet& me = b.fleets()[static_cast<size_t>(id)];
+// レーザー: 射程内に見える最寄りの敵旗艦へ撃つ。
+void fireLaser(Battle& b, int id) {
+    const Fleet& me = fleetOf(b, id);
     int target = -1;
     double targetDist = 0.0;
     for (const Fleet& e : b.fleets()) {
-        if (!e.alive || e.team == team || e.index != 1 || !b.isVisible(team, e.id)) continue;
-        double d = distance(me.pos, e.pos);
+        if (!e.alive || e.team == me.team || !isFlagship(e.index) || !b.isVisible(me.team, e.id)) continue;
+        const double d = distance(me.pos, e.pos);
         if (d > b.tune().laserRange) continue;
         if (target == -1 || d < targetDist) {
             target = e.id;
@@ -51,74 +97,241 @@ void tryFireCannon(Battle& b, int id, int team) {
     if (target >= 0) b.fireCannon(id, target);
 }
 
+// ③ 陣形用の格子の slot 番目（全 total 個）の位置。時間がたつとマスの中を巡回する。
+Vec2 gridPoint(const Battle& b, int slot, int total) {
+    const int cols = std::max(1, static_cast<int>(std::ceil(std::sqrt(total * b.mapW() / b.mapH()))));
+    const int rows = (total + cols - 1) / cols;
+    const int row = slot / cols;
+    const int inRow = row == rows - 1 ? total - row * cols : cols;
+    const double cellW = b.mapW() / cols, cellH = b.mapH() / rows;
+    static constexpr int kShift[5][2] = {{0, 0}, {-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+    const int* shift = kShift[(b.tickCount() / kPatrolTicks) % 5];
+    return Vec2{b.mapW() * (slot % cols + 0.5) / inRow + shift[0] * kPatrolShift * cellW,
+                cellH * (row + 0.5) + shift[1] * kPatrolShift * cellH};
+}
+
+// ④ 遠回りの向きと量を決める値。開戦時の設定と艦隊の id から作る。
+unsigned detourSeed(const SetupConfig& c, int flagId) {
+    unsigned h = 2166136261u;
+    for (int v : {c.playersChoice, c.nagatoMode ? 1 : 0, c.allyAi, c.enemyAi, c.allocation.speed, c.allocation.defense,
+                  c.allocation.attack, flagId}) {
+        h ^= static_cast<unsigned>(v);
+        h *= 16777619u;
+        h ^= h >> 15;
+    }
+    return h;
+}
+
 }  // namespace
 
+int cpuUnitLimit(int level) { return kUnitsPerLevel * std::max(1, std::min(kMaxLevel, level)); }
+
 void runAutoFire(Battle& b, int team, int player) {
-    for (int id : aliveIds(b, team, player)) tryFireMissile(b, id, team);
+    const int id = flagshipOf(b, team, player);
+    if (id >= 0) fireMissiles(b, id);
 }
 
-void runAi(Battle& b, int team, int player) {
-    std::vector<int> ids = aliveIds(b, team, player);
-    if (ids.empty()) return;
-
-    if (ids.size() == 1) {
-        const Fleet& flag = b.fleets()[static_cast<size_t>(ids[0])];
-        if (flag.index == 1 && b.splitSquadron(flag.id, kAiScoutCount)) {
-            ids = aliveIds(b, team, player);
-        }
-    }
-
-    for (int id : ids) {
-        const Fleet& me = b.fleets()[static_cast<size_t>(id)];
-        const int index = me.index;
-        const Vec2 myPos = me.pos;
-        const bool squadron = index >= 2;
-
-        const bool ordered = me.ordered;  // 人間の指示中は、移動と速度に手を出さない（撃つのは AI のまま）
-        if (!ordered) b.setSpeed(id, squadron ? 4 : 2);
-
-        tryFireMissile(b, id, team);
-        tryFireCannon(b, id, team);
-        if (ordered) continue;
-
-        int best = -1;
-        double bestDist = 0.0;
-        for (const Fleet& e : b.fleets()) {
-            if (!e.alive || e.team == team || !b.isVisible(team, e.id)) continue;
-            double d = distance(myPos, e.pos);
-            if (best == -1 || d < bestDist) {
-                best = e.id;
-                bestDist = d;
-            }
-        }
-        if (best >= 0) {
-            b.setDestination(id, b.fleets()[static_cast<size_t>(best)].pos);
-        } else if (squadron) {
-            int k = ((index - 2) % kAiScoutCount) + 1;
-            b.setDestination(id, Vec2{b.mapW() * k / (kAiScoutCount + 1), team == 0 ? b.enemyBaseY() : b.allyBaseY()});
-        } else {
-            // 見えている敵がいなければ、旗艦も自分の x のまま敵の本拠へ前進する（膠着の防止）
-            // 敵の本拠まで来ても誰もいなければ（広いマップですれ違った）、中央の列を通って自陣側へ戻り、探し直す
-            const double targetY = team == 0 ? b.enemyBaseY() : b.allyBaseY();
-            const double homeY = team == 0 ? b.allyBaseY() : b.enemyBaseY();
-            const bool patrolling = me.hasDest && std::abs(me.dest.y - homeY) < 1.0;
-            if (patrolling && std::abs(myPos.y - homeY) >= kGridStep) {
-                // 戻っている途中。目的地はそのまま
-            } else if (patrolling || std::abs(myPos.y - targetY) < kGridStep) {
-                b.setDestination(id, patrolling ? Vec2{myPos.x, targetY} : Vec2{b.mapW() / 2.0, homeY});
-            } else {
-                b.setDestination(id, Vec2{myPos.x, targetY});
-            }
-        }
-    }
-}
-
-AiRunner::AiRunner(const SetupConfig& config) : players_(playersFromChoice(config.playersChoice)) {}
+AiRunner::AiRunner(const SetupConfig& config) : config_(config), players_(playersFromChoice(config.playersChoice)) {}
 
 void AiRunner::update(Battle& b) {
     if (b.tickCount() % kAiIntervalTicks != 0) return;
-    for (int p = 1; p <= players_; ++p) runAi(b, 1, p);
-    for (int p = 2; p <= players_; ++p) runAi(b, 0, p);
+    observe(b, 1);
+    observe(b, 0);
+    for (int p = 1; p <= players_; ++p) act(b, 1, p);
+    for (int p = 2; p <= players_; ++p) act(b, 0, p);
+}
+
+// チームで共有する記憶（敵旗艦の位置と、怪しい地点）を更新する。
+void AiRunner::observe(const Battle& b, int team) {
+    TeamMemory& mem = teams_[team];
+    const int now = b.tickCount();
+
+    auto reached = [&](Vec2 p, double radius, bool squadsOnly) {
+        for (const Fleet& f : b.fleets())
+            if (f.alive && f.team == team && (!squadsOnly || !isFlagship(f.index)) && distance(f.pos, p) <= radius)
+                return true;
+        return false;
+    };
+
+    // ⑦ 敵旗艦の最後の位置
+    for (const Fleet& e : b.fleets()) {
+        if (e.team == team || !isFlagship(e.index)) continue;
+        if (!e.alive) {
+            mem.flagships.erase(e.id);
+        } else if (b.isVisible(team, e.id)) {
+            mem.flagships[e.id] = Sighting{e.pos, now};
+        } else {
+            const auto it = mem.flagships.find(e.id);
+            if (it != mem.flagships.end() &&
+                (now - it->second.tick > kSightingTicks || reached(it->second.pos, kSightingArriveRadius, false)))
+                mem.flagships.erase(it);
+        }
+    }
+
+    // ⑥ 前回生きていた分隊が撃破されていたら、その位置を覚える（合流で消えた分隊は除く）
+    for (const auto& entry : mem.squads) {
+        const Fleet& f = fleetOf(b, entry.first);
+        const SquadTrace& last = entry.second;
+        if (f.alive || last.gathering) continue;
+        const int flag = flagshipOf(b, team, f.player);
+        if (flag >= 0 && distance(fleetOf(b, flag).pos, last.pos) <= b.searchRadiusOf(flag)) continue;
+        auto near = [&](const Suspect& s) { return distance(s.pos, last.pos) < kSuspectMergeRadius; };
+        mem.suspects.erase(std::remove_if(mem.suspects.begin(), mem.suspects.end(), near), mem.suspects.end());
+        mem.suspects.push_back(Suspect{last.pos, now});
+    }
+    mem.squads.clear();
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.team == team && !isFlagship(f.index)) mem.squads[f.id] = SquadTrace{f.pos, f.gathering};
+
+    auto cleared = [&](const Suspect& s) {
+        if (now - s.tick > kSuspectTicks) return true;
+        if (!reached(s.pos, kSuspectArriveRadius, true)) return false;
+        for (const Fleet& e : b.fleets())
+            if (e.alive && e.team != team && distance(e.pos, s.pos) <= kSuspectClearRadius && b.isVisible(team, e.id))
+                return false;
+        return true;
+    };
+    mem.suspects.erase(std::remove_if(mem.suspects.begin(), mem.suspects.end(), cleared), mem.suspects.end());
+    while (static_cast<int>(mem.suspects.size()) > kMaxSuspects) mem.suspects.erase(mem.suspects.begin());
+}
+
+// ① 分隊を攻撃用と陣形用に分ける。撃破された分の役割は、出し直した分隊が引き継ぐ。
+void AiRunner::assignRoles(const Battle& b, CpuMemory& mem, const std::vector<int>& squads, int attackCount) const {
+    for (auto it = mem.roles.begin(); it != mem.roles.end();)
+        it = fleetOf(b, it->first).alive ? std::next(it) : mem.roles.erase(it);
+    auto used = [&](bool attack, int slot) {
+        for (const auto& r : mem.roles)
+            if (r.second.attack == attack && r.second.slot == slot) return true;
+        return false;
+    };
+    for (int id : squads) {
+        if (mem.roles.count(id)) continue;
+        int slot = 0;
+        while (slot < attackCount && used(true, slot)) ++slot;
+        const bool attack = slot < attackCount;
+        if (!attack) {
+            slot = 0;
+            while (used(false, slot)) ++slot;
+        }
+        mem.roles[id] = Role{attack, slot};
+    }
+}
+
+// 敵旗艦が分からないときの旗艦の行き先。④ 中継点 → 敵の本拠 → 自陣の中央 → 敵の本拠 …（すれ違いの探し直し）
+Vec2 AiRunner::routeGoal(const Battle& b, CpuMemory& mem, const Fleet& flag) const {
+    const double enemyY = flag.team == 0 ? b.enemyBaseY() : b.allyBaseY();
+    const double homeY = flag.team == 0 ? b.allyBaseY() : b.enemyBaseY();
+    if (mem.route < 0) {
+        const unsigned seed = detourSeed(config_, flag.id);
+        const double shift = b.mapW() * (kDetourMinRatio + kDetourSpreadRatio * ((seed >> 1) % 101) / 100.0);
+        double x = flag.pos.x + ((seed & 1u) ? shift : -shift);
+        if (x < 0.0 || x > b.mapW()) x = 2.0 * flag.pos.x - x;  // マップの外なら反対側へ
+        mem.waypoint = Vec2{x, flag.pos.y + (enemyY - flag.pos.y) * kDetourAlong};
+        mem.route = b.tickCount() <= kDetourDeadlineTicks ? 0 : 1;
+    }
+    const Vec2 goals[3] = {mem.waypoint, Vec2{b.mapW() / 2.0, enemyY}, Vec2{b.mapW() / 2.0, homeY}};
+    if (distance(flag.pos, goals[mem.route]) <= kArriveRadius) mem.route = mem.route == 1 ? 2 : 1;
+    return goals[mem.route];
+}
+
+void AiRunner::act(Battle& b, int team, int player) {
+    const int flagId = flagshipOf(b, team, player);
+    if (flagId < 0) return;
+    const int limit = cpuUnitLimit((team == 0 ? config_.allyAi : config_.enemyAi) + 1);
+
+    // 撃破された分隊は、合計の上限まで旗艦から出し直す
+    int alive = 0;
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.team == team && f.player == player) ++alive;
+    if (alive < limit) b.splitSquadron(flagId, limit - alive);
+
+    std::vector<int> squads;
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.team == team && f.player == player && !isFlagship(f.index)) squads.push_back(f.id);
+
+    CpuMemory& mem = cpus_[flagId];
+    const int squadTotal = limit - 1;
+    const int attackCount = squadTotal / kAttackDivisor;
+    assignRoles(b, mem, squads, attackCount);
+
+    if (!fleetOf(b, flagId).ordered) b.setSpeed(flagId, kFlagshipSpeed);
+    fireMissiles(b, flagId);
+    fireLaser(b, flagId);
+
+    const TeamMemory& know = teams_[team];
+    const Fleet& flag = fleetOf(b, flagId);
+
+    // ⑦ 狙う敵旗艦: 見えているものを優先し、その中で自旗艦に近いもの
+    bool known = false, visible = false;
+    Vec2 target{0.0, 0.0};
+    for (const auto& s : know.flagships) {
+        const bool v = b.isVisible(team, s.first);
+        if (known && (visible > v || (visible == v && distance(flag.pos, s.second.pos) >= distance(flag.pos, target))))
+            continue;
+        known = true;
+        visible = v;
+        target = s.second.pos;
+    }
+
+    // 人間が指示中の艦隊（ordered）には移動の命令を出さない
+    std::vector<int> free;
+    for (int id : squads)
+        if (!fleetOf(b, id).ordered) free.push_back(id);
+    auto sendNearest = [&](Vec2 p, bool allowAttack, double standoff) {
+        int best = -1;
+        for (const bool attack : {false, true}) {  // 陣形用を先に使う
+            if (attack && (best >= 0 || !allowAttack)) break;
+            for (int id : free)
+                if (mem.roles[id].attack == attack &&
+                    (best < 0 || distance(fleetOf(b, id).pos, p) < distance(fleetOf(b, best).pos, p)))
+                    best = id;
+        }
+        if (best < 0) return;
+        b.setDestination(best, standoff > 0.0 ? pointToward(p, fleetOf(b, best).pos, standoff) : p);
+        free.erase(std::find(free.begin(), free.end(), best));
+    };
+
+    // ⑦ いちばん近い陣形用が敵旗艦を見張る。見失ったら最後に見えた位置へ
+    const double view = b.tune().squadSearchRadius;
+    if (known) sendNearest(target, false, visible ? view * kWatchViewRatio : 0.0);
+    // ⑥ 怪しい地点へ、空いている分隊を向ける
+    for (const Suspect& s : know.suspects) sendNearest(s.pos, !known, 0.0);
+
+    const double forward = team == 0 ? -1.0 : 1.0;
+    // ③ 陣形用の格子は、同じチームの CPU で分け合う
+    const int cpuCount = team == 0 ? players_ - 1 : players_;
+    const int cpuOrder = team == 0 ? player - 2 : player - 1;
+    const int gridTotal = (squadTotal - attackCount) * cpuCount;
+    for (int id : free) {
+        const Role role = mem.roles[id];
+        if (!role.attack) {
+            b.setDestination(id, gridPoint(b, (role.slot * cpuCount + cpuOrder) % gridTotal, gridTotal));
+        } else if (!known) {  // ② 旗艦の前方で待つ
+            const double side = (role.slot - (attackCount - 1) / 2.0) * kWaitSpacing;
+            b.setDestination(id, Vec2{flag.pos.x + side, flag.pos.y + forward * kWaitAhead});
+        } else if (visible) {  // ② 敵旗艦を囲んで視界を保つ
+            const double angle = 2.0 * kPi * role.slot / attackCount;
+            const double r = view * kAttackViewRatio;
+            b.setDestination(id, Vec2{target.x + r * std::cos(angle), target.y + r * std::sin(angle)});
+        } else {
+            b.setDestination(id, target);
+        }
+    }
+
+    if (flag.ordered) return;
+    Vec2 goal;
+    if (known) {  // 敵旗艦の位置が分かれば、遠回りより接近を優先する
+        const double standoff = b.tune().laserRange * kLaserStandoffRatio;
+        goal = distance(flag.pos, target) > standoff ? pointToward(target, flag.pos, standoff) : flag.pos;
+        mem.route = 1;
+    } else {
+        goal = routeGoal(b, mem, flag);
+        // ⑥ 怪しい地点にはまっすぐ突っ込まない
+        for (const Suspect& s : know.suspects)
+            if (distance(goal, s.pos) < kSuspectFlagshipClearance)
+                goal = pointToward(s.pos, flag.pos, kSuspectFlagshipClearance);
+    }
+    b.setDestination(flagId, goal);
 }
 
 }  // namespace tdos

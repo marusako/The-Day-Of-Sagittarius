@@ -471,11 +471,16 @@ TEST(rev15_view_orderTorpid_without_lock_targets_nearest_squad_not_flagship) {
 
 // ---- AI ----
 
+namespace {
+// CPU の判断を 1 回（tick 0 の 1v1。動くのは敵だけ）。
+void cpuStep(Battle& b) { AiRunner(SetupConfig{}).update(b); }
+}  // namespace
+
 TEST(rev15_ai_fires_laser_at_flagship_but_no_missile) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     int m1 = F(b, 1).missiles;
-    runAi(b, 1, 1);
+    cpuStep(b);
     CHECK_EQ(F(b, 1).beamTarget, 0);   // レーザーは旗艦へ
     CHECK_EQ(aliveMissiles(b), 0);     // ミサイルは分隊にしか撃たない
     CHECK_EQ(F(b, 1).missiles, m1);
@@ -486,7 +491,7 @@ TEST(rev15_ai_fires_missile_at_visible_squad_only_and_laser_at_flagship) {
     CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     CHECK(b.warpFleet(2, Vec2{2650.0, 1200.0}));  // 味方旗艦から約 158（艦隊円の外）
-    runAi(b, 1, 1);
+    cpuStep(b);
     CHECK_EQ(F(b, 1).beamTarget, 0);
     CHECK_EQ(aliveMissiles(b), 1);
     CHECK_EQ(b.missiles().back().targetFleetId, 2);
@@ -500,7 +505,7 @@ TEST(rev15_ai_laser_does_not_fire_at_squad_when_flagship_is_not_visible) {
     CHECK(b.warpFleet(2, Vec2{2500.0, 1250.0}));  // 味方旗艦は遠く（初期位置）に残る
     CHECK(!b.isVisible(1, 0));
     CHECK(b.isVisible(1, 2));
-    runAi(b, 1, 1);
+    cpuStep(b);
     CHECK_EQ(F(b, 1).beamTarget, -1);
     CHECK_EQ(F(b, 1).beamCarry, 0);
     CHECK_EQ(aliveMissiles(b), 1);

@@ -3,7 +3,6 @@
 #include <cmath>
 #include <string>
 
-#include "core/ai.h"
 #include "core/save.h"
 #include "core/setup.h"
 #include "core/sim.h"
@@ -171,22 +170,6 @@ TEST(tier_beam_works_at_the_right_edge_of_5v5_map) {
     CHECK(b.fireCannon(0, 5));
     for (int i = 0; i < 30; ++i) b.tick();
     CHECK_EQ(F(b, 5).ships, 15000 - 1000);
-}
-
-// ---- 初期配置と CPU ----
-
-TEST(tier_cpu_scouts_head_to_the_enemy_base_of_3v3_map) {
-    Battle b(fastConfig(3));
-    runAi(b, 0, 1);
-    int checked = 0;
-    for (const Fleet& f : b.fleets()) {
-        if (f.team != 0 || f.player != 1 || f.index < 2) continue;
-        CHECK(f.hasDest);
-        CHECK(near(f.dest.y, enemyBaseYFor(3)));
-        CHECK(f.dest.x > 0.0 && f.dest.x < 8000.0);
-        ++checked;
-    }
-    CHECK(checked >= 1);
 }
 
 // ---- スナップショットとセーブ ----

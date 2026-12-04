@@ -2,7 +2,10 @@
 
 namespace tdos {
 
-const char* aiName(int) { return "CPU"; }
+const char* aiName(int index) {
+    static const char* const kNames[kAiCount] = {"CPU Lv1", "CPU Lv2", "CPU Lv3", "CPU Lv4"};
+    return index >= 0 && index < kAiCount ? kNames[index] : "CPU";
+}
 
 int playersFromChoice(int choice) {
     switch (choice) {

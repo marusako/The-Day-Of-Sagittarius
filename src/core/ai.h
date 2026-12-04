@@ -1,23 +1,61 @@
 #pragma once
+#include <map>
+#include <vector>
+
 #include "core/setup.h"
 #include "core/sim.h"
 
 namespace tdos {
 
-// 旧型 AI の 1 回分の判断。(team, player) の生きている艦隊がなければ何もしない。
-void runAi(Battle& b, int team, int player);
+// CPU の Lv（1〜4。範囲外は丸める）が持つ、旗艦を含む艦隊の合計。
+int cpuUnitLimit(int level);
 
-// 移動の命令は出さず、ミサイルの発射だけを runAi と同じ判断で行う（人間側の自動ミサイル用）。
+// 人間側の自動ミサイル。旗艦の視界に入った敵分隊だけを撃つ（CPU の行動原理⑤と同じ判断）。移動の命令は出さない。
 void runAutoFire(Battle& b, int team, int player);
 
 class AiRunner {
 public:
     explicit AiRunner(const SetupConfig& config);
-    // 毎 tick 呼ぶ。kAiIntervalTicks ごとに全 AI が判断する。
+    // 毎 tick 呼ぶ。kAiIntervalTicks ごとに全 CPU が判断する。
     void update(Battle& b);
 
 private:
+    struct Sighting {  // 敵の旗艦を最後に見た位置
+        Vec2 pos;
+        int tick;
+    };
+    struct Suspect {  // 味方の分隊が撃破された「怪しい地点」
+        Vec2 pos;
+        int tick;
+    };
+    struct SquadTrace {  // 味方の分隊の、前回の判断のときの状態
+        Vec2 pos;
+        bool gathering;
+    };
+    struct TeamMemory {
+        std::map<int, Sighting> flagships;  // 敵旗艦の id ごと
+        std::map<int, SquadTrace> squads;   // 生きていた味方の分隊の id ごと
+        std::vector<Suspect> suspects;
+    };
+    struct Role {
+        bool attack;
+        int slot;  // 同じ役割の中の番号
+    };
+    struct CpuMemory {
+        std::map<int, Role> roles;  // 分隊の id ごと
+        int route = -1;             // 旗艦の巡回の段階（-1 は未定）
+        Vec2 waypoint{0.0, 0.0};    // 開戦時の中継点
+    };
+
+    void observe(const Battle& b, int team);
+    void act(Battle& b, int team, int player);
+    void assignRoles(const Battle& b, CpuMemory& mem, const std::vector<int>& squads, int attackCount) const;
+    Vec2 routeGoal(const Battle& b, CpuMemory& mem, const Fleet& flag) const;
+
+    SetupConfig config_;
     int players_;
+    TeamMemory teams_[2];
+    std::map<int, CpuMemory> cpus_;  // 旗艦の id ごと
 };
 
 }  // namespace tdos

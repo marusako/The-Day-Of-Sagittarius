@@ -161,7 +161,7 @@ TEST(squads_enemy_ai_squadrons_do_not_fire) {
     CHECK(b.splitSquadron(1, 3));
     for (int id = 2; id < 5; ++id) CHECK(b.warpFleet(id, Vec2{F(b, 0).pos.x, F(b, 0).pos.y - 100.0}));
     for (int i = 0; i < 5 * kTicksPerSec; ++i) {
-        runAi(b, 1, 0);
+        if (b.tickCount() % kAiIntervalTicks == 0) AiRunner(SetupConfig{}).update(b);
         b.tick();
     }
     for (int id = 2; id < 5; ++id) CHECK_EQ(F(b, id).beamTarget, -1);
@@ -175,20 +175,4 @@ TEST(squads_splitFailureReason_messages) {
     CHECK(!splitFailureReason(b, 99, 1).empty());
     CHECK(splitFailureReason(b, 0, 0).find("分隊の数は 1 以上にしてください") != std::string::npos);
     CHECK(splitFailureReason(b, 0, 20).find("艦隊の数が上限（20）を超えます") != std::string::npos);
-}
-
-TEST(squads_ai_scouts_from_lone_flagship_regardless_of_ships) {
-    Battle b(BattleConfig{});
-    runAi(b, 0, 1);
-    CHECK_EQ(aliveFleets(b, 0, 1), 1 + kAiScoutCount);
-    CHECK_EQ(F(b, 0).ships, kFleetShips);
-    for (const Fleet& f : b.fleets())
-        if (f.team == 0 && f.index >= 2) CHECK_EQ(f.ships, 1);
-
-    BattleSnapshot s = Battle(BattleConfig{}).snapshot();
-    s.fleets[0].ships = 1;
-    Battle r(BattleConfig{});
-    CHECK(Battle::fromSnapshot(s, r));
-    runAi(r, 0, 1);
-    CHECK_EQ(aliveFleets(r, 0, 1), 1 + kAiScoutCount);
 }

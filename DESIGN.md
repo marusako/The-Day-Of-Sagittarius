@@ -209,3 +209,6 @@ docs/plans/ 段階ごとのプラン
 - 軍隊名・艦隊名は各 10 文字（`clampArmyName` / `clampFleetName`、設定の「その他」）。
 - クレジットに原作・制作者・使用ツールを追加。
 
+## 段階 52（修正 26）
+- CPU は Lv1〜4（旗艦を含む 5/10/15/20）。行動原理は `docs/cpu-principles.md`。旧 `runAi` と段階 27・29 の案は廃止。
+

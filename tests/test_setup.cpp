@@ -14,14 +14,6 @@ bool eq(const StatusAllocation& a, int s, int d, int at) {
 }
 }  // namespace
 
-TEST(setup_ai_names) {
-    CHECK_EQ(kAiCount, 1);
-    CHECK_EQ(S(aiName(0)), S("CPU"));
-    CHECK_EQ(S(aiName(-1)), S("CPU"));
-    CHECK_EQ(S(aiName(1)), S("CPU"));
-    CHECK_EQ(S(aiName(999)), S("CPU"));
-}
-
 TEST(setup_config_defaults) {
     SetupConfig c;
     CHECK_EQ(c.playersChoice, 0);
