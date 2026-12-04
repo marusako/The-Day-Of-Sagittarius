@@ -86,19 +86,19 @@ void onPaint(HWND bar) {
     HDC dc = BeginPaint(bar, &ps);
     RECT all;
     GetClientRect(bar, &all);
-    HBRUSH back = CreateSolidBrush(RGB(40, 40, 48));
+    HBRUSH back = CreateSolidBrush(RGB(255, 255, 255));
     FillRect(dc, &all, back);
     DeleteObject(back);
     HFONT font = CreateFontW(15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                              CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Meiryo UI");
     HGDIOBJ old = SelectObject(dc, font);
     SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, RGB(240, 240, 240));
+    SetTextColor(dc, RGB(0, 0, 0));
     const int n = g.menu ? GetMenuItemCount(g.menu) : 0;
     for (int i = 0; i < n; ++i) {
         RECT r = {i * kItemWidth, 0, (i + 1) * kItemWidth, kBarHeight};
         if (i == g.hot) {
-            HBRUSH hot = CreateSolidBrush(RGB(80, 80, 100));
+            HBRUSH hot = CreateSolidBrush(RGB(204, 228, 247));
             FillRect(dc, &r, hot);
             DeleteObject(hot);
         }

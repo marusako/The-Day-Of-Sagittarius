@@ -50,8 +50,10 @@ void zoomCamera(Camera& cam, int steps, Vec2 anchorScreen) {
 }
 
 std::string zoomLabel(double zoom) {
-    const long tenths = std::lround(zoom / kDefaultZoom * 10.0);
-    return "\xC3\x97" + std::to_string(tenths / 10) + "." + std::to_string(tenths % 10);  // "×1.0"
+    const long hundredths = std::lround(zoom / kDefaultZoom * 4.0) * 25;  // 0.25 刻み
+    std::string s = "\xC3\x97" + std::to_string(hundredths / 100) + "." + std::to_string(hundredths / 10 % 10);  // "×1.0"
+    if (hundredths % 10 != 0) s += std::to_string(hundredths % 10);  // "×0.75"
+    return s;
 }
 
 std::vector<int> squadsInRect(const Battle& b, int team, int player, Vec2 a, Vec2 c) {

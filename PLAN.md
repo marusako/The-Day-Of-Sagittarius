@@ -64,11 +64,12 @@
 | 51 | COMMAND の作り直し、STATUS と CONDITION、軍隊名・艦隊名（各 10 文字）、クレジット追加 | 完了（実機確認待ち） | docs/plans/36-revision25.md |
 | 52 | CPU Lv1〜4 と行動原理書 | 完了（実機確認待ち） | docs/plans/37-revision26.md |
 | 53 | a: SPEED・WAY・「？」の見た目 / b: 見出しのドット絵 | 完了（実機確認待ち） | docs/plans/38-revision27.md |
+| 54 | ズーム ×0.5〜1.5、上帯を白、COMMAND の幅、ゲームの説明、視点移動、CPU の初動 | 完了（実機確認待ち） | docs/plans/39-revision28.md |
 
 全体の元プランは `docs/plans/00-overall.md`。
 
 ## 現在地
-段階 1〜53 まで実装・push 済み（テスト 916 本）。次は **Windows 実機での確認と、修正点の一括対応**。
+段階 1〜54 まで実装・push 済み（テスト 922 本）。次は **Windows 実機での確認と、修正点の一括対応**。
 
 ### 実機で確認してほしい項目
 1. 起動 → タイトル → 出撃準備 → 対戦 → 「タイトルへ戻る」の流れ

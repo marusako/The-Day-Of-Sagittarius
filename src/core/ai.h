@@ -36,6 +36,7 @@ private:
         std::map<int, Sighting> flagships;  // 敵旗艦の id ごと
         std::map<int, SquadTrace> squads;   // 生きていた味方の分隊の id ごと
         std::vector<Suspect> suspects;
+        bool foundFlagship = false;         // 敵旗艦を一度でも見つけた（立つまでが⑧の初動）
     };
     struct Role {
         bool attack;

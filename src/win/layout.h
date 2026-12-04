@@ -38,8 +38,16 @@ struct Layout {
     RECT minimap;
 };
 
+// COMMAND の部品の寸法。中身の幅を測る側（app.cpp）と描く側（render.cpp）で共有する。
+constexpr int kHeaderTextLeft = 22;  // 見出しの左の絵の幅（文字はこの右）
+constexpr int kButtonInset = 11;     // ボタンの左右の空き
+constexpr int kButtonCut = 10;       // ボタンの右下の切り欠き
+constexpr int kTitleBarExtra = 31;   // 題字が入るために中身の幅に足す分（題字の帯の余白と右の飾り − 中身の左右の余白）
+constexpr int kDefaultCommandInnerW = 84;  // 文字の幅を測る前の仮の中身の幅
+
 // 画面の幅・高さ（vpW, vpH）から戦闘画面の矩形を計算する。右列の幅は幅の 34%。
-Layout computeLayout(int vpW, int vpH);
+// commandInnerW は COMMAND の中身の幅。残りが LOCATION で、ミニマップはその幅に合わせる。
+Layout computeLayout(int vpW, int vpH, int commandInnerW = kDefaultCommandInnerW);
 // CONDITION 枠の i 番目（0..3）の行の矩形。枠の高さを 4 行で分ける。範囲外は空の矩形。
 RECT conditionRowRect(const Layout& lay, int i);
 

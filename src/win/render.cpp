@@ -197,7 +197,7 @@ void drawSectionHeader(HDC dc, const RECT& r, const wchar_t* label, HFONT font) 
     }
     SelectObject(dc, font);
     SetTextColor(dc, kHeadYellow);
-    RECT tr = {r.left + 22, r.top, r.right - kRightEdge, r.bottom};
+    RECT tr = {r.left + kHeaderTextLeft, r.top, r.right - kRightEdge, r.bottom};
     DrawTextW(dc, label, -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
 }
 
@@ -213,7 +213,7 @@ void drawSubLabel(HDC dc, int x, int y, int h, const wchar_t* label, HFONT font)
 // 右下の角を 45° に切り落とした赤いボタン。pressed なら暗く・枠を内側へ・文字を 1px ずらす。
 void drawAngledButton(HDC dc, const RECT& r, const wchar_t* label, bool pressed, HFONT font, bool lit = false,
                       bool enabled = true) {
-    const int cut = 10;
+    const int cut = kButtonCut;
     const int l = r.left + (pressed ? 1 : 0);
     const int t = r.top + (pressed ? 1 : 0);
     const int rr = r.right - 1 - (pressed ? 1 : 0);

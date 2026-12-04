@@ -1,4 +1,4 @@
-// CPU の行動原理（docs/plans/37-revision26.md）。コメントの①〜⑦は原理の番号。乱数は使わず、同じ状態からは同じ動きになる。
+// CPU の行動原理（docs/plans/37-revision26.md）。コメントの①〜⑧は原理の番号（⑧は docs/plans/39-revision28.md）。乱数は使わず、同じ状態からは同じ動きになる。
 #include "core/ai.h"
 
 #include <algorithm>
@@ -160,6 +160,7 @@ void AiRunner::observe(const Battle& b, int team) {
             mem.flagships.erase(e.id);
         } else if (b.isVisible(team, e.id)) {
             mem.flagships[e.id] = Sighting{e.pos, now};
+            mem.foundFlagship = true;
         } else {
             const auto it = mem.flagships.find(e.id);
             if (it != mem.flagships.end() &&
@@ -318,20 +319,28 @@ void AiRunner::act(Battle& b, int team, int player) {
         }
     }
 
-    if (flag.ordered) return;
-    Vec2 goal;
-    if (known) {  // 敵旗艦の位置が分かれば、遠回りより接近を優先する
-        const double standoff = b.tune().laserRange * kLaserStandoffRatio;
-        goal = distance(flag.pos, target) > standoff ? pointToward(target, flag.pos, standoff) : flag.pos;
-        mem.route = 1;
-    } else {
-        goal = routeGoal(b, mem, flag);
-        // ⑥ 怪しい地点にはまっすぐ突っ込まない
-        for (const Suspect& s : know.suspects)
-            if (distance(goal, s.pos) < kSuspectFlagshipClearance)
-                goal = pointToward(s.pos, flag.pos, kSuspectFlagshipClearance);
+    if (!flag.ordered) {
+        Vec2 goal;
+        if (known) {  // 敵旗艦の位置が分かれば、遠回りより接近を優先する
+            const double standoff = b.tune().laserRange * kLaserStandoffRatio;
+            goal = distance(flag.pos, target) > standoff ? pointToward(target, flag.pos, standoff) : flag.pos;
+            mem.route = 1;
+        } else {
+            goal = routeGoal(b, mem, flag);
+            // ⑥ 怪しい地点にはまっすぐ突っ込まない
+            for (const Suspect& s : know.suspects)
+                if (distance(goal, s.pos) < kSuspectFlagshipClearance)
+                    goal = pointToward(s.pos, flag.pos, kSuspectFlagshipClearance);
+        }
+        b.setDestination(flagId, goal);
     }
-    b.setDestination(flagId, goal);
+
+    // ⑧ 初動（敵旗艦を一度も見つけていない間）は後退しない。前の判断から残った行き先も、いまの位置より後ろなら直す
+    if (know.foundFlagship) return;
+    for (const Fleet& f : b.fleets()) {
+        if (!f.alive || f.team != team || f.player != player || !f.hasDest || f.ordered) continue;
+        if ((f.dest.y - f.pos.y) * forward < 0.0) b.setDestination(f.id, Vec2{f.dest.x, f.pos.y});
+    }
 }
 
 }  // namespace tdos

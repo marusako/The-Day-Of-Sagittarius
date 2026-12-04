@@ -1,9 +1,8 @@
-// 段階 50（修正 24）の core: squadsInRect／ズームの範囲と zoomLabel／レーザーは旗艦どうしだけ／
+// 段階 50（修正 24）の core: squadsInRect／レーザーは旗艦どうしだけ／
 // BattleEventType::BeamLost／Battle::lostMarks／分隊の対ミサイル安全圏＝旗艦の視界／分隊が指示どおり動く。
 // 仕様は docs/plans/35-revision24.md の 4・5・7・8・9・11・12。公開の API だけで確かめる。
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <random>
 #include <string>
 #include <vector>
@@ -96,79 +95,6 @@ TEST(rev24_squadsInRect_filters_by_player_and_team) {
     CHECK((squadsInRect(b, 0, 2, a, c) == Ids24{p2b - 1, p2b}));
     CHECK(squadsInRect(b, 0, 3, a, c).empty());
     CHECK((squadsInRect(b, 1, 1, a, c) == Ids24{enemy}));
-}
-
-// =============================== 5. zoomLabel ===============================
-
-TEST(rev24_zoomLabel_shows_display_scale_with_one_decimal) {
-    CHECK_EQ(zoomLabel(0.3), std::string("\xC3\x97" "1.0"));  // "×1.0"
-    CHECK_EQ(zoomLabel(0.15), std::string("\xC3\x97" "0.5"));
-    CHECK_EQ(zoomLabel(1.5), std::string("\xC3\x97" "5.0"));
-    for (int k = 1; k <= 10; ++k) {
-        char buf[16];
-        std::snprintf(buf, sizeof buf, "\xC3\x97%d.%d", k / 2, (k % 2) * 5);
-        CHECK_EQ(zoomLabel(0.15 * k), std::string(buf));
-    }
-}
-
-TEST(rev24_zoomLabel_follows_zoomCamera_through_all_ten_steps) {
-    Camera c{Vec2{2500.0, 5000.0}, kZoomMin, 800, 600};
-    const char* want[] = {"0.5", "1.0", "1.5", "2.0", "2.5", "3.0", "3.5", "4.0", "4.5", "5.0"};
-    for (int i = 0; i < 10; ++i) {
-        CHECK_EQ(zoomLabel(c.zoom), std::string("\xC3\x97") + want[i]);
-        zoomCamera(c, 1, Vec2{400.0, 300.0});
-    }
-    CHECK_EQ(zoomLabel(c.zoom), std::string("\xC3\x97" "5.0"));
-}
-
-// =============================== 5. ズームの定数と刻み ===============================
-
-TEST(rev24_zoom_constants) {
-    CHECK(near(kZoomMin, 0.15, 1e-12));
-    CHECK(near(kZoomMax, 1.5, 1e-12));
-    CHECK(near(kZoomStep, 0.15, 1e-12));
-    CHECK(near(kDefaultZoom, 0.3, 1e-12));
-}
-
-TEST(rev24_zoomCamera_moves_one_step_per_notch_and_clamps) {
-    Camera c{Vec2{2500.0, 5000.0}, 0.3, 800, 600};
-    zoomCamera(c, 1, Vec2{400.0, 300.0});
-    CHECK(near(c.zoom, 0.45, 1e-12));
-    zoomCamera(c, -2, Vec2{400.0, 300.0});
-    CHECK(near(c.zoom, 0.15, 1e-12));
-    zoomCamera(c, -1, Vec2{400.0, 300.0});
-    CHECK(near(c.zoom, 0.15, 1e-12));
-    zoomCamera(c, 100, Vec2{400.0, 300.0});
-    CHECK(near(c.zoom, 1.5, 1e-12));
-    zoomCamera(c, 1, Vec2{400.0, 300.0});
-    CHECK(near(c.zoom, 1.5, 1e-12));
-    zoomCamera(c, -100, Vec2{400.0, 300.0});
-    CHECK(near(c.zoom, 0.15, 1e-12));
-}
-
-TEST(rev24_zoomCamera_round_trips_do_not_drift) {
-    Camera c{Vec2{2500.0, 5000.0}, kDefaultZoom, 800, 600};
-    std::vector<double> up;
-    Camera first{c.center, kZoomMin, 800, 600};
-    for (int i = 0; i < 10; ++i) {
-        up.push_back(first.zoom);
-        CHECK(near(first.zoom, 0.15 * (i + 1), 1e-12));
-        zoomCamera(first, 1, Vec2{400.0, 300.0});
-    }
-    // 何度往復しても、同じ段は同じ値（ビット単位）になる。
-    for (int round = 0; round < 50; ++round) {
-        for (int i = 8; i >= 0; --i) {
-            zoomCamera(first, -1, Vec2{400.0, 300.0});
-            CHECK(near(first.zoom, up[static_cast<size_t>(i)], 1e-12));
-        }
-        for (int i = 1; i < 10; ++i) zoomCamera(first, 1, Vec2{400.0, 300.0});
-        CHECK(near(first.zoom, up[9], 1e-12));
-    }
-    for (int i = 0; i < 100; ++i) {
-        zoomCamera(c, 1, Vec2{400.0, 300.0});
-        zoomCamera(c, -1, Vec2{400.0, 300.0});
-    }
-    CHECK(near(c.zoom, kDefaultZoom, 1e-12));
 }
 
 // =============================== 7. レーザーは旗艦どうしだけ ===============================

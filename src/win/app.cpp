@@ -2,9 +2,12 @@
 #include "filter.h"
 
 #include <windowsx.h>
+#include <mmsystem.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
+#include <initializer_list>
 #include <memory>
 
 #include "bgm.h"
@@ -14,6 +17,7 @@
 #include "core/save.h"
 #include "core/version.h"
 #include "display_mode.h"
+#include "header_art.h"
 #include "save_io.h"
 #include "topbar.h"
 #include "updater.h"
@@ -63,8 +67,33 @@ HMENU createMainMenu() {
 
 App* appOf(HWND hwnd) { return reinterpret_cast<App*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA)); }
 
+// 戦闘画面の矩形（COMMAND の幅は測った値）。
+Layout battleLayout(const App& app) { return computeLayout(kGameScreenWidth, kGameScreenHeight, app.commandInnerW); }
+
+// COMMAND の中身の幅。題字・見出し・ボタンの、それぞれ最長の文字が入る幅のうちいちばん大きいもの。
+int measureCommandInnerW(HWND hwnd, HFONT font) {
+    HDC dc = GetDC(hwnd);
+    if (!dc) return kDefaultCommandInnerW;
+    HGDIOBJ old = SelectObject(dc, font);
+    auto widest = [dc](std::initializer_list<const wchar_t*> labels) {
+        int w = 0;
+        for (const wchar_t* s : labels) {
+            SIZE size = {};
+            GetTextExtentPoint32W(dc, s, lstrlenW(s), &size);
+            w = std::max(w, static_cast<int>(size.cx));
+        }
+        return w;
+    };
+    const int header = kHeaderTextLeft + widest({L"ATTACK", L"SCOUT", L"MOVE"}) + headerart::kRightEdge;
+    const int button = 2 * kButtonInset + widest({L"LASER", L"MISSILE", L"DEPLOY", L"DETACH"}) + kButtonCut;
+    const int title = widest({L"COMMAND"}) + kTitleBarExtra;
+    SelectObject(dc, old);
+    ReleaseDC(hwnd, dc);
+    return std::max({header, button, title});
+}
+
 void syncCamera(App& app) {
-    Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+    const Layout lay = battleLayout(app);
     app.cam.viewW = std::max(1, static_cast<int>(lay.map.right - lay.map.left));
     app.cam.viewH = std::max(1, static_cast<int>(lay.map.bottom - lay.map.top));
 }
@@ -417,7 +446,7 @@ void dragMoveToCursor(HWND hwnd, App& app) {
     POINT pt;
     if (!GetCursorPos(&pt)) return;
     ScreenToClient(hwnd, &pt);
-    Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+    const Layout lay = battleLayout(app);
     if (app.dragOnMinimap)
         orderMove(app, minimapPoint(app, lay, pt.x, pt.y));
     else
@@ -447,7 +476,7 @@ void toggleGroup(App& app, int id) {
 
 // 右ドラッグの四角の中にいる自分の分隊を、まとめて操作対象にする（いなければ選択は変えない）。
 void selectSquadsInBox(App& app) {
-    const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+    const Layout lay = battleLayout(app);
     const Vec2 a = screenToWorld(app.cam, mapPoint(lay, app.pressPoint.x, app.pressPoint.y));
     const Vec2 b = screenToWorld(app.cam, mapPoint(lay, app.boxEnd.x, app.boxEnd.y));
     const std::vector<int> ids = squadsInRect(app.battle, kHumanTeam, kHumanPlayer, a, b);
@@ -669,6 +698,7 @@ void panByInput(HWND hwnd, App& app) {
     const double pixels = kPanPixelsPerSec * seconds;
     panCamera(app.cam, d.x * pixels, d.y * pixels);
     InvalidateRect(hwnd, nullptr, FALSE);
+    UpdateWindow(hwnd);  // WM_PAINT を待たずにすぐ描く
 }
 
 // 画面を切り替える（部品を作り直す）。
@@ -908,7 +938,12 @@ void onPaint(HWND hwnd, App& app) {
 #ifdef TDOS_DEV_FEATURES
         const double start = nowMs();
 #endif
-        renderBattle(mem, app, computeLayout(w, h), w, h);
+        // 描く間だけ視点の中心を画面のピクセルにそろえる（マス目と艦隊の 1px のぶれを防ぐ）
+        const Vec2 center = app.cam.center;
+        app.cam.center = Vec2{std::round(center.x * app.cam.zoom) / app.cam.zoom,
+                              std::round(center.y * app.cam.zoom) / app.cam.zoom};
+        renderBattle(mem, app, battleLayout(app), w, h);
+        app.cam.center = center;
         if (!ownBmp && app.settings.battleFilter.enabled) {
             GdiFlush();  // GDI の描画を終わらせてから、画素を直接処理する
             applyBattleFilter(static_cast<unsigned int*>(battleBits), w, h, app.settings.battleFilter);
@@ -950,6 +985,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             a->panelFont = CreateFontW(13, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                        DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
+            a->commandInnerW = measureCommandInnerW(hwnd, a->panelFont);
             showScreen(hwnd, *a, Screen::Title);
             SetTimer(hwnd, kTimerId, kTimerMs, nullptr);
             SetTimer(hwnd, kPanTimerId, kPanTimerMs, nullptr);
@@ -1009,7 +1045,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 return 0;
             }
             if (app && app->screen == Screen::Battle && !app->boxPress) {
-                const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+                const Layout lay = battleLayout(*app);
                 const int px = GET_X_LPARAM(lp);
                 const int py = GET_Y_LPARAM(lp);
                 if ((wp & MK_CONTROL) != 0 && !app->warpPending && inRect(lay.map, px, py)) {
@@ -1050,7 +1086,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 if (app->ctrlPan) {
                     // つかんだ点が常にカーソルの下に来るよう視点を動かす
-                    const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+                    const Layout lay = battleLayout(*app);
                     const Vec2 p = mapPoint(lay, x, y);
                     centerCamera(app->cam, Vec2{app->grabWorld.x - (p.x - app->cam.viewW / 2.0) / app->cam.zoom,
                                                 app->grabWorld.y - (p.y - app->cam.viewH / 2.0) / app->cam.zoom});
@@ -1063,7 +1099,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 const int y = GET_Y_LPARAM(lp);
                 if (!app->boxing && movedFromPress(*app, x, y)) app->boxing = true;
                 if (app->boxing) {
-                    const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+                    const Layout lay = battleLayout(*app);
                     app->boxEnd.x = std::max<LONG>(lay.map.left, std::min<LONG>(x, lay.map.right - 1));
                     app->boxEnd.y = std::max<LONG>(lay.map.top, std::min<LONG>(y, lay.map.bottom - 1));
                     InvalidateRect(hwnd, nullptr, FALSE);
@@ -1071,7 +1107,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 return 0;
             }
             if (app && app->dragMove && !app->paused && app->battle.winner() == -1) {
-                Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+                const Layout lay = battleLayout(*app);
                 if (app->dragOnMinimap)
                     orderMove(*app, minimapPoint(*app, lay, GET_X_LPARAM(lp), GET_Y_LPARAM(lp)));
                 else
@@ -1085,7 +1121,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 app->ctrlPan = false;
                 if (GetCapture() == hwnd) ReleaseCapture();
                 if (click && app->battle.winner() == -1) {
-                    const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+                    const Layout lay = battleLayout(*app);
                     app->ctrlClick = true;
                     if (onLeftClick(*app, lay, app->pressPoint.x, app->pressPoint.y)) returnFromLaunched(*app);
                     app->ctrlClick = false;
@@ -1109,7 +1145,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     // ホイールのメッセージのカーソル位置は画面座標。クライアント座標からマップ内の座標にする。
                     POINT pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
                     ScreenToClient(hwnd, &pt);
-                    Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+                    const Layout lay = battleLayout(*app);
                     zoomCamera(app->cam, notches, mapPoint(lay, pt.x, pt.y));
                     InvalidateRect(hwnd, nullptr, FALSE);
                 }
@@ -1147,7 +1183,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 return 0;
             }
             if (app && app->screen == Screen::Battle && !app->dragMove && !app->ctrlPress && app->wayHeld < 0) {
-                const Layout lay = computeLayout(kGameScreenWidth, kGameScreenHeight);
+                const Layout lay = battleLayout(*app);
                 const int x = GET_X_LPARAM(lp);
                 const int y = GET_Y_LPARAM(lp);
                 if (inRect(lay.map, x, y)) {
@@ -1266,6 +1302,7 @@ int runApp(HINSTANCE inst, int showCmd) {
     cleanupUpdateLeftovers();
     startBackgroundCheck(hwnd);
 
+    timeBeginPeriod(1);  // タイマーを細かく正確にする（視点移動を滑らかに）
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
         // タイトルでは Tab・Enter などで部品を操作できるようにする。
@@ -1273,6 +1310,7 @@ int runApp(HINSTANCE inst, int showCmd) {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
+    timeEndPeriod(1);
     if (app.displaySwitched) leaveFullscreen(hwnd);  // 念のため（通常は WM_DESTROY で戻している）
     return static_cast<int>(msg.wParam);
 }
