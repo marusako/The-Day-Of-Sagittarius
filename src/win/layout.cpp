@@ -16,6 +16,23 @@ RECT makeRect(int l, int t, int r, int b) {
     return rc;
 }
 
+// COMMAND の縦の寸法。
+constexpr int kCommandTitleH = 22;   // 枠の上端から最初の見出しまで
+constexpr int kButtonH = 22;
+constexpr int kRowGap = 3;           // ボタンの下の空き
+constexpr int kGroupGap = 1;         // 見出しの下と、組の間の空き
+constexpr int kSubLabelH = 18;       // 小見出し「WAY」の高さ
+constexpr int kSpeedLabelH = 19;     // 小見出し「SPEED」の行
+constexpr int kSpeedH = 24;
+constexpr int kSpeedGap = 3;         // SPEED のキーの間
+constexpr int kWaySpacing = 4;       // SPEED と WAY の間の最小の空き
+constexpr int kWayPadW = 68;         // 十字パッドの外形
+constexpr int kWayPadH = 40;
+constexpr int kWayBottomMargin = 8;  // 十字パッドと枠の下端の間
+// 見出し 3 つ・ボタン 4 つ・SPEED・WAY が重ならずに収まる高さ。
+constexpr int kCommandMinH = kCommandTitleH + 3 * (kHeaderHeight + kGroupGap) + 4 * (kButtonH + kRowGap) + 2 * kGroupGap +
+                             kSpeedLabelH + kSpeedH + kWaySpacing + kSubLabelH + kWayPadH + kWayBottomMargin;
+
 }  // namespace
 
 Layout computeLayout(int vpW, int vpH, int commandInnerW) {
@@ -29,19 +46,17 @@ Layout computeLayout(int vpW, int vpH, int commandInnerW) {
     lay.map = makeRect(5, 24, std::max(6, mapRight - 5), std::max(25, vpH - 5));
 
     const int statusH = 104;
-    const int commandMinH = 300;    // COMMAND の部品が収まる高さ
     const int condMinH = 60;
     const int commandPad = 6;       // COMMAND の枠の左右と中身の間
     const int minimapMargin = 8;    // LOCATION の枠の左右とミニマップの間
     const int locationExtraH = 30;  // LOCATION の高さのうち、見出しと余白
-    const int wayPadW = 74;         // 十字パッドの幅。中身はこれより狭くしない
     // COMMAND の幅は中身で決め、残りの LOCATION の幅にミニマップ（幅 : 高さ = 1 : 2）を合わせる。
     // CONDITION が潰れるほど高くなるときは、ミニマップを小さくする（その分 COMMAND が広がる）。
-    const int commandW = std::max(commandInnerW, wayPadW) + 2 * commandPad;
+    const int commandW = std::max(commandInnerW, kWayPadW) + 2 * commandPad;  // 中身は十字パッドより狭くしない
     const int maxAreaH = vpH - statusH - condMinH;
     int mmW = std::min(panelW - commandW - 2 * minimapMargin, (maxAreaH - locationExtraH) / 2);
     mmW = std::max(5, mmW);
-    const int areaH = std::max(commandMinH, mmW * 2 + locationExtraH);  // COMMAND と LOCATION の高さ
+    const int areaH = std::max(kCommandMinH, mmW * 2 + locationExtraH);  // COMMAND と LOCATION の高さ
     const int condH = std::max(condMinH, vpH - statusH - areaH);
     int y = 0;
     lay.status = makeRect(px, y, vpW, y + statusH);
@@ -54,45 +69,53 @@ Layout computeLayout(int vpW, int vpH, int commandInnerW) {
     lay.command = makeRect(px, y, midX, bottom);
     lay.location = makeRect(midX, y, vpW, bottom);
 
-    // COMMAND: 見出し 18・ボタン 22・間隔 3 で上から並べる。見出しは幅いっぱい、ボタンは狭く中央寄せ。
+    // COMMAND: 見出し・ボタン・SPEED は上から並べ、WAY は下端に付ける。見出しは幅いっぱい、ボタンは狭く中央寄せ。
     const int cl = lay.command.left + commandPad;
     const int cr = lay.command.right - commandPad;
     const int bl = cl + kButtonInset;
     const int br = cr - kButtonInset;
-    int cy = lay.command.top + 22;
-    lay.attackHeader = makeRect(cl, cy, cr, cy + 18);
-    cy += 19;
-    lay.laserButton = makeRect(bl, cy, br, cy + 22);
-    cy += 25;
-    lay.torpidButton = makeRect(bl, cy, br, cy + 22);
-    cy += 25 + 1;
-    lay.scoutHeader = makeRect(cl, cy, cr, cy + 18);
-    cy += 19;
-    lay.deployButton = makeRect(bl, cy, br, cy + 22);
-    cy += 25;
-    lay.changeButton = makeRect(bl, cy, br, cy + 22);
-    cy += 25 + 1;
-    lay.moveHeader = makeRect(cl, cy, cr, cy + 18);
-    cy += 19;
+    int cy = lay.command.top + kCommandTitleH;
+    auto header = [&](RECT& r) {
+        r = makeRect(cl, cy, cr, cy + kHeaderHeight);
+        cy += kHeaderHeight + kGroupGap;
+    };
+    auto button = [&](RECT& r) {
+        r = makeRect(bl, cy, br, cy + kButtonH);
+        cy += kButtonH + kRowGap;
+    };
+    header(lay.attackHeader);
+    button(lay.laserButton);
+    button(lay.torpidButton);
+    cy += kGroupGap;
+    header(lay.scoutHeader);
+    button(lay.deployButton);
+    button(lay.changeButton);
+    cy += kGroupGap;
+    header(lay.moveHeader);
     lay.speedLabelX = cl;
     lay.speedLabelY = cy;
-    cy += 19;
-    // SPEED: 5 つを隙間なく横に並べる。
-    const int sw = std::max(8, (cr - cl) / 5);
-    const int sl = cl + std::max(0, (cr - cl - 5 * sw) / 2);
-    for (int i = 0; i < 5; ++i) lay.speedButton[i] = makeRect(sl + i * sw, cy, sl + (i + 1) * sw, cy + 24);
-    cy += 24 + 4;
-    // WAY: 小見出しの下に横長の十字（幅 74・高さ 50）。矢印の先端は中心の近くに寄せる。
+    cy += kSpeedLabelH;
+    // SPEED: 5 つを間を空けて横に並べる。
+    const int sw = std::max(8, (cr - cl - 4 * kSpeedGap) / 5);
+    const int sl = cl + std::max(0, (cr - cl - 5 * sw - 4 * kSpeedGap) / 2);
+    for (int i = 0; i < 5; ++i) {
+        const int x = sl + i * (sw + kSpeedGap);
+        lay.speedButton[i] = makeRect(x, cy, x + sw, cy + kSpeedH);
+    }
+    // WAY: 小見出しの下に平たい十字。矢印の先端は中心へ向ける。
     const int mid = (cl + cr) / 2;
-    const int halfW = 11;  // 上下のキーの幅の半分
-    const int sideW = 30;  // 左右のキーの幅
-    lay.wayLabel = makeRect(cl, cy, cr, cy + 18);
-    cy += 18;
-    lay.wayButton[0] = makeRect(mid - halfW, cy, mid + halfW, cy + 22);
-    lay.wayButton[1] = makeRect(mid - halfW, cy + 28, mid + halfW, cy + 50);
-    const int sideTip = halfW - 4;  // 左右の先端の中心からの距離
-    lay.wayButton[2] = makeRect(mid - sideTip - sideW, cy + 16, mid - sideTip, cy + 34);
-    lay.wayButton[3] = makeRect(mid + sideTip, cy + 16, mid + sideTip + sideW, cy + 34);
+    const int wayTop = lay.command.bottom - kWayBottomMargin - kWayPadH;
+    const int wayMidY = wayTop + kWayPadH / 2;
+    const int halfW = 16;    // 上下のキーの幅の半分
+    const int vertH = 16;    // 上下のキーの高さ
+    const int sideW = 16;    // 左右のキーの幅
+    const int sideHalfH = 15;  // 左右のキーの高さの半分
+    const int sideTip = 18;  // 左右の先端の中心からの距離
+    lay.wayLabel = makeRect(cl, wayTop - kSubLabelH, cr, wayTop);
+    lay.wayButton[0] = makeRect(mid - halfW, wayTop, mid + halfW, wayTop + vertH);
+    lay.wayButton[1] = makeRect(mid - halfW, wayTop + kWayPadH - vertH, mid + halfW, wayTop + kWayPadH);
+    lay.wayButton[2] = makeRect(mid - sideTip - sideW, wayMidY - sideHalfH, mid - sideTip, wayMidY + sideHalfH);
+    lay.wayButton[3] = makeRect(mid + sideTip, wayMidY - sideHalfH, mid + sideTip + sideW, wayMidY + sideHalfH);
 
     // LOCATION: 縦長のミニマップ。枠の大きさは上でミニマップに合わせてある。
     const int mx = lay.location.left + minimapMargin;

@@ -367,7 +367,7 @@ TEST(rev26_autofire_uses_own_flagship_view_only) {
     CHECK(b.isVisible(0, 2));
     runAutoFire(b, 0, 1);
     CHECK_EQ(aliveMissiles(b), 0);
-    CHECK(b.warpFleet(0, Vec2{2500.0, 3500.0}));
+    CHECK(b.warpFleet(0, Vec2{2500.0, 3550.0}));
     runAutoFire(b, 0, 1);
     CHECK_EQ(aliveMissiles(b), 1);
 }

@@ -182,6 +182,7 @@ void drawTitleBar(HDC dc, const RECT& r, const std::wstring& title, HFONT font) 
 void drawSectionHeader(HDC dc, const RECT& r, const wchar_t* label, HFONT font) {
     using namespace headerart;
     fillRectColor(dc, r, kHeaderRedBg);
+    static_assert(kHeight == kHeaderHeight, "見出しの絵と帯の高さをそろえる");
     const int extra = std::max(0, static_cast<int>(r.right - r.left) - kWidth);
     for (int y = 0; y < kHeight; ++y) {
         for (int x = 0; x < kWidth; ++x) {
@@ -228,25 +229,17 @@ void drawAngledButton(HDC dc, const RECT& r, const wchar_t* label, bool pressed,
     textCentered(dc, tr, label, !enabled ? RGB(100, 100, 100) : lit ? RGB(60, 20, 0) : kWhite);
 }
 
-// 先端が下を向いたホームベース形（SPEED 用）。r より一回り小さく描き、角は面取りで丸く見せる。
-// on（現在の速度）は黄色の塗りと太い縁。
+// 先端が下を向いたホームベース形（SPEED 用）。on（現在の速度）は黄色の塗りと太い縁。
 void drawSpeedKey(HDC dc, const RECT& r, const std::wstring& label, bool on, HFONT font) {
-    const int inset = 2;
-    const int round = 2;  // 角の面取り
-    const int l = r.left + inset;
-    const int t = r.top + inset;
-    const int rr = r.right - 1 - inset;
-    const int b = r.bottom - 1 - inset;
-    const int cx = (l + rr) / 2;
+    const int l = r.left;
+    const int t = r.top;
+    const int rr = r.right - 1;
+    const int b = r.bottom - 1;
     const int shoulder = b - (rr - l) / 2;
-    POINT pts[9] = {{l, t + round},        {l + round, t},
-                    {rr - round, t},       {rr, t + round},
-                    {rr, shoulder - round}, {rr - round, shoulder + round},
-                    {cx, b},               {l + round, shoulder + round},
-                    {l, shoulder - round}};
-    fillPoly(dc, pts, 9, on ? kYellow : kRoundFill, on ? kOrangeLight : kBtnEdge, on ? 3 : 1);
+    POINT pts[5] = {{l, t}, {rr, t}, {rr, shoulder}, {(l + rr) / 2, b}, {l, shoulder}};
+    fillPoly(dc, pts, 5, on ? kYellow : kRoundFill, on ? kOrangeLight : kBtnEdge, on ? 3 : 1);
     SelectObject(dc, font);
-    RECT tr = {r.left, t, r.right, shoulder + 3};
+    RECT tr = {r.left, r.top, r.right, shoulder + 3};
     textCentered(dc, tr, label, on ? RGB(90, 30, 0) : kWhite);
 }
 
@@ -258,7 +251,7 @@ void drawPadKey(HDC dc, const RECT& r, int dir, bool on) {
     const int b = r.bottom - 1;
     const int cx = (l + rr) / 2;
     const int cy = (t + b) / 2;
-    const int tip = 9;  // 先端の長さ
+    const int tip = 6;  // 先端の長さ
     POINT pts[5];
     switch (dir) {
         case 0: pts[0] = {l, t}; pts[1] = {rr, t}; pts[2] = {rr, b - tip}; pts[3] = {cx, b}; pts[4] = {l, b - tip}; break;
@@ -660,7 +653,7 @@ void drawCommand(HDC dc, const App& app, const Layout& lay) {
     drawPanelBackground(dc, lay.command);
     drawTitleBar(dc, lay.command, L"COMMAND", app.panelFont);
     HFONT f = app.panelFont;
-    drawSectionHeader(dc, lay.attackHeader, L"ATTACK", f);
+    drawSectionHeader(dc, lay.attackHeader, L"ATTACK", app.headerFont);
     // 分隊の操作中は、ボタンの状態も親の艦隊のものを出す
     const int parentId = parentFleetId(app.battle, app.selected);
     const bool laserLit = parentId >= 0 && weaponOn(app.laserOn, parentId);
@@ -668,10 +661,10 @@ void drawCommand(HDC dc, const App& app, const Layout& lay) {
     const bool missileReady =
         parentId < 0 || app.battle.fleets()[static_cast<size_t>(parentId)].missileCooldown <= 0;
     drawAngledButton(dc, lay.torpidButton, L"MISSILE", app.pressedButton == 1, f, false, missileReady);
-    drawSectionHeader(dc, lay.scoutHeader, L"SCOUT", f);
+    drawSectionHeader(dc, lay.scoutHeader, L"SCOUT", app.headerFont);
     drawAngledButton(dc, lay.deployButton, L"DEPLOY", app.pressedButton == 2, f);
     drawAngledButton(dc, lay.changeButton, L"DETACH", app.pressedButton == 3, f);
-    drawSectionHeader(dc, lay.moveHeader, L"MOVE", f);
+    drawSectionHeader(dc, lay.moveHeader, L"MOVE", app.headerFont);
     drawSubLabel(dc, lay.speedLabelX, lay.speedLabelY, 18, L"SPEED", f);
 
     int current = -1;
@@ -729,7 +722,11 @@ void drawLocation(HDC dc, const App& app, const Layout& lay) {
         HBRUSH b = CreateSolidBrush(col);
         HGDIOBJ oldPen = SelectObject(dc, pen);
         HGDIOBJ oldBrush = SelectObject(dc, b);
-        cone(dc, x, y, 4, f.heading);
+        if (isFlagship(f.index)) {
+            cone(dc, x, y, 4, f.heading);
+        } else {
+            circle(dc, x, y, 2);  // 分隊は点
+        }
         SelectObject(dc, oldBrush);
         SelectObject(dc, oldPen);
         DeleteObject(pen);

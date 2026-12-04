@@ -1,4 +1,4 @@
-// 段階 54（修正 28）の core: ズーム ×0.5〜×1.5／CPU の初動は前進だけ。
+// 段階 54（修正 28）の core: ズーム（上限は段階 55 で ×2.0）／CPU の初動は前進だけ。
 // 仕様は docs/plans/39-revision28.md の 1・2。公開の API だけで確かめる。
 #include <string>
 #include <vector>
@@ -96,7 +96,7 @@ TEST(rev28_zoom_constants) {
     CHECK_EQ(static_cast<int>(kMapViewWidth), 518);
     CHECK(near(kZoomMin, 518.0 / 5000.0, 1e-12));
     CHECK(near(kZoomStep, kZoomMin / 2.0, 1e-12));
-    CHECK(near(kZoomMax, 3.0 * kZoomMin, 1e-12));
+    CHECK(near(kZoomMax, 4.0 * kZoomMin, 1e-12));
     CHECK(near(kDefaultZoom, 2.0 * kZoomMin, 1e-12));
 }
 
@@ -107,24 +107,24 @@ TEST(rev28_zoom_min_shows_whole_1v1_width) {
     CHECK(near(worldToScreen(c, Vec2{mapWidthFor(1), 5000.0}).x, 518.0, 1e-6));
 }
 
-TEST(rev28_zoom_label_five_steps) {
-    const char* want[] = {"0.5", "0.75", "1.0", "1.25", "1.5"};
-    for (int i = 0; i < 5; ++i) CHECK_EQ(zoomLabel(kZoomStep * (i + 2)), kTimes + want[i]);
+TEST(rev28_zoom_label_seven_steps) {
+    const char* want[] = {"0.5", "0.75", "1.0", "1.25", "1.5", "1.75", "2.0"};
+    for (int i = 0; i < 7; ++i) CHECK_EQ(zoomLabel(kZoomStep * (i + 2)), kTimes + want[i]);
     CHECK_EQ(zoomLabel(kDefaultZoom), kTimes + "1.0");
     CHECK_EQ(zoomLabel(kZoomMin), kTimes + "0.5");
-    CHECK_EQ(zoomLabel(kZoomMax), kTimes + "1.5");
+    CHECK_EQ(zoomLabel(kZoomMax), kTimes + "2.0");
 }
 
-TEST(rev28_zoom_camera_walks_five_levels_and_clamps) {
-    const char* want[] = {"0.5", "0.75", "1.0", "1.25", "1.5"};
+TEST(rev28_zoom_camera_walks_seven_levels_and_clamps) {
+    const char* want[] = {"0.5", "0.75", "1.0", "1.25", "1.5", "1.75", "2.0"};
     Camera c{Vec2{2500.0, 5000.0}, kZoomMin, kMapViewWidth, 580};
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < 7; ++i) {
         CHECK(near(c.zoom, kZoomStep * (i + 2), 1e-12));
         CHECK_EQ(zoomLabel(c.zoom), kTimes + want[i]);
         zoomCamera(c, 1, Vec2{259.0, 290.0});
     }
     CHECK(near(c.zoom, kZoomMax, 1e-12));
-    for (int i = 3; i >= 0; --i) {
+    for (int i = 5; i >= 0; --i) {
         zoomCamera(c, -1, Vec2{259.0, 290.0});
         CHECK(near(c.zoom, kZoomStep * (i + 2), 1e-12));
     }

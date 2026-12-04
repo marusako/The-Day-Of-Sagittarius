@@ -128,7 +128,7 @@ TEST(ai_human_side_autoFire_still_missiles_only) {
     Battle b = duelEnemyNoMissiles();
     CHECK(b.warpFleet(1, Vec2{2500.0, 1000.0}));
     CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2（段階 41: ミサイルの目標は分隊）
-    CHECK(b.warpFleet(2, Vec2{2630.0, 1030.0}));
+    CHECK(b.warpFleet(2, Vec2{2590.0, 1130.0}));
     runAutoFire(b, 0, 1);
     CHECK_EQ(F(b, 0).beamTarget, -1);  // 人間側の autoFire はレーザーを撃たない
     CHECK_EQ(aliveMissiles(b), 1);

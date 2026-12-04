@@ -10,7 +10,7 @@ namespace tdos {
 // CPU の Lv（1〜4。範囲外は丸める）が持つ、旗艦を含む艦隊の合計。
 int cpuUnitLimit(int level);
 
-// 人間側の自動ミサイル。旗艦の視界に入った敵分隊だけを撃つ（CPU の行動原理⑤と同じ判断）。移動の命令は出さない。
+// 人間側の自動ミサイル。旗艦の視界の 6 割より内側に入った敵分隊だけを撃つ（CPU の行動原理⑤と同じ判断）。移動の命令は出さない。
 void runAutoFire(Battle& b, int team, int player);
 
 class AiRunner {
@@ -28,6 +28,11 @@ private:
         Vec2 pos;
         int tick;
     };
+    struct LaserHit {  // 見えない敵にレーザーで撃たれた旗艦の位置と、敵への向き（単位ベクトル）
+        Vec2 pos;
+        Vec2 dir;
+        int tick;
+    };
     struct SquadTrace {  // 味方の分隊の、前回の判断のときの状態
         Vec2 pos;
         bool gathering;
@@ -36,7 +41,8 @@ private:
         std::map<int, Sighting> flagships;  // 敵旗艦の id ごと
         std::map<int, SquadTrace> squads;   // 生きていた味方の分隊の id ごと
         std::vector<Suspect> suspects;
-        bool foundFlagship = false;         // 敵旗艦を一度でも見つけた（立つまでが⑧の初動）
+        std::map<int, LaserHit> laserHits;  // 撃たれた旗艦の id ごと
+        bool foundFlagship = false;         // 敵旗艦を見つけたか撃たれた（立つまでが⑧の初動）
     };
     struct Role {
         bool attack;

@@ -71,7 +71,7 @@ App* appOf(HWND hwnd) { return reinterpret_cast<App*>(GetWindowLongPtrW(hwnd, GW
 Layout battleLayout(const App& app) { return computeLayout(kGameScreenWidth, kGameScreenHeight, app.commandInnerW); }
 
 // COMMAND の中身の幅。題字・見出し・ボタンの、それぞれ最長の文字が入る幅のうちいちばん大きいもの。
-int measureCommandInnerW(HWND hwnd, HFONT font) {
+int measureCommandInnerW(HWND hwnd, HFONT font, HFONT headerFont) {
     HDC dc = GetDC(hwnd);
     if (!dc) return kDefaultCommandInnerW;
     HGDIOBJ old = SelectObject(dc, font);
@@ -84,12 +84,13 @@ int measureCommandInnerW(HWND hwnd, HFONT font) {
         }
         return w;
     };
-    const int header = kHeaderTextLeft + widest({L"ATTACK", L"SCOUT", L"MOVE"}) + headerart::kRightEdge;
     const int button = 2 * kButtonInset + widest({L"LASER", L"MISSILE", L"DEPLOY", L"DETACH"}) + kButtonCut;
     const int title = widest({L"COMMAND"}) + kTitleBarExtra;
+    SelectObject(dc, headerFont);
+    const int header = kHeaderTextLeft + widest({L"ATTACK", L"SCOUT", L"MOVE"}) + headerart::kRightEdge;
     SelectObject(dc, old);
     ReleaseDC(hwnd, dc);
-    return std::max({header, button, title});
+    return std::max({header, button, title, headerart::kWidth});
 }
 
 void syncCamera(App& app) {
@@ -628,7 +629,8 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
         case Action::PanDown:
         case Action::PanLeft:
         case Action::PanRight:
-            break;  // 視点移動はキーの押下状態で行う（panByInput）
+            // 視点移動はキーの押下状態で行う（panByInput）。繰り返し入力で再描画すると視点がカクつくので、ここで返る
+            return;
         case Action::Speed0: setSpeed(app, 0); break;
         case Action::Speed1: setSpeed(app, 1); break;
         case Action::Speed2: setSpeed(app, 2); break;
@@ -985,7 +987,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             a->panelFont = CreateFontW(13, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                        DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
-            a->commandInnerW = measureCommandInnerW(hwnd, a->panelFont);
+            a->headerFont = CreateFontW(16, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                                        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                                        DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
+            a->commandInnerW = measureCommandInnerW(hwnd, a->panelFont, a->headerFont);
             showScreen(hwnd, *a, Screen::Title);
             SetTimer(hwnd, kTimerId, kTimerMs, nullptr);
             SetTimer(hwnd, kPanTimerId, kPanTimerMs, nullptr);
@@ -1233,11 +1238,13 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (app->bigFont) DeleteObject(app->bigFont);
                 if (app->smallFont) DeleteObject(app->smallFont);
                 if (app->panelFont) DeleteObject(app->panelFont);
+                if (app->headerFont) DeleteObject(app->headerFont);
                 app->font = nullptr;
                 app->midFont = nullptr;
                 app->bigFont = nullptr;
                 app->smallFont = nullptr;
                 app->panelFont = nullptr;
+                app->headerFont = nullptr;
             }
             PostQuitMessage(0);
             return 0;

@@ -585,6 +585,7 @@ TEST(beam_snapshot_keeps_beamTarget_beamCarry_cooldowns_and_config) {
 
 TEST(autoFire_fires_one_missile_per_fleet_in_range_and_does_not_move) {
     Battle b = duelSq(60);
+    CHECK(b.warpFleet(kEnemySquad, Vec2{2590.0, 1130.0}));  // 段階 55: 味方旗艦の視界の 6 割より内側（150）
     CHECK(b.setDestination(0, Vec2{2000.0, 1900.0}));
     CHECK(b.setSpeed(0, 3));
     CHECK(b.setDestination(kAllySquad, Vec2{2200.0, 1300.0}));
@@ -615,6 +616,7 @@ TEST(autoFire_fires_one_missile_per_fleet_in_range_and_does_not_move) {
 
 TEST(autoFire_respects_cooldown) {
     Battle b = duelSq(60);
+    CHECK(b.warpFleet(kEnemySquad, Vec2{2590.0, 1130.0}));  // 段階 55: 味方旗艦の視界の 6 割より内側（150）
     CHECK(b.splitSquadron(1, 1));  // 1 発目で目標が沈むので、次の目標 id 4
     CHECK(b.warpFleet(4, Vec2{2370.0, 1030.0}));
     runAutoFire(b, 0, 1);
@@ -632,12 +634,14 @@ TEST(autoFire_respects_cooldown) {
 
 TEST(autoFire_without_interval_fires_every_call) {
     Battle b = duelSq(0);
+    CHECK(b.warpFleet(kEnemySquad, Vec2{2590.0, 1130.0}));  // 段階 55: 味方旗艦の視界の 6 割より内側（150）
     for (int i = 0; i < 5; ++i) runAutoFire(b, 0, 1);
     CHECK_EQ(F(b, 0).missiles, 15);
 }
 
 TEST(autoFire_out_of_ammo_does_nothing_and_never_goes_negative) {
     Battle b = duelSq(0);
+    CHECK(b.warpFleet(kEnemySquad, Vec2{2590.0, 1130.0}));  // 段階 55: 味方旗艦の視界の 6 割より内側（150）
     for (int i = 0; i < 40; ++i) runAutoFire(b, 0, 1);
     CHECK_EQ(F(b, 0).missiles, 0);
     size_t n = b.missiles().size();
@@ -684,7 +688,7 @@ TEST(autoFire_flagship_fires_at_visible_squadron_and_squadrons_never_fire) {
     int m0 = F(b, 0).missiles;
     runAutoFire(b, 0, 1);
     CHECK_EQ(F(b, 0).missiles, m0);
-    CHECK(b.warpFleet(0, Vec2{2500.0, 1550.0}));  // 敵分隊まで 250
+    CHECK(b.warpFleet(0, Vec2{2500.0, 1450.0}));  // 敵分隊まで 150（段階 55: 視界の 6 割より内側）
     runAutoFire(b, 0, 1);
     CHECK_EQ(F(b, 0).missiles, m0 - 1);
     CHECK_EQ(F(b, 3).missiles, 0);
@@ -752,7 +756,7 @@ TEST(autoFire_enemy_team_can_be_driven_too) {
     Battle b(c);
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2（敵旗艦から見える。味方旗艦の艦隊円の外）
-    CHECK(b.warpFleet(2, Vec2{2630.0, 1220.0}));
+    CHECK(b.warpFleet(2, Vec2{2590.0, 1130.0}));
     runAutoFire(b, 1, 1);
     CHECK_EQ(F(b, 1).missiles, 19);
     CHECK_EQ(F(b, 0).missiles, 20);

@@ -490,7 +490,7 @@ TEST(rev15_ai_fires_missile_at_visible_squad_only_and_laser_at_flagship) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
     CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
-    CHECK(b.warpFleet(2, Vec2{2650.0, 1200.0}));  // 味方旗艦から約 158（艦隊円の外）
+    CHECK(b.warpFleet(2, Vec2{2600.0, 1100.0}));  // 味方旗艦から約 180（艦隊円の外）、敵旗艦から約 141
     cpuStep(b);
     CHECK_EQ(F(b, 1).beamTarget, 0);
     CHECK_EQ(aliveMissiles(b), 1);
@@ -502,7 +502,7 @@ TEST(rev15_ai_fires_missile_at_visible_squad_only_and_laser_at_flagship) {
 TEST(rev15_ai_laser_does_not_fire_at_squad_when_flagship_is_not_visible) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
     CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2
-    CHECK(b.warpFleet(2, Vec2{2500.0, 1250.0}));  // 味方旗艦は遠く（初期位置）に残る
+    CHECK(b.warpFleet(2, Vec2{2500.0, 1150.0}));  // 味方旗艦は遠く（初期位置）に残る
     CHECK(!b.isVisible(1, 0));
     CHECK(b.isVisible(1, 2));
     cpuStep(b);

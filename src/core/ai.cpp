@@ -1,4 +1,4 @@
-// CPU の行動原理（docs/plans/37-revision26.md）。コメントの①〜⑧は原理の番号（⑧は docs/plans/39-revision28.md）。乱数は使わず、同じ状態からは同じ動きになる。
+// CPU の行動原理（docs/plans/37-revision26.md）。コメントの①〜⑨は原理の番号（⑧は docs/plans/39-revision28.md、⑨は docs/plans/40-revision29.md）。乱数は使わず、同じ状態からは同じ動きになる。
 #include "core/ai.h"
 
 #include <algorithm>
@@ -42,6 +42,12 @@ constexpr double kWatchViewRatio = 0.85;           // ⑦ 見張りの距離（�
 constexpr double kSightingArriveRadius = 150.0;    // ⑦ 最後に見た位置まで来ていなければ忘れる
 constexpr int kSightingTicks = 90 * kTicksPerSec;  // ⑦ 忘れるまでの時間
 
+constexpr double kInterceptViewRatio = 0.6;  // ⑤ 迎撃する距離（旗艦の視界半径に対する割合）
+
+constexpr int kLaserHitTicks = 10 * kTicksPerSec;  // ⑨ 撃たれた向きを忘れるまでの時間
+constexpr double kLaserScoutRatio = 0.6;           // ⑨ 分隊を送る距離（レーザー射程に対する割合）
+constexpr double kLaserApproachRatio = 0.5;        // ⑨ 旗艦が近づく距離（同上）
+
 constexpr double kLaserStandoffRatio = 0.9;  // 旗艦が敵旗艦へ近づく距離（レーザー射程に対する割合）
 
 double distance(Vec2 a, Vec2 b) { return std::hypot(a.x - b.x, a.y - b.y); }
@@ -61,15 +67,15 @@ int flagshipOf(const Battle& b, int team, int player) {
     return -1;
 }
 
-// ⑤ 旗艦の視界に入った敵分隊だけを、近い順にロック上限の数まで撃つ。
+// ⑤ 旗艦の視界の 6 割より内側に入った敵分隊だけを、近い順にロック上限の数まで撃つ。
 void fireMissiles(Battle& b, int id) {
     const Fleet& me = fleetOf(b, id);
-    const double view = b.searchRadiusOf(id);
+    const double reach = b.searchRadiusOf(id) * kInterceptViewRatio;
     std::vector<std::pair<double, int>> found;
     for (const Fleet& e : b.fleets()) {
         if (!e.alive || e.team == me.team || isFlagship(e.index)) continue;
         const double d = distance(me.pos, e.pos);
-        if (d <= view && d <= b.tune().missileRange) found.emplace_back(d, e.id);
+        if (d <= reach && d <= b.tune().missileRange) found.emplace_back(d, e.id);
     }
     std::sort(found.begin(), found.end());
     std::vector<int> targets;
@@ -141,7 +147,7 @@ void AiRunner::update(Battle& b) {
     for (int p = 2; p <= players_; ++p) act(b, 0, p);
 }
 
-// チームで共有する記憶（敵旗艦の位置と、怪しい地点）を更新する。
+// チームで共有する記憶（敵旗艦の位置、怪しい地点、撃たれた向き）を更新する。
 void AiRunner::observe(const Battle& b, int team) {
     TeamMemory& mem = teams_[team];
     const int now = b.tickCount();
@@ -168,6 +174,18 @@ void AiRunner::observe(const Battle& b, int team) {
                 mem.flagships.erase(it);
         }
     }
+
+    // ⑨ 見えない敵にレーザーで撃たれた旗艦は、位置と敵への向きを覚える（距離は覚えない）
+    for (const Fleet& e : b.fleets()) {
+        if (!e.alive || e.team == team || e.beamTarget < 0 || b.isVisible(team, e.id)) continue;
+        const Fleet& hit = fleetOf(b, e.beamTarget);
+        if (!hit.alive || hit.team != team || !isFlagship(hit.index)) continue;
+        const Vec2 toShooter{e.pos.x - hit.pos.x, e.pos.y - hit.pos.y};
+        mem.laserHits[hit.id] = LaserHit{hit.pos, pointToward(Vec2{0.0, 0.0}, toShooter, 1.0), now};
+        mem.foundFlagship = true;
+    }
+    for (auto it = mem.laserHits.begin(); it != mem.laserHits.end();)
+        it = now - it->second.tick > kLaserHitTicks ? mem.laserHits.erase(it) : std::next(it);
 
     // ⑥ 前回生きていた分隊が撃破されていたら、その位置を覚える（合流で消えた分隊は除く）
     for (const auto& entry : mem.squads) {
@@ -295,6 +313,16 @@ void AiRunner::act(Battle& b, int team, int player) {
     // ⑦ いちばん近い陣形用が敵旗艦を見張る。見失ったら最後に見えた位置へ
     const double view = b.tune().squadSearchRadius;
     if (known) sendNearest(target, false, visible ? view * kWatchViewRatio : 0.0);
+    // ⑨ 敵旗艦が分からなければ、撃たれた向き（自旗艦に近いもの）へ分隊を向ける
+    const LaserHit* hit = nullptr;
+    if (!known)
+        for (const auto& h : know.laserHits)
+            if (!hit || distance(flag.pos, h.second.pos) < distance(flag.pos, hit->pos)) hit = &h.second;
+    auto alongHit = [&](double ratio) {
+        const double d = b.tune().laserRange * ratio;
+        return Vec2{hit->pos.x + hit->dir.x * d, hit->pos.y + hit->dir.y * d};
+    };
+    if (hit) sendNearest(alongHit(kLaserScoutRatio), true, 0.0);
     // ⑥ 怪しい地点へ、空いている分隊を向ける
     for (const Suspect& s : know.suspects) sendNearest(s.pos, !known, 0.0);
 
@@ -326,7 +354,12 @@ void AiRunner::act(Battle& b, int team, int player) {
             goal = distance(flag.pos, target) > standoff ? pointToward(target, flag.pos, standoff) : flag.pos;
             mem.route = 1;
         } else {
-            goal = routeGoal(b, mem, flag);
+            if (hit) {  // ⑨ 撃たれた向きへ近づいて、撃ち返す準備をする
+                goal = alongHit(kLaserApproachRatio);
+                mem.route = 1;
+            } else {
+                goal = routeGoal(b, mem, flag);
+            }
             // ⑥ 怪しい地点にはまっすぐ突っ込まない
             for (const Suspect& s : know.suspects)
                 if (distance(goal, s.pos) < kSuspectFlagshipClearance)

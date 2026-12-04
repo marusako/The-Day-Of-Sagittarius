@@ -99,7 +99,8 @@ struct App {
     HFONT bigFont = nullptr;
     HFONT smallFont = nullptr;   // 艦隊ラベル用の小さい文字
     HFONT panelFont = nullptr;     // 右列の太字（小）
-    int commandInnerW = kDefaultCommandInnerW;  // COMMAND の中身の幅（panelFont を作ったときに測る）
+    HFONT headerFont = nullptr;    // COMMAND の見出し
+    int commandInnerW = kDefaultCommandInnerW;  // COMMAND の中身の幅（panelFont と headerFont を作ったときに測る）
 
     // ウィンドウ方式。settings.fullscreen が望むモード、displaySwitched は解像度を実際に切り替えている間 true。
     HMENU mainMenu = nullptr;   // 標準ウィンドウの上帯（フルスクリーン中はウィンドウから外している）
