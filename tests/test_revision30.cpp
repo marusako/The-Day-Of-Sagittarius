@@ -309,11 +309,11 @@ TEST(rev30_has_ally_flagships_true_in_3v3) {
     CHECK(hasAllyFlagships(b, 6));
 }
 
-// conditionIds と同じ判定: 味方のほかの旗艦が全滅したら false。
-TEST(rev30_has_ally_flagships_false_when_other_allies_are_dead) {
+// conditionIds と同じ判定（段階 57）: 味方のほかの旗艦が全滅しても true。
+TEST(rev30_has_ally_flagships_true_when_other_allies_are_dead) {
     Battle b(makeConfig(3, StatusAllocation{30, 30, 40}, StatusAllocation{30, 30, 40}));
     Battle one = killed30(b, 1);
     CHECK(hasAllyFlagships(one, 0));
     Battle none = killed30(one, 2);
-    CHECK(!hasAllyFlagships(none, 0));
+    CHECK(hasAllyFlagships(none, 0));
 }

@@ -149,10 +149,11 @@ TEST(rev25_condition_max_four_and_locks_ignored_when_allies_exist) {
     CHECK_IDS(conditionIds(b, 2, {5, 6}), 0, 1, 3, 4);
 }
 
-TEST(rev25_condition_skips_dead_allies) {
+// 段階 57: 死んだ味方の旗艦も行に残る。
+TEST(rev25_condition_keeps_dead_allies) {
     Battle b(makeConfig(3, StatusAllocation{30, 30, 40}, StatusAllocation{30, 30, 40}));
     Battle k = killed(b, 1);
-    CHECK_IDS(conditionIds(k, 0, {}), 2);
+    CHECK_IDS(conditionIds(k, 0, {}), 1, 2);
 }
 
 // ---- conditionIds: 味方の他の旗艦がないとき（ロックした敵） ----
@@ -168,14 +169,15 @@ TEST(rev25_condition_locks_flagship_first_then_lock_order) {
     CHECK_IDS(conditionIds(b, 0, {3, 2}), 3, 2);
 }
 
-TEST(rev25_condition_locks_among_several_flagships_keep_lock_order) {
-    // 味方の他の旗艦が全滅した 3v3: 敵旗艦 3,4,5、敵分隊 6。
+// 段階 57: 味方の他の旗艦が全滅した 3v3 でも、ロックした敵ではなく味方の行が出る。
+TEST(rev25_condition_wiped_allies_still_listed_instead_of_locks) {
+    // 敵旗艦 3,4,5、敵分隊 6。全部、味方の視界内。
     Battle b(makeConfig(3, StatusAllocation{30, 30, 40}, StatusAllocation{30, 30, 40}));
     CHECK(b.splitSquadron(3, 1));
     CHECK(b.warpFleet(0, Vec2{300.0, b.mapH() - 300.0}));
     for (int i = 3; i <= 6; ++i) CHECK(b.warpFleet(i, nearHome(b, 20.0 * (i - 3))));
     Battle k = killed(killed(b, 1), 2);
-    CHECK_IDS(conditionIds(k, 0, {6, 5, 3}), 5, 3, 6);
+    CHECK_IDS(conditionIds(k, 0, {6, 5, 3}), 1, 2);
 }
 
 TEST(rev25_condition_locks_deduplicated_and_max_four) {

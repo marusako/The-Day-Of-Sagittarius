@@ -454,14 +454,15 @@ void dragMoveToCursor(HWND hwnd, App& app) {
         orderMove(app, screenToWorld(app.cam, mapPoint(lay, pt.x, pt.y)));
 }
 
-// CONDITION の行 (x, y) にある味方の艦隊の id。なければ -1。
+// CONDITION の行 (x, y) にある味方の艦隊の id。なければ（轟沈した行も）-1。
 int conditionFleetAt(const App& app, const Layout& lay, int x, int y) {
     if (!hasAllyFlagships(app.battle, app.selected)) return -1;  // 敵の情報の行は押しても何もしない
     const std::vector<int> ids = conditionIds(app.battle, app.selected, app.lockIds);
     for (int row = 0; row < static_cast<int>(ids.size()); ++row) {
         if (!inRect(conditionRowRect(lay, row), x, y)) continue;
         const int id = ids[static_cast<size_t>(row)];
-        return app.battle.fleets()[static_cast<size_t>(id)].team == kHumanTeam ? id : -1;
+        const Fleet& f = app.battle.fleets()[static_cast<size_t>(id)];
+        return f.alive && f.team == kHumanTeam ? id : -1;
     }
     return -1;
 }

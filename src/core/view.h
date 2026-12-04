@@ -83,10 +83,10 @@ void orderGatherFor(Battle& b, const std::vector<int>& fleetIds);
 // splitSquadron が成功する条件なら空文字、失敗するなら理由（日本語）。
 std::string splitFailureReason(const Battle& b, int fleetId, int count);
 
-// selectedId の team に、操作中の親（同じ player）を除く生きている旗艦があるか。selectedId が不正なら false。
+// selectedId の team に、操作中の親（同じ player）を除く旗艦があるか（生死は問わない）。selectedId が不正なら false。
 bool hasAllyFlagships(const Battle& b, int selectedId);
 
-// CONDITION に並べる id（最大 4）。selectedId の team の、操作中の親を除く生きている旗艦（id 順）。
+// CONDITION に並べる id（最大 4）。selectedId の team の、操作中の親を除く旗艦（id 順。轟沈した旗艦も残る）。
 // それが無ければ lockIds のうち、生きていて相手の team で視界内のもの（旗艦が先、次に分隊。重複は 1 回）。
 // selectedId が不正なら空。
 std::vector<int> conditionIds(const Battle& b, int selectedId, const std::vector<int>& lockIds);

@@ -244,7 +244,7 @@ void drawSpeedKey(HDC dc, const RECT& r, const std::wstring& label, bool on, HFO
     textCentered(dc, tr, label, on ? RGB(90, 30, 0) : kWhite);
 }
 
-// 十字パッドの 1 キー。先端を十字の中心へ向けたホームベース形（dir 0 上 1 下 2 左 3 右）。on で黄色寄りに点灯。
+// 十字パッドの 1 キー。先端を十字の中心へ向けた、角の丸いホームベース形（dir 0 上 1 下 2 左 3 右）。on で黄色寄りに点灯。
 void drawPadKey(HDC dc, const RECT& r, int dir, bool on) {
     const int l = r.left;
     const int t = r.top;
@@ -252,7 +252,7 @@ void drawPadKey(HDC dc, const RECT& r, int dir, bool on) {
     const int b = r.bottom - 1;
     const int cx = (l + rr) / 2;
     const int cy = (t + b) / 2;
-    const int tip = 6;  // 先端の長さ
+    const int tip = dir < 2 ? 6 : 8;  // 先端の長さ
     POINT pts[5];
     switch (dir) {
         case 0: pts[0] = {l, t}; pts[1] = {rr, t}; pts[2] = {rr, b - tip}; pts[3] = {cx, b}; pts[4] = {l, b - tip}; break;
@@ -260,7 +260,20 @@ void drawPadKey(HDC dc, const RECT& r, int dir, bool on) {
         case 2: pts[0] = {l, t}; pts[1] = {l, b}; pts[2] = {rr - tip, b}; pts[3] = {rr, cy}; pts[4] = {rr - tip, t}; break;
         default: pts[0] = {rr, t}; pts[1] = {rr, b}; pts[2] = {l + tip, b}; pts[3] = {l, cy}; pts[4] = {l + tip, t}; break;
     }
-    fillPoly(dc, pts, 5, on ? kPadOn : kPadFill, on ? kYellow : kPadEdge, 1);
+    // 5 つの角を、両隣の辺に沿って切り落として丸く見せる（先端 pts[3] は鈍さが残るよう浅く）
+    POINT rounded[10];
+    for (int i = 0; i < 5; ++i) {
+        const double cut = i == 3 ? 2.0 : 3.0;
+        const POINT p = pts[i];
+        const POINT next[2] = {pts[(i + 4) % 5], pts[(i + 1) % 5]};
+        for (int k = 0; k < 2; ++k) {
+            const double dx = next[k].x - p.x;
+            const double dy = next[k].y - p.y;
+            const double u = cut / std::hypot(dx, dy);
+            rounded[i * 2 + k] = {p.x + roundi(dx * u), p.y + roundi(dy * u)};
+        }
+    }
+    fillPoly(dc, rounded, 10, on ? kPadOn : kPadFill, on ? kYellow : kPadEdge, 1);
 }
 
 // 分隊のロックオン・選択の輪。点の半径 ir に対して、すき間 0.3・太さ 0.2（ユーザーの画像の比率）。
@@ -663,12 +676,13 @@ void drawCondition(HDC dc, const App& app, const Layout& lay) {
     for (int row = 0; !showIntel && row < static_cast<int>(ids.size()); ++row) {
         const Fleet& f = app.battle.fleets()[static_cast<size_t>(ids[static_cast<size_t>(row)])];
         const RECT r = conditionRowRect(lay, row);
-        // オレンジの矢印 ＋ 艦隊名（入りきらなければ「…」で省略）＋ 隻数（右寄せ）
-        drawMarker(dc, r.left + 4, (r.top + r.bottom) / 2, 5, kOrange);
-        const std::wstring n = std::to_wstring(f.ships);
+        // オレンジの矢印 ＋ 艦隊名（入りきらなければ「…」で省略）＋ 隻数（右寄せ）。轟沈した艦隊は灰色で、隻数の代わりに「轟沈」
+        const COLORREF sunk = RGB(110, 110, 110);
+        drawMarker(dc, r.left + 4, (r.top + r.bottom) / 2, 5, f.alive ? kOrange : sunk);
+        const std::wstring n = f.alive ? std::to_wstring(f.ships) : std::wstring(L"轟沈");
         SIZE numSize = {0, 0};
         GetTextExtentPoint32W(dc, n.c_str(), static_cast<int>(n.size()), &numSize);
-        SetTextColor(dc, kWhite);
+        SetTextColor(dc, f.alive ? kWhite : sunk);
         RECT nr = r;
         nr.right -= 2;
         DrawTextW(dc, n.c_str(), static_cast<int>(n.size()), &nr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
@@ -678,7 +692,7 @@ void drawCondition(HDC dc, const App& app, const Layout& lay) {
         tr.right = nr.right - numSize.cx - 6;
         DrawTextW(dc, name.c_str(), static_cast<int>(name.size()), &tr,
                   DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-        if (inGroup(app, f.id)) frameRect(dc, r, kYellow, 1);
+        if (f.alive && inGroup(app, f.id)) frameRect(dc, r, kYellow, 1);
     }
     SelectObject(dc, oldFont);
     DeleteObject(font);

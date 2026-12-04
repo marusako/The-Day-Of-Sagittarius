@@ -26,8 +26,8 @@ constexpr int kSpeedLabelH = 19;     // 小見出し「SPEED」の行
 constexpr int kSpeedH = 24;
 constexpr int kSpeedGap = 3;         // SPEED のキーの間
 constexpr int kWaySpacing = 4;       // SPEED と WAY の間の最小の空き
-constexpr int kWayPadW = 68;         // 十字パッドの外形
-constexpr int kWayPadH = 40;
+constexpr int kWayPadW = 88;         // 十字パッドの外形
+constexpr int kWayPadH = 44;
 constexpr int kWayBottomMargin = 8;  // 十字パッドと枠の下端の間
 // 見出し 3 つ・ボタン 4 つ・SPEED・WAY が重ならずに収まる高さ。
 constexpr int kCommandMinH = kCommandTitleH + 3 * (kHeaderHeight + kGroupGap) + 4 * (kButtonH + kRowGap) + 2 * kGroupGap +
@@ -106,10 +106,10 @@ Layout computeLayout(int vpW, int vpH, int commandInnerW) {
     const int mid = (cl + cr) / 2;
     const int wayTop = lay.command.bottom - kWayBottomMargin - kWayPadH;
     const int wayMidY = wayTop + kWayPadH / 2;
-    const int halfW = 16;    // 上下のキーの幅の半分
-    const int vertH = 16;    // 上下のキーの高さ
-    const int sideW = 16;    // 左右のキーの幅
-    const int sideHalfH = 15;  // 左右のキーの高さの半分
+    const int halfW = 20;    // 上下のキーの幅の半分
+    const int vertH = 17;    // 上下のキーの高さ
+    const int sideW = 26;    // 左右のキーの幅
+    const int sideHalfH = 11;  // 左右のキーの高さの半分
     const int sideTip = 18;  // 左右の先端の中心からの距離
     lay.wayLabel = makeRect(cl, wayTop - kSubLabelH, cr, wayTop);
     lay.wayButton[0] = makeRect(mid - halfW, wayTop, mid + halfW, wayTop + vertH);

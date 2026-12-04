@@ -342,7 +342,7 @@ bool hasAllyFlagships(const Battle& b, int selectedId) {
     if (selectedId < 0 || selectedId >= static_cast<int>(fs.size())) return false;
     const Fleet& me = fs[static_cast<size_t>(selectedId)];
     return std::any_of(fs.begin(), fs.end(), [&](const Fleet& f) {
-        return f.alive && f.team == me.team && f.player != me.player && isFlagship(f.index);
+        return f.team == me.team && f.player != me.player && isFlagship(f.index);
     });
 }
 
@@ -356,7 +356,7 @@ std::vector<int> conditionIds(const Battle& b, int selectedId, const std::vector
     const int player = fs[static_cast<size_t>(selectedId)].player;
     if (hasAllyFlagships(b, selectedId)) {
         for (const Fleet& f : fs)
-            if (ids.size() < kMaxRows && f.alive && f.team == team && f.player != player && isFlagship(f.index))
+            if (ids.size() < kMaxRows && f.team == team && f.player != player && isFlagship(f.index))
                 ids.push_back(f.id);
         return ids;
     }
