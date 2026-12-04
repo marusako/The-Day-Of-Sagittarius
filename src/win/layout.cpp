@@ -17,7 +17,7 @@ RECT makeRect(int l, int t, int r, int b) {
 }
 
 // COMMAND の縦の寸法。
-constexpr int kCommandTitleH = 22;   // 枠の上端から最初の見出しまで
+constexpr int kCommandTitleH = 28;   // 枠の上端から最初の見出しまで（題字の帯と触れないように空ける）
 constexpr int kButtonH = 22;
 constexpr int kRowGap = 3;           // ボタンの下の空き
 constexpr int kGroupGap = 1;         // 見出しの下と、組の間の空き

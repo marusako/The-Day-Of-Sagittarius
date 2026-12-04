@@ -45,6 +45,14 @@ std::vector<int> squadIds(const Battle& b, int team, int player) {
     return v;
 }
 
+// 初動の扇形の索敵（段階 60）を終わらせる: 分隊を行き先へ運んで、もう一度判断させる。
+void finishOpening(Battle& b, AiRunner& r, int team, int player) {
+    CHECK(b.warpFleet(0, Vec2{50.0, 50.0}));  // 行き先の近くの味方旗艦が見つからないよう、隅へ退ける
+    for (int id : squadIds(b, team, player))
+        if (F(b, id).hasDest) CHECK(b.warpFleet(id, F(b, id).dest));
+    decideTimes(b, r, 1);
+}
+
 // (team, player) の生きている分隊のうち、行き先が p から radius 以内の数。
 int destsNear(const Battle& b, int team, int player, Vec2 p, double radius) {
     int n = 0;
@@ -201,6 +209,7 @@ TEST(rev26_formation_squads_spread_over_the_map) {
         Battle b(toBattleConfig(sc));
         AiRunner r(sc);
         decideTimes(b, r, 3);
+        finishOpening(b, r, 1, 1);
         int squads = cpuUnitLimit(lv + 1) - 1;
         int formation = squads - squads / 3;  // 攻撃用は約 1/3、端数は陣形用
         // 行き先が互いに 500 以上離れる組を貪欲に拾う（攻撃用がまとまっていても陣形用の数は残る）。
@@ -235,6 +244,7 @@ TEST(rev26_attack_squads_wait_ahead_of_own_flagship_while_enemy_unknown) {
     Battle b(toBattleConfig(sc));
     AiRunner r(sc);
     decideTimes(b, r, 3);
+    finishOpening(b, r, 1, 1);
     Vec2 flag = F(b, 1).pos;  // 敵 CPU の前方は +y
     int n = 0;
     for (int id : squadIds(b, 1, 1)) {

@@ -1,4 +1,4 @@
-// CPU の行動原理（docs/plans/37-revision26.md）。コメントの①〜⑨は原理の番号（⑧は docs/plans/39-revision28.md、⑨は docs/plans/40-revision29.md）。乱数は使わず、同じ状態からは同じ動きになる。
+// CPU の行動原理（docs/plans/37-revision26.md）。コメントの①〜⑨は原理の番号（⑧は docs/plans/39-revision28.md、⑨は docs/plans/40-revision29.md、扇形の索敵と見張りの数は docs/plans/43-revision32.md）。乱数は使わず、同じ状態からは同じ動きになる。
 #include "core/ai.h"
 
 #include <algorithm>
@@ -41,6 +41,7 @@ constexpr double kSuspectFlagshipClearance = 300.0;    // ⑥ 旗艦の行き先
 constexpr double kWatchViewRatio = 0.85;           // ⑦ 見張りの距離（分隊の視界半径に対する割合）
 constexpr double kSightingArriveRadius = 150.0;    // ⑦ 最後に見た位置まで来ていなければ忘れる
 constexpr int kSightingTicks = 90 * kTicksPerSec;  // ⑦ 忘れるまでの時間
+constexpr size_t kWatchersPerFlagship = 2;         // ⑦ 3v3・5v5 で敵旗艦 1 隻へ向かわせる分隊の数（チーム全体）
 
 constexpr double kInterceptViewRatio = 0.6;  // ⑤ 迎撃する距離（旗艦の視界半径に対する割合）
 
@@ -143,6 +144,10 @@ void AiRunner::update(Battle& b) {
     if (b.tickCount() % kAiIntervalTicks != 0) return;
     observe(b, 1);
     observe(b, 0);
+    if (players_ > 1) {
+        assignWatchers(b, 1);
+        assignWatchers(b, 0);
+    }
     for (int p = 1; p <= players_; ++p) act(b, 1, p);
     for (int p = 2; p <= players_; ++p) act(b, 0, p);
 }
@@ -212,6 +217,33 @@ void AiRunner::observe(const Battle& b, int team) {
     };
     mem.suspects.erase(std::remove_if(mem.suspects.begin(), mem.suspects.end(), cleared), mem.suspects.end());
     while (static_cast<int>(mem.suspects.size()) > kMaxSuspects) mem.suspects.erase(mem.suspects.begin());
+}
+
+// ⑦ 3v3・5v5: 分かっている敵旗艦ごとに、近い CPU の分隊を決まった数だけ割り当てる。撃破されたら補充する。
+void AiRunner::assignWatchers(const Battle& b, int team) {
+    TeamMemory& mem = teams_[team];
+    for (auto it = mem.watchers.begin(); it != mem.watchers.end();)
+        it = mem.flagships.count(it->first) ? std::next(it) : mem.watchers.erase(it);
+    std::set<int> busy;
+    for (auto& w : mem.watchers) {
+        auto gone = [&](int id) { return !fleetOf(b, id).alive || fleetOf(b, id).ordered; };
+        w.second.erase(std::remove_if(w.second.begin(), w.second.end(), gone), w.second.end());
+        busy.insert(w.second.begin(), w.second.end());
+    }
+    for (const auto& s : mem.flagships) {
+        std::vector<int>& list = mem.watchers[s.first];
+        while (list.size() < kWatchersPerFlagship) {
+            int best = -1;
+            for (const Fleet& f : b.fleets()) {
+                const bool cpu = team == 1 || f.player >= 2;
+                if (!f.alive || f.team != team || !cpu || isFlagship(f.index) || f.ordered || busy.count(f.id)) continue;
+                if (best < 0 || distance(f.pos, s.second.pos) < distance(fleetOf(b, best).pos, s.second.pos)) best = f.id;
+            }
+            if (best < 0) break;
+            list.push_back(best);
+            busy.insert(best);
+        }
+    }
 }
 
 // ① 分隊を攻撃用と陣形用に分ける。撃破された分の役割は、出し直した分隊が引き継ぐ。
@@ -312,7 +344,21 @@ void AiRunner::act(Battle& b, int team, int player) {
 
     // ⑦ いちばん近い陣形用が敵旗艦を見張る。見失ったら最後に見えた位置へ
     const double view = b.tune().squadSearchRadius;
-    if (known) sendNearest(target, false, visible ? view * kWatchViewRatio : 0.0);
+    const bool multi = players_ > 1;
+    if (multi) {
+        for (const auto& w : know.watchers) {
+            const Vec2 p = know.flagships.at(w.first).pos;
+            const bool seen = b.isVisible(team, w.first);
+            for (int id : w.second) {
+                const auto it = std::find(free.begin(), free.end(), id);
+                if (it == free.end()) continue;
+                b.setDestination(id, seen ? pointToward(p, fleetOf(b, id).pos, view * kWatchViewRatio) : p);
+                free.erase(it);
+            }
+        }
+    } else if (known) {
+        sendNearest(target, false, visible ? view * kWatchViewRatio : 0.0);
+    }
     // ⑨ 敵旗艦が分からなければ、撃たれた向き（自旗艦に近いもの）へ分隊を向ける
     const LaserHit* hit = nullptr;
     if (!known)
@@ -324,7 +370,12 @@ void AiRunner::act(Battle& b, int team, int player) {
     };
     if (hit) sendNearest(alongHit(kLaserScoutRatio), true, 0.0);
     // ⑥ 怪しい地点へ、空いている分隊を向ける
-    for (const Suspect& s : know.suspects) sendNearest(s.pos, !known, 0.0);
+    for (const Suspect& s : know.suspects) {
+        bool watched = false;  // 見張りがいる敵旗艦の周りには追加で送らない
+        for (const auto& w : know.watchers)
+            if (distance(s.pos, know.flagships.at(w.first).pos) <= view + kSuspectClearRadius) watched = true;
+        if (!watched) sendNearest(s.pos, !known, 0.0);
+    }
 
     const double forward = team == 0 ? -1.0 : 1.0;
     // ③ 陣形用の格子は、同じチームの CPU で分け合う
@@ -333,8 +384,22 @@ void AiRunner::act(Battle& b, int team, int player) {
     const int gridTotal = (squadTotal - attackCount) * cpuCount;
     for (int id : free) {
         const Role role = mem.roles[id];
+        // ⑩ 初動: マップの幅を分け合って敵の本拠の高さまで扇形に進む。着いた分隊は通常の動きへ
+        if (!know.foundFlagship && !mem.swept.count(id)) {
+            const int lane = (role.attack ? role.slot : attackCount + role.slot) * cpuCount + cpuOrder;
+            const double enemyY = team == 0 ? b.enemyBaseY() : b.allyBaseY();
+            const Vec2 goal{b.mapW() * (lane % (squadTotal * cpuCount) + 0.5) / (squadTotal * cpuCount), enemyY};
+            if (distance(fleetOf(b, id).pos, goal) > kArriveRadius) {
+                b.setDestination(id, goal);
+                continue;
+            }
+            mem.swept.insert(id);
+        }
         if (!role.attack) {
             b.setDestination(id, gridPoint(b, (role.slot * cpuCount + cpuOrder) % gridTotal, gridTotal));
+        } else if (multi && known) {  // 見張りでない攻撃用は索敵を続ける
+            const int total = attackCount * cpuCount;
+            b.setDestination(id, gridPoint(b, (role.slot * cpuCount + cpuOrder) % total, total));
         } else if (!known) {  // ② 旗艦の前方で待つ
             const double side = (role.slot - (attackCount - 1) / 2.0) * kWaitSpacing;
             b.setDestination(id, Vec2{flag.pos.x + side, flag.pos.y + forward * kWaitAhead});
@@ -371,7 +436,7 @@ void AiRunner::act(Battle& b, int team, int player) {
     // ⑧ 初動（敵旗艦を一度も見つけていない間）は後退しない。前の判断から残った行き先も、いまの位置より後ろなら直す
     if (know.foundFlagship) return;
     for (const Fleet& f : b.fleets()) {
-        if (!f.alive || f.team != team || f.player != player || !f.hasDest || f.ordered) continue;
+        if (!f.alive || f.team != team || f.player != player || !f.hasDest || f.ordered || mem.swept.count(f.id)) continue;
         if ((f.dest.y - f.pos.y) * forward < 0.0) b.setDestination(f.id, Vec2{f.dest.x, f.pos.y});
     }
 }

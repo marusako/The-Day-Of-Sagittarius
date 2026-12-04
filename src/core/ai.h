@@ -1,5 +1,6 @@
 #pragma once
 #include <map>
+#include <set>
 #include <vector>
 
 #include "core/setup.h"
@@ -42,6 +43,7 @@ private:
         std::map<int, SquadTrace> squads;   // 生きていた味方の分隊の id ごと
         std::vector<Suspect> suspects;
         std::map<int, LaserHit> laserHits;  // 撃たれた旗艦の id ごと
+        std::map<int, std::vector<int>> watchers;  // 敵旗艦の id ごとの見張りの分隊（3v3・5v5）
         bool foundFlagship = false;         // 敵旗艦を見つけたか撃たれた（立つまでが⑧の初動）
     };
     struct Role {
@@ -50,11 +52,13 @@ private:
     };
     struct CpuMemory {
         std::map<int, Role> roles;  // 分隊の id ごと
+        std::set<int> swept;        // 初動の扇形の索敵を終えた分隊の id
         int route = -1;             // 旗艦の巡回の段階（-1 は未定）
         Vec2 waypoint{0.0, 0.0};    // 開戦時の中継点
     };
 
     void observe(const Battle& b, int team);
+    void assignWatchers(const Battle& b, int team);
     void act(Battle& b, int team, int player);
     void assignRoles(const Battle& b, CpuMemory& mem, const std::vector<int>& squads, int attackCount) const;
     Vec2 routeGoal(const Battle& b, CpuMemory& mem, const Fleet& flag) const;
