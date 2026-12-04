@@ -18,14 +18,9 @@ bool sameSet(const FilterSet& a, const FilterSet& b) {
            a.vignette == b.vignette && a.highlight == b.highlight;
 }
 
-bool allItems(const FilterSet& f, int v) {
-    return f.blur == v && f.shift == v && f.block == v && f.grain == v && f.dirt == v && f.scan == v &&
-           f.vignette == v && f.highlight == v;
-}
-
 // 8 項目を base+0..7 にした組。
 FilterSet distinctSet(bool enabled, int master, int base) {
-    FilterSet f = defaultFilterSet();
+    FilterSet f;
     f.enabled = enabled;
     f.master = master;
     f.blur = base;
@@ -41,15 +36,13 @@ FilterSet distinctSet(bool enabled, int master, int base) {
 }  // namespace
 
 TEST(filter_set_default_values) {
-    FilterSet f = defaultFilterSet();
+    FilterSet f;
     CHECK(f.enabled);
     CHECK_EQ(f.master, 100);
-    CHECK(allItems(f, 90));
-    CHECK(sameSet(FilterSet{}, f));
-    CHECK(sameSet(defaultSettings().titleFilter, f));
-    CHECK(sameSet(defaultSettings().battleFilter, f));
-    CHECK(sameSet(parseSettings("").titleFilter, f));
-    CHECK(sameSet(parseSettings("").battleFilter, f));
+    CHECK(f.blur == 100 && f.shift == 100 && f.block == 100 && f.grain == 100 && f.dirt == 100 && f.scan == 100 &&
+          f.vignette == 100 && f.highlight == 0);
+    CHECK(sameSet(parseSettings("").titleFilter, defaultTitleFilter()));
+    CHECK(sameSet(parseSettings("").battleFilter, defaultBattleFilter()));
 }
 
 TEST(filter_effective_strength_pure_function) {
@@ -72,13 +65,15 @@ TEST(filter_serialize_default_lines_and_format_unchanged) {
     for (const char* scr : {"title", "battle"}) {
         std::string p = std::string("filter.") + scr + ".";
         CHECK(has(t, p + "enabled=1"));
-        CHECK(has(t, p + "master=100"));
     }
-    for (const char* n : kNames) {
-        CHECK(has(t, std::string("filter.title.") + n + "=90"));
+    CHECK(has(t, "filter.title.master=70"));
+    CHECK(has(t, "filter.battle.master=10"));
+    CHECK(has(t, "filter.title.highlight=0"));
+    for (const char* n : {"blur", "shift", "block", "grain", "dirt", "scan", "vignette"}) {
+        CHECK(has(t, std::string("filter.title.") + n + "=100"));
     }
     for (const char* n : {"blur", "shift", "block", "grain", "dirt", "scan", "vignette"}) {
-        CHECK(has(t, std::string("filter.battle.") + n + "=90"));
+        CHECK(has(t, std::string("filter.battle.") + n + "=100"));
     }
 }
 
@@ -152,17 +147,17 @@ TEST(filter_parse_reads_new_lines) {
     CHECK_EQ(r.battleFilter.master, 77);
     CHECK_EQ(r.battleFilter.blur, 1);
     CHECK_EQ(r.battleFilter.scan, 2);
-    CHECK_EQ(r.battleFilter.shift, 90);  // 書かれていない項目は既定
+    CHECK_EQ(r.battleFilter.shift, 100);  // 書かれていない項目は既定
 }
 
 TEST(filter_parse_missing_lines_keep_defaults_per_item) {
     Settings r = parseSettings("format=5\nfilter.battle.grain=5\n");
     CHECK_EQ(r.battleFilter.grain, 5);
     CHECK(r.battleFilter.enabled);
-    CHECK_EQ(r.battleFilter.master, 100);
-    CHECK_EQ(r.battleFilter.blur, 90);
-    CHECK_EQ(r.battleFilter.vignette, 90);
-    CHECK(sameSet(r.titleFilter, defaultFilterSet()));  // 戦闘の行はタイトルに影響しない
+    CHECK_EQ(r.battleFilter.master, 10);
+    CHECK_EQ(r.battleFilter.blur, 100);
+    CHECK_EQ(r.battleFilter.vignette, 100);
+    CHECK(sameSet(r.titleFilter, defaultTitleFilter()));  // 戦闘の行はタイトルに影響しない
 }
 
 TEST(filter_parse_non_numeric_keeps_default_only_that_item) {
@@ -170,14 +165,14 @@ TEST(filter_parse_non_numeric_keeps_default_only_that_item) {
         "format=5\nfilter.title.blur=abc\nfilter.title.shift=\nfilter.title.block=9x\nfilter.title.grain=15\n"
         "filter.title.dirt=1.5\nfilter.title.master=abc\nfilter.battle.master=\nfilter.battle.scan=2x\n"
         "filter.battle.dirt=33\n");
-    CHECK_EQ(r.titleFilter.blur, 90);
-    CHECK_EQ(r.titleFilter.shift, 90);
-    CHECK_EQ(r.titleFilter.block, 90);
+    CHECK_EQ(r.titleFilter.blur, 100);
+    CHECK_EQ(r.titleFilter.shift, 100);
+    CHECK_EQ(r.titleFilter.block, 100);
     CHECK_EQ(r.titleFilter.grain, 15);
-    CHECK_EQ(r.titleFilter.dirt, 90);
-    CHECK_EQ(r.titleFilter.master, 100);
-    CHECK_EQ(r.battleFilter.master, 100);
-    CHECK_EQ(r.battleFilter.scan, 90);
+    CHECK_EQ(r.titleFilter.dirt, 100);
+    CHECK_EQ(r.titleFilter.master, 70);
+    CHECK_EQ(r.battleFilter.master, 10);
+    CHECK_EQ(r.battleFilter.scan, 100);
     CHECK_EQ(r.battleFilter.dirt, 33);
 }
 
@@ -207,7 +202,7 @@ TEST(filter_parse_clamps_range) {
     CHECK_EQ(r.battleFilter.dirt, 100);
     CHECK_EQ(r.battleFilter.scan, 0);
     CHECK_EQ(r.battleFilter.vignette, 50);
-    CHECK_EQ(r.battleFilter.highlight, 90);
+    CHECK_EQ(r.battleFilter.highlight, 0);
 }
 
 // ---- 旧形式（段階 40: filter.title=0/1、filter.battle=0/1、filter.<項目>=N）の取り込み ----
@@ -227,8 +222,10 @@ TEST(filter_legacy_items_become_initial_values_of_both_screens) {
     e.highlight = 80;
     FilterSet t = e;
     t.enabled = false;  // filter.title=0
+    t.master = 70;      // 旧形式に無い全体の強さは画面ごとの既定
     FilterSet b = e;
     b.enabled = true;   // filter.battle=1
+    b.master = 10;
     CHECK(sameSet(r.titleFilter, t));
     CHECK(sameSet(r.battleFilter, b));
 }
@@ -237,17 +234,19 @@ TEST(filter_legacy_onoff_goes_to_each_enabled) {
     Settings r = parseSettings("filter.title=1\nfilter.battle=0\n");
     CHECK(r.titleFilter.enabled);
     CHECK(!r.battleFilter.enabled);
-    CHECK_EQ(r.titleFilter.master, 100);
-    CHECK(allItems(r.titleFilter, 90));
-    CHECK(allItems(r.battleFilter, 90));
+    CHECK_EQ(r.titleFilter.master, 70);
+    CHECK(sameSet(r.titleFilter, defaultTitleFilter()));
+    FilterSet e = defaultBattleFilter();
+    e.enabled = false;
+    CHECK(sameSet(r.battleFilter, e));
 }
 
 TEST(filter_legacy_bad_values_keep_defaults_and_clamp) {
     Settings r = parseSettings("filter.title=7\nfilter.battle=yes\nfilter.blur=abc\nfilter.shift=300\n");
     CHECK(r.titleFilter.enabled);
     CHECK(r.battleFilter.enabled);
-    CHECK_EQ(r.titleFilter.blur, 90);
-    CHECK_EQ(r.battleFilter.blur, 90);
+    CHECK_EQ(r.titleFilter.blur, 100);
+    CHECK_EQ(r.battleFilter.blur, 100);
     CHECK_EQ(r.titleFilter.shift, 100);
     CHECK_EQ(r.battleFilter.shift, 100);
 }

@@ -318,11 +318,11 @@ INT_PTR CALLBACK devProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                 pushFilter(dlg, *st);
             } else if (id >= kIdFilterReset0 && id < kIdFilterReset0 + kFilterScreens) {
                 const int scr = id - kIdFilterReset0;
-                filterOf(st->work, scr) = defaultFilterSet();
+                filterOf(st->work, scr) = scr == 0 ? defaultTitleFilter() : defaultBattleFilter();
                 refreshFilter(*st, scr);
                 pushFilter(dlg, *st);
             } else if (id == kIdTuneReset) {
-                st->work.tune = defaultWeaponTuning();
+                st->work.tune = gameDefaultTuning();
                 st->work.missileInterval = defaultSettings().missileInterval;
                 refreshTune(*st);
                 pushTune(*st);

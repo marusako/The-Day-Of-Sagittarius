@@ -32,17 +32,19 @@ const char* actionLabel(Action a);
 struct FilterSet {
     bool enabled = true;  // この画面にかける
     int master = 100;     // 全体の強さ（各項目に master/100 を掛ける）
-    int blur = 90;        // 横ぼかし
-    int shift = 90;       // 色ずれ
-    int block = 90;       // ブロック劣化
-    int grain = 90;       // ざらつき・色の段差
-    int dirt = 90;        // 汚れ（シミ・ほこり）
-    int scan = 90;        // 走査線
-    int vignette = 90;    // 四隅の暗がり
-    int highlight = 90;   // ハイライト（タイトルのみ）
+    int blur = 100;       // 横ぼかし
+    int shift = 100;       // 色ずれ
+    int block = 100;       // ブロック劣化
+    int grain = 100;       // ざらつき・色の段差
+    int dirt = 100;        // 汚れ（シミ・ほこり）
+    int scan = 100;        // 走査線
+    int vignette = 100;    // 四隅の暗がり
+    int highlight = 0;    // ハイライト（タイトルのみ）
 };
 
-FilterSet defaultFilterSet();
+// 画面ごとの既定値（全体の強さだけが違う）。
+FilterSet defaultTitleFilter();
+FilterSet defaultBattleFilter();
 
 // 項目の強さ item に全体 master を掛けた実効の強さ（item * master / 100 を整数で、0..100 に丸める）。
 int effectiveFilterStrength(int item, int master);

@@ -10,7 +10,7 @@ const char* const kDefaultFleetName = "第1艦隊";
 constexpr size_t kMaxNameChars = 10;
 const char kWideSpace[] = "\xE3\x80\x80";  // U+3000
 
-constexpr int kDefaultMissileInterval = 0;
+constexpr int kDefaultMissileInterval = 100;
 constexpr int kMinMissileInterval = 0;
 constexpr int kMaxMissileInterval = 100;
 
@@ -181,7 +181,17 @@ const char* actionLabel(Action a) {
     return "";
 }
 
-FilterSet defaultFilterSet() { return FilterSet{}; }
+FilterSet defaultTitleFilter() {
+    FilterSet f;
+    f.master = 70;
+    return f;
+}
+
+FilterSet defaultBattleFilter() {
+    FilterSet f;
+    f.master = 10;
+    return f;
+}
 
 int effectiveFilterStrength(int item, int master) {
     return clampInt(item * master / 100, 0, 100);
@@ -199,9 +209,9 @@ Settings defaultSettings() {
     s.armyName = "";
     s.fullscreen = false;
     s.missileInterval = kDefaultMissileInterval;
-    s.titleFilter = defaultFilterSet();
-    s.battleFilter = defaultFilterSet();
-    s.tune = defaultWeaponTuning();
+    s.titleFilter = defaultTitleFilter();
+    s.battleFilter = defaultBattleFilter();
+    s.tune = gameDefaultTuning();
     return s;
 }
 

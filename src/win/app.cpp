@@ -313,7 +313,7 @@ WeaponTuning activeTune(const App& app) {
     return app.settings.tune;
 #else
     (void)app;
-    return defaultWeaponTuning();
+    return gameDefaultTuning();
 #endif
 }
 

@@ -557,7 +557,7 @@ void drawTitleScene(HDC dc, const App& app, int clientW, int clientH, int hotId)
 HBITMAP titleVariant(HDC ref, const App& app, int w, int h) {
     static HBITMAP cache[4] = {};
     static int cw = 0, chh = 0;
-    static FilterSet cachedFilter = defaultFilterSet();
+    static FilterSet cachedFilter;
     const FilterSet& fs = app.settings.titleFilter;
     if (cw != w || chh != h || !filterEqual(cachedFilter, fs)) {
         for (HBITMAP& b : cache) {

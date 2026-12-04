@@ -61,4 +61,15 @@ inline double cellsFromRadius(int radius) { return radius / 100.0; }
 
 inline WeaponTuning defaultWeaponTuning() { return WeaponTuning{}; }
 
+// ゲーム（設定の初期値・開発機能の無い版）が使う既定値。開発版で調整した値。WeaponTuning{} はエンジンとテストの基準値。
+inline WeaponTuning gameDefaultTuning() {
+    WeaponTuning t;
+    t.laserRange = 1200;
+    t.missileRange = 400;
+    t.missileSpeed = 150;
+    t.squadSearchRadius = 200;
+    t.lockSquadMax = 2;
+    return t;
+}
+
 }  // namespace tdos

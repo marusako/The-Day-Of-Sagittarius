@@ -264,7 +264,7 @@ TEST(serialize_contains_expected_lines) {
     CHECK(t.find("key.11=9\n") != std::string::npos);    // SwitchMain Tab
     CHECK(t.find("key.14=71\n") != std::string::npos);   // SquadronGather G
     CHECK(t.find("key.15=81\n") != std::string::npos);   // Cannon Q
-    CHECK(t.find("combat.missileInterval=0\n") != std::string::npos);
+    CHECK(t.find("combat.missileInterval=100\n") != std::string::npos);
     CHECK(t.find("key.10=82\n") != std::string::npos);   // SquadronDetach 'R'
     CHECK(t.find("key.12=67\n") != std::string::npos);   // LockMain 'C'
     CHECK(t.find("key.13=69\n") != std::string::npos);   // Torpid 'E'
@@ -626,9 +626,9 @@ TEST(rebind_to_cannon_default_key_swaps_with_cannon) {
     CHECK(keysUnique(s));
 }
 
-TEST(missileInterval_default_is_0) {
-    CHECK_EQ(defaultSettings().missileInterval, 0);
-    CHECK_EQ(parseSettings("").missileInterval, 0);
+TEST(missileInterval_default_is_100) {
+    CHECK_EQ(defaultSettings().missileInterval, 100);
+    CHECK_EQ(parseSettings("").missileInterval, 100);
 }
 
 TEST(missileInterval_serialize_line_and_roundtrip) {
@@ -651,10 +651,10 @@ TEST(missileInterval_parse_clamps_0_to_100) {
 }
 
 TEST(missileInterval_parse_non_numeric_gives_default) {
-    CHECK_EQ(parseSettings("combat.missileInterval=abc\n").missileInterval, 0);
-    CHECK_EQ(parseSettings("combat.missileInterval=\n").missileInterval, 0);
-    CHECK_EQ(parseSettings("combat.missileInterval=3x\n").missileInterval, 0);
-    CHECK_EQ(parseSettings("volume.master=3\n").missileInterval, 0);
+    CHECK_EQ(parseSettings("combat.missileInterval=abc\n").missileInterval, 100);
+    CHECK_EQ(parseSettings("combat.missileInterval=\n").missileInterval, 100);
+    CHECK_EQ(parseSettings("combat.missileInterval=3x\n").missileInterval, 100);
+    CHECK_EQ(parseSettings("volume.master=3\n").missileInterval, 100);
 }
 
 TEST(missileInterval_read_regardless_of_format) {
