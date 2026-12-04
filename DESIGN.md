@@ -180,3 +180,12 @@ docs/plans/ 段階ごとのプラン
 - 主艦隊（index 1）同士の艦隊円が触れたとき（`separateFleets`）: 速度（`speedLevel`）が違えば遅い側は動かさず、速い側だけを遅い側の中心から距離 R の縁へ戻す。同速なら両方がその tick の移動前の位置に戻る（移動前から重なっていたら半分ずつ押して離す）。分隊のルール（他人の艦隊円に入れない）は従来どおり。移動前の位置は tick 内だけの一時値で保存しない。
 - ミサイル間隔（`Settings::missileInterval`）の設定は、開発版では武装タブの 13 行目（「その他」タブからは削除。開発版以外は従来どおり「その他」）。`Battle::setMissileIntervalTicks` を追加。
 - 段階 47 の「開発モード OFF は武装を既定値に固定」は撤回: 開発版では `activeTune` は常に設定の値。設定の OK で、対戦中なら開発モード不問で武装・間隔が反映される。開発モード ON はダイアログ中に動かした瞬間も反映（`live(tune, missileIntervalTenths)`）し、キャンセルで戻す。
+
+## 段階 49（修正 23）
+- 分隊どうし（陣営・player 不問）は `2 × kSquadRadius`（12）未満なら半分ずつ押し離す（`Battle::separateSquads`。艦隊円の規則を後に適用して優先）。
+- 分隊の速力は `WeaponTuning::squadSpeed`（1〜`kMaxSquadSpeed`=10、既定 5、`tune.squadSpeed`）。艦隊の上限 4 は不変。SAVE の `speedLevel` は分隊だけ 10 まで（5 以上を含む SAVE は旧ビルドで読めない）。
+- ミサイルは命中（距離 ≤ 1 tick の進み）で分隊を即撃破。`missileHitRadius`・`missileDamageRatio` は廃止（旧キーは読み捨て）。段階 44〜46 のミサイル HP の式は無効。
+- `Battle::fireMissileVolley`: 撃つ主艦隊が、ロックした有効な敵分隊へ 1 発ずつ同時に撃ち、クールダウンは 1 回。有効なロックがなければ最寄りへ 1 発。ロック数の上限は従来どおり `lockSquadMax`（既定 1）。
+- `Battle::isPointVisible`。敵のミサイルは位置が味方の視界内のとき、敵のレーザーは射手が見えるときだけ描く（scan 中は全表示）。
+- 上帯に「開発(&D)」（開発版のみ、`dev_dialog.cpp`）。フィルター 2 タブと武装タブを「設定」から移した。共通部品は `tabbed_dialog.*`。
+- 武装タブの「既定値として書き出す」は `formatTuneLines` の 12 行（`tune.名=値`）を CRLF でクリップボードへコピーするだけ。既定値への反映は、貼られた行を `tuning.h` に書き写して行う。
