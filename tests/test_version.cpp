@@ -43,5 +43,12 @@ TEST(version_releases_url_is_https) {
 }
 
 TEST(version_game_title) {
-    CHECK_EQ(S(kGameTitle), S("The Day of Sagittarius"));
+    CHECK_EQ(S(kGameTitle), S("TDOS-α版"));
+}
+
+// α版の配布先と配布物の名前。GitHub の配布ファイル名は ASCII にする（他の文字は置き換えられうる）。
+TEST(update_source_is_alpha_release) {
+    CHECK_EQ(S(kUpdateBaseUrl), S("https://github.com/marusako/The-Day-Of-Sagittarius/releases/download/alpha/"));
+    CHECK_EQ(S(kUpdateZipName), S("TDOS-alpha.zip"));
+    CHECK_EQ(S(kUpdateExeName), S("TDOS-alpha.exe"));
 }

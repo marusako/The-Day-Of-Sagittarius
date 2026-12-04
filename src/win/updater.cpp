@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/update.h"
+#include "core/version.h"
 
 #ifndef TDOS_BUILD_ID
 #define TDOS_BUILD_ID "dev"
@@ -22,10 +23,13 @@ namespace {
 
 constexpr const char* kBuildId = TDOS_BUILD_ID;
 
-const wchar_t kBaseUrl[] = L"https://github.com/marusako/The-Day-Of-Sagittarius/releases/download/dev/";
+// URL と配布物の名前は ASCII なので、1 文字ずつ広げる。
+std::wstring ascii(const char* s) { return std::wstring(s, s + std::char_traits<char>::length(s)); }
+
+const std::wstring kBaseUrl = ascii(kUpdateBaseUrl);
 const wchar_t kMsgTitle[] = L"アップデート";
-const wchar_t kZipName[] = L"TheDayOfSagittarius3.zip";    // 配布物の名前
-const wchar_t kExeInZip[] = L"TheDayOfSagittarius3.exe";    // 配布物の中の実行ファイル
+const std::wstring kZipName = ascii(kUpdateZipName);   // 配布物の名前
+const std::wstring kExeInZip = ascii(kUpdateExeName);  // 配布物の中の実行ファイル
 const wchar_t kDownloadName[] = L"tdos_update.zip";         // 取得した配布物の一時保存先（利用者の zip と重ならない名前）
 // 旧版（tdos.exe・win.zip）が残しうる一時ファイル。
 const wchar_t* const kLegacyLeftovers[] = {L"win.zip", L"tdos.new.exe"};
@@ -160,7 +164,7 @@ enum class Check { Latest, Available, Failed };
 
 Check checkRemote() {
     std::string text;
-    if (!httpGet(std::wstring(kBaseUrl) + L"build-id.txt", kMaxTextBytes, text)) return Check::Failed;
+    if (!httpGet(kBaseUrl + L"build-id.txt", kMaxTextBytes, text)) return Check::Failed;
     // 取得はできたが 40 桁の 16 進でない（別のページ等）ものは失敗扱い。"x" は常に「異なる」ローカル値。
     if (!shouldUpdate("x", text)) return Check::Failed;
     return shouldUpdate(kBuildId, text) ? Check::Available : Check::Latest;
@@ -298,8 +302,8 @@ DownloadResult downloadAndPrepare(const std::wstring& folder, const std::wstring
 
     std::string shaText;
     std::string zip;
-    if (!httpGet(std::wstring(kBaseUrl) + kZipName + L".sha256", kMaxTextBytes, shaText) ||
-        !httpGet(std::wstring(kBaseUrl) + kZipName, kMaxZipBytes, zip)) {
+    if (!httpGet(kBaseUrl + kZipName + L".sha256", kMaxTextBytes, shaText) ||
+        !httpGet(kBaseUrl + kZipName, kMaxZipBytes, zip)) {
         res.error = L"更新ファイルを取得できませんでした。ネットワークを確認してください。";
         return res;
     }

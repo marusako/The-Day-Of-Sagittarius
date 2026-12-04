@@ -28,7 +28,7 @@ namespace win {
 namespace {
 
 const wchar_t kClassName[] = L"TdosMainWindow";
-const wchar_t kTitle[] = L"The Day of Sagittarius";
+const wchar_t kTitle[] = L"TDOS-α版";
 constexpr UINT_PTR kTimerId = 1;
 constexpr UINT kTimerMs = 33;
 constexpr UINT_PTR kPanTimerId = 2;           // 視点移動だけの短い周期（戦闘の進行より細かく動かして滑らかにする）
