@@ -47,49 +47,44 @@ Layout computeLayout(int vpW, int vpH) {
     lay.command = makeRect(px, y, midX, bottom);
     lay.location = makeRect(midX, y, vpW, bottom);
 
-    // COMMAND: 見出し 18・ボタン 22・間隔 3 で上から並べる。
+    // COMMAND: 見出し 18・ボタン 22・間隔 3 で上から並べる。見出しは幅いっぱい、ボタンは狭く中央寄せ。
     const int cl = lay.command.left + 6;
     const int cr = lay.command.right - 6;
+    const int buttonInset = 11;
+    const int bl = cl + buttonInset;
+    const int br = cr - buttonInset;
     int cy = lay.command.top + 22;
     lay.attackHeader = makeRect(cl, cy, cr, cy + 18);
     cy += 19;
-    lay.laserButton = makeRect(cl, cy, cr, cy + 22);
+    lay.laserButton = makeRect(bl, cy, br, cy + 22);
     cy += 25;
-    lay.torpidButton = makeRect(cl, cy, cr, cy + 22);
+    lay.torpidButton = makeRect(bl, cy, br, cy + 22);
     cy += 25 + 1;
     lay.scoutHeader = makeRect(cl, cy, cr, cy + 18);
     cy += 19;
-    lay.deployButton = makeRect(cl, cy, cr, cy + 22);
+    lay.deployButton = makeRect(bl, cy, br, cy + 22);
     cy += 25;
-    lay.changeButton = makeRect(cl, cy, cr, cy + 22);
+    lay.changeButton = makeRect(bl, cy, br, cy + 22);
     cy += 25 + 1;
     lay.moveHeader = makeRect(cl, cy, cr, cy + 18);
     cy += 19;
     lay.speedLabelX = cl;
     lay.speedLabelY = cy;
     cy += 19;
-    const int gap = 3;
-    int bw = std::max(8, (cr - cl - 4 * gap) / 5);
-    for (int i = 0; i < 5; ++i) {
-        int l = cl + i * (bw + gap);
-        lay.speedButton[i] = makeRect(l, cy, l + bw, cy + 22);
-    }
-    cy += 22 + 6;
-    // WAY: 3x3 の十字。左上のマスに文字、上・左・右・下にボタン。
-    const int cw = 24;
-    const int ch = 20;
-    int padW = 3 * cw + 2 * gap;
-    int padL = lay.command.left + std::max(0, static_cast<int>(lay.command.right - lay.command.left) - padW) / 2;
-    auto cell = [&](int col, int row) {
-        int l = padL + col * (cw + gap);
-        int t = cy + row * (ch + gap);
-        return makeRect(l, t, l + cw, t + ch);
-    };
-    lay.wayLabel = cell(0, 0);
-    lay.wayButton[0] = cell(1, 0);
-    lay.wayButton[1] = cell(1, 2);
-    lay.wayButton[2] = cell(0, 1);
-    lay.wayButton[3] = cell(2, 1);
+    // SPEED: 5 つを隙間なく横に並べる。
+    const int sw = std::max(8, (cr - cl) / 5);
+    const int sl = cl + std::max(0, (cr - cl - 5 * sw) / 2);
+    for (int i = 0; i < 5; ++i) lay.speedButton[i] = makeRect(sl + i * sw, cy, sl + (i + 1) * sw, cy + 24);
+    cy += 24 + 4;
+    // WAY: 横長の十字（幅 82・高さ 60）。中央は空け、左上の空きに小見出し。
+    const int mid = (cl + cr) / 2;
+    const int halfW = 11;  // 上下のキーの幅の半分
+    const int sideW = 30;  // 左右のキーの幅
+    lay.wayLabel = makeRect(cl, cy, mid - halfW, cy + 18);
+    lay.wayButton[0] = makeRect(mid - halfW, cy, mid + halfW, cy + 22);
+    lay.wayButton[1] = makeRect(mid - halfW, cy + 38, mid + halfW, cy + 60);
+    lay.wayButton[2] = makeRect(mid - halfW - sideW, cy + 21, mid - halfW, cy + 39);
+    lay.wayButton[3] = makeRect(mid + halfW, cy + 21, mid + halfW + sideW, cy + 39);
 
     // LOCATION: 縦長（幅 : 高さ = 1 : 2）のミニマップ。枠の幅は上でミニマップに合わせてある。
     const int mx = lay.location.left + minimapMargin;
@@ -98,55 +93,13 @@ Layout computeLayout(int vpW, int vpH) {
     return lay;
 }
 
-namespace {
-
-// 行の高さの標準と下限。艦隊が多いときは下限まで詰める。
-constexpr int kCondRowH = 16;
-constexpr int kCondRowHMin = 12;
-
-struct CondGeometry {
-    int rowH;
-    int perCol;
-    int capacity;  // 表示できる行の総数（total が収まらないときは「…ほか N」の行も含む）
-};
-
-CondGeometry condGeometry(const Layout& lay, int total) {
+RECT conditionRowRect(const Layout& lay, int i) {
+    constexpr int kRows = 4;
+    if (i < 0 || i >= kRows) return makeRect(0, 0, 0, 0);
     const int top = lay.condition.top + 26;
-    const int avail = lay.condition.bottom - top - 4;
-    CondGeometry g = {kCondRowH, 0, 0};
-    for (int h = kCondRowH; h >= kCondRowHMin; --h) {
-        g.rowH = h;
-        g.perCol = avail / h;
-        g.capacity = g.perCol < 1 ? 0 : (total <= g.perCol ? g.perCol : g.perCol * 2);
-        if (total <= g.capacity) break;
-    }
-    return g;
-}
-
-}  // namespace
-
-int conditionShownCount(const Layout& lay, int total) {
-    const CondGeometry g = condGeometry(lay, total);
-    if (total <= g.capacity) return total;
-    return std::max(0, g.capacity - 1);  // 最後の 1 行は「…ほか N」に使う
-}
-
-RECT conditionRowRect(const Layout& lay, int i, int total) {
-    const CondGeometry g = condGeometry(lay, total);
-    const int top = lay.condition.top + 26;
-    if (g.perCol < 1 || i < 0 || i >= g.capacity) return makeRect(0, 0, 0, 0);
-    const int fullW = lay.condition.right - lay.condition.left - 16;
-    if (total <= g.perCol) {
-        if (i >= total) return makeRect(0, 0, 0, 0);
-        int t = top + i * g.rowH;
-        return makeRect(lay.condition.left + 8, t, lay.condition.left + 8 + fullW, t + g.rowH);
-    }
-    int col = i / g.perCol;
-    int row = i % g.perCol;
-    int colW = fullW / 2;
-    int l = lay.condition.left + 8 + col * colW;
-    int t = top + row * g.rowH;
-    return makeRect(l, t, l + colW - 4, t + g.rowH);
+    const int rowH = (lay.condition.bottom - top - 4) / kRows;
+    const int t = top + i * rowH;
+    return makeRect(lay.condition.left + 8, t, lay.condition.right - 8, t + rowH);
 }
 
 }  // namespace win

@@ -183,45 +183,43 @@ void drawTitleBar(HDC dc, const RECT& r, const std::wstring& title, HFONT font) 
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 }
 
-// COMMAND の見出し帯。左に斜め上向きの赤い矢印、右を斜めに切り落とした台形、赤とオレンジの 2 本線。
+// COMMAND の見出し帯。赤い縁取りの枠に、左の赤い矢じり形の旗と斜めの区切り線、右寄せの黄色い文字。
 void drawSectionHeader(HDC dc, const RECT& r, const wchar_t* label, HFONT font) {
     const int l = r.left;
     const int t = r.top;
-    const int rr = r.right - 1;
     const int b = r.bottom - 1;
-    const int cut = 8;
-    POINT outer[4] = {{l, t}, {rr - cut, t}, {rr, b}, {l, b}};
-    fillPoly(dc, outer, 4, kHeaderRedBg, kOrange, 1);
-    POINT inner[4] = {{l + 2, t + 2}, {rr - cut - 1, t + 2}, {rr - 3, b - 2}, {l + 2, b - 2}};
-    strokePoly(dc, inner, 4, kHeaderRedLine, 1);
+    fillRectColor(dc, r, kHeaderRedBg);
+    frameRect(dc, r, kHeaderRedLine, 1);
+    RECT inner = {r.left + 1, r.top + 1, r.right - 1, r.bottom - 1};
+    frameRect(dc, inner, kHeaderRedLine, 1);
     const int cy = (t + b) / 2;
-    drawLine(dc, l + 5, cy + 4, l + 11, cy - 2, kBtnEdge, 2);
-    POINT head[3] = {{l + 14, cy - 5}, {l + 7, cy - 5}, {l + 14, cy + 2}};
-    fillPoly(dc, head, 3, kBtnEdge, kBtnEdge, 1);
+    POINT flag[4] = {{l + 5, cy - 5}, {l + 19, cy}, {l + 5, cy + 5}, {l + 9, cy}};
+    fillPoly(dc, flag, 4, kBtnEdge, kBtnEdge, 1);
+    drawLine(dc, l + 24, b - 3, l + 33, t + 3, kHeaderRedLine, 2);
     SelectObject(dc, font);
     SetTextColor(dc, kHeadYellow);
-    RECT tr = {l + 20, t, rr - cut, b};
-    DrawTextW(dc, label, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+    RECT tr = {l + 34, t, r.right - 5, b};
+    DrawTextW(dc, label, -1, &tr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
 }
 
-// オレンジの三角 ＋ 白の太字の小見出し。
+// 赤い三角 ＋ 白の太字の小見出し。
 void drawSubLabel(HDC dc, int x, int y, int h, const wchar_t* label, HFONT font) {
-    drawMarker(dc, x + 4, y + h / 2, 4, kOrange);
+    drawMarker(dc, x + 4, y + h / 2, 4, kRed);
     SelectObject(dc, font);
     SetTextColor(dc, kWhite);
     RECT tr = {x + 14, y, x + 120, y + h};
     DrawTextW(dc, label, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
 }
 
-// 右上の角を切り落とした赤いボタン。pressed なら暗く・枠を内側へ・文字を 1px ずらす。
+// 右下の角を 45° に切り落とした赤いボタン。pressed なら暗く・枠を内側へ・文字を 1px ずらす。
 void drawAngledButton(HDC dc, const RECT& r, const wchar_t* label, bool pressed, HFONT font, bool lit = false,
                       bool enabled = true) {
-    const int cut = 7;
+    const int cut = 10;
     const int l = r.left + (pressed ? 1 : 0);
     const int t = r.top + (pressed ? 1 : 0);
     const int rr = r.right - 1 - (pressed ? 1 : 0);
     const int b = r.bottom - 1 - (pressed ? 1 : 0);
-    POINT pts[5] = {{l, t}, {rr - cut, t}, {rr, t + cut}, {rr, b}, {l, b}};
+    POINT pts[5] = {{l, t}, {rr, t}, {rr, b - cut}, {rr - cut, b}, {l, b}};
     const COLORREF fill = !enabled ? RGB(70, 40, 40) : lit ? kBtnLitFill : kBtnFill;
     const COLORREF edge = !enabled ? RGB(70, 40, 40) : lit ? kBtnLitEdge : kBtnEdge;  // 無効は縁も面と同色で立体感を出さない
     fillPoly(dc, pts, 5, pressed ? darker(fill) : fill, pressed ? darker(edge) : edge, 2);
@@ -231,46 +229,37 @@ void drawAngledButton(HDC dc, const RECT& r, const wchar_t* label, bool pressed,
     textCentered(dc, tr, label, !enabled ? RGB(100, 100, 100) : lit ? RGB(60, 20, 0) : kWhite);
 }
 
-// 丸ボタン（SPEED 用）。on（現在の速度）は黄色の塗りと太い縁。
-void drawRoundKey(HDC dc, const RECT& r, const std::wstring& label, bool on, HFONT font) {
-    const COLORREF fill = on ? kYellow : kRoundFill;
-    const COLORREF edge = on ? kOrangeLight : kBtnEdge;
-    HPEN pen = CreatePen(PS_SOLID, on ? 3 : 1, edge);
-    HBRUSH brush = CreateSolidBrush(fill);
-    HGDIOBJ oldPen = SelectObject(dc, pen);
-    HGDIOBJ oldBrush = SelectObject(dc, brush);
-    Ellipse(dc, r.left, r.top, r.right, r.bottom);
-    SelectObject(dc, oldBrush);
-    SelectObject(dc, oldPen);
-    DeleteObject(pen);
-    DeleteObject(brush);
+// 先端が下を向いたホームベース形（SPEED 用）。on（現在の速度）は黄色の塗りと太い縁。
+void drawSpeedKey(HDC dc, const RECT& r, const std::wstring& label, bool on, HFONT font) {
+    const int l = r.left;
+    const int t = r.top;
+    const int rr = r.right - 1;
+    const int b = r.bottom - 1;
+    const int shoulder = b - (rr - l) / 2;
+    POINT pts[5] = {{l, t}, {rr, t}, {rr, shoulder}, {(l + rr) / 2, b}, {l, shoulder}};
+    fillPoly(dc, pts, 5, on ? kYellow : kRoundFill, on ? kOrangeLight : kBtnEdge, on ? 3 : 1);
     SelectObject(dc, font);
-    textCentered(dc, r, label, on ? RGB(90, 30, 0) : kWhite);
+    RECT tr = {r.left, r.top, r.right, shoulder + 3};
+    textCentered(dc, tr, label, on ? RGB(90, 30, 0) : kWhite);
 }
 
-// 十字パッドの 1 キー。青い角丸のキーに図形の三角（dir 0 上 1 下 2 左 3 右）。on で黄色寄りに点灯。
+// 十字パッドの 1 キー。先端を十字の中心へ向けたホームベース形（dir 0 上 1 下 2 左 3 右）。on で黄色寄りに点灯。
 void drawPadKey(HDC dc, const RECT& r, int dir, bool on) {
-    HPEN pen = CreatePen(PS_SOLID, 1, on ? kYellow : kPadEdge);
-    HBRUSH brush = CreateSolidBrush(on ? kPadOn : kPadFill);
-    HGDIOBJ oldPen = SelectObject(dc, pen);
-    HGDIOBJ oldBrush = SelectObject(dc, brush);
-    RoundRect(dc, r.left, r.top, r.right, r.bottom, 6, 6);
-    SelectObject(dc, oldBrush);
-    SelectObject(dc, oldPen);
-    DeleteObject(pen);
-    DeleteObject(brush);
-    const int cx = (r.left + r.right) / 2;
-    const int cy = (r.top + r.bottom) / 2;
-    const int s = 5;
-    POINT tri[3];
+    const int l = r.left;
+    const int t = r.top;
+    const int rr = r.right - 1;
+    const int b = r.bottom - 1;
+    const int cx = (l + rr) / 2;
+    const int cy = (t + b) / 2;
+    const int tip = 9;  // 先端の長さ
+    POINT pts[5];
     switch (dir) {
-        case 0: tri[0] = {cx, cy - s}; tri[1] = {cx - s, cy + s - 1}; tri[2] = {cx + s, cy + s - 1}; break;
-        case 1: tri[0] = {cx, cy + s}; tri[1] = {cx - s, cy - s + 1}; tri[2] = {cx + s, cy - s + 1}; break;
-        case 2: tri[0] = {cx - s, cy}; tri[1] = {cx + s - 1, cy - s}; tri[2] = {cx + s - 1, cy + s}; break;
-        default: tri[0] = {cx + s, cy}; tri[1] = {cx - s + 1, cy - s}; tri[2] = {cx - s + 1, cy + s}; break;
+        case 0: pts[0] = {l, t}; pts[1] = {rr, t}; pts[2] = {rr, b - tip}; pts[3] = {cx, b}; pts[4] = {l, b - tip}; break;
+        case 1: pts[0] = {l, b}; pts[1] = {rr, b}; pts[2] = {rr, t + tip}; pts[3] = {cx, t}; pts[4] = {l, t + tip}; break;
+        case 2: pts[0] = {l, t}; pts[1] = {l, b}; pts[2] = {rr - tip, b}; pts[3] = {rr, cy}; pts[4] = {rr - tip, t}; break;
+        default: pts[0] = {rr, t}; pts[1] = {rr, b}; pts[2] = {l + tip, b}; pts[3] = {l, cy}; pts[4] = {l + tip, t}; break;
     }
-    const COLORREF mark = on ? RGB(90, 30, 0) : kWhite;
-    fillPoly(dc, tri, 3, mark, mark, 1);
+    fillPoly(dc, pts, 5, on ? kPadOn : kPadFill, on ? kYellow : kPadEdge, 1);
 }
 
 void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool grouped, bool enemy, bool human,
@@ -583,12 +572,15 @@ void drawStatus(HDC dc, const App& app, const Layout& lay) {
     drawPanelBackground(dc, r);
     drawTitleBar(dc, r, L"STATUS", app.panelFont);
     if (app.selected < 0) return;
-    const Fleet& f = app.battle.fleets()[static_cast<size_t>(app.selected)];
+    // 分隊の操作中は親の艦隊の値を出す（親がいなければ分隊のまま）
+    const int parentId = parentFleetId(app.battle, app.selected);
+    const Fleet& f = app.battle.fleets()[static_cast<size_t>(parentId >= 0 ? parentId : app.selected)];
     const StatusAllocation& a = app.config.allocation[f.team];
-    // 艦隊名は見出し帯の右側へ
+    // 軍隊名と艦隊名は見出し帯の右側へ
     SelectObject(dc, app.panelFont);
     SetTextColor(dc, kBarText);
-    std::wstring title = L"SOS団宇宙軍 " + widen(displayFleetName(f, app.settings.fleetName));
+    std::wstring title = widen(displayFleetName(f, app.settings.fleetName));
+    if (!app.settings.armyName.empty()) title = widen(app.settings.armyName) + L" " + title;
     RECT tr = {r.left + 74, r.top + 4, r.right - 34, r.top + 22};
     DrawTextW(dc, title.c_str(), static_cast<int>(title.size()), &tr,
               DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
@@ -609,51 +601,35 @@ void drawStatus(HDC dc, const App& app, const Layout& lay) {
 void drawCondition(HDC dc, const App& app, const Layout& lay) {
     drawPanelBackground(dc, lay.condition);
     drawTitleBar(dc, lay.condition, L"CONDITION OF YOUR SIDE", app.panelFont);
-    SelectObject(dc, app.panelFont);
-    const std::vector<int> ids = conditionFleetIds(app.battle, app.selected);
-    const int total = static_cast<int>(ids.size());
-    const int shown = conditionShownCount(lay, total);
-    if (shown < total) {
-        // 収まらない分は最後の行に「…ほか N」
-        RECT mr = conditionRowRect(lay, shown, total);
-        if (mr.right > mr.left) {
-            std::wstring more = L"\u2026ほか " + std::to_wstring(total - shown);
-            SetTextColor(dc, kWhite);
-            mr.left += 18;
-            DrawTextW(dc, more.c_str(), static_cast<int>(more.size()), &mr,
-                      DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-        }
-    }
-    for (int row = 0; row < shown; ++row) {
+    const std::vector<int> ids = conditionIds(app.battle, app.selected, app.lockIds);
+    // 文字の大きさは、4 行がちょうど枠に収まる行の高さから決める
+    const RECT first = conditionRowRect(lay, 0);
+    const int fontH = static_cast<int>(first.bottom - first.top) * 2 / 3;
+    HFONT font = CreateFontW(fontH, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                             CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Meiryo UI");
+    HGDIOBJ oldFont = SelectObject(dc, font);
+    for (int row = 0; row < static_cast<int>(ids.size()); ++row) {
         const Fleet& f = app.battle.fleets()[static_cast<size_t>(ids[static_cast<size_t>(row)])];
-        RECT r = conditionRowRect(lay, row, total);
-        if (r.right <= r.left) continue;
-        // オレンジの矢印 ＋ 艦隊名（入りきらなければ「…」で省略）＋ 隻数（右寄せ）。2 列のときは隻数だけ短くする
-        bool wide = r.right - r.left > 150;
-        const int cy = (r.top + r.bottom) / 2;
-        if (f.id == app.selected) {
-            // 操作中の艦隊は少し大きい丸みのある矢印
-            POINT arrow[7] = {{r.left + 2, cy - 3}, {r.left + 8, cy - 3}, {r.left + 8, cy - 7}, {r.left + 15, cy},
-                              {r.left + 8, cy + 7}, {r.left + 8, cy + 3}, {r.left + 2, cy + 3}};
-            fillPoly(dc, arrow, 7, kOrange, kOrangeLight, 1);
-        } else {
-            drawMarker(dc, r.left + 4, cy, 4, kOrange);
-        }
-        std::wstring n = std::to_wstring(f.ships);
-        if (wide) n += L"/" + std::to_wstring(kFleetShips);
-        int numW = wide ? 70 : 42;
+        const RECT r = conditionRowRect(lay, row);
+        // オレンジの矢印 ＋ 艦隊名（入りきらなければ「…」で省略）＋ 隻数（右寄せ）
+        drawMarker(dc, r.left + 4, (r.top + r.bottom) / 2, 5, kOrange);
+        const std::wstring n = std::to_wstring(f.ships);
+        SIZE numSize = {0, 0};
+        GetTextExtentPoint32W(dc, n.c_str(), static_cast<int>(n.size()), &numSize);
         SetTextColor(dc, kWhite);
         RECT nr = r;
         nr.right -= 2;
         DrawTextW(dc, n.c_str(), static_cast<int>(n.size()), &nr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
-        std::wstring name = widen(fleetLabel(f.player, f.index) + " " + displayFleetName(f, app.settings.fleetName));
+        const std::wstring name = widen(displayFleetName(f, app.settings.fleetName));
         RECT tr = r;
         tr.left += 18;
-        tr.right -= numW;
+        tr.right = nr.right - numSize.cx - 6;
         DrawTextW(dc, name.c_str(), static_cast<int>(name.size()), &tr,
                   DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-        if (f.id == app.selected || inGroup(app, f.id)) frameRect(dc, r, kYellow, 1);
+        if (inGroup(app, f.id)) frameRect(dc, r, kYellow, 1);
     }
+    SelectObject(dc, oldFont);
+    DeleteObject(font);
 }
 
 void drawCommand(HDC dc, const App& app, const Layout& lay) {
@@ -677,11 +653,10 @@ void drawCommand(HDC dc, const App& app, const Layout& lay) {
     int current = -1;
     if (parentId >= 0) current = app.battle.fleets()[static_cast<size_t>(parentId)].speedLevel;
     for (int i = 0; i < 5; ++i) {
-        drawRoundKey(dc, lay.speedButton[i], std::to_wstring(i), i == current, f);
+        drawSpeedKey(dc, lay.speedButton[i], std::to_wstring(i), i == current, f);
     }
 
-    SelectObject(dc, f);
-    textCentered(dc, lay.wayLabel, L"WAY", kWhite);
+    drawSubLabel(dc, lay.wayLabel.left, lay.wayLabel.top, lay.wayLabel.bottom - lay.wayLabel.top, L"WAY", f);
     for (int i = 0; i < 4; ++i) drawPadKey(dc, lay.wayButton[i], i, app.wayHeld == i);
 }
 

@@ -221,33 +221,33 @@ TEST(clampFleetName_trims_both_ends) {
     CHECK_EQ(clampFleetName(std::string(" ") + kWide + "a b" + kWide + " "), S("a b"));
 }
 
-TEST(clampFleetName_16_codepoints_exact_and_17) {
-    std::string ascii16 = repeat("a", 16);
-    CHECK_EQ(clampFleetName(ascii16), ascii16);
-    CHECK_EQ(clampFleetName(ascii16 + "b"), ascii16);
-    std::string jp16 = repeat("あ", 16);
-    CHECK_EQ(clampFleetName(jp16), jp16);
-    CHECK_EQ(clampFleetName(jp16 + "あ"), jp16);
-    CHECK_EQ(clampFleetName(jp16 + "あいう"), jp16);
+TEST(clampFleetName_10_codepoints_exact_and_11) {
+    std::string ascii10 = repeat("a", 10);
+    CHECK_EQ(clampFleetName(ascii10), ascii10);
+    CHECK_EQ(clampFleetName(ascii10 + "b"), ascii10);
+    std::string jp10 = repeat("あ", 10);
+    CHECK_EQ(clampFleetName(jp10), jp10);
+    CHECK_EQ(clampFleetName(jp10 + "あ"), jp10);
+    CHECK_EQ(clampFleetName(jp10 + "あいう"), jp10);
 }
 
 TEST(clampFleetName_four_byte_chars) {
-    std::string e16 = repeat(kEmoji, 16);
-    CHECK_EQ(clampFleetName(e16), e16);
-    CHECK_EQ(clampFleetName(e16 + kEmoji), e16);
-    // 混在: 3 バイト文字 + 4 バイト文字で 17 文字 → 先頭 16 文字
-    std::string mix = repeat(std::string("あ") + kEmoji, 8);  // 16 文字
+    std::string e10 = repeat(kEmoji, 10);
+    CHECK_EQ(clampFleetName(e10), e10);
+    CHECK_EQ(clampFleetName(e10 + kEmoji), e10);
+    // 混在: 3 バイト文字 + 4 バイト文字で 11 文字 → 先頭 10 文字
+    std::string mix = repeat(std::string("あ") + kEmoji, 5);  // 10 文字
     CHECK_EQ(clampFleetName(mix), mix);
     CHECK_EQ(clampFleetName(mix + kEmoji), mix);
-    // 15 文字 + 4 バイト文字 1 つ = 16 文字はそのまま
-    std::string edge = repeat("a", 15) + kEmoji;
+    // 9 文字 + 4 バイト文字 1 つ = 10 文字はそのまま
+    std::string edge = repeat("a", 9) + kEmoji;
     CHECK_EQ(clampFleetName(edge), edge);
     CHECK_EQ(clampFleetName(edge + "z"), edge);
 }
 
 TEST(clampFleetName_trim_then_cut) {
     // 先頭の空白は文字数に数えない（削ってから切る）
-    std::string body = repeat("a", 16);
+    std::string body = repeat("a", 10);
     CHECK_EQ(clampFleetName("  " + body + "xyz"), body);
 }
 
@@ -306,7 +306,7 @@ TEST(serialize_parse_roundtrip_clamped_name) {
     Settings s = defaultSettings();
     s.fleetName = "  " + repeat("a", 20) + "  ";
     Settings r = parseSettings(serializeSettings(s));
-    CHECK_EQ(r.fleetName, repeat("a", 16));
+    CHECK_EQ(r.fleetName, repeat("a", 10));
 }
 
 TEST(parse_empty_gives_defaults) {
@@ -400,7 +400,7 @@ TEST(parse_unknown_and_garbage_lines_ignored) {
 
 TEST(parse_fleet_name_goes_through_clamp) {
     Settings r = parseSettings("fleetName=  " + repeat("b", 20) + "\n");
-    CHECK_EQ(r.fleetName, repeat("b", 16));
+    CHECK_EQ(r.fleetName, repeat("b", 10));
     Settings e = parseSettings("fleetName=\n");
     CHECK_EQ(e.fleetName, S("第1艦隊"));
 }

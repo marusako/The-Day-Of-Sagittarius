@@ -335,6 +335,31 @@ int parentFleetId(const Battle& b, int id) {
     return -1;
 }
 
+std::vector<int> conditionIds(const Battle& b, int selectedId, const std::vector<int>& lockIds) {
+    constexpr size_t kMaxRows = 4;
+    std::vector<int> ids;
+    const std::vector<Fleet>& fs = b.fleets();
+    const int n = static_cast<int>(fs.size());
+    if (selectedId < 0 || selectedId >= n) return ids;
+    const int team = fs[static_cast<size_t>(selectedId)].team;
+    const int player = fs[static_cast<size_t>(selectedId)].player;
+    for (const Fleet& f : fs)
+        if (ids.size() < kMaxRows && f.alive && f.team == team && f.player != player && isFlagship(f.index))
+            ids.push_back(f.id);
+    if (!ids.empty()) return ids;
+    for (const bool flagships : {true, false}) {
+        for (int id : lockIds) {
+            if (ids.size() >= kMaxRows) return ids;
+            if (id < 0 || id >= n) continue;
+            const Fleet& f = fs[static_cast<size_t>(id)];
+            if (!f.alive || f.team == team || isFlagship(f.index) != flagships) continue;
+            if (!b.isPointVisible(team, f.pos)) continue;
+            if (std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
+        }
+    }
+    return ids;
+}
+
 std::string elapsedText(int seconds) {
     if (seconds < 0) seconds = 0;
     int m = seconds / 60;

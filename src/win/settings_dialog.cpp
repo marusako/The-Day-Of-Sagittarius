@@ -15,6 +15,7 @@ constexpr int kIdReset = 412;
 constexpr int kIdVolume0 = 420;  // 420..422 が マスター / BGM / SE
 constexpr int kIdName = 430;
 constexpr int kIdUpdate = 431;
+constexpr int kIdArmy = 433;
 #ifndef TDOS_DEV_FEATURES
 constexpr int kIdInterval = 432;
 #endif
@@ -46,6 +47,7 @@ struct DlgState : TabbedDialog {
     HWND trackbar[3] = {nullptr, nullptr, nullptr};
     HWND valueLabel[3] = {nullptr, nullptr, nullptr};
     HWND effectiveLabel = nullptr;
+    HWND armyEdit = nullptr;
     HWND nameEdit = nullptr;
 #ifndef TDOS_DEV_FEATURES
     HWND intervalTrack = nullptr;  // ミサイルの攻撃間隔（開発版は「開発」ウィンドウの武装タブにある）
@@ -230,6 +232,9 @@ void changeSelectedKey(HWND dlg, DlgState& st) {
 
 void applySettings(HWND dlg, DlgState& st) {
     wchar_t buf[128] = {};
+    GetWindowTextW(st.armyEdit, buf, 128);
+    st.work.armyName = clampArmyName(narrow(buf));
+    SetWindowTextW(st.armyEdit, widen(st.work.armyName).c_str());
     GetWindowTextW(st.nameEdit, buf, 128);
     st.work.fleetName = clampFleetName(narrow(buf));
     SetWindowTextW(st.nameEdit, widen(st.work.fleetName).c_str());
@@ -277,24 +282,30 @@ void buildDialog(HWND dlg, DlgState& st) {
     st.effectiveLabel = mk(dlg, st, 1, L"STATIC", L"", SS_LEFT, px + 10, py + 20 + 3 * 44 + 10, pw - 20, 40, 0);
 
     // ページ 2: その他
-    mk(dlg, st, 2, L"STATIC", L"艦隊名", SS_LEFT, px + 10, py + 24, 70, 20, 0);
-    st.nameEdit = mk(dlg, st, 2, L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, px + 85, py + 20, 200, 24,
+    mk(dlg, st, 2, L"STATIC", L"軍隊名", SS_LEFT, px + 10, py + 16, 70, 20, 0);
+    st.armyEdit = mk(dlg, st, 2, L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, px + 85, py + 12, 200, 24,
+                     kIdArmy);
+    mk(dlg, st, 2, L"STATIC", L"（10 文字まで・空欄可）", SS_LEFT, px + 295, py + 16, pw - 300, 20, 0);
+    mk(dlg, st, 2, L"STATIC", L"艦隊名", SS_LEFT, px + 10, py + 46, 70, 20, 0);
+    st.nameEdit = mk(dlg, st, 2, L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, px + 85, py + 42, 200, 24,
                      kIdName);
-    SendMessageW(st.nameEdit, EM_LIMITTEXT, 32, 0);
-    mk(dlg, st, 2, L"STATIC", L"（16 文字まで）", SS_LEFT, px + 295, py + 24, 120, 20, 0);
+    mk(dlg, st, 2, L"STATIC", L"（10 文字まで）", SS_LEFT, px + 295, py + 46, pw - 300, 20, 0);
+    // 10 文字がすべてサロゲートペアでも入る長さ。文字数の丸めは OK のときに行う
+    SendMessageW(st.armyEdit, EM_LIMITTEXT, 20, 0);
+    SendMessageW(st.nameEdit, EM_LIMITTEXT, 20, 0);
 #ifndef TDOS_DEV_FEATURES
-    mk(dlg, st, 2, L"STATIC", L"ミサイルの攻撃間隔", SS_LEFT, px + 10, py + 62, 130, 20, 0);
-    st.intervalTrack = mk(dlg, st, 2, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, px + 145, py + 54,
+    mk(dlg, st, 2, L"STATIC", L"ミサイルの攻撃間隔", SS_LEFT, px + 10, py + 80, 130, 20, 0);
+    st.intervalTrack = mk(dlg, st, 2, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, px + 145, py + 72,
                           pw - 145 - 80, 32, kIdInterval);
     SendMessageW(st.intervalTrack, TBM_SETRANGE, TRUE, MAKELONG(0, 20));
     SendMessageW(st.intervalTrack, TBM_SETTICFREQ, 2, 0);
-    st.intervalLabel = mk(dlg, st, 2, L"STATIC", L"", SS_LEFT, px + pw - 70, py + 62, 60, 20, 0);
+    st.intervalLabel = mk(dlg, st, 2, L"STATIC", L"", SS_LEFT, px + pw - 70, py + 80, 60, 20, 0);
 #endif
     // 長いので、スクロールできる読み取り専用の欄にする
 #ifdef TDOS_DEV_FEATURES
-    const int aboutTop = py + 56;
+    const int aboutTop = py + 74;
 #else
-    const int aboutTop = py + 92;
+    const int aboutTop = py + 108;
 #endif
     mk(dlg, st, 2, L"STATIC", L"ゲームの説明", SS_LEFT, px + 10, aboutTop, 120, 18, 0);
     mk(dlg, st, 2, L"EDIT", kGameDescription, WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY, px + 10, aboutTop + 20,
@@ -307,11 +318,21 @@ void buildDialog(HWND dlg, DlgState& st) {
     mk(dlg, st, 3, L"STATIC",
        L"The Day Of Sagittarius\n\n"
        L"原作『涼宮ハルヒの暴走』にちなんだ、非公式のファンメイド作品です。"
-       L"原作の権利者・関係者とは一切関係ありません。",
+       L"原作の権利者・関係者とは一切関係ありません。\n\n"
+       L"原作\n"
+       L"谷川流『涼宮ハルヒの暴走』収録「射手座の日」\n"
+       L"イラスト: いとうのいぢ\n"
+       L"角川スニーカー文庫（KADOKAWA）\n\n"
+       L"テレビアニメ『涼宮ハルヒの憂鬱』\n"
+       L"制作: 京都アニメーション\n\n"
+       L"制作: marusako\n\n"
+       L"使用ツール\n"
+       L"C++17、Win32 API、CMake、MSVC、GitHub Actions、Claude Code",
        SS_LEFT, px + 10, py + 20, pw - 20, ph - 30, 0);
 
     buildOkCancel(dlg, st);
 
+    SetWindowTextW(st.armyEdit, widen(st.work.armyName).c_str());
     SetWindowTextW(st.nameEdit, widen(st.work.fleetName).c_str());
     refreshKeyList(st);
     refreshVolume(st);
@@ -376,7 +397,7 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             } else if (id == kIdList && code == LBN_DBLCLK) {
                 changeSelectedKey(dlg, *st);
             } else if (id == kIdReset) {
-                // キー配置だけを初期値に戻す（音量・艦隊名は残す）。
+                // キー配置だけを初期値に戻す（音量・軍隊名・艦隊名は残す）。
                 Settings d = defaultSettings();
                 for (int i = 0; i < kActionCount; ++i) st->work.keys[i] = d.keys[i];
                 refreshKeyList(*st);

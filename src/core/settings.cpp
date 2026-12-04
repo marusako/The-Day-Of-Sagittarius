@@ -7,7 +7,7 @@ namespace tdos {
 namespace {
 
 const char* const kDefaultFleetName = "第1艦隊";
-constexpr size_t kMaxNameChars = 16;
+constexpr size_t kMaxNameChars = 10;
 const char kWideSpace[] = "\xE3\x80\x80";  // U+3000
 
 constexpr int kDefaultMissileInterval = 0;
@@ -196,6 +196,7 @@ Settings defaultSettings() {
     s.bgmVolume = 7;
     s.seVolume = 8;
     s.fleetName = kDefaultFleetName;
+    s.armyName = "";
     s.fullscreen = false;
     s.missileInterval = kDefaultMissileInterval;
     s.titleFilter = defaultFilterSet();
@@ -233,7 +234,7 @@ int effectiveVolumePercent(int master, int part) {
     return clampInt(master, 0, 10) * clampInt(part, 0, 10);
 }
 
-std::string clampFleetName(const std::string& utf8) {
+std::string clampArmyName(const std::string& utf8) {
     std::string clean;
     for (char c : utf8)
         if (c != '\n' && c != '\r') clean += c;
@@ -249,7 +250,11 @@ std::string clampFleetName(const std::string& utf8) {
             ++chars;
         }
     }
-    t = trimSpaces(t.substr(0, cut));
+    return trimSpaces(t.substr(0, cut));
+}
+
+std::string clampFleetName(const std::string& utf8) {
+    const std::string t = clampArmyName(utf8);
     return t.empty() ? std::string(kDefaultFleetName) : t;
 }
 
@@ -261,6 +266,7 @@ std::string serializeSettings(const Settings& s) {
     t += "volume.bgm=" + std::to_string(s.bgmVolume) + "\n";
     t += "volume.se=" + std::to_string(s.seVolume) + "\n";
     t += "fleetName=" + clampFleetName(s.fleetName) + "\n";
+    t += "armyName=" + clampArmyName(s.armyName) + "\n";
     t += std::string("display.fullscreen=") + (s.fullscreen ? "1" : "0") + "\n";
     t += "combat.missileInterval=" + std::to_string(clampInt(s.missileInterval, kMinMissileInterval, kMaxMissileInterval)) + "\n";
     appendFilterSet(t, "title", s.titleFilter);
@@ -335,6 +341,8 @@ Settings parseSettings(const std::string& text) {
                 if (item == it.name && parseInt(value, v)) r.tune.*it.field = clampInt(v, it.lo, it.hi);
         } else if (name == "fleetName") {
             r.fleetName = clampFleetName(value);
+        } else if (name == "armyName") {
+            r.armyName = clampArmyName(value);
         }
     }
     // 旧形式（filter.title=0/1 など）は両画面の初期値。新形式の行があればそちらが勝つ。

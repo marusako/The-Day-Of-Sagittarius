@@ -33,20 +33,15 @@ struct Layout {
     int speedLabelY;     // 「SPEED」の文字の上端（クライアント座標）
     int speedLabelX;     // 同じく左端
     RECT speedButton[5];
-    RECT wayLabel;       // 十字パッド左上の空きに出す「WAY」の文字の矩形
+    RECT wayLabel;       // 十字パッド左上の空きに出す小見出し「WAY」の矩形
     RECT wayButton[4];   // 0 上 1 下 2 左 3 右
     RECT minimap;
 };
 
 // 画面の幅・高さ（vpW, vpH）から戦闘画面の矩形を計算する。右列の幅は幅の 34%。
 Layout computeLayout(int vpW, int vpH);
-// CONDITION 枠の i 番目の行の矩形（枠に収まらない行は空の矩形）。total は表示する艦隊の数。
-// 1 列に収まるとき（total が 1 列の行数以下）は全幅の 1 列、超えるときは 2 列。
-// 収まらないときは行の高さを詰め（最小 12）、それでも収まらなければ 2 列の最後の行を「…ほか N」用に空ける。
-RECT conditionRowRect(const Layout& lay, int i, int total);
-// 艦隊として表示する行数（total が収まるなら total。収まらなければ「…ほか N」の行を除いた数）。
-// i がこの値と同じ行の矩形が「…ほか N」の位置。
-int conditionShownCount(const Layout& lay, int total);
+// CONDITION 枠の i 番目（0..3）の行の矩形。枠の高さを 4 行で分ける。範囲外は空の矩形。
+RECT conditionRowRect(const Layout& lay, int i);
 
 }  // namespace win
 }  // namespace tdos

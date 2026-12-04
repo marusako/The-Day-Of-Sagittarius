@@ -53,6 +53,7 @@ struct Settings {
     int bgmVolume;
     int seVolume;
     std::string fleetName;  // UTF-8
+    std::string armyName;   // UTF-8。空欄可（STATUS には艦隊名だけを出す）
     bool fullscreen;        // true ならフルスクリーンで起動
     int missileInterval;    // ミサイルの攻撃間隔（10 分の 1 秒単位、0..100）
     FilterSet titleFilter;   // タイトル画面
@@ -70,7 +71,9 @@ Action actionForKey(const Settings& s, int vk, bool* found);
 // master, part を 0..10 に丸めて master * part（0..100）。
 int effectiveVolumePercent(int master, int part);
 
-// 前後の空白（半角・全角スペース）を削り、16 文字（コードポイント）までにする。空なら既定名。
+// 改行を除き、前後の空白（半角・全角スペース）を削り、10 文字（コードポイント）までにする。空なら空のまま。
+std::string clampArmyName(const std::string& utf8);
+// clampArmyName と同じ丸め方で、空なら既定名。
 std::string clampFleetName(const std::string& utf8);
 
 std::string serializeSettings(const Settings& s);

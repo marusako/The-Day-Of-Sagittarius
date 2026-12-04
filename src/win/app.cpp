@@ -424,13 +424,13 @@ void dragMoveToCursor(HWND hwnd, App& app) {
         orderMove(app, screenToWorld(app.cam, mapPoint(lay, pt.x, pt.y)));
 }
 
-// CONDITION の行 (x, y) にある艦隊の id。なければ -1。
+// CONDITION の行 (x, y) にある味方の艦隊の id。なければ -1（ロックした敵の行は押しても何もしない）。
 int conditionFleetAt(const App& app, const Layout& lay, int x, int y) {
-    const std::vector<int> ids = conditionFleetIds(app.battle, app.selected);
-    const int total = static_cast<int>(ids.size());
-    const int shown = conditionShownCount(lay, total);
-    for (int row = 0; row < shown; ++row) {
-        if (inRect(conditionRowRect(lay, row, total), x, y)) return ids[static_cast<size_t>(row)];
+    const std::vector<int> ids = conditionIds(app.battle, app.selected, app.lockIds);
+    for (int row = 0; row < static_cast<int>(ids.size()); ++row) {
+        if (!inRect(conditionRowRect(lay, row), x, y)) continue;
+        const int id = ids[static_cast<size_t>(row)];
+        return app.battle.fleets()[static_cast<size_t>(id)].team == kHumanTeam ? id : -1;
     }
     return -1;
 }
@@ -1212,19 +1212,6 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 }  // namespace
-
-std::vector<int> conditionFleetIds(const Battle& b, int selectedId) {
-    std::vector<int> ids;
-    const std::vector<Fleet>& fs = b.fleets();
-    if (selectedId < 0 || selectedId >= static_cast<int>(fs.size())) return ids;
-    const int team = fs[static_cast<size_t>(selectedId)].team;
-    const int player = fs[static_cast<size_t>(selectedId)].player;
-    for (const Fleet& f : fs)
-        if (f.alive && f.team == team && f.player == player && isFlagship(f.index)) ids.push_back(f.id);
-    for (const Fleet& f : fs)
-        if (f.alive && f.team == team && f.player == player && !isFlagship(f.index)) ids.push_back(f.id);  // 分隊は番号順（id 順）
-    return ids;
-}
 
 bool inRect(const RECT& r, int x, int y) { return x >= r.left && x < r.right && y >= r.top && y < r.bottom; }
 
