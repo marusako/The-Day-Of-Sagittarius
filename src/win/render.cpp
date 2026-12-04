@@ -252,7 +252,7 @@ void drawPadKey(HDC dc, const RECT& r, int dir, bool on) {
     const int b = r.bottom - 1;
     const int cx = (l + rr) / 2;
     const int cy = (t + b) / 2;
-    const int tip = dir < 2 ? 6 : 8;  // 先端の長さ
+    const int tip = dir < 2 ? 11 : 14;  // 先端の長さ
     POINT pts[5];
     switch (dir) {
         case 0: pts[0] = {l, t}; pts[1] = {rr, t}; pts[2] = {rr, b - tip}; pts[3] = {cx, b}; pts[4] = {l, b - tip}; break;
@@ -260,20 +260,30 @@ void drawPadKey(HDC dc, const RECT& r, int dir, bool on) {
         case 2: pts[0] = {l, t}; pts[1] = {l, b}; pts[2] = {rr - tip, b}; pts[3] = {rr, cy}; pts[4] = {rr - tip, t}; break;
         default: pts[0] = {rr, t}; pts[1] = {rr, b}; pts[2] = {l + tip, b}; pts[3] = {l, cy}; pts[4] = {l + tip, t}; break;
     }
-    // 5 つの角を、両隣の辺に沿って切り落として丸く見せる（先端 pts[3] は鈍さが残るよう浅く）
-    POINT rounded[10];
+    // 5 つの角を 2 次ベジェで丸める（上下キーの外側の角 pts[0], pts[1] は少し大きく）
+    constexpr int kSteps = 4;
+    POINT rounded[5 * (kSteps + 1)];
     for (int i = 0; i < 5; ++i) {
-        const double cut = i == 3 ? 2.0 : 3.0;
+        const double cut = dir < 2 && i < 2 ? 4.0 : 3.0;
         const POINT p = pts[i];
-        const POINT next[2] = {pts[(i + 4) % 5], pts[(i + 1) % 5]};
-        for (int k = 0; k < 2; ++k) {
-            const double dx = next[k].x - p.x;
-            const double dy = next[k].y - p.y;
+        auto toward = [&](const POINT& q, double& x, double& y) {
+            const double dx = q.x - p.x;
+            const double dy = q.y - p.y;
             const double u = cut / std::hypot(dx, dy);
-            rounded[i * 2 + k] = {p.x + roundi(dx * u), p.y + roundi(dy * u)};
+            x = p.x + dx * u;
+            y = p.y + dy * u;
+        };
+        double sx, sy, ex, ey;
+        toward(pts[(i + 4) % 5], sx, sy);
+        toward(pts[(i + 1) % 5], ex, ey);
+        for (int k = 0; k <= kSteps; ++k) {
+            const double u = static_cast<double>(k) / kSteps;
+            const double v = 1.0 - u;
+            rounded[i * (kSteps + 1) + k] = {roundi(v * v * sx + 2 * v * u * p.x + u * u * ex),
+                                             roundi(v * v * sy + 2 * v * u * p.y + u * u * ey)};
         }
     }
-    fillPoly(dc, rounded, 10, on ? kPadOn : kPadFill, on ? kYellow : kPadEdge, 1);
+    fillPoly(dc, rounded, 5 * (kSteps + 1), on ? kPadOn : kPadFill, on ? kYellow : kPadEdge, 2);
 }
 
 // 分隊のロックオン・選択の輪。点の半径 ir に対して、すき間 0.3・太さ 0.2（ユーザーの画像の比率）。

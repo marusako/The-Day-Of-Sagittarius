@@ -106,11 +106,11 @@ Layout computeLayout(int vpW, int vpH, int commandInnerW) {
     const int mid = (cl + cr) / 2;
     const int wayTop = lay.command.bottom - kWayBottomMargin - kWayPadH;
     const int wayMidY = wayTop + kWayPadH / 2;
-    const int halfW = 20;    // 上下のキーの幅の半分
-    const int vertH = 17;    // 上下のキーの高さ
-    const int sideW = 26;    // 左右のキーの幅
-    const int sideHalfH = 11;  // 左右のキーの高さの半分
-    const int sideTip = 18;  // 左右の先端の中心からの距離
+    const int halfW = 19;    // 上下のキーの幅の半分
+    const int vertH = 19;    // 上下のキーの高さ
+    const int sideW = 33;    // 左右のキーの幅
+    const int sideHalfH = 9;   // 左右のキーの高さの半分
+    const int sideTip = 11;  // 左右の先端の中心からの距離
     lay.wayLabel = makeRect(cl, wayTop - kSubLabelH, cr, wayTop);
     lay.wayButton[0] = makeRect(mid - halfW, wayTop, mid + halfW, wayTop + vertH);
     lay.wayButton[1] = makeRect(mid - halfW, wayTop + kWayPadH - vertH, mid + halfW, wayTop + kWayPadH);
