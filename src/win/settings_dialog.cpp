@@ -357,8 +357,7 @@ void buildDialog(HWND dlg, DlgState& st) {
        L"角川スニーカー文庫（KADOKAWA）\n\n"
        L"テレビアニメ『涼宮ハルヒの憂鬱』\n"
        L"制作: 京都アニメーション\n\n"
-       L"制作: marusako\n"
-       L"効果音: 効果音ラボ\n\n"
+       L"制作: marusako\n\n"
        L"使用ツール\n"
        L"C++17、Win32 API、CMake、MSVC、GitHub Actions、Claude Code",
        SS_LEFT, px + 10, py + 20, pw - 20, ph - 30, 0);

@@ -6,10 +6,10 @@
 
 namespace tdos {
 
-enum class SoundId { None, MissileFired, CannonFired, Hit, Destroyed };  // None は無音
+enum class SoundId { None, MissileFired, CannonFired, Hit, Destroyed, FleetDestroyed };  // None は無音。Destroyed は分隊の撃破
 
 SoundId soundForEvent(const BattleEvent& e);
-// 大きいほど優先（Destroyed > Hit > CannonFired > MissileFired）。
+// 大きいほど優先（FleetDestroyed > Destroyed > Hit > CannonFired > MissileFired）。
 int soundPriority(SoundId s);
 // 効果音を重ねて鳴らすための枠 1 つの状態。order は鳴らし始めた順（小さいほど古い）。
 struct VoiceState {
@@ -19,12 +19,12 @@ struct VoiceState {
 };
 // 次の音に使う枠。空きがあればそれ、無ければ優先度が priority 以下のうち、いちばん低くて古いもの。無ければ -1。
 int chooseVoice(const std::vector<VoiceState>& voices, int priority);
-constexpr int kSoundKinds = 4;          // ミサイル・レーザー・命中・撃破（SoundId の 1〜4 の順）
+constexpr int kSoundKinds = 5;  // ミサイル・レーザー・命中・分隊撃破・艦隊撃破（SoundId の 1〜5 の順）
 // 音 1 種類の調整値（波の言葉でそろえる）。初期値はどれも「何もしない」。
 struct SoundTune {
     int wavelength = 100;  // 波長（50〜200%。延ばすと低く、長くなる）
     int volume = 100;      // 振幅（0〜200%）
-    int start = 0;         // 再生する範囲の始まり（元の素材の 0〜99%）
+    int start = 0;         // 再生する範囲の始まり（元の音の 0〜99%）
     int end = 100;         // 再生する範囲の終わり（1〜100%。始まりより後）
     int lowCut = 0;        // この高さより低い成分を削る（0〜2000Hz。0 はなし）
     int highCut = 20000;   // この高さより高い成分を削る（200〜20000Hz。20000 はなし）
@@ -34,11 +34,9 @@ struct SoundTune {
 bool operator==(const SoundTune& a, const SoundTune& b);
 SoundTune clampSoundTune(const SoundTune& t);
 SoundTune defaultSoundTune(SoundId s);
-// 素材（assets/se/*.bin）は、そのままでは再生できないように固定の値と XOR してある。もう一度かけると元に戻る。
-std::vector<unsigned char> unscrambleAudio(const std::vector<unsigned char>& bytes);
-// 隠した素材を波形にする（元の素材のまま。周波数とチャンネル数も変えない）。読めなければ空。
-WavData decodeSample(const std::vector<unsigned char>& hidden);
-// 素材を調整値で作り直す。
+// 調整前の合成音（44100Hz モノラル）。レーザーは「ジー」（繰り返して鳴らす）、ミサイルは「ポン」、分隊の撃破と命中は短い「ボン」、艦隊の撃破は重い「ボン」。
+WavData synthSound(SoundId s);
+// 音を調整値で作り直す。
 WavData shapeSample(const WavData& source, const SoundTune& tune);  // 初期値なら元のまま
 // 波形グラフの横 1 列分の最小と最大。
 struct WavePeak {

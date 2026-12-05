@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -14,8 +15,8 @@ namespace win {
 namespace {
 
 constexpr int kVoiceCount = 4;  // 同時に鳴らせる数
-constexpr int kSampleRate = 44100;  // 素材の周波数とチャンネル数（そのまま再生する）
-constexpr int kChannels = 2;
+constexpr int kSampleRate = 44100;  // synthSound の周波数とチャンネル数
+constexpr int kChannels = 1;
 constexpr size_t kWavHeaderBytes = 44;  // makeWavBytes のヘッダー。その後ろが 16bit のデータ
 constexpr int kMinGap = 3;  // 同じ音は、この呼び出し回数（≒ tick 数）より短い間隔では重ねない
 
@@ -35,7 +36,7 @@ int g_beamVolume = 0;
 SoundTune g_beamTune;
 
 int g_callCount = 0;
-int g_lastPlayed[5] = {-1000, -1000, -1000, -1000, -1000};  // SoundId ごと
+int g_lastPlayed[kSoundKinds + 1] = {-1000, -1000, -1000, -1000, -1000, -1000};  // SoundId ごと
 unsigned long g_order = 0;
 
 // 鳴っていれば止めて、データを手放せる状態にする。
@@ -77,20 +78,12 @@ bool start(Voice& v, std::vector<unsigned char> bytes, bool loop = false) {
 
 }  // namespace
 
-// exe に埋め込んだ素材（app.rc の 101〜103）を、初めて使うときに読み込む。命中は撃破と同じ素材。
+// 調整前の合成音は、初めて使うときに作る。
 const WavData& soundSample(SoundId id) {
-    static WavData samples[3];  // ミサイル・レーザー・撃破
-    static bool loaded = false;
-    if (!loaded) {
-        loaded = true;
-        for (int i = 0; i < 3; ++i) {
-            HRSRC res = FindResourceW(nullptr, MAKEINTRESOURCEW(101 + i), RT_RCDATA);
-            HGLOBAL data = res ? LoadResource(nullptr, res) : nullptr;
-            const unsigned char* p = data ? static_cast<const unsigned char*>(LockResource(data)) : nullptr;
-            if (p) samples[i] = decodeSample(std::vector<unsigned char>(p, p + SizeofResource(nullptr, res)));
-        }
-    }
-    return samples[id == SoundId::MissileFired ? 0 : id == SoundId::CannonFired ? 1 : 2];
+    static const WavData sounds[kSoundKinds] = {synthSound(SoundId::MissileFired), synthSound(SoundId::CannonFired),
+                                                synthSound(SoundId::Hit), synthSound(SoundId::Destroyed),
+                                                synthSound(SoundId::FleetDestroyed)};
+    return sounds[std::max(0, static_cast<int>(id) - 1)];
 }
 
 namespace {

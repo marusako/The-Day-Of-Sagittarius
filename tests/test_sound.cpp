@@ -19,7 +19,7 @@ TEST(sound_forEvent_maps_each_type) {
     CHECK(soundForEvent(ev(BattleEventType::MissileFired)) == SoundId::MissileFired);
     CHECK(soundForEvent(ev(BattleEventType::CannonFired)) == SoundId::CannonFired);
     CHECK(soundForEvent(ev(BattleEventType::Hit)) == SoundId::None);  // 隠れた艦隊への命中だけ鳴る（段階 80）
-    CHECK(soundForEvent(ev(BattleEventType::Destroyed)) == SoundId::Destroyed);
+    CHECK(soundForEvent(ev(BattleEventType::Destroyed)) == SoundId::FleetDestroyed);  // 分隊は別の音（段階 83）
 }
 
 TEST(sound_priority_order_and_distinct) {

@@ -460,7 +460,7 @@ void Battle::mergeGatherers() {
 
 void Battle::recordHit(const Fleet& f, bool hiddenMissileHit) {
     events_.push_back(BattleEvent{BattleEventType::Hit, f.team, f.id, hiddenMissileHit});
-    if (!f.alive) events_.push_back(BattleEvent{BattleEventType::Destroyed, f.team, f.id});
+    if (!f.alive) events_.push_back(BattleEvent{BattleEventType::Destroyed, f.team, f.id, false, f.index >= 2});
 }
 
 std::vector<BattleEvent> Battle::takeEvents() {

@@ -13,7 +13,7 @@ void playBattleSounds(const std::vector<BattleEvent>& events, int volumePercent,
 // レーザーの音を、on の間だけ繰り返す（毎 tick 呼ぶ）。
 void setBeamSound(bool on, int volumePercent, const SoundTune& tune);
 // 試聴: 1 回だけ鳴らす。
-// 調整前の素材（開発画面の波形グラフ用）。
+// 調整前の音（開発画面の波形グラフ用）。
 const WavData& soundSample(SoundId id);
 void previewSound(SoundId id, int volumePercent, const SoundTune& tune);
 void stopSe();

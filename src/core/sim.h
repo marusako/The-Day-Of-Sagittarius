@@ -52,6 +52,7 @@ struct BattleEvent {
     int team;     // 発射と BeamLost は撃った側、Hit/Destroyed は被弾側の team
     int fleetId;  // 同上の艦隊
     bool hiddenMissileHit = false;  // ステルス中の旗艦にミサイルが当たった Hit
+    bool squad = false;             // 撃破されたのが分隊の Destroyed
 };
 
 // team 0 から見えなくなった敵の記録（画面の「？」用。snapshot には含めない）。

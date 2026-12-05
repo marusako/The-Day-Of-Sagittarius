@@ -1,7 +1,2 @@
 // Application icon (resource id 1)
 1 ICON "../../assets/app.ico"
-
-// 効果音の素材（効果音ラボ。そのままでは再生できない形）
-101 RCDATA "../../assets/se/missile.bin"
-102 RCDATA "../../assets/se/laser.bin"
-103 RCDATA "../../assets/se/destroyed.bin"

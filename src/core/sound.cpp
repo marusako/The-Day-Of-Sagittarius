@@ -47,7 +47,7 @@ SoundId soundForEvent(const BattleEvent& e) {
         case BattleEventType::MissileFired: return SoundId::MissileFired;
         case BattleEventType::CannonFired: return SoundId::CannonFired;
         case BattleEventType::Hit: return e.hiddenMissileHit ? SoundId::Hit : SoundId::None;
-        case BattleEventType::Destroyed: return SoundId::Destroyed;
+        case BattleEventType::Destroyed: return e.squad ? SoundId::Destroyed : SoundId::FleetDestroyed;
         case BattleEventType::BeamLost: return SoundId::None;
     }
     return SoundId::None;
@@ -60,6 +60,7 @@ int soundPriority(SoundId s) {
         case SoundId::CannonFired: return 2;
         case SoundId::Hit: return 3;
         case SoundId::Destroyed: return 4;
+        case SoundId::FleetDestroyed: return 5;
     }
     return 0;
 }
@@ -96,15 +97,70 @@ SoundTune defaultSoundTune(SoundId s) {
     return t;
 }
 
-std::vector<unsigned char> unscrambleAudio(const std::vector<unsigned char>& bytes) {
-    std::vector<unsigned char> out(bytes);
-    for (unsigned char& b : out) b ^= 0x5A;
-    return out;
-}
-
-WavData decodeSample(const std::vector<unsigned char>& hidden) {
+WavData synthSound(SoundId s) {
+    if (s == SoundId::None) return WavData{};
+    const double pi = 3.14159265358979323846;
     WavData w;
-    if (!parseWav(unscrambleAudio(hidden), w, nullptr)) return WavData{};
+    w.sampleRate = 44100;
+    w.channels = 1;
+    const double rate = w.sampleRate;
+    std::uint32_t seed = 1;  // 固定の種の雑音（毎回同じ音になる）
+    auto noise = [&seed]() {
+        seed = seed * 1664525u + 1013904223u;
+        return (seed >> 8) / 8388608.0 - 1.0;
+    };
+    // 1 次の低域通過（耳に痛い高い成分を丸める）
+    auto lowpass = [rate, pi](std::vector<float>& v, double hz) {
+        const double a = 1.0 - std::exp(-2.0 * pi * hz / rate);
+        double y = 0.0;
+        for (float& x : v) {
+            y += a * (x - y);
+            x = static_cast<float>(y);
+        }
+    };
+    auto normalize = [](std::vector<float>& v, double peak) {
+        float m = 0.0f;
+        for (float x : v) m = std::max(m, std::fabs(x));
+        if (m > 0.0f)
+            for (float& x : v) x = static_cast<float>(x * peak / m);
+    };
+    // 高さが from から to へ下がりながら消えていく正弦波に、雑音を混ぜる
+    auto thud = [&](double from, double to, double glide, double seconds, double decay, double noiseMix, double cut) {
+        const size_t n = static_cast<size_t>(rate * seconds);
+        std::vector<float> hiss(n);
+        for (float& x : hiss) x = static_cast<float>(noise());
+        lowpass(hiss, cut);
+        lowpass(hiss, cut);
+        normalize(hiss, 1.0);
+        w.samples.resize(n);
+        double phase = 0.0;
+        for (size_t i = 0; i < n; ++i) {
+            const double t = i / rate;
+            phase += (to + (from - to) * std::exp(-t / glide)) / rate;
+            const double v = std::sin(2.0 * pi * phase) * std::exp(-t / decay) +
+                             noiseMix * hiss[i] * std::exp(-t / (decay * 0.7));
+            // 始めと終わりはなめらかにする
+            w.samples[i] = static_cast<float>(v * std::min(1.0, std::min(i, n - 1 - i) / 200.0));
+        }
+    };
+    if (s == SoundId::CannonFired) {  // 「ジー」。120Hz の周期がちょうど収まる長さで、繰り返しても切れ目が目立たない
+        w.samples.resize(static_cast<size_t>(rate * 1.5));
+        for (size_t i = 0; i < w.samples.size(); ++i) {
+            const double p = std::fmod(120.0 * i / rate, 1.0);
+            w.samples[i] = static_cast<float>((2.0 * p - 1.0) * 0.8 + noise() * (p < 0.3 ? 1.0 : 0.4));
+        }
+        lowpass(w.samples, 5000.0);
+        normalize(w.samples, 0.4);
+    } else if (s == SoundId::MissileFired) {  // 低めの「ポン」
+        thud(380.0, 170.0, 0.02, 0.4, 0.09, 0.0, 1000.0);
+        normalize(w.samples, 0.5);
+    } else if (s == SoundId::FleetDestroyed) {  // 重い「ボン」
+        thud(130.0, 40.0, 0.06, 1.0, 0.28, 1.0, 500.0);
+        normalize(w.samples, 0.8);
+    } else {  // 短い「ボン」
+        thud(180.0, 55.0, 0.06, 0.5, 0.12, 0.6, 900.0);
+        normalize(w.samples, 0.8);
+    }
     return w;
 }
 

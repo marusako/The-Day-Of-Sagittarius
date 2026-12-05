@@ -1,9 +1,5 @@
-// 段階 80: 効果音は素材（assets/se/*.bin。そのままでは再生できない形）を調整して鳴らす。
-// 仕様は docs/plans/47-revision36.md。
+// 段階 83: 効果音は合成音を作り、調整値をかけて鳴らす。仕様は docs/plans/49-revision38.md。
 #include <cmath>
-#include <fstream>
-#include <iterator>
-#include <string>
 #include <vector>
 
 #include "core/settings.h"
@@ -18,14 +14,6 @@ using namespace tdos;
 using namespace simtest;
 
 namespace {
-
-std::vector<unsigned char> asset(const char* name) {
-    std::string dir = __FILE__;
-    const size_t slash = dir.find_last_of("/\\");
-    dir = slash == std::string::npos ? std::string(".") : dir.substr(0, slash);
-    std::ifstream in(dir + "/../assets/se/" + name + ".bin", std::ios::binary);
-    return std::vector<unsigned char>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-}
 
 double peakOf(const std::vector<float>& v) {
     double p = 0.0;
@@ -48,21 +36,47 @@ WavData ramp() {
 
 }  // namespace
 
-TEST(sample_assets_are_hidden_and_decode_to_audible_sound) {
-    for (const char* name : {"laser", "missile", "destroyed"}) {
-        const std::vector<unsigned char> hidden = asset(name);
-        CHECK(!hidden.empty());
-        WavData w;
-        CHECK(!parseWav(hidden, w, nullptr));  // そのままでは読めない
-        CHECK(unscrambleAudio(unscrambleAudio(hidden)) == hidden);
-        CHECK(parseWav(unscrambleAudio(hidden), w, nullptr));
-        CHECK_EQ(w.sampleRate, 44100);  // 元の素材のまま
-        CHECK_EQ(w.channels, 2);
-        const WavData s = decodeSample(hidden);
-        CHECK(s.samples == w.samples);  // 無音を削ったり継ぎ目を加工したりしない
-        CHECK(peakOf(s.samples) >= 0.1);
+TEST(synth_sounds_are_audible_mono_and_repeatable) {
+    for (SoundId id : {SoundId::MissileFired, SoundId::CannonFired, SoundId::Hit, SoundId::Destroyed,
+                       SoundId::FleetDestroyed}) {
+        const WavData w = synthSound(id);
+        CHECK_EQ(w.sampleRate, 44100);
+        CHECK_EQ(w.channels, 1);
+        CHECK(peakOf(w.samples) >= 0.2 && peakOf(w.samples) <= 1.0);
+        CHECK(w.samples == synthSound(id).samples);  // 毎回同じ音
     }
-    CHECK(decodeSample({1, 2, 3}).samples.empty());
+    CHECK(synthSound(SoundId::None).samples.empty());
+    CHECK(synthSound(SoundId::Hit).samples == synthSound(SoundId::Destroyed).samples);  // 命中は分隊撃破と同じ短い「ボン」
+    // 艦隊の撃破は重い「ボン」
+    CHECK(synthSound(SoundId::FleetDestroyed).samples.size() > synthSound(SoundId::Destroyed).samples.size());
+}
+
+// 「ジー」は繰り返し鳴らすので、途中で小さくならない。「ポン」「ボン」は消えて終わる。
+TEST(synth_laser_sustains_and_the_others_die_away) {
+    auto part = [](const WavData& w, size_t from, size_t len) {
+        return peakOf(std::vector<float>(w.samples.begin() + from, w.samples.begin() + from + len));
+    };
+    const WavData laser = synthSound(SoundId::CannonFired);
+    const size_t n = laser.samples.size();
+    CHECK(part(laser, 0, 2000) > 0.2);
+    CHECK(part(laser, n - 2000, 2000) > 0.2);
+    for (SoundId id : {SoundId::MissileFired, SoundId::Destroyed, SoundId::FleetDestroyed}) {
+        const WavData w = synthSound(id);
+        CHECK(w.samples.size() <= 44100u);
+        CHECK(part(w, w.samples.size() - 200, 200) < 0.05);
+    }
+}
+
+TEST(sound_destroyed_differs_for_fleet_and_squad) {
+    BattleEvent e{BattleEventType::Destroyed, 1, 1};
+    CHECK(soundForEvent(e) == SoundId::FleetDestroyed);
+    e.squad = true;
+    CHECK(soundForEvent(e) == SoundId::Destroyed);
+    CHECK(soundPriority(SoundId::FleetDestroyed) > soundPriority(SoundId::Destroyed));
+    CHECK_EQ(kSoundKinds, 5);
+    Settings s = defaultSettings();
+    s.sound[4].volume = 70;
+    CHECK(parseSettings(serializeSettings(s)).sound[4] == s.sound[4]);
 }
 
 TEST(sample_shape_wavelength_and_amplitude) {
@@ -165,7 +179,7 @@ TEST(sample_waveform_peaks_share_one_time_axis) {
 }
 
 TEST(sample_default_tunes_keep_the_original_sound) {
-    for (SoundId id : {SoundId::MissileFired, SoundId::CannonFired, SoundId::Hit, SoundId::Destroyed}) {
+    for (SoundId id : {SoundId::MissileFired, SoundId::CannonFired, SoundId::Hit, SoundId::Destroyed, SoundId::FleetDestroyed}) {
         SoundTune expected;
         if (id == SoundId::Hit) expected.volume = 40;  // 命中は撃破の音を小さく
         CHECK(defaultSoundTune(id) == expected);
@@ -179,7 +193,7 @@ TEST(sample_default_tunes_keep_the_original_sound) {
 
 // 前の版が保存した行（se.* と sample.*）で、初期値が上書きされないこと。
 TEST(sample_old_lines_do_not_override_new_defaults) {
-    const Settings r = parseSettings("format=5\nse.missile.pitch=75\nsample.missile.length=30\nsample.destroyed.pitch=70\nsound.missile.pitch=70\nsound.missile.length=30\n");
+    const Settings r = parseSettings("format=5\nse.missile.pitch=75\nsample.missile.length=30\nsample.destroyed.pitch=70\nsound.missile.pitch=70\nsound.missile.volume=30\n");
     CHECK(r.sound[0] == SoundTune{});
     CHECK(r.sound[3] == SoundTune{});
 }
