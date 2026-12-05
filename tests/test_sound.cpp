@@ -143,3 +143,18 @@ TEST(sound_wav_empty_input_has_header_only) {
     std::vector<unsigned char> bytes = makeWavBytes({}, 22050, 100);
     CHECK_EQ(bytes.size(), 44u);
 }
+
+// 効果音を重ねて鳴らす枠の選び方（段階 63）。
+TEST(sound_voice_prefers_a_free_one) {
+    CHECK_EQ(chooseVoice({{true, 4, 1}, {false, 0, 0}, {true, 1, 2}}, 1), 1);
+}
+
+TEST(sound_voice_steals_lowest_priority_then_oldest) {
+    CHECK_EQ(chooseVoice({{true, 4, 1}, {true, 1, 5}, {true, 1, 3}, {true, 2, 2}}, 3), 2);
+    CHECK_EQ(chooseVoice({{true, 2, 7}, {true, 2, 4}}, 2), 1);  // 同じ優先度なら古い方
+}
+
+TEST(sound_voice_never_cuts_a_more_important_sound) {
+    CHECK_EQ(chooseVoice({{true, 4, 1}, {true, 3, 2}}, 1), -1);
+    CHECK_EQ(chooseVoice({}, 4), -1);
+}

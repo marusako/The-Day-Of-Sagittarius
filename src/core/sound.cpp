@@ -42,6 +42,18 @@ int soundPriority(SoundId s) {
     return 0;
 }
 
+int chooseVoice(const std::vector<VoiceState>& voices, int priority) {
+    int best = -1;
+    for (size_t i = 0; i < voices.size(); ++i) {
+        const VoiceState& v = voices[i];
+        if (!v.busy) return static_cast<int>(i);
+        if (v.priority > priority) continue;
+        const VoiceState* b = best < 0 ? nullptr : &voices[static_cast<size_t>(best)];
+        if (!b || v.priority < b->priority || (v.priority == b->priority && v.order < b->order)) best = static_cast<int>(i);
+    }
+    return best;
+}
+
 std::vector<float> synthesizeSound(SoundId s, int sampleRate) {
     if (sampleRate <= 0 || s == SoundId::None) return {};
     double seconds = 0.0;

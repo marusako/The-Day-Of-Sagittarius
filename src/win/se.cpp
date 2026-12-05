@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 
+#include <utility>
 #include <vector>
 
 #include "core/sound.h"
@@ -11,11 +12,60 @@ namespace tdos {
 namespace win {
 
 namespace {
-std::vector<unsigned char> g_bytes;  // SND_ASYNC のため、鳴らし終えるまで保持する
-int g_callCount = 0;                 // playBattleSounds の呼び出し回数（≒ tick 数）
-int g_lastPlayed = -1000;
-int g_lastPriority = 0;
-const int kMinGap = 3;  // この呼び出し回数より短い間隔では、より優先度が高いときだけ鳴らす
+
+constexpr int kVoiceCount = 4;  // 同時に鳴らせる数
+constexpr int kSampleRate = 22050;
+constexpr size_t kWavHeaderBytes = 44;  // makeWavBytes のヘッダー。その後ろが 16bit モノラルのデータ
+constexpr int kMinGap = 3;  // 同じ音は、この呼び出し回数（≒ tick 数）より短い間隔では重ねない
+
+// 1 枠 = 再生装置 1 つ。bytes は鳴り終えるまで（解放するまで）書き換えない。
+struct Voice {
+    HWAVEOUT device = nullptr;
+    WAVEHDR header = {};
+    std::vector<unsigned char> bytes;
+    bool prepared = false;
+    int priority = 0;
+    unsigned long order = 0;
+};
+
+Voice g_voices[kVoiceCount];
+int g_callCount = 0;
+int g_lastPlayed[5] = {-1000, -1000, -1000, -1000, -1000};  // SoundId ごと
+unsigned long g_order = 0;
+
+// 鳴っていれば止めて、データを手放せる状態にする。
+void release(Voice& v) {
+    if (!v.prepared) return;
+    waveOutReset(v.device);
+    waveOutUnprepareHeader(v.device, &v.header, sizeof(v.header));
+    v.prepared = false;
+}
+
+bool start(Voice& v, std::vector<unsigned char> bytes) {
+    release(v);
+    if (!v.device) {
+        WAVEFORMATEX format = {};
+        format.wFormatTag = WAVE_FORMAT_PCM;
+        format.nChannels = 1;
+        format.nSamplesPerSec = kSampleRate;
+        format.wBitsPerSample = 16;
+        format.nBlockAlign = 2;
+        format.nAvgBytesPerSec = kSampleRate * 2;
+        if (waveOutOpen(&v.device, WAVE_MAPPER, &format, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) {
+            v.device = nullptr;
+            return false;
+        }
+    }
+    v.bytes = std::move(bytes);
+    if (v.bytes.size() <= kWavHeaderBytes) return false;
+    v.header = {};
+    v.header.lpData = reinterpret_cast<LPSTR>(v.bytes.data() + kWavHeaderBytes);
+    v.header.dwBufferLength = static_cast<DWORD>(v.bytes.size() - kWavHeaderBytes);
+    if (waveOutPrepareHeader(v.device, &v.header, sizeof(v.header)) != MMSYSERR_NOERROR) return false;
+    v.prepared = true;
+    return waveOutWrite(v.device, &v.header, sizeof(v.header)) == MMSYSERR_NOERROR;
+}
+
 }  // namespace
 
 void playBattleSounds(const std::vector<BattleEvent>& events, int volumePercent) {
@@ -27,16 +77,28 @@ void playBattleSounds(const std::vector<BattleEvent>& events, int volumePercent)
         if (soundPriority(s) > soundPriority(best)) best = s;
     }
     if (best == SoundId::None) return;  // 音のない出来事だけの tick
-    const int pri = soundPriority(best);
-    if (g_callCount - g_lastPlayed < kMinGap && pri <= g_lastPriority) return;
-    g_bytes = makeWavBytes(synthesizeSound(best, 22050), 22050, volumePercent);
-    if (PlaySoundW(reinterpret_cast<LPCWSTR>(g_bytes.data()), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT)) {
-        g_lastPlayed = g_callCount;
-        g_lastPriority = pri;
-    }
+    int& last = g_lastPlayed[static_cast<int>(best)];
+    if (g_callCount - last < kMinGap) return;
+
+    std::vector<VoiceState> states;
+    for (const Voice& v : g_voices)
+        states.push_back({v.prepared && !(v.header.dwFlags & WHDR_DONE), v.priority, v.order});
+    const int index = chooseVoice(states, soundPriority(best));
+    if (index < 0) return;
+    Voice& v = g_voices[index];
+    if (!start(v, makeWavBytes(synthesizeSound(best, kSampleRate), kSampleRate, volumePercent))) return;
+    v.priority = soundPriority(best);
+    v.order = ++g_order;
+    last = g_callCount;
 }
 
-void stopSe() { PlaySoundW(nullptr, nullptr, 0); }
+void stopSe() {
+    for (Voice& v : g_voices) {
+        release(v);
+        if (v.device) waveOutClose(v.device);
+        v.device = nullptr;
+    }
+}
 
 }  // namespace win
 }  // namespace tdos
