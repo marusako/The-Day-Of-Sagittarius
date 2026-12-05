@@ -51,6 +51,7 @@ struct BattleEvent {
     BattleEventType type;
     int team;     // 発射と BeamLost は撃った側、Hit/Destroyed は被弾側の team
     int fleetId;  // 同上の艦隊
+    bool hiddenMissileHit = false;  // ステルス中の旗艦にミサイルが当たった Hit
 };
 
 // team 0 から見えなくなった敵の記録（画面の「？」用。snapshot には含めない）。
@@ -178,7 +179,7 @@ private:
     void processBeams();
     void hitByLaser(Fleet& shooter, Fleet& target);
     void judge();
-    void recordHit(const Fleet& f);
+    void recordHit(const Fleet& f, bool hiddenMissileHit = false);
     Vec2 clampToMap(Vec2 p) const;
 
     BattleConfig config_;

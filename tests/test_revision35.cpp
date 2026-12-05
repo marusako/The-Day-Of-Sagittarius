@@ -1,13 +1,11 @@
-// 段階 75〜77: ステルスは攻撃が当たった時点で解けて速度 1 ／ CPU の初動の長さ ／ 効果音の案と調整。
+// 段階 75・76: ステルスは攻撃が当たった時点で解けて速度 1 ／ CPU の初動の長さ 。
 // 仕様は docs/plans/46-revision35.md。
 #include <cmath>
 #include <string>
 
 #include "core/ai.h"
-#include "core/settings.h"
 #include "core/setup.h"
 #include "core/sim.h"
-#include "core/sound.h"
 #include "core/view.h"
 #include "sim_test_util.h"
 #include "test_main.h"
@@ -76,44 +74,4 @@ TEST(rev35_cpu_opening_lasts_until_flagship_reaches_middle) {
         const double sec = (b.allyBaseY() - b.mapH() / 2) / fleetSpeed(2, b.speedStat(1));
         CHECK_EQ(cpuOpeningTicks(b, 1), static_cast<int>(sec * kTicksPerSec));
     }
-}
-
-TEST(rev35_every_sound_variant_is_audible_and_adjustable) {
-    const SoundId ids[4] = {SoundId::MissileFired, SoundId::CannonFired, SoundId::Hit, SoundId::Destroyed};
-    for (SoundId id : ids) {
-        std::vector<float> previous;
-        for (int v = 0; v < kSoundVariants; ++v) {
-            SoundTune t;
-            t.variant = v;
-            const std::vector<float> base = synthesizeSound(id, 22050, t);
-            double peak = 0.0;
-            for (float x : base) peak = std::fmax(peak, std::fabs(x));
-            CHECK(peak >= 0.1 && peak <= 1.0);
-            CHECK(base == synthesizeSound(id, 22050, t));
-            CHECK(base != previous);
-            previous = base;
-            for (int SoundTune::*field : {&SoundTune::pitch, &SoundTune::length, &SoundTune::noise, &SoundTune::rate,
-                                          &SoundTune::volume}) {
-                SoundTune u = t;
-                u.*field = 60;
-                CHECK(synthesizeSound(id, 22050, u) != base);
-            }
-        }
-    }
-}
-
-TEST(rev35_sound_settings_roundtrip_and_clamp) {
-    Settings s = defaultSettings();
-    s.sound[1].variant = 2;
-    s.sound[1].pitch = 150;
-    s.sound[3].volume = 40;
-    const Settings r = parseSettings(serializeSettings(s));
-    CHECK_EQ(r.sound[1].variant, 2);
-    CHECK_EQ(r.sound[1].pitch, 150);
-    CHECK_EQ(r.sound[3].volume, 40);
-    const Settings c = parseSettings("se.hit.variant=9\nse.hit.pitch=1\nse.hit.noise=999\n");
-    CHECK_EQ(c.sound[2].variant, 2);
-    CHECK_EQ(c.sound[2].pitch, 50);
-    CHECK_EQ(c.sound[2].noise, 200);
-    CHECK(formatSoundLines(s.sound).find("se.laser.pitch=150\n") != std::string::npos);
 }

@@ -51,7 +51,7 @@ const COLORREF kEnemySight = RGB(150, 50, 50);   // scan で見せる敵の視�
 const COLORREF kSelectBox = RGB(120, 200, 255);  // 右ドラッグの四角選択
 const int kMinIconRadius = 2;                  // 分隊の描画半径の下限（px）
 const int kFlagshipIconRadius = 8;             // 艦隊の描画半径（px）。強調のため倍率で変えない
-const double kSquadIconWorldRadius = 15.0;     // 分隊の描画半径（ワールドの大きさ。倍率に合わせて変わる）
+const double kSquadIconWorldRadius = 12.0;     // 分隊の描画半径（ワールドの大きさ。倍率に合わせて変わる）
 
 int roundi(double v) { return static_cast<int>(std::lround(v)); }
 

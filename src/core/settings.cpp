@@ -212,6 +212,7 @@ Settings defaultSettings() {
     s.titleFilter = defaultTitleFilter();
     s.battleFilter = defaultBattleFilter();
     s.tune = gameDefaultTuning();
+    for (int k = 0; k < kSoundKinds; ++k) s.sound[k] = defaultSoundTune(static_cast<SoundId>(k + 1));
     return s;
 }
 
@@ -275,9 +276,7 @@ struct SoundItem {
     const char* name;
     int SoundTune::*field;
 };
-const SoundItem kSoundItems[] = {{"variant", &SoundTune::variant}, {"pitch", &SoundTune::pitch},
-                                 {"length", &SoundTune::length},   {"noise", &SoundTune::noise},
-                                 {"rate", &SoundTune::rate},       {"volume", &SoundTune::volume}};
+const SoundItem kSoundItems[] = {{"pitch", &SoundTune::pitch}, {"length", &SoundTune::length}, {"volume", &SoundTune::volume}};
 
 }  // namespace
 

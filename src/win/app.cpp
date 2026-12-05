@@ -1030,7 +1030,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 #ifdef TDOS_DEV_FEATURES
                     const Settings& soundSource = app->settings;
 #else
-                    static const Settings soundSource = defaultSettings();  // 開発機能の無い版は既定の音
+                    static const Settings soundSource = defaultSettings();  // 開発機能の無い版は既定の調整
 #endif
                     setBeamSound(beam, seVolume, soundSource.sound[1]);
                     playBattleSounds(events, seVolume, soundSource.sound);

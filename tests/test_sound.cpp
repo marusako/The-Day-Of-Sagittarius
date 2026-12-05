@@ -12,23 +12,13 @@
 using namespace tdos;
 
 namespace {
-const SoundId kAll[] = {SoundId::MissileFired, SoundId::CannonFired, SoundId::Hit, SoundId::Destroyed};
-
-double seconds(SoundId s) { return synthesizeSound(s, 22050).size() / 22050.0; }
-
-double peak(const std::vector<float>& v) {
-    double p = 0;
-    for (float x : v) p = std::max(p, static_cast<double>(std::fabs(x)));
-    return p;
-}
-
 BattleEvent ev(BattleEventType t) { return BattleEvent{t, 0, 0}; }
 }  // namespace
 
 TEST(sound_forEvent_maps_each_type) {
     CHECK(soundForEvent(ev(BattleEventType::MissileFired)) == SoundId::MissileFired);
     CHECK(soundForEvent(ev(BattleEventType::CannonFired)) == SoundId::CannonFired);
-    CHECK(soundForEvent(ev(BattleEventType::Hit)) == SoundId::Hit);
+    CHECK(soundForEvent(ev(BattleEventType::Hit)) == SoundId::None);  // 隠れた艦隊への命中だけ鳴る（段階 80）
     CHECK(soundForEvent(ev(BattleEventType::Destroyed)) == SoundId::Destroyed);
 }
 
@@ -36,51 +26,6 @@ TEST(sound_priority_order_and_distinct) {
     CHECK(soundPriority(SoundId::Destroyed) > soundPriority(SoundId::Hit));
     CHECK(soundPriority(SoundId::Hit) > soundPriority(SoundId::CannonFired));
     CHECK(soundPriority(SoundId::CannonFired) > soundPriority(SoundId::MissileFired));
-}
-
-TEST(sound_synth_lengths_in_range) {
-    CHECK(seconds(SoundId::MissileFired) >= 0.12 && seconds(SoundId::MissileFired) <= 0.3);
-    CHECK(seconds(SoundId::CannonFired) >= 0.4 && seconds(SoundId::CannonFired) <= 0.6);  // 繰り返す音
-    CHECK(seconds(SoundId::Hit) >= 0.1 && seconds(SoundId::Hit) <= 0.3);
-    CHECK(seconds(SoundId::Destroyed) >= 0.3 && seconds(SoundId::Destroyed) <= 0.8);
-}
-
-TEST(sound_synth_peak_range_and_bounds) {
-    for (SoundId s : kAll) {
-        std::vector<float> v = synthesizeSound(s, 22050);
-        CHECK(!v.empty());
-        if (v.empty()) continue;
-        double p = peak(v);
-        CHECK(p >= 0.1);
-        CHECK(p <= 1.0);
-        for (float x : v) CHECK(x >= -1.0f && x <= 1.0f);
-    }
-}
-
-TEST(sound_synth_edges_are_quiet) {
-    for (SoundId s : kAll) {
-        std::vector<float> v = synthesizeSound(s, 22050);
-        if (v.empty()) { CHECK(false); continue; }
-        CHECK(std::fabs(v.front()) <= 0.02);
-        CHECK(std::fabs(v.back()) <= 0.02);
-    }
-}
-
-TEST(sound_synth_is_deterministic) {
-    for (SoundId s : kAll) CHECK(synthesizeSound(s, 22050) == synthesizeSound(s, 22050));
-}
-
-TEST(sound_synth_nonpositive_rate_is_empty) {
-    for (SoundId s : kAll) {
-        CHECK(synthesizeSound(s, 0).empty());
-        CHECK(synthesizeSound(s, -1).empty());
-    }
-}
-
-TEST(sound_synth_length_scales_with_rate) {
-    std::vector<float> v = synthesizeSound(SoundId::Destroyed, 44100);
-    double sec = v.size() / 44100.0;
-    CHECK(sec >= 0.3 && sec <= 0.8);
 }
 
 TEST(sound_wav_roundtrip_values) {
@@ -132,7 +77,7 @@ TEST(sound_wav_out_of_range_samples_are_clipped) {
 }
 
 TEST(sound_wav_synth_roundtrip) {
-    std::vector<float> v = synthesizeSound(SoundId::Hit, 22050);
+    std::vector<float> v = {0.0f, 0.3f, -0.7f, 0.9f};
     WavData w;
     CHECK(parseWav(makeWavBytes(v, 22050, 100), w, nullptr));
     CHECK_EQ(w.samples.size(), v.size());
@@ -159,13 +104,3 @@ TEST(sound_voice_never_cuts_a_more_important_sound) {
     CHECK_EQ(chooseVoice({}, 4), -1);
 }
 
-// 段階 67: レーザーが当たっている間に繰り返す、焼ける音。
-TEST(sound_beam_loop_is_audible_deterministic_and_seamless) {
-    const std::vector<float> v = synthesizeSound(SoundId::CannonFired, 22050);
-    CHECK_EQ(v.size(), static_cast<size_t>(11025));  // 0.5 秒
-    CHECK(peak(v) >= 0.2 && peak(v) <= 1.0);
-    CHECK(v == synthesizeSound(SoundId::CannonFired, 22050));
-    if (!v.empty()) CHECK(std::fabs(v.front()) <= 0.02 && std::fabs(v.back()) <= 0.02);  // 継ぎ目で鳴らない
-    CHECK(synthesizeSound(SoundId::CannonFired, 0).empty());
-    CHECK(soundForEvent(ev(BattleEventType::CannonFired)) == SoundId::CannonFired);
-}

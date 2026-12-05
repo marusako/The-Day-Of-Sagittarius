@@ -14,7 +14,7 @@ namespace win {
 namespace {
 
 constexpr int kVoiceCount = 4;  // 同時に鳴らせる数
-constexpr int kSampleRate = 22050;
+constexpr int kSampleRate = kSampleSoundRate;
 constexpr size_t kWavHeaderBytes = 44;  // makeWavBytes のヘッダー。その後ろが 16bit モノラルのデータ
 constexpr int kMinGap = 3;  // 同じ音は、この呼び出し回数（≒ tick 数）より短い間隔では重ねない
 
@@ -34,8 +34,7 @@ int g_beamVolume = 0;
 SoundTune g_beamTune;
 
 bool sameTune(const SoundTune& a, const SoundTune& b) {
-    return a.variant == b.variant && a.pitch == b.pitch && a.length == b.length && a.noise == b.noise && a.rate == b.rate &&
-           a.volume == b.volume;
+    return a.pitch == b.pitch && a.length == b.length && a.volume == b.volume;
 }
 int g_callCount = 0;
 int g_lastPlayed[5] = {-1000, -1000, -1000, -1000, -1000};  // SoundId ごと
@@ -81,6 +80,26 @@ bool start(Voice& v, std::vector<unsigned char> bytes, bool loop = false) {
 }  // namespace
 
 namespace {
+// exe に埋め込んだ素材（app.rc の 101〜103）を、初めて使うときに読み込む。命中は撃破と同じ素材。
+const std::vector<float>& sampleOf(SoundId id) {
+    static std::vector<float> samples[3];  // ミサイル・レーザー・撃破
+    static bool loaded = false;
+    if (!loaded) {
+        loaded = true;
+        for (int i = 0; i < 3; ++i) {
+            HRSRC res = FindResourceW(nullptr, MAKEINTRESOURCEW(101 + i), RT_RCDATA);
+            HGLOBAL data = res ? LoadResource(nullptr, res) : nullptr;
+            const unsigned char* p = data ? static_cast<const unsigned char*>(LockResource(data)) : nullptr;
+            if (p) samples[i] = decodeSample(std::vector<unsigned char>(p, p + SizeofResource(nullptr, res)), i == 1);
+        }
+    }
+    return samples[id == SoundId::MissileFired ? 0 : id == SoundId::CannonFired ? 1 : 2];
+}
+
+std::vector<unsigned char> wavFor(SoundId id, int volumePercent, const SoundTune& tune) {
+    return makeWavBytes(shapeSample(sampleOf(id), tune), kSampleRate, volumePercent);
+}
+
 // 空いている枠（なければ優先度の低い音の枠）で 1 回鳴らす。
 bool playOnce(SoundId id, int volumePercent, const SoundTune& tune) {
     std::vector<VoiceState> states;
@@ -89,7 +108,7 @@ bool playOnce(SoundId id, int volumePercent, const SoundTune& tune) {
     const int index = chooseVoice(states, soundPriority(id));
     if (index < 0) return false;
     Voice& v = g_voices[index];
-    if (!start(v, makeWavBytes(synthesizeSound(id, kSampleRate, tune), kSampleRate, volumePercent))) return false;
+    if (!start(v, wavFor(id, volumePercent, tune))) return false;
     v.priority = soundPriority(id);
     v.order = ++g_order;
     return true;
@@ -104,7 +123,6 @@ void playBattleSounds(const std::vector<BattleEvent>& events, int volumePercent,
     SoundId best = SoundId::None;
     for (const BattleEvent& e : events) {
         SoundId s = soundForEvent(e);
-        if (s == SoundId::Hit && g_beam.prepared) continue;  // レーザーは毎 tick 命中するので、焼ける音を打撃音で消さない
         if (s != SoundId::CannonFired && soundPriority(s) > soundPriority(best)) best = s;
     }
     if (best == SoundId::None) return;  // 音のない出来事だけの tick（レーザーは setBeamSound が鳴らす）
@@ -122,7 +140,7 @@ void setBeamSound(bool on, int volumePercent, const SoundTune& tune) {
     if (g_beam.prepared && g_beamVolume == volumePercent && sameTune(g_beamTune, tune)) return;  // 鳴っている
     g_beamVolume = volumePercent;
     g_beamTune = tune;
-    start(g_beam, makeWavBytes(synthesizeSound(SoundId::CannonFired, kSampleRate, tune), kSampleRate, volumePercent), true);
+    start(g_beam, wavFor(SoundId::CannonFired, volumePercent, tune), true);
 }
 
 namespace {

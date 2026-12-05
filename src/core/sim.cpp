@@ -458,8 +458,8 @@ void Battle::mergeGatherers() {
     }
 }
 
-void Battle::recordHit(const Fleet& f) {
-    events_.push_back(BattleEvent{BattleEventType::Hit, f.team, f.id});
+void Battle::recordHit(const Fleet& f, bool hiddenMissileHit) {
+    events_.push_back(BattleEvent{BattleEventType::Hit, f.team, f.id, hiddenMissileHit});
     if (!f.alive) events_.push_back(BattleEvent{BattleEventType::Destroyed, f.team, f.id});
 }
 
@@ -492,9 +492,10 @@ void Battle::moveMissiles() {
             m.alive = false;
             t.ships = isFlagship(t.index) ? std::max(0, t.ships - kMissileFlagshipDamage) : 0;
             t.alive = t.ships > 0;
+            const bool hidden = t.stealth;  // ステルスは旗艦だけ
             breakStealth(t);
             if (aliveId(m.shooterId)) breakStealth(fleets_[static_cast<size_t>(m.shooterId)]);
-            recordHit(t);
+            recordHit(t, hidden);
             continue;
         }
         const double want = std::atan2(t.pos.y - m.pos.y, t.pos.x - m.pos.x);

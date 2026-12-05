@@ -4,11 +4,11 @@
 #include <cmath>
 #include <cstdint>
 
+#include "core/wav.h"
+
 namespace tdos {
 
 namespace {
-
-const double kPi = 3.14159265358979323846;
 
 void put16(std::vector<unsigned char>& b, unsigned v) {
     b.push_back(static_cast<unsigned char>(v & 0xff));
@@ -24,7 +24,7 @@ SoundId soundForEvent(const BattleEvent& e) {
     switch (e.type) {
         case BattleEventType::MissileFired: return SoundId::MissileFired;
         case BattleEventType::CannonFired: return SoundId::CannonFired;
-        case BattleEventType::Hit: return SoundId::Hit;
+        case BattleEventType::Hit: return e.hiddenMissileHit ? SoundId::Hit : SoundId::None;
         case BattleEventType::Destroyed: return SoundId::Destroyed;
         case BattleEventType::BeamLost: return SoundId::None;
     }
@@ -54,92 +54,51 @@ int chooseVoice(const std::vector<VoiceState>& voices, int priority) {
     return best;
 }
 
-namespace {
-
-// ベースの案 1 つ分の作り方。音は「下がる（上がる）音」＋「雑音」を、一定の速さで刻んで、減衰させる。
-struct Recipe {
-    const char* name;
-    double seconds;
-    double f0, f1;    // 音の高さ（Hz）。f0 から f1 へ
-    double glide;     // f1 へ近づく速さ
-    double square;    // 0 = 正弦波、1 = 角張った波
-    double tone;      // 音の大きさ
-    double noise;     // 雑音の大きさ
-    double cutoff;    // 雑音のこもり具合（Hz。大きいほど明るい）
-    double bright;    // 1 なら雑音の高い成分だけ（火花）
-    double modHz;     // 刻みの速さ
-    double modDepth;  // 刻みの深さ（0〜1）
-    double jitter;    // 約 8ms ごとの高さの乱れ（0〜1）
-    double decay;     // 減衰の速さ（0 = 減衰しない）
-};
-
-// [音][案]。順は ミサイル・レーザー・命中・撃破。
-const Recipe kRecipes[kSoundKinds][kSoundVariants] = {
-    {{"噴射", 0.28, 900, 300, 6, 0.0, 0.2, 1.1, 2500, 0, 30, 0.2, 0.0, 6},
-     {"電子音", 0.18, 2200, 500, 14, 0.6, 0.55, 0.08, 4000, 0, 40, 0.3, 0.0, 12},
-     {"発射管", 0.22, 220, 60, 18, 0.0, 0.8, 0.6, 700, 0, 25, 0.2, 0.0, 14}},
-    {{"放電", 0.5, 1100, 1100, 0, 1.0, 0.18, 0.7, 2500, 1, 120, 0.75, 0.6, 0},
-     {"ビーム", 0.5, 880, 880, 0, 0.2, 0.4, 0.06, 5000, 0, 24, 0.35, 0.02, 0},
-     {"溶接", 0.5, 130, 130, 0, 0.7, 0.15, 0.9, 3500, 0, 48, 0.8, 0.15, 0}},
-    {{"打撃", 0.18, 195, 55, 25, 0.0, 0.8, 0.5, 2500, 0, 30, 0.2, 0.0, 18},
-     {"金属", 0.25, 740, 700, 3, 0.3, 0.5, 0.2, 6000, 1, 180, 0.6, 0.0, 14},
-     {"電子", 0.15, 320, 180, 10, 1.0, 0.4, 0.1, 3000, 0, 55, 0.5, 0.0, 16}},
-    {{"爆発", 0.75, 128, 38, 6, 0.0, 0.5, 1.4, 1200, 0, 14, 0.3, 0.0, 4},
-     {"崩壊", 0.7, 600, 50, 5, 0.3, 0.25, 0.9, 2000, 0, 35, 0.6, 0.3, 4},
-     {"レトロ", 0.6, 300, 60, 4, 1.0, 0.45, 0.3, 900, 0, 18, 0.9, 0.5, 3}},
-};
-
-const Recipe* recipeOf(SoundId s, int variant) {
-    if (s == SoundId::None || variant < 0 || variant >= kSoundVariants) return nullptr;
-    return &kRecipes[static_cast<int>(s) - 1][variant];
-}
-
-}  // namespace
-
 SoundTune clampSoundTune(const SoundTune& t) {
     auto c = [](int v, int lo, int hi) { return std::max(lo, std::min(hi, v)); };
-    return SoundTune{c(t.variant, 0, kSoundVariants - 1), c(t.pitch, 50, 200), c(t.length, 50, 200),
-                     c(t.noise, 0, 200), c(t.rate, 50, 200), c(t.volume, 0, 200)};
+    return SoundTune{c(t.pitch, 50, 200), c(t.length, 10, 100), c(t.volume, 0, 200)};
 }
 
-const char* soundVariantName(SoundId s, int variant) {
-    const Recipe* r = recipeOf(s, variant);
-    return r ? r->name : "";
+SoundTune defaultSoundTune(SoundId s) {
+    switch (s) {
+        case SoundId::MissileFired: return SoundTune{75, 30, 100};  // 短く低く
+        case SoundId::Hit: return SoundTune{70, 100, 40};           // 撃破の音を小さく
+        case SoundId::Destroyed: return SoundTune{70, 100, 100};    // 低く
+        case SoundId::CannonFired:
+        case SoundId::None: break;
+    }
+    return SoundTune{};
 }
 
-std::vector<float> synthesizeSound(SoundId s, int sampleRate, const SoundTune& tune) {
+std::vector<unsigned char> unscrambleAudio(const std::vector<unsigned char>& bytes) {
+    std::vector<unsigned char> out(bytes);
+    for (unsigned char& b : out) b ^= 0x5A;
+    return out;
+}
+
+std::vector<float> decodeSample(const std::vector<unsigned char>& hidden, bool loop) {
+    WavData w;
+    if (!parseWav(unscrambleAudio(hidden), w, nullptr) || w.channels != 1) return {};
+    trimSilence(w, 0.01);
+    if (loop) makeLoopable(w, 0.1);
+    return w.samples;
+}
+
+std::vector<float> shapeSample(const std::vector<float>& source, const SoundTune& tune) {
+    if (source.empty()) return {};
     const SoundTune t = clampSoundTune(tune);
-    const Recipe* r = recipeOf(s, t.variant);
-    if (sampleRate <= 0 || !r) return {};
-    const double pitch = t.pitch / 100.0;
-    const size_t n = static_cast<size_t>(std::lround(r->seconds * t.length / 100.0 * sampleRate));
-    const size_t fade = std::max<size_t>(1, static_cast<size_t>(0.005 * sampleRate));
-    const size_t grain = std::max<size_t>(1, static_cast<size_t>(0.008 * sampleRate));
+    const double step = t.pitch / 100.0;  // 読み出しの速さ（遅いほど低くて長い）
+    const size_t full = static_cast<size_t>(source.size() / step);
+    const size_t n = full * static_cast<size_t>(t.length) / 100;
+    const size_t fade = std::max<size_t>(1, std::min<size_t>(n / 4, kSampleSoundRate / 20));
     std::vector<float> out(n);
-    uint32_t rng = 12345u;  // 固定の種（同じ入力から同じ音）
-    auto next = [&rng]() {
-        rng = rng * 1664525u + 1013904223u;
-        return static_cast<double>(rng >> 8) / 8388608.0 - 1.0;
-    };
-    const double a = 1.0 - std::exp(-2.0 * kPi * std::min(r->cutoff * pitch, 0.45 * sampleRate) / sampleRate);
-    double phase = 0.0, low = 0.0, wobble = 1.0;
     for (size_t i = 0; i < n; ++i) {
-        const double time = static_cast<double>(i) / sampleRate;
-        if (i % grain == 0) wobble = 1.0 + r->jitter * next();
-        const double f = (r->f1 + (r->f0 - r->f1) * std::exp(-r->glide * time)) * pitch * wobble;
-        phase += 2.0 * kPi * f / sampleRate;
-        const double sine = std::sin(phase);
-        const double tone = (1.0 - r->square) * sine + r->square * (sine >= 0.0 ? 1.0 : -1.0);
-        const double white = next();
-        low += a * (white - low);
-        const double hiss = r->bright > 0.0 ? white - low : low;
-        const double mod = 1.0 - r->modDepth * (0.5 + 0.5 * std::sin(2.0 * kPi * r->modHz * t.rate / 100.0 * time));
-        double v = (r->tone * tone + r->noise * t.noise / 100.0 * hiss) * mod * std::exp(-r->decay * time);
-        double edge = 1.0;
-        if (i < fade) edge = static_cast<double>(i) / fade;
-        if (n - 1 - i < fade) edge = std::min(edge, static_cast<double>(n - 1 - i) / fade);
-        v *= edge * 0.7 * t.volume / 100.0;
-        out[i] = static_cast<float>(std::max(-1.0, std::min(1.0, v)));
+        const double pos = i * step;
+        const size_t k = std::min(static_cast<size_t>(pos), source.size() - 1);
+        const double next = source[std::min(k + 1, source.size() - 1)];
+        double v = source[k] + (next - source[k]) * (pos - k);
+        if (t.length < 100 && n - 1 - i < fade) v *= static_cast<double>(n - 1 - i) / fade;
+        out[i] = static_cast<float>(std::max(-1.0, std::min(1.0, v * t.volume / 100.0)));
     }
     return out;
 }
