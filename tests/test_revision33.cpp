@@ -147,3 +147,16 @@ TEST(rev33_old_level_4_is_loaded_as_level_3) {
     CHECK_EQ(out.setup.allyAi, 2);
     CHECK_EQ(out.setup.enemyAi, 2);
 }
+
+// 段階 68: 撃破エフェクトは「＋」→ 8 本の短い線 → 小さな点 → 消える（全体 15 tick = 0.5 秒）。
+TEST(rev33_destroy_effect_phases) {
+    CHECK_EQ(kDestroyEffectTicks, 15);
+    CHECK(destroyEffectPhase(0) == DestroyPhase::Cross);
+    CHECK(destroyEffectPhase(4) == DestroyPhase::Cross);
+    CHECK(destroyEffectPhase(5) == DestroyPhase::Rays);
+    CHECK(destroyEffectPhase(11) == DestroyPhase::Rays);
+    CHECK(destroyEffectPhase(12) == DestroyPhase::Dots);
+    CHECK(destroyEffectPhase(14) == DestroyPhase::Dots);
+    CHECK(destroyEffectPhase(15) == DestroyPhase::None);
+    CHECK(destroyEffectPhase(-1) == DestroyPhase::None);
+}

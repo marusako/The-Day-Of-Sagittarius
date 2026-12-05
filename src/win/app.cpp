@@ -717,6 +717,7 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     app.group.clear();
     app.warpPending = false;
     app.lockIds.clear();
+    app.effects.clear();
     app.scan = false;
     app.battle.setScanCheat(false);
     app.cheatBuf.clear();
@@ -748,6 +749,7 @@ void startBattle(HWND hwnd, App& app) {
     app.lockMain = false;
     app.notice.clear();
     app.noticeTicks = 0;
+    app.effects.clear();
     selectFleet(app, nextPlayerFleetId(app.battle, kHumanTeam, kHumanPlayer, -1));
     app.cam.mapW = app.battle.mapW();
     app.cam.mapH = app.battle.mapH();
@@ -817,6 +819,7 @@ void loadGame(HWND hwnd, App& app, bool fromTitle = false) {
     app.lockMain = d.cameraLocked;
     app.notice.clear();
     app.noticeTicks = 0;
+    app.effects.clear();
     app.cam.mapW = app.battle.mapW();
     app.cam.mapH = app.battle.mapH();
     app.cam.center = d.cameraCenter;
@@ -1026,6 +1029,17 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         if (app->battle.winner() == -1 && f.alive && f.beamTarget >= 0) beam = true;
                     setBeamSound(beam, seVolume);
                     playBattleSounds(events, seVolume);
+                    for (DestroyEffect& fx : app->effects) ++fx.age;
+                    app->effects.erase(std::remove_if(app->effects.begin(), app->effects.end(),
+                                                      [](const DestroyEffect& fx) { return fx.age >= kDestroyEffectTicks; }),
+                                       app->effects.end());
+                    for (const BattleEvent& e : events) {
+                        if (e.type != BattleEventType::Destroyed) continue;
+                        // 味方の撃破と、味方の視界内（SCAN 中は全部）の敵の撃破を見せる
+                        const Fleet& f = app->battle.fleets()[static_cast<size_t>(e.fleetId)];
+                        if (f.team == kHumanTeam || app->scan || app->battle.isPointVisible(kHumanTeam, f.pos))
+                            app->effects.push_back(DestroyEffect{f.pos, 0, isFlagship(f.index)});
+                    }
                     fixSelection(*app);
                     pruneGroup(*app);
                     fixTarget(*app);

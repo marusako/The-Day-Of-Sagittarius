@@ -262,4 +262,4 @@ docs/plans/ 段階ごとのプラン
 - ミサイルは分隊に加え、射程内のステルス旗艦を狙える（`orderTorpidAt` が自動で含める）。命中で `kMissileFlagshipDamage`（1000 隻）を失い、ステルスが解ける。
 - セーブは TDOS-SAVE 9（fleet 行の末尾に stealth）。
 - CPU の Lv は 3 段階（`kAiCount`=3、旗艦を含む合計 10・15・20）。
-
+- 撃破エフェクト（段階 68）: `Destroyed` イベントの位置に、赤橙の「＋」→ 8 本の線 → 点（`destroyEffectPhase`、15 tick）。味方と、味方の視界内の敵だけ。大きさは画面上で一定、旗艦は分隊の 2 倍。

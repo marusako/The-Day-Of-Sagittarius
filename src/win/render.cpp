@@ -387,6 +387,42 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
 
 // 画面（幅 w・高さ h）に出す視界円の和集合。呼び出し側が DeleteObject する。
 // 領域の合成は重いので、画面に掛からない円と、別の円にすっぽり入る円は省く（見た目は変わらない）。
+// 撃破エフェクト: 赤橙の「＋」→ 8 本の短い線 → 小さな点。大きさは画面上で一定で、旗艦は分隊の 2 倍。
+void drawDestroyEffects(HDC dc, const App& app) {
+    const COLORREF color = RGB(255, 90, 50);
+    for (const DestroyEffect& fx : app.effects) {
+        const DestroyPhase phase = destroyEffectPhase(fx.age);
+        if (phase == DestroyPhase::None) continue;
+        const Vec2 s = worldToScreen(app.cam, fx.pos);
+        const int x = roundi(s.x), y = roundi(s.y);
+        const int r = fx.flagship ? 24 : 12;
+        const int width = fx.flagship ? 6 : 3;
+        if (phase == DestroyPhase::Cross) {
+            const RECT h = {x - r, y - width, x + r, y + width};
+            const RECT v = {x - width, y - r, x + width, y + r};
+            fillRectColor(dc, h, color);
+            fillRectColor(dc, v, color);
+            continue;
+        }
+        const bool dots = phase == DestroyPhase::Dots;
+        const double inner = dots ? r * 1.2 : r * 0.45;
+        const double outer = dots ? inner + 1.0 : r * 1.1;
+        HPEN pen = CreatePen(PS_SOLID, dots ? width : std::max(2, width / 2 + 1), color);
+        HGDIOBJ old = SelectObject(dc, pen);
+        for (int i = 0; i < 8; ++i) {
+            const double a = i * 3.14159265358979323846 / 4.0;
+            MoveToEx(dc, x + roundi(std::cos(a) * inner), y + roundi(std::sin(a) * inner), nullptr);
+            LineTo(dc, x + roundi(std::cos(a) * outer), y + roundi(std::sin(a) * outer));
+        }
+        SelectObject(dc, old);
+        DeleteObject(pen);
+        if (!dots) {
+            const RECT center = {x - 2, y - 2, x + 3, y + 3};
+            fillRectColor(dc, center, color);
+        }
+    }
+}
+
 HRGN createSightRegion(const App& app, int w, int h) {
     struct Disc {
         int x, y, r;
@@ -552,6 +588,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         LineTo(dc, roundi(b.x), roundi(b.y));
     }
     SelectObject(dc, oldBeamPen);
+    drawDestroyEffects(dc, app);
     DeleteObject(beamYellow);
     DeleteObject(beamRed);
 

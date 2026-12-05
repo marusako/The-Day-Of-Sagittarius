@@ -58,6 +58,13 @@ constexpr int kIdOnlineText = 341;  // ONLINE ページの「準備中」表示
 
 enum class Screen { Title, Battle };
 
+// 表示中の撃破エフェクト 1 つ。
+struct DestroyEffect {
+    Vec2 pos;
+    int age;
+    bool flagship;
+};
+
 struct App {
     explicit App(const BattleConfig& c) : config(c), battle(c) {}
     BattleConfig config;
@@ -94,6 +101,7 @@ struct App {
     bool updateOffer = false;    // 新しい版の通知を受けたが、対戦中のため確認を後回しにしている
     bool skipCloseConfirm = false;  // true なら終了確認を出さずに閉じる（更新後の再起動用）
     std::wstring notice;         // 画面に出す短い通知
+    std::vector<DestroyEffect> effects;  // 撃破エフェクト（対戦中だけ）
     int noticeTicks = 0;         // 通知の残り tick
     HFONT font = nullptr;
     HFONT midFont = nullptr;
