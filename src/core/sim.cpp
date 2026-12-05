@@ -150,6 +150,7 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
         if (m.targetFleetId < 0 || m.targetFleetId >= count) return false;
         if (!std::isfinite(m.pos.x) || !std::isfinite(m.pos.y)) return false;
         if (!std::isfinite(m.heading) || !std::isfinite(m.travelled) || m.travelled < 0.0) return false;
+        if (m.shooterId < -1 || m.shooterId >= count) return false;
     }
     out.config_ = s.config;
     out.fleets_ = s.fleets;
@@ -468,6 +469,13 @@ std::vector<BattleEvent> Battle::takeEvents() {
     return r;
 }
 
+// 攻撃の命中・被弾でステルスが解けたら、速度 1 になる。
+void Battle::breakStealth(Fleet& f) {
+    if (!f.stealth) return;
+    f.stealth = false;
+    f.speedLevel = 1;
+}
+
 void Battle::moveMissiles() {
     const double step = config_.tune.missileSpeed / static_cast<double>(kTicksPerSec);
     for (Missile& m : missiles_) {
@@ -484,7 +492,8 @@ void Battle::moveMissiles() {
             m.alive = false;
             t.ships = isFlagship(t.index) ? std::max(0, t.ships - kMissileFlagshipDamage) : 0;
             t.alive = t.ships > 0;
-            t.stealth = false;
+            breakStealth(t);
+            if (aliveId(m.shooterId)) breakStealth(fleets_[static_cast<size_t>(m.shooterId)]);
             recordHit(t);
             continue;
         }
@@ -534,8 +543,8 @@ void Battle::processBeams() {
             f.beamTarget = -1;
             continue;
         }
-        f.stealth = false;
         hitByLaser(f, t);
+        breakStealth(f);  // 攻撃が当たった時点で解ける
         if (!t.alive) f.beamTarget = -1;
     }
 }
@@ -649,8 +658,8 @@ bool Battle::isMissileTarget(const Fleet& me, int targetFleetId) const {
 void Battle::launchMissile(Fleet& me, int targetFleetId) {
     const Fleet& t = fleets_[static_cast<size_t>(targetFleetId)];
     --me.missiles;
-    me.stealth = false;  // 攻撃すると解ける
     Missile nm{me.team, me.pos, targetFleetId, true};
+    nm.shooterId = me.id;
     nm.heading = std::atan2(t.pos.y - me.pos.y, t.pos.x - me.pos.x);
     missiles_.push_back(nm);
     events_.push_back(BattleEvent{BattleEventType::MissileFired, me.team, me.id});
@@ -686,7 +695,6 @@ bool Battle::fireCannon(int fleetId, int targetFleetId) {
     const double d = distance(me.pos, t.pos);
     if (!isVisible(me.team, targetFleetId) || d > config_.tune.laserRange) return false;
     me.beamTarget = targetFleetId;
-    me.stealth = false;
     events_.push_back(BattleEvent{BattleEventType::CannonFired, me.team, fleetId});
     return true;
 }

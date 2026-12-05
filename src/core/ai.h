@@ -10,6 +10,8 @@ namespace tdos {
 
 // CPU の Lv（1〜4。範囲外は丸める）が持つ、旗艦を含む艦隊の合計。
 int cpuUnitLimit(int level);
+// CPU の初動の長さ（tick）: 旗艦（速度 2）が開始位置からマップ中央の線に着くおおよその時間。
+int cpuOpeningTicks(const Battle& b, int team);
 
 // 人間側の自動ミサイル。旗艦の視界の 6 割より内側に入った敵分隊だけを撃つ（CPU の行動原理⑤と同じ判断）。移動の命令は出さない。
 void runAutoFire(Battle& b, int team, int player);
@@ -52,7 +54,6 @@ private:
     };
     struct CpuMemory {
         std::map<int, Role> roles;  // 分隊の id ごと
-        std::set<int> swept;        // 初動の索敵を終えた分隊の id
         std::map<int, int> patrol;  // 分隊の id ごとの、巡回点の番号
         int route = -1;             // 旗艦の巡回の段階（-1 は未定）
         Vec2 waypoint{0.0, 0.0};    // 開戦時の中継点

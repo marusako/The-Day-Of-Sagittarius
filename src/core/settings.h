@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 
+#include "core/sound.h"
 #include "core/tuning.h"
 
 namespace tdos {
@@ -61,6 +62,7 @@ struct Settings {
     FilterSet titleFilter;   // タイトル画面
     FilterSet battleFilter;  // 戦闘画面
     WeaponTuning tune;  // 武装・視界・速度の調整値（開発タブ）
+    SoundTune sound[kSoundKinds];  // 効果音の案と調整値（開発タブ）。順はミサイル・レーザー・命中・撃破
 };
 
 Settings defaultSettings();
@@ -82,6 +84,9 @@ std::string serializeSettings(const Settings& s);
 Settings parseSettings(const std::string& text);
 
 // 調整値を既定値として書き出すための行（tune.<名前>=値 と tune.missileInterval=10 分の 1 秒）。値は範囲内に丸める。
+// 効果音の調整値を既定値にするための行（se.<音>.<名前>=値）。
+std::string formatSoundLines(const SoundTune (&sound)[kSoundKinds]);
+
 std::string formatTuneLines(const WeaponTuning& tune, int missileIntervalTenths);
 
 }  // namespace tdos

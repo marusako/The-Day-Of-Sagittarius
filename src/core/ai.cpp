@@ -139,6 +139,11 @@ unsigned detourSeed(const SetupConfig& c, int flagId) {
 
 int cpuUnitLimit(int level) { return kBaseUnits + kUnitsPerLevel * std::max(1, std::min(kAiCount, level)); }
 
+int cpuOpeningTicks(const Battle& b, int team) {
+    const double toMiddle = b.allyBaseY() - b.mapH() / 2.0;  // 両チームとも中央から同じ距離で始まる
+    return static_cast<int>(toMiddle / fleetSpeed(kFlagshipSpeed, b.speedStat(team)) * kTicksPerSec);
+}
+
 void runAutoFire(Battle& b, int team, int player) {
     const int id = flagshipOf(b, team, player);
     if (id >= 0) fireMissiles(b, id);
@@ -391,32 +396,29 @@ void AiRunner::act(Battle& b, int team, int player) {
         if (distance(fleetOf(b, id).pos, p) <= kPatrolArriveRadius) p = gridPoint(b, slot, total, ++step);
         b.setDestination(id, p);
     };
-    // ⑩ お椀の基準点は開始の高さから前へ進む。いちばん深い持ち場が敵の本拠の高さに着いたら終わり
-    const double startY = team == 0 ? b.allyBaseY() : b.enemyBaseY();
-    const double reach = std::fabs((team == 0 ? b.enemyBaseY() : b.allyBaseY()) - startY);
-    const double depth = std::min(kBowlDepth, reach * 0.5);
-    const double advance = kBowlAdvanceRatio * b.tune().squadSpeed * fleetSpeed(1, b.speedStat(team)) *
-                           b.tickCount() / kTicksPerSec;
-    const bool bowlDone = advance + depth >= reach;
     // ③ 陣形用の格子は、同じチームの CPU で分け合う
     const int cpuCount = team == 0 ? players_ - 1 : players_;
     const int cpuOrder = team == 0 ? player - 2 : player - 1;
     const int gridTotal = (squadTotal - attackCount) * cpuCount;
+    // 初動は、敵旗艦を見つけるか、旗艦がマップ中央に着くおおよその時間が過ぎるまで
+    const bool opening = !know.foundFlagship && b.tickCount() < cpuOpeningTicks(b, team);
+    // ⑩ お椀の基準点は開始の高さから前へ進む
+    const double startY = team == 0 ? b.allyBaseY() : b.enemyBaseY();
+    const double depth = std::min(kBowlDepth, std::fabs(b.enemyBaseY() - b.allyBaseY()) * 0.5);
+    const double advance = kBowlAdvanceRatio * b.tune().squadSpeed * fleetSpeed(1, b.speedStat(team)) *
+                           b.tickCount() / kTicksPerSec;
     for (int id : free) {
         const Role role = mem.roles[id];
         // ⑩ 初動: チームの分隊でお椀の内側を分け合い、形を保って前へ進む
-        if (!know.foundFlagship && !mem.swept.count(id)) {
-            if (!bowlDone) {
-                const int total = squadTotal * cpuCount;
-                const int k = ((role.attack ? role.slot : attackCount + role.slot) * cpuCount + cpuOrder) % total;
-                const double u = 2.0 * (k + 0.5) / total - 1.0;  // 左右の位置（-1〜1）
-                const double spread = std::fmod((k + 1) * 0.6180339887, 1.0);  // 奥行きをばらけさせる
-                const double ahead = depth * std::sqrt(1.0 - u * u) *
-                                     (kBowlMinDepthRatio + (1.0 - kBowlMinDepthRatio) * spread);
-                b.setDestination(id, Vec2{b.mapW() * (0.5 + kBowlHalfWidthRatio * u), startY + forward * (advance + ahead)});
-                continue;
-            }
-            mem.swept.insert(id);
+        if (opening) {
+            const int total = squadTotal * cpuCount;
+            const int k = ((role.attack ? role.slot : attackCount + role.slot) * cpuCount + cpuOrder) % total;
+            const double u = 2.0 * (k + 0.5) / total - 1.0;  // 左右の位置（-1〜1）
+            const double spread = std::fmod((k + 1) * 0.6180339887, 1.0);  // 奥行きをばらけさせる
+            const double ahead = depth * std::sqrt(1.0 - u * u) *
+                                 (kBowlMinDepthRatio + (1.0 - kBowlMinDepthRatio) * spread);
+            b.setDestination(id, Vec2{b.mapW() * (0.5 + kBowlHalfWidthRatio * u), startY + forward * (advance + ahead)});
+            continue;
         }
         if (!role.attack) {
             patrol(id, (role.slot * cpuCount + cpuOrder) % gridTotal, gridTotal);
@@ -456,9 +458,9 @@ void AiRunner::act(Battle& b, int team, int player) {
         b.setDestination(flagId, goal);
     }
 
-    // ⑧ 初動（敵旗艦を一度も見つけていない間）は後退しない。前の判断から残った行き先も、いまの位置より後ろなら直す
-    if (!know.foundFlagship) for (const Fleet& f : b.fleets()) {
-        if (!f.alive || f.team != team || f.player != player || !f.hasDest || f.ordered || mem.swept.count(f.id)) continue;
+    // ⑧ 初動の間は後退しない。前の判断から残った行き先も、いまの位置より後ろなら直す
+    if (opening) for (const Fleet& f : b.fleets()) {
+        if (!f.alive || f.team != team || f.player != player || !f.hasDest || f.ordered) continue;
         if ((f.dest.y - f.pos.y) * forward < 0.0) b.setDestination(f.id, Vec2{f.dest.x, f.pos.y});
     }
 

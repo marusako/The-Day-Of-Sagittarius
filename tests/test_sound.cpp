@@ -40,7 +40,7 @@ TEST(sound_priority_order_and_distinct) {
 
 TEST(sound_synth_lengths_in_range) {
     CHECK(seconds(SoundId::MissileFired) >= 0.12 && seconds(SoundId::MissileFired) <= 0.3);
-    CHECK(seconds(SoundId::CannonFired) >= 0.1 && seconds(SoundId::CannonFired) <= 0.3);
+    CHECK(seconds(SoundId::CannonFired) >= 0.4 && seconds(SoundId::CannonFired) <= 0.6);  // 繰り返す音
     CHECK(seconds(SoundId::Hit) >= 0.1 && seconds(SoundId::Hit) <= 0.3);
     CHECK(seconds(SoundId::Destroyed) >= 0.3 && seconds(SoundId::Destroyed) <= 0.8);
 }
@@ -161,11 +161,11 @@ TEST(sound_voice_never_cuts_a_more_important_sound) {
 
 // 段階 67: レーザーが当たっている間に繰り返す、焼ける音。
 TEST(sound_beam_loop_is_audible_deterministic_and_seamless) {
-    const std::vector<float> v = synthesizeBeamLoop(22050);
+    const std::vector<float> v = synthesizeSound(SoundId::CannonFired, 22050);
     CHECK_EQ(v.size(), static_cast<size_t>(11025));  // 0.5 秒
     CHECK(peak(v) >= 0.2 && peak(v) <= 1.0);
-    CHECK(v == synthesizeBeamLoop(22050));
+    CHECK(v == synthesizeSound(SoundId::CannonFired, 22050));
     if (!v.empty()) CHECK(std::fabs(v.front()) <= 0.02 && std::fabs(v.back()) <= 0.02);  // 継ぎ目で鳴らない
-    CHECK(synthesizeBeamLoop(0).empty());
+    CHECK(synthesizeSound(SoundId::CannonFired, 0).empty());
     CHECK(soundForEvent(ev(BattleEventType::CannonFired)) == SoundId::CannonFired);
 }

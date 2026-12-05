@@ -132,7 +132,7 @@ TEST(rev33_stealth_survives_save_and_load) {
     SaveData out;
     std::string err;
     const std::string text = serializeSave(d);
-    CHECK(text.rfind("TDOS-SAVE 9\n", 0) == 0);
+    CHECK(text.rfind("TDOS-SAVE 10\n", 0) == 0);
     CHECK(parseSave(text, out, &err));
     CHECK(out.battle.fleets.size() == 2u && out.battle.fleets[0].stealth && !out.battle.fleets[1].stealth);
 }
@@ -166,26 +166,7 @@ TEST(rev33_destroy_effect_phases) {
     CHECK(destroyEffectPhase(-1, false) == DestroyPhase::None);
 }
 
-// 段階 70: 攻撃するとステルスが解ける。
-TEST(rev34_firing_laser_breaks_stealth) {
-    Battle b = duel();
-    hide(b, 0);
-    const Vec2 p = F(b, 0).pos;
-    CHECK(b.warpFleet(1, Vec2{p.x, p.y - 250.0}));
-    CHECK(b.fireCannon(0, 1));
-    CHECK(!F(b, 0).stealth);
-}
-
-TEST(rev34_firing_missile_breaks_stealth) {
-    Battle b = duel();
-    hide(b, 0);
-    hide(b, 1);
-    const Vec2 p = F(b, 1).pos;
-    CHECK(b.warpFleet(0, Vec2{p.x, p.y + 250.0}));
-    CHECK(orderTorpid(b, 0));
-    CHECK(!F(b, 0).stealth);
-}
-
+// 段階 70: レーザーの照射中は隠れられない。
 TEST(rev34_no_stealth_while_laser_is_connected) {
     Battle b = duel();
     CHECK(b.setSpeed(0, 2));

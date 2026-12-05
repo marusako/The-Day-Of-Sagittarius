@@ -1027,8 +1027,13 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     bool beam = false;
                     for (const Fleet& f : app->battle.fleets())
                         if (app->battle.winner() == -1 && f.alive && f.beamTarget >= 0) beam = true;
-                    setBeamSound(beam, seVolume);
-                    playBattleSounds(events, seVolume);
+#ifdef TDOS_DEV_FEATURES
+                    const Settings& soundSource = app->settings;
+#else
+                    static const Settings soundSource = defaultSettings();  // 開発機能の無い版は既定の音
+#endif
+                    setBeamSound(beam, seVolume, soundSource.sound[1]);
+                    playBattleSounds(events, seVolume, soundSource.sound);
                     for (DestroyEffect& fx : app->effects) ++fx.age;
                     app->effects.erase(std::remove_if(app->effects.begin(), app->effects.end(),
                                                       [](const DestroyEffect& fx) { return fx.age >= destroyEffectTicks(fx.flagship); }),
@@ -1045,7 +1050,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     fixTarget(*app);
                     if (app->noticeTicks > 0 && --app->noticeTicks == 0) app->notice.clear();
                 } else {
-                    setBeamSound(false, 0);
+                    setBeamSound(false, 0, SoundTune{});
                 }
                 followLocked(*app);
                 InvalidateRect(hwnd, nullptr, FALSE);
@@ -1174,7 +1179,15 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_MOUSEWHEEL:
             if (app && app->screen == Screen::Battle) {
                 const int notches = GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA;
-                if (notches != 0) {
+                if (notches != 0 && (GET_KEYSTATE_WPARAM(wp) & MK_CONTROL) == 0) {
+                    // ホイールだけ: 操作中の艦隊（分隊なら親）の速度を上下する
+                    const int id = parentFleetId(app->battle, app->selected);
+                    if (id >= 0 && !app->paused && app->battle.winner() == -1) {
+                        const int now = app->battle.fleets()[static_cast<size_t>(id)].speedLevel;
+                        setSpeed(*app, std::max(kMinSpeed, std::min(kMaxSpeed, now + notches)));
+                        InvalidateRect(hwnd, nullptr, FALSE);
+                    }
+                } else if (notches != 0) {  // Ctrl+ホイール: 拡大・縮小
                     // ホイールのメッセージのカーソル位置は画面座標。クライアント座標からマップ内の座標にする。
                     POINT pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
                     ScreenToClient(hwnd, &pt);

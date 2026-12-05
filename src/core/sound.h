@@ -18,10 +18,22 @@ struct VoiceState {
 };
 // 次の音に使う枠。空きがあればそれ、無ければ優先度が priority 以下のうち、いちばん低くて古いもの。無ければ -1。
 int chooseVoice(const std::vector<VoiceState>& voices, int priority);
-// モノラルの短い合成音（-1..1）。長さは秒数で決まり、sampleRate <= 0 なら空。
-std::vector<float> synthesizeSound(SoundId s, int sampleRate);
-// レーザーが当たっている間に繰り返す「ジジジッ」という焼ける音（0.5 秒。継ぎ目は無音）。sampleRate <= 0 なら空。
-std::vector<float> synthesizeBeamLoop(int sampleRate);
+constexpr int kSoundKinds = 4;     // ミサイル・レーザー・命中・撃破（SoundId の 1〜4 の順）
+constexpr int kSoundVariants = 3;  // 音ごとのベースの案の数
+// 音 1 種類の調整値。variant はベースの案、ほかは百分率（100 が案のまま）。
+struct SoundTune {
+    int variant = 0;
+    int pitch = 100;   // 高さ（50〜200）
+    int length = 100;  // 長さ（50〜200）
+    int noise = 100;   // 雑音の量（0〜200）
+    int rate = 100;    // 刻みの速さ（50〜200）
+    int volume = 100;  // 音量（0〜200）
+};
+SoundTune clampSoundTune(const SoundTune& t);
+// 案の日本語名（UTF-8）。範囲外は空。
+const char* soundVariantName(SoundId s, int variant);
+// モノラルの合成音（-1..1）。レーザー（CannonFired）は当たっている間に繰り返す音（継ぎ目は無音）。None と sampleRate <= 0 は空。
+std::vector<float> synthesizeSound(SoundId s, int sampleRate, const SoundTune& tune = SoundTune{});
 // 16bit PCM モノラルの WAV（44 バイトのヘッダー＋データ）。volumePercent は 0..100 に丸める。
 std::vector<unsigned char> makeWavBytes(const std::vector<float>& mono, int sampleRate, int volumePercent);
 

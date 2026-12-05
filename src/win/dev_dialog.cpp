@@ -1,4 +1,4 @@
-// 「開発」ウィンドウ（フィルターと武装の調整）。開発版のビルドだけ。
+// 「開発」ウィンドウ（フィルター・武装・効果音の調整）。開発版のビルドだけ。
 #ifdef TDOS_DEV_FEATURES
 
 #include <algorithm>
@@ -7,6 +7,7 @@
 #include <cwchar>
 
 #include "filter.h"
+#include "se.h"
 #include "tabbed_dialog.h"
 
 namespace tdos {
@@ -24,7 +25,26 @@ constexpr int kIdFilterTrack0 = 500;  // 画面ごとに 16 個ずつ（500.. = 
 constexpr int kFilterScreens = 2;     // 0 = タイトル、1 = 戦闘
 constexpr int kFilterRows = 9;        // 全体 + 8 項目（戦闘はハイライトが無いので 8 行）
 constexpr int kTuneItems = 11;
-constexpr int kPageCount = 3;  // フィルター(タイトル)・フィルター(戦闘)・武装
+constexpr int kPageCount = 4;  // フィルター(タイトル)・フィルター(戦闘)・武装・音
+constexpr int kSoundPage = 3;
+constexpr int kIdSoundKind = 420;
+constexpr int kIdSoundVariant = 421;
+constexpr int kIdSoundPlay = 422;
+constexpr int kIdSoundReset = 423;
+constexpr int kIdSoundExport = 424;
+constexpr int kSoundSliders = 5;
+struct SoundRow {
+    const wchar_t* label;
+    int SoundTune::*field;
+    int lo;
+    int hi;
+};
+const SoundRow kSoundRows[kSoundSliders] = {{L"高さ（%）", &SoundTune::pitch, 50, 200},
+                                            {L"長さ（%）", &SoundTune::length, 50, 200},
+                                            {L"雑音の量（%）", &SoundTune::noise, 0, 200},
+                                            {L"刻みの速さ（%）", &SoundTune::rate, 50, 200},
+                                            {L"音量（%）", &SoundTune::volume, 0, 200}};
+const SoundId kSoundIds[kSoundKinds] = {SoundId::MissileFired, SoundId::CannonFired, SoundId::Hit, SoundId::Destroyed};
 constexpr int kTunePage = 2;
 
 struct DevState : TabbedDialog {
@@ -41,6 +61,11 @@ struct DevState : TabbedDialog {
     HWND tuneValue[kTuneItems] = {};
     HWND intervalTrack = nullptr;
     HWND intervalLabel = nullptr;
+    HWND soundKind = nullptr;
+    HWND soundVariant = nullptr;
+    HWND soundTrack[kSoundSliders] = {};
+    HWND soundValue[kSoundSliders] = {};
+    int kind = 0;  // 調整中の音（0..3）
 };
 
 // i = 0 が「全体」、1..8 が 8 項目（ぼかし … ハイライト）。
@@ -177,7 +202,26 @@ void exportTune(HWND dlg, const DevState& st) {
         MessageBoxW(dlg, L"クリップボードへコピーできませんでした。", L"開発", MB_OK | MB_ICONWARNING);
 }
 
+// 選んでいる音の案とスライダーを表示に合わせる。
+void refreshSound(DevState& st) {
+    SendMessageW(st.soundVariant, CB_RESETCONTENT, 0, 0);
+    for (int v = 0; v < kSoundVariants; ++v)
+        SendMessageW(st.soundVariant, CB_ADDSTRING, 0,
+                     reinterpret_cast<LPARAM>(widen(soundVariantName(kSoundIds[st.kind], v)).c_str()));
+    const SoundTune& t = st.work.sound[st.kind];
+    SendMessageW(st.soundVariant, CB_SETCURSEL, static_cast<WPARAM>(t.variant), 0);
+    for (int i = 0; i < kSoundSliders; ++i) {
+        SendMessageW(st.soundTrack[i], TBM_SETPOS, TRUE, t.*kSoundRows[i].field);
+        SetWindowTextW(st.soundValue[i], std::to_wstring(t.*kSoundRows[i].field).c_str());
+    }
+}
+
+void playPreview(const DevState& st) {
+    previewSound(kSoundIds[st.kind], effectiveVolumePercent(st.work.masterVolume, st.work.seVolume), st.work.sound[st.kind]);
+}
+
 void applyDev(HWND dlg, DevState& st) {
+    for (int k = 0; k < kSoundKinds; ++k) st.target->sound[k] = st.work.sound[k];
     st.target->titleFilter = st.work.titleFilter;
     st.target->battleFilter = st.work.battleFilter;
     st.target->tune = st.work.tune;
@@ -199,7 +243,7 @@ void revertDev(HWND dlg, DevState& st) {
 }
 
 void buildDialog(HWND dlg, DevState& st) {
-    const wchar_t* tabNames[kPageCount] = {L"フィルター(タイトル)", L"フィルター(戦闘)", L"武装"};
+    const wchar_t* tabNames[kPageCount] = {L"フィルター(タイトル)", L"フィルター(戦闘)", L"武装", L"音"};
     const RECT pr = buildTabs(dlg, st, tabNames, kPageCount);
     const int px = static_cast<int>(pr.left);
     const int py = static_cast<int>(pr.top);
@@ -257,7 +301,33 @@ void buildDialog(HWND dlg, DevState& st) {
     mk(dlg, st, kTunePage, L"BUTTON", L"既定値として書き出す", BS_PUSHBUTTON | WS_TABSTOP, px + 140, py + ph - 34, 180,
        26, kIdTuneExport);
 
+    // ページ 3: 効果音（案を選んで調整し、試聴する。OK で保存・反映）
+    mk(dlg, st, kSoundPage, L"STATIC", L"音の種類", SS_LEFT, px + 10, py + 12, 120, 20, 0);
+    st.soundKind = mk(dlg, st, kSoundPage, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, px + 140, py + 8, 180, 160,
+                      kIdSoundKind);
+    for (const wchar_t* name : {L"ミサイル発射", L"レーザー", L"命中", L"撃破"})
+        SendMessageW(st.soundKind, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
+    SendMessageW(st.soundKind, CB_SETCURSEL, 0, 0);
+    mk(dlg, st, kSoundPage, L"STATIC", L"ベースの案", SS_LEFT, px + 10, py + 44, 120, 20, 0);
+    st.soundVariant = mk(dlg, st, kSoundPage, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, px + 140, py + 40, 180,
+                         160, kIdSoundVariant);
+    for (int i = 0; i < kSoundSliders; ++i) {
+        const int y = py + 80 + i * 28;
+        mk(dlg, st, kSoundPage, L"STATIC", kSoundRows[i].label, SS_LEFT, px + 10, y + 4, 125, 20, 0);
+        st.soundTrack[i] = mk(dlg, st, kSoundPage, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, px + 140, y,
+                              pw - 140 - 50, 24, 0);
+        SendMessageW(st.soundTrack[i], TBM_SETRANGE, TRUE, MAKELONG(kSoundRows[i].lo, kSoundRows[i].hi));
+        SendMessageW(st.soundTrack[i], TBM_SETPAGESIZE, 0, 10);
+        st.soundValue[i] = mk(dlg, st, kSoundPage, L"STATIC", L"", SS_LEFT, px + pw - 42, y + 4, 36, 20, 0);
+    }
+    mk(dlg, st, kSoundPage, L"BUTTON", L"試聴", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + 230, 120, 26, kIdSoundPlay);
+    mk(dlg, st, kSoundPage, L"BUTTON", L"初期値に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + ph - 34, 120, 26,
+       kIdSoundReset);
+    mk(dlg, st, kSoundPage, L"BUTTON", L"既定値として書き出す", BS_PUSHBUTTON | WS_TABSTOP, px + 140, py + ph - 34, 180,
+       26, kIdSoundExport);
+
     buildOkCancel(dlg, st);
+    refreshSound(st);
 
     refreshFilter(st, 0);
     refreshFilter(st, 1);
@@ -280,6 +350,12 @@ INT_PTR CALLBACK devProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             if (!st) return FALSE;
             HWND src = reinterpret_cast<HWND>(lp);
             const int pos = static_cast<int>(SendMessageW(src, TBM_GETPOS, 0, 0));
+            for (int i = 0; i < kSoundSliders; ++i) {
+                if (src == st->soundTrack[i]) {
+                    st->work.sound[st->kind].*kSoundRows[i].field = pos;
+                    SetWindowTextW(st->soundValue[i], std::to_wstring(pos).c_str());
+                }
+            }
             if (src == st->intervalTrack) {
                 st->work.missileInterval = intervalFromPos(pos);
                 refreshTune(*st);
@@ -326,6 +402,23 @@ INT_PTR CALLBACK devProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                 st->work.missileInterval = defaultSettings().missileInterval;
                 refreshTune(*st);
                 pushTune(*st);
+            } else if (id == kIdSoundKind && HIWORD(wp) == CBN_SELCHANGE) {
+                st->kind = std::max(0, static_cast<int>(SendMessageW(st->soundKind, CB_GETCURSEL, 0, 0)));
+                refreshSound(*st);
+            } else if (id == kIdSoundVariant && HIWORD(wp) == CBN_SELCHANGE) {
+                st->work.sound[st->kind].variant =
+                    std::max(0, static_cast<int>(SendMessageW(st->soundVariant, CB_GETCURSEL, 0, 0)));
+                playPreview(*st);
+            } else if (id == kIdSoundPlay) {
+                playPreview(*st);
+            } else if (id == kIdSoundReset) {
+                st->work.sound[st->kind] = SoundTune{};
+                refreshSound(*st);
+            } else if (id == kIdSoundExport) {
+                if (copyToClipboard(dlg, formatSoundLines(st->work.sound)))
+                    MessageBoxW(dlg, L"コピーしました", L"開発", MB_OK | MB_ICONINFORMATION);
+                else
+                    MessageBoxW(dlg, L"クリップボードへコピーできませんでした。", L"開発", MB_OK | MB_ICONWARNING);
             } else if (id == kIdTuneExport) {
                 exportTune(dlg, *st);
             } else {

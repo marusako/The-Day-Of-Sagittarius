@@ -54,100 +54,91 @@ int chooseVoice(const std::vector<VoiceState>& voices, int priority) {
     return best;
 }
 
-std::vector<float> synthesizeSound(SoundId s, int sampleRate) {
-    if (sampleRate <= 0 || s == SoundId::None) return {};
-    double seconds = 0.0;
-    switch (s) {
-        case SoundId::None: break;  // 上で返している
-        case SoundId::MissileFired: seconds = 0.3; break;
-        case SoundId::CannonFired: seconds = 0.28; break;
-        case SoundId::Hit: seconds = 0.2; break;
-        case SoundId::Destroyed: seconds = 0.8; break;
-    }
-    const size_t n = static_cast<size_t>(std::lround(seconds * sampleRate));
-    const size_t fade = std::max<size_t>(1, static_cast<size_t>(0.005 * sampleRate));
-    std::vector<float> out(n);
-    uint32_t rng = 12345u;  // 固定シードのノイズ（同じ入力から同じ列）
-    double phase = 0.0, phase2 = 0.0, low = 0.0;
-    // 周波数 f の正弦波の位相を 1 サンプル進める。
-    auto advance = [sampleRate](double& p, double f) { p += 2.0 * kPi * f / sampleRate; };
-    // ノイズを cutoff より低い成分だけにする（1 次のローパス）。
-    auto lowpass = [&low, sampleRate](double x, double cutoff) {
-        low += (1.0 - std::exp(-2.0 * kPi * cutoff / sampleRate)) * (x - low);
-        return low;
-    };
-    for (size_t i = 0; i < n; ++i) {
-        const double t = static_cast<double>(i) / sampleRate;
-        const double k = static_cast<double>(i) / static_cast<double>(n);
-        rng = rng * 1664525u + 1013904223u;
-        const double noise = static_cast<double>(rng >> 8) / 8388608.0 - 1.0;
-        double v = 0.0;
-        switch (s) {
-            case SoundId::None: break;
-            case SoundId::MissileFired: {  // 噴射の「シュッ」: 明るさが上がって下がるノイズと、下がる笛の音
-                const double swell = std::sin(kPi * std::min(1.0, k * 1.2));
-                advance(phase, 1300.0 - 900.0 * k);
-                v = (1.25 * lowpass(noise, 500.0 + 4500.0 * swell) + 0.25 * std::sin(phase)) * std::exp(-5.0 * t);
-                break;
-            }
-            case SoundId::CannonFired: {  // レーザーの「ピューン」: 急に下がる 2 本の音を少しずらして重ねる
-                const double f = 220.0 + 1700.0 * std::exp(-14.0 * t);
-                advance(phase, f);
-                advance(phase2, f * 1.012);
-                auto soft = [](double p) { return std::tanh(3.0 * std::sin(p)); };
-                v = 0.45 * (soft(phase) + soft(phase2)) * std::exp(-9.0 * t);
-                break;
-            }
-            case SoundId::Hit: {  // 命中の「ドッ」: 低い打撃音と、一瞬の破片のノイズ
-                advance(phase, 55.0 + 140.0 * std::exp(-25.0 * t));
-                v = std::sin(phase) * std::exp(-16.0 * t) + 0.8 * lowpass(noise, 3000.0) * std::exp(-45.0 * t);
-                break;
-            }
-            case SoundId::Destroyed: {  // 爆発の「ドゴォン」: だんだんこもるノイズと、沈む重低音
-                advance(phase, 38.0 + 90.0 * std::exp(-6.0 * t));
-                const double rumble = lowpass(noise, 150.0 + 2500.0 * std::exp(-7.0 * t));
-                v = std::tanh(2.2 * (1.8 * rumble + 0.7 * std::sin(phase))) * std::exp(-3.5 * t);
-                break;
-            }
-        }
-        double edge = 1.0;
-        if (i < fade) edge = static_cast<double>(i) / fade;
-        if (n - 1 - i < fade) edge = std::min(edge, static_cast<double>(n - 1 - i) / fade);
-        v *= edge * 0.8;
-        out[i] = static_cast<float>(std::max(-1.0, std::min(1.0, v)));
-    }
-    return out;
+namespace {
+
+// ベースの案 1 つ分の作り方。音は「下がる（上がる）音」＋「雑音」を、一定の速さで刻んで、減衰させる。
+struct Recipe {
+    const char* name;
+    double seconds;
+    double f0, f1;    // 音の高さ（Hz）。f0 から f1 へ
+    double glide;     // f1 へ近づく速さ
+    double square;    // 0 = 正弦波、1 = 角張った波
+    double tone;      // 音の大きさ
+    double noise;     // 雑音の大きさ
+    double cutoff;    // 雑音のこもり具合（Hz。大きいほど明るい）
+    double bright;    // 1 なら雑音の高い成分だけ（火花）
+    double modHz;     // 刻みの速さ
+    double modDepth;  // 刻みの深さ（0〜1）
+    double jitter;    // 約 8ms ごとの高さの乱れ（0〜1）
+    double decay;     // 減衰の速さ（0 = 減衰しない）
+};
+
+// [音][案]。順は ミサイル・レーザー・命中・撃破。
+const Recipe kRecipes[kSoundKinds][kSoundVariants] = {
+    {{"噴射", 0.28, 900, 300, 6, 0.0, 0.2, 1.1, 2500, 0, 30, 0.2, 0.0, 6},
+     {"電子音", 0.18, 2200, 500, 14, 0.6, 0.55, 0.08, 4000, 0, 40, 0.3, 0.0, 12},
+     {"発射管", 0.22, 220, 60, 18, 0.0, 0.8, 0.6, 700, 0, 25, 0.2, 0.0, 14}},
+    {{"放電", 0.5, 1100, 1100, 0, 1.0, 0.18, 0.7, 2500, 1, 120, 0.75, 0.6, 0},
+     {"ビーム", 0.5, 880, 880, 0, 0.2, 0.4, 0.06, 5000, 0, 24, 0.35, 0.02, 0},
+     {"溶接", 0.5, 130, 130, 0, 0.7, 0.15, 0.9, 3500, 0, 48, 0.8, 0.15, 0}},
+    {{"打撃", 0.18, 195, 55, 25, 0.0, 0.8, 0.5, 2500, 0, 30, 0.2, 0.0, 18},
+     {"金属", 0.25, 740, 700, 3, 0.3, 0.5, 0.2, 6000, 1, 180, 0.6, 0.0, 14},
+     {"電子", 0.15, 320, 180, 10, 1.0, 0.4, 0.1, 3000, 0, 55, 0.5, 0.0, 16}},
+    {{"爆発", 0.75, 128, 38, 6, 0.0, 0.5, 1.4, 1200, 0, 14, 0.3, 0.0, 4},
+     {"崩壊", 0.7, 600, 50, 5, 0.3, 0.25, 0.9, 2000, 0, 35, 0.6, 0.3, 4},
+     {"レトロ", 0.6, 300, 60, 4, 1.0, 0.45, 0.3, 900, 0, 18, 0.9, 0.5, 3}},
+};
+
+const Recipe* recipeOf(SoundId s, int variant) {
+    if (s == SoundId::None || variant < 0 || variant >= kSoundVariants) return nullptr;
+    return &kRecipes[static_cast<int>(s) - 1][variant];
 }
 
-std::vector<float> synthesizeBeamLoop(int sampleRate) {
-    if (sampleRate <= 0) return {};
-    const size_t n = static_cast<size_t>(sampleRate / 2);
+}  // namespace
+
+SoundTune clampSoundTune(const SoundTune& t) {
+    auto c = [](int v, int lo, int hi) { return std::max(lo, std::min(hi, v)); };
+    return SoundTune{c(t.variant, 0, kSoundVariants - 1), c(t.pitch, 50, 200), c(t.length, 50, 200),
+                     c(t.noise, 0, 200), c(t.rate, 50, 200), c(t.volume, 0, 200)};
+}
+
+const char* soundVariantName(SoundId s, int variant) {
+    const Recipe* r = recipeOf(s, variant);
+    return r ? r->name : "";
+}
+
+std::vector<float> synthesizeSound(SoundId s, int sampleRate, const SoundTune& tune) {
+    const SoundTune t = clampSoundTune(tune);
+    const Recipe* r = recipeOf(s, t.variant);
+    if (sampleRate <= 0 || !r) return {};
+    const double pitch = t.pitch / 100.0;
+    const size_t n = static_cast<size_t>(std::lround(r->seconds * t.length / 100.0 * sampleRate));
     const size_t fade = std::max<size_t>(1, static_cast<size_t>(0.005 * sampleRate));
+    const size_t grain = std::max<size_t>(1, static_cast<size_t>(0.008 * sampleRate));
     std::vector<float> out(n);
-    uint32_t rng = 54321u;
+    uint32_t rng = 12345u;  // 固定の種（同じ入力から同じ音）
     auto next = [&rng]() {
         rng = rng * 1664525u + 1013904223u;
         return static_cast<double>(rng >> 8) / 8388608.0 - 1.0;
     };
-    // 電気のビリビリ: 約 8ms ごとに高さと強さが変わる矩形波に、火花のノイズを混ぜる
-    const size_t grain = std::max<size_t>(1, static_cast<size_t>(0.008 * sampleRate));
-    double phase = 0.0, freq = 900.0, level = 1.0, prev = 0.0;
+    const double a = 1.0 - std::exp(-2.0 * kPi * std::min(r->cutoff * pitch, 0.45 * sampleRate) / sampleRate);
+    double phase = 0.0, low = 0.0, wobble = 1.0;
     for (size_t i = 0; i < n; ++i) {
-        if (i % grain == 0) {
-            freq = 1100.0 + 600.0 * next();
-            level = 0.35 + 0.65 * std::fabs(next());
-        }
-        const double t = static_cast<double>(i) / sampleRate;
-        phase += 2.0 * kPi * freq / sampleRate;
-        const double square = std::sin(phase) >= 0.0 ? 1.0 : -1.0;
-        const double buzz = std::sin(2.0 * kPi * 120.0 * t) >= -0.2 ? 1.0 : 0.25;  // 電源のうなりの刻み
-        const double noise = next();
-        const double spark = std::fabs(noise) > 0.9 ? noise - prev : 0.15 * (noise - prev);  // 高い成分の火花
-        prev = noise;
+        const double time = static_cast<double>(i) / sampleRate;
+        if (i % grain == 0) wobble = 1.0 + r->jitter * next();
+        const double f = (r->f1 + (r->f0 - r->f1) * std::exp(-r->glide * time)) * pitch * wobble;
+        phase += 2.0 * kPi * f / sampleRate;
+        const double sine = std::sin(phase);
+        const double tone = (1.0 - r->square) * sine + r->square * (sine >= 0.0 ? 1.0 : -1.0);
+        const double white = next();
+        low += a * (white - low);
+        const double hiss = r->bright > 0.0 ? white - low : low;
+        const double mod = 1.0 - r->modDepth * (0.5 + 0.5 * std::sin(2.0 * kPi * r->modHz * t.rate / 100.0 * time));
+        double v = (r->tone * tone + r->noise * t.noise / 100.0 * hiss) * mod * std::exp(-r->decay * time);
         double edge = 1.0;
         if (i < fade) edge = static_cast<double>(i) / fade;
         if (n - 1 - i < fade) edge = std::min(edge, static_cast<double>(n - 1 - i) / fade);
-        const double v = edge * (0.3 * square * level * buzz + 0.25 * spark);
+        v *= edge * 0.7 * t.volume / 100.0;
         out[i] = static_cast<float>(std::max(-1.0, std::min(1.0, v)));
     }
     return out;

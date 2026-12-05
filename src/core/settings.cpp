@@ -268,6 +268,29 @@ std::string clampFleetName(const std::string& utf8) {
     return t.empty() ? std::string(kDefaultFleetName) : t;
 }
 
+namespace {
+
+const char* const kSoundNames[kSoundKinds] = {"missile", "laser", "hit", "destroyed"};
+struct SoundItem {
+    const char* name;
+    int SoundTune::*field;
+};
+const SoundItem kSoundItems[] = {{"variant", &SoundTune::variant}, {"pitch", &SoundTune::pitch},
+                                 {"length", &SoundTune::length},   {"noise", &SoundTune::noise},
+                                 {"rate", &SoundTune::rate},       {"volume", &SoundTune::volume}};
+
+}  // namespace
+
+std::string formatSoundLines(const SoundTune (&sound)[kSoundKinds]) {
+    std::string t;
+    for (int k = 0; k < kSoundKinds; ++k) {
+        const SoundTune c = clampSoundTune(sound[k]);
+        for (const SoundItem& it : kSoundItems)
+            t += std::string("se.") + kSoundNames[k] + "." + it.name + "=" + std::to_string(c.*it.field) + "\n";
+    }
+    return t;
+}
+
 std::string serializeSettings(const Settings& s) {
     std::string t = "format=5\n";
     for (int i = 0; i < kActionCount; ++i)
@@ -282,6 +305,7 @@ std::string serializeSettings(const Settings& s) {
     appendFilterSet(t, "title", s.titleFilter);
     appendFilterSet(t, "battle", s.battleFilter);
     appendTuneLines(t, s.tune);
+    t += formatSoundLines(s.sound);
     return t;
 }
 
@@ -349,6 +373,13 @@ Settings parseSettings(const std::string& text) {
             std::string item = name.substr(5);
             for (const TuneItem& it : kTuneItems)
                 if (item == it.name && parseInt(value, v)) r.tune.*it.field = clampInt(v, it.lo, it.hi);
+        } else if (name.compare(0, 3, "se.") == 0) {
+            for (int k = 0; k < kSoundKinds; ++k)
+                for (const SoundItem& it : kSoundItems)
+                    if (name == std::string("se.") + kSoundNames[k] + "." + it.name && parseInt(value, v)) {
+                        r.sound[k].*it.field = v;
+                        r.sound[k] = clampSoundTune(r.sound[k]);
+                    }
         } else if (name == "fleetName") {
             r.fleetName = clampFleetName(value);
         } else if (name == "armyName") {

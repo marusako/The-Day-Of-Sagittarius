@@ -137,14 +137,6 @@ TEST(rev28_zoom_camera_walks_seven_levels_and_clamps) {
 
 // =============================== 2. CPU の初動は前進だけ ===============================
 
-// 段階 60: team の CPU の分隊が敵の本拠の高さに着いたら、扇形の索敵が終わって巡回に移る（後退の禁止の対象外）。
-bool reachedEnemyDepth(const Battle& b, int team) {
-    const double y = team == 0 ? b.enemyBaseY() : b.allyBaseY();
-    for (const Fleet& f : b.fleets())
-        if (f.alive && f.team == team && isCpu(f) && f.index >= 2 && std::fabs(f.pos.y - y) <= 6.0 * kGridStep) return true;
-    return false;
-}
-
 // 普通に戦わせ、敵の旗艦を一度も見ていない間のすべての判断で、後ろ向きの行き先が無い。
 TEST(rev28_opening_never_sends_cpu_backward_in_real_battle) {
     for (int choice = 0; choice <= 1; ++choice) {
@@ -156,7 +148,7 @@ TEST(rev28_opening_never_sends_cpu_backward_in_real_battle) {
             int bad = 0, checked = 0;
             for (int i = 0; i < 240 * kTicksPerSec && b.winner() < 0; ++i) {
                 if (b.tickCount() % kAiIntervalTicks == 0) {
-                    for (int t = 0; t < 2; ++t) found[t] = found[t] || seesEnemyFlagship(b, t) || reachedEnemyDepth(b, t);
+                    for (int t = 0; t < 2; ++t) found[t] = found[t] || seesEnemyFlagship(b, t) || b.tickCount() >= cpuOpeningTicks(b, t);
                     r.update(b);
                     for (int t = 0; t < 2; ++t)
                         if (!found[t]) bad += countBackward(b, t, checked);

@@ -41,6 +41,7 @@ struct Missile {
     double heading = 0.0;    // 進行方向（ラジアン）。lost の間の旋回に使う
     bool lost = false;       // 目標が撃った側の視界の外に一度でも出たら true（以後、旋回に上限がつく）
     double travelled = 0.0;  // 飛んだ距離。射程+10 を超えたら消える
+    int shooterId = -1;      // 撃った艦（命中でそのステルスを解く）
 };
 
 enum class BattleEventType { MissileFired, CannonFired, Hit, Destroyed, BeamLost };  // BeamLost はレーザーが視界外で切れた
@@ -169,6 +170,7 @@ private:
     void updateLostMarks();
     void separateFleets(const std::vector<Vec2>& prevPos);
     bool separateSquads();
+    void breakStealth(Fleet& f);
     void moveMissiles();
     bool canFireMissile(int fleetId) const;
     bool isMissileTarget(const Fleet& me, int targetFleetId) const;

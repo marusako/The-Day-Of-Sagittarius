@@ -31,6 +31,12 @@ struct Voice {
 Voice g_voices[kVoiceCount];
 Voice g_beam;  // レーザーの繰り返し専用
 int g_beamVolume = 0;
+SoundTune g_beamTune;
+
+bool sameTune(const SoundTune& a, const SoundTune& b) {
+    return a.variant == b.variant && a.pitch == b.pitch && a.length == b.length && a.noise == b.noise && a.rate == b.rate &&
+           a.volume == b.volume;
+}
 int g_callCount = 0;
 int g_lastPlayed[5] = {-1000, -1000, -1000, -1000, -1000};  // SoundId ごと
 unsigned long g_order = 0;
@@ -74,7 +80,25 @@ bool start(Voice& v, std::vector<unsigned char> bytes, bool loop = false) {
 
 }  // namespace
 
-void playBattleSounds(const std::vector<BattleEvent>& events, int volumePercent) {
+namespace {
+// 空いている枠（なければ優先度の低い音の枠）で 1 回鳴らす。
+bool playOnce(SoundId id, int volumePercent, const SoundTune& tune) {
+    std::vector<VoiceState> states;
+    for (const Voice& v : g_voices)
+        states.push_back({v.prepared && !(v.header.dwFlags & WHDR_DONE), v.priority, v.order});
+    const int index = chooseVoice(states, soundPriority(id));
+    if (index < 0) return false;
+    Voice& v = g_voices[index];
+    if (!start(v, makeWavBytes(synthesizeSound(id, kSampleRate, tune), kSampleRate, volumePercent))) return false;
+    v.priority = soundPriority(id);
+    v.order = ++g_order;
+    return true;
+}
+}  // namespace
+
+void previewSound(SoundId id, int volumePercent, const SoundTune& tune) { playOnce(id, volumePercent, tune); }
+
+void playBattleSounds(const std::vector<BattleEvent>& events, int volumePercent, const SoundTune (&tunes)[kSoundKinds]) {
     ++g_callCount;
     if (events.empty() || volumePercent <= 0) return;
     SoundId best = SoundId::None;
@@ -87,26 +111,18 @@ void playBattleSounds(const std::vector<BattleEvent>& events, int volumePercent)
     int& last = g_lastPlayed[static_cast<int>(best)];
     if (g_callCount - last < kMinGap) return;
 
-    std::vector<VoiceState> states;
-    for (const Voice& v : g_voices)
-        states.push_back({v.prepared && !(v.header.dwFlags & WHDR_DONE), v.priority, v.order});
-    const int index = chooseVoice(states, soundPriority(best));
-    if (index < 0) return;
-    Voice& v = g_voices[index];
-    if (!start(v, makeWavBytes(synthesizeSound(best, kSampleRate), kSampleRate, volumePercent))) return;
-    v.priority = soundPriority(best);
-    v.order = ++g_order;
-    last = g_callCount;
+    if (playOnce(best, volumePercent, tunes[static_cast<int>(best) - 1])) last = g_callCount;
 }
 
-void setBeamSound(bool on, int volumePercent) {
+void setBeamSound(bool on, int volumePercent, const SoundTune& tune) {
     if (!on || volumePercent <= 0) {
         release(g_beam);
         return;
     }
-    if (g_beam.prepared && g_beamVolume == volumePercent) return;  // 鳴っている
+    if (g_beam.prepared && g_beamVolume == volumePercent && sameTune(g_beamTune, tune)) return;  // 鳴っている
     g_beamVolume = volumePercent;
-    start(g_beam, makeWavBytes(synthesizeBeamLoop(kSampleRate), kSampleRate, volumePercent), true);
+    g_beamTune = tune;
+    start(g_beam, makeWavBytes(synthesizeSound(SoundId::CannonFired, kSampleRate, tune), kSampleRate, volumePercent), true);
 }
 
 namespace {

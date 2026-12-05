@@ -2,14 +2,18 @@
 #include <vector>
 
 #include "core/sim.h"
+#include "core/sound.h"
 
 namespace tdos {
 namespace win {
 
 // events のうち最も優先度の高い音を 1 つ、鳴っている音に重ねて鳴らす（volumePercent が 0 以下・events が空なら何もしない）。
-void playBattleSounds(const std::vector<BattleEvent>& events, int volumePercent);
-// レーザーの焼ける音を、on の間だけ繰り返す（毎 tick 呼ぶ）。
-void setBeamSound(bool on, int volumePercent);
+// tunes は音の案と調整値（順はミサイル・レーザー・命中・撃破）。
+void playBattleSounds(const std::vector<BattleEvent>& events, int volumePercent, const SoundTune (&tunes)[kSoundKinds]);
+// レーザーの音を、on の間だけ繰り返す（毎 tick 呼ぶ）。
+void setBeamSound(bool on, int volumePercent, const SoundTune& tune);
+// 試聴: 1 回だけ鳴らす。
+void previewSound(SoundId id, int volumePercent, const SoundTune& tune);
 void stopSe();
 
 }  // namespace win
