@@ -276,7 +276,10 @@ struct SoundItem {
     const char* name;
     int SoundTune::*field;
 };
-const SoundItem kSoundItems[] = {{"pitch", &SoundTune::pitch}, {"length", &SoundTune::length}, {"volume", &SoundTune::volume}};
+const SoundItem kSoundItems[] = {{"wavelength", &SoundTune::wavelength}, {"volume", &SoundTune::volume},
+                                 {"start", &SoundTune::start},           {"end", &SoundTune::end},
+                                 {"lowCut", &SoundTune::lowCut},         {"highCut", &SoundTune::highCut},
+                                 {"wobbleRate", &SoundTune::wobbleRate}, {"wobbleDepth", &SoundTune::wobbleDepth}};
 
 }  // namespace
 
@@ -372,7 +375,7 @@ Settings parseSettings(const std::string& text) {
             std::string item = name.substr(5);
             for (const TuneItem& it : kTuneItems)
                 if (item == it.name && parseInt(value, v)) r.tune.*it.field = clampInt(v, it.lo, it.hi);
-        } else if (name.compare(0, 6, "sound.") == 0) {  // 前の版の se.*・sample.* の行は読み捨てる
+        } else if (name.compare(0, 6, "sound.") == 0) {  // 前の版の se.*・sample.* の行や、無くなった項目は読み捨てる
             for (int k = 0; k < kSoundKinds; ++k)
                 for (const SoundItem& it : kSoundItems)
                     if (name == std::string("sound.") + kSoundNames[k] + "." + it.name && parseInt(value, v)) {

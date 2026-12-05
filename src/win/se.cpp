@@ -34,9 +34,6 @@ Voice g_beam;  // レーザーの繰り返し専用
 int g_beamVolume = 0;
 SoundTune g_beamTune;
 
-bool sameTune(const SoundTune& a, const SoundTune& b) {
-    return a.pitch == b.pitch && a.length == b.length && a.volume == b.volume;
-}
 int g_callCount = 0;
 int g_lastPlayed[5] = {-1000, -1000, -1000, -1000, -1000};  // SoundId ごと
 unsigned long g_order = 0;
@@ -80,9 +77,8 @@ bool start(Voice& v, std::vector<unsigned char> bytes, bool loop = false) {
 
 }  // namespace
 
-namespace {
 // exe に埋め込んだ素材（app.rc の 101〜103）を、初めて使うときに読み込む。命中は撃破と同じ素材。
-const WavData& sampleOf(SoundId id) {
+const WavData& soundSample(SoundId id) {
     static WavData samples[3];  // ミサイル・レーザー・撃破
     static bool loaded = false;
     if (!loaded) {
@@ -97,8 +93,9 @@ const WavData& sampleOf(SoundId id) {
     return samples[id == SoundId::MissileFired ? 0 : id == SoundId::CannonFired ? 1 : 2];
 }
 
+namespace {
 std::vector<unsigned char> wavFor(SoundId id, int volumePercent, const SoundTune& tune) {
-    const WavData w = shapeSample(sampleOf(id), tune);
+    const WavData w = shapeSample(soundSample(id), tune);
     return makeWavBytes(w.samples, w.sampleRate, volumePercent, w.channels);
 }
 
@@ -139,7 +136,7 @@ void setBeamSound(bool on, int volumePercent, const SoundTune& tune) {
         release(g_beam);
         return;
     }
-    if (g_beam.prepared && g_beamVolume == volumePercent && sameTune(g_beamTune, tune)) return;  // 鳴っている
+    if (g_beam.prepared && g_beamVolume == volumePercent && g_beamTune == tune) return;  // 鳴っている
     g_beamVolume = volumePercent;
     g_beamTune = tune;
     start(g_beam, wavFor(SoundId::CannonFired, volumePercent, tune), true);

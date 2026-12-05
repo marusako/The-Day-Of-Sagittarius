@@ -20,12 +20,18 @@ struct VoiceState {
 // 次の音に使う枠。空きがあればそれ、無ければ優先度が priority 以下のうち、いちばん低くて古いもの。無ければ -1。
 int chooseVoice(const std::vector<VoiceState>& voices, int priority);
 constexpr int kSoundKinds = 4;          // ミサイル・レーザー・命中・撃破（SoundId の 1〜4 の順）
-// 音 1 種類の調整値（百分率）。
+// 音 1 種類の調整値（波の言葉でそろえる）。初期値はどれも「何もしない」。
 struct SoundTune {
-    int pitch = 100;   // 高さ（50〜200。下げると長くもなる）
-    int length = 100;  // 長さ（10〜100。残す割合）
-    int volume = 100;  // 音量（0〜200）
+    int wavelength = 100;  // 波長（50〜200%。延ばすと低く、長くなる）
+    int volume = 100;      // 振幅（0〜200%）
+    int start = 0;         // 再生する範囲の始まり（元の素材の 0〜99%）
+    int end = 100;         // 再生する範囲の終わり（1〜100%。始まりより後）
+    int lowCut = 0;        // この高さより低い成分を削る（0〜2000Hz。0 はなし）
+    int highCut = 20000;   // この高さより高い成分を削る（200〜20000Hz。20000 はなし）
+    int wobbleRate = 0;    // 振幅の揺れの速さ（1 秒あたり 0〜30 回）
+    int wobbleDepth = 0;   // 振幅の揺れの深さ（0〜100%）
 };
+bool operator==(const SoundTune& a, const SoundTune& b);
 SoundTune clampSoundTune(const SoundTune& t);
 SoundTune defaultSoundTune(SoundId s);
 // 素材（assets/se/*.bin）は、そのままでは再生できないように固定の値と XOR してある。もう一度かけると元に戻る。
@@ -33,7 +39,14 @@ std::vector<unsigned char> unscrambleAudio(const std::vector<unsigned char>& byt
 // 隠した素材を波形にする（元の素材のまま。周波数とチャンネル数も変えない）。読めなければ空。
 WavData decodeSample(const std::vector<unsigned char>& hidden);
 // 素材を調整値で作り直す。
-WavData shapeSample(const WavData& source, const SoundTune& tune);  // どれも 100% なら元のまま
+WavData shapeSample(const WavData& source, const SoundTune& tune);  // 初期値なら元のまま
+// 波形グラフの横 1 列分の最小と最大。
+struct WavePeak {
+    float lo;
+    float hi;
+};
+// totalFrames を columns 列に分けた波形（全チャンネルをまとめる）。データの先は無音。
+std::vector<WavePeak> waveformPeaks(const WavData& w, int columns, size_t totalFrames);
 // 16bit PCM の WAV（44 バイトのヘッダー＋データ）。samples はチャンネル順に交互。volumePercent は 0..100 に丸める。
 std::vector<unsigned char> makeWavBytes(const std::vector<float>& samples, int sampleRate, int volumePercent, int channels = 1);
 

@@ -28,19 +28,26 @@ constexpr int kTuneItems = 11;
 constexpr int kPageCount = 4;  // フィルター(タイトル)・フィルター(戦闘)・武装・音
 constexpr int kSoundPage = 3;
 constexpr int kIdSoundKind = 420;
+constexpr int kIdSoundWave = 421;
 constexpr int kIdSoundPlay = 422;
 constexpr int kIdSoundReset = 423;
 constexpr int kIdSoundExport = 424;
-constexpr int kSoundSliders = 3;
+constexpr int kSoundSliders = 8;
 struct SoundRow {
     const wchar_t* label;
     int SoundTune::*field;
     int lo;
     int hi;
+    int page;  // 溝をクリックしたときの増減
 };
-const SoundRow kSoundRows[kSoundSliders] = {{L"高さ（%）", &SoundTune::pitch, 50, 200},
-                                            {L"長さ（%）", &SoundTune::length, 10, 100},
-                                            {L"音量（%）", &SoundTune::volume, 0, 200}};
+const SoundRow kSoundRows[kSoundSliders] = {{L"波長（%・長いと低い）", &SoundTune::wavelength, 50, 200, 10},
+                                            {L"振幅（%・音の大きさ）", &SoundTune::volume, 0, 200, 10},
+                                            {L"範囲の始まり（%）", &SoundTune::start, 0, 99, 5},
+                                            {L"範囲の終わり（%）", &SoundTune::end, 1, 100, 5},
+                                            {L"低い成分を削る（Hz）", &SoundTune::lowCut, 0, 2000, 100},
+                                            {L"高い成分を削る（Hz）", &SoundTune::highCut, 200, 20000, 1000},
+                                            {L"揺れの速さ（回/秒）", &SoundTune::wobbleRate, 0, 30, 2},
+                                            {L"揺れの深さ（%）", &SoundTune::wobbleDepth, 0, 100, 10}};
 const SoundId kSoundIds[kSoundKinds] = {SoundId::MissileFired, SoundId::CannonFired, SoundId::Hit, SoundId::Destroyed};
 constexpr int kTunePage = 2;
 
@@ -59,6 +66,7 @@ struct DevState : TabbedDialog {
     HWND intervalTrack = nullptr;
     HWND intervalLabel = nullptr;
     HWND soundKind = nullptr;
+    HWND soundWave = nullptr;
     HWND soundTrack[kSoundSliders] = {};
     HWND soundValue[kSoundSliders] = {};
     int kind = 0;  // 調整中の音（0..3）
@@ -202,9 +210,48 @@ void exportTune(HWND dlg, const DevState& st) {
 void refreshSound(DevState& st) {
     const SoundTune& t = st.work.sound[st.kind];
     for (int i = 0; i < kSoundSliders; ++i) {
-        SendMessageW(st.soundTrack[i], TBM_SETPOS, TRUE, t.*kSoundRows[i].field);
-        SetWindowTextW(st.soundValue[i], std::to_wstring(t.*kSoundRows[i].field).c_str());
+        const SoundRow& row = kSoundRows[i];
+        const int v = t.*row.field;
+        SendMessageW(st.soundTrack[i], TBM_SETPOS, TRUE, v);
+        const bool off = (row.field == &SoundTune::lowCut && v == 0) || (row.field == &SoundTune::highCut && v == row.hi);
+        SetWindowTextW(st.soundValue[i], off ? L"なし" : std::to_wstring(v).c_str());
     }
+    InvalidateRect(st.soundWave, nullptr, FALSE);
+}
+
+// 調整後の波形（緑）を、元の素材（灰）に重ねて描く。横軸は両者の長いほうに合わせる。
+void drawSoundWave(const DevState& st, const DRAWITEMSTRUCT& item) {
+    const WavData& before = soundSample(kSoundIds[st.kind]);
+    const WavData after = shapeSample(before, st.work.sound[st.kind]);
+    const RECT& rc = item.rcItem;
+    FillRect(item.hDC, &rc, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+    const int width = static_cast<int>(rc.right - rc.left);
+    const int mid = static_cast<int>(rc.top + rc.bottom) / 2;
+    const int half = static_cast<int>(rc.bottom - rc.top) / 2 - 2;
+    auto framesOf = [](const WavData& w) { return w.samples.size() / static_cast<size_t>(std::max(1, w.channels)); };
+    const size_t total = std::max(framesOf(before), framesOf(after));
+    HGDIOBJ oldPen = SelectObject(item.hDC, GetStockObject(DC_PEN));
+    auto plot = [&](const WavData& w, COLORREF color) {
+        SetDCPenColor(item.hDC, color);
+        const std::vector<WavePeak> peaks = waveformPeaks(w, width, total);
+        for (int x = 0; x < width; ++x) {
+            const WavePeak& p = peaks[static_cast<size_t>(x)];
+            MoveToEx(item.hDC, rc.left + x, mid - static_cast<int>(p.hi * half), nullptr);
+            LineTo(item.hDC, rc.left + x, mid - static_cast<int>(p.lo * half) + 1);
+        }
+    };
+    plot(before, RGB(90, 90, 90));
+    plot(after, RGB(80, 220, 120));
+    SelectObject(item.hDC, oldPen);
+    const int rate = std::max(1, before.sampleRate);
+    wchar_t text[64];
+    swprintf(text, 64, L"元 %.2f 秒（灰） → 調整後 %.2f 秒（緑）", static_cast<double>(framesOf(before)) / rate,
+             static_cast<double>(framesOf(after)) / rate);
+    SetBkMode(item.hDC, TRANSPARENT);
+    SetTextColor(item.hDC, RGB(255, 255, 255));
+    HGDIOBJ oldFont = SelectObject(item.hDC, st.font);
+    TextOutW(item.hDC, rc.left + 4, rc.top + 2, text, lstrlenW(text));
+    SelectObject(item.hDC, oldFont);
 }
 
 void playPreview(const DevState& st) {
@@ -292,26 +339,30 @@ void buildDialog(HWND dlg, DevState& st) {
     mk(dlg, st, kTunePage, L"BUTTON", L"既定値として書き出す", BS_PUSHBUTTON | WS_TABSTOP, px + 140, py + ph - 34, 180,
        26, kIdTuneExport);
 
-    // ページ 3: 効果音（素材の高さ・長さ・音量を調整して試聴する。OK で保存・反映）
+    // ページ 3: 効果音（素材の波形を見ながら調整して試聴する。OK で保存・反映）
     mk(dlg, st, kSoundPage, L"STATIC", L"音の種類", SS_LEFT, px + 10, py + 12, 120, 20, 0);
     st.soundKind = mk(dlg, st, kSoundPage, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, px + 140, py + 8, 180, 160,
                       kIdSoundKind);
     for (const wchar_t* name : {L"ミサイル発射", L"レーザー", L"命中", L"撃破"})
         SendMessageW(st.soundKind, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
     SendMessageW(st.soundKind, CB_SETCURSEL, 0, 0);
+    // 波形グラフは、スライダーと下のボタンを置いた残りの高さを使う
+    const int waveHeight = std::max(60, ph - 34 - kSoundSliders * 23 - 52);
+    st.soundWave = mk(dlg, st, kSoundPage, L"STATIC", L"", SS_OWNERDRAW, px + 10, py + 36, pw - 20, waveHeight,
+                      kIdSoundWave);
     for (int i = 0; i < kSoundSliders; ++i) {
-        const int y = py + 48 + i * 28;
-        mk(dlg, st, kSoundPage, L"STATIC", kSoundRows[i].label, SS_LEFT, px + 10, y + 4, 125, 20, 0);
-        st.soundTrack[i] = mk(dlg, st, kSoundPage, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, px + 140, y,
-                              pw - 140 - 50, 24, 0);
+        const int y = py + 42 + waveHeight + i * 23;
+        mk(dlg, st, kSoundPage, L"STATIC", kSoundRows[i].label, SS_LEFT, px + 10, y + 3, 150, 18, 0);
+        st.soundTrack[i] = mk(dlg, st, kSoundPage, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, px + 162, y,
+                              pw - 162 - 50, 22, 0);
         SendMessageW(st.soundTrack[i], TBM_SETRANGE, TRUE, MAKELONG(kSoundRows[i].lo, kSoundRows[i].hi));
-        SendMessageW(st.soundTrack[i], TBM_SETPAGESIZE, 0, 10);
-        st.soundValue[i] = mk(dlg, st, kSoundPage, L"STATIC", L"", SS_LEFT, px + pw - 42, y + 4, 36, 20, 0);
+        SendMessageW(st.soundTrack[i], TBM_SETPAGESIZE, 0, kSoundRows[i].page);
+        st.soundValue[i] = mk(dlg, st, kSoundPage, L"STATIC", L"", SS_LEFT, px + pw - 44, y + 3, 40, 18, 0);
     }
-    mk(dlg, st, kSoundPage, L"BUTTON", L"試聴", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + 230, 120, 26, kIdSoundPlay);
-    mk(dlg, st, kSoundPage, L"BUTTON", L"初期値に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + ph - 34, 120, 26,
+    mk(dlg, st, kSoundPage, L"BUTTON", L"試聴", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + ph - 34, 90, 26, kIdSoundPlay);
+    mk(dlg, st, kSoundPage, L"BUTTON", L"初期値に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 108, py + ph - 34, 120, 26,
        kIdSoundReset);
-    mk(dlg, st, kSoundPage, L"BUTTON", L"既定値として書き出す", BS_PUSHBUTTON | WS_TABSTOP, px + 140, py + ph - 34, 180,
+    mk(dlg, st, kSoundPage, L"BUTTON", L"既定値として書き出す", BS_PUSHBUTTON | WS_TABSTOP, px + 236, py + ph - 34, 180,
        26, kIdSoundExport);
 
     buildOkCancel(dlg, st);
@@ -340,8 +391,10 @@ INT_PTR CALLBACK devProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             const int pos = static_cast<int>(SendMessageW(src, TBM_GETPOS, 0, 0));
             for (int i = 0; i < kSoundSliders; ++i) {
                 if (src == st->soundTrack[i]) {
-                    st->work.sound[st->kind].*kSoundRows[i].field = pos;
-                    SetWindowTextW(st->soundValue[i], std::to_wstring(pos).c_str());
+                    SoundTune& t = st->work.sound[st->kind];
+                    t.*kSoundRows[i].field = pos;
+                    t = clampSoundTune(t);  // 範囲の始まりと終わりが入れ替わらないようにする
+                    refreshSound(*st);
                 }
             }
             if (src == st->intervalTrack) {
@@ -365,6 +418,11 @@ INT_PTR CALLBACK devProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                     }
                 }
             }
+            return TRUE;
+        }
+        case WM_DRAWITEM: {
+            if (!st || wp != static_cast<WPARAM>(kIdSoundWave)) return FALSE;
+            drawSoundWave(*st, *reinterpret_cast<const DRAWITEMSTRUCT*>(lp));
             return TRUE;
         }
         case WM_COMMAND: {
