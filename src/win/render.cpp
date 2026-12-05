@@ -319,7 +319,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     const int ir = iconRadius(f, cam.zoom);  // 艦隊・分隊の大きさ（ズーム連動）
 
     // 射程円と艦隊円（操作中の艦隊。分隊の操作中は親の艦隊に出す。視界は明るい塗りだけで輪郭は描かない）
-    HPEN solid = CreatePen(PS_SOLID, 1, kSearchBlue);
+    HPEN solid = CreatePen(PS_SOLID, 1, f.stealth ? RGB(60, 230, 90) : kSearchBlue);  // ステルス中の射程円・艦隊円は緑
     HGDIOBJ oldPen = SelectObject(dc, solid);
     HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
     if (!enemy && showRange) {
@@ -391,15 +391,16 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
 void drawDestroyEffects(HDC dc, const App& app) {
     const COLORREF color = RGB(255, 90, 50);
     for (const DestroyEffect& fx : app.effects) {
-        const DestroyPhase phase = destroyEffectPhase(fx.age);
+        const DestroyPhase phase = destroyEffectPhase(fx.age, fx.flagship);
         if (phase == DestroyPhase::None) continue;
         const Vec2 s = worldToScreen(app.cam, fx.pos);
         const int x = roundi(s.x), y = roundi(s.y);
         const int r = fx.flagship ? 24 : 12;
         const int width = fx.flagship ? 6 : 3;
+        const int arm = r * 3 / 4, half = fx.flagship ? 2 : 1;  // 最初の「＋」は細く短い
         if (phase == DestroyPhase::Cross) {
-            const RECT h = {x - r, y - width, x + r, y + width};
-            const RECT v = {x - width, y - r, x + width, y + r};
+            const RECT h = {x - arm, y - half, x + arm, y + half};
+            const RECT v = {x - half, y - arm, x + half, y + arm};
             fillRectColor(dc, h, color);
             fillRectColor(dc, v, color);
             continue;
@@ -544,11 +545,6 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
             const bool ownSquad = f.player == kHumanPlayer && !isFlagship(f.index);
             drawFleet(dc, app.cam, f, f.id == app.selected, inGroup(app, f.id), false, f.player == kHumanPlayer, false,
                       f.id == rangeFleetId, app.showSquadLines || !ownSquad, app.battle.tune(), app.smallFont, app.font);
-            if (f.stealth) {  // ステルス中の印
-                const Vec2 s = worldToScreen(app.cam, f.pos);
-                SelectObject(dc, app.smallFont);
-                text(dc, roundi(s.x) - 28, roundi(s.y) - 30, L"STEALTH", kYellow);
-            }
         } else if ((app.scan && !f.stealth) || app.battle.isVisible(0, f.id)) {
             drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, false, app.battle.tune(), app.smallFont, app.font);
         }
@@ -603,7 +599,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     // 艦隊のラベル描画で選ばれたままのフォントが文字の太さを変えないよう、通常のフォントへ戻す
     SelectObject(dc, app.font);
 
-    // 左上の情報 6 行（ズーム・経過・艦隊数・SPEED・MISSILE・LASER）
+    // 左上の情報 7 行（ズーム・経過・艦隊数・SPEED・MISSILE・LASER・STEALTH）
     if (app.selected >= 0) {
         const Fleet& sel = app.battle.fleets()[static_cast<size_t>(app.selected)];
         // 分隊の操作中は SPEED・MISSILE・LASER を親の艦隊の値で出す
@@ -621,6 +617,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         text(dc, 8, 60, L"SPEED " + std::to_wstring(src.speedLevel), kWhite);
         text(dc, 8, 78, L"MISSILE " + missile, kWhite);
         text(dc, 8, 96, L"LASER " + laser, kWhite);
+        text(dc, 8, 114, src.stealth ? L"STEALTH ON" : L"STEALTH OFF", src.stealth ? RGB(60, 230, 90) : kWhite);
     }
     // チート・SCAN の表示は右上（左上の情報とぶつからない位置）
     if (app.lockMain) text(dc, all.right - 80, 6, L"視点固定", kYellow);

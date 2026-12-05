@@ -83,10 +83,10 @@ struct App {
     bool dragOnMinimap = false;  // dragMove の基準がミニマップ（false ならマップ）
     int pressedButton = -1;      // 押している間くぼむボタン（0 LASER 1 MISSILE 2 DEPLOY 3 DETACH、-1 はなし）
     bool ctrlPress = false;      // MAP で Ctrl+左ボタンを押している（離すまでクリックかドラッグかは未定）
-    bool ctrlPan = false;        // そのまま動かして、MAP をつかんで視点を動かしている
     bool ctrlClick = false;      // 動かさず離した Ctrl+クリックを処理中（Ctrl を先に離しても一括命令にする）
-    Vec2 grabWorld = {0.0, 0.0};  // つかんだ点のワールド座標
-    bool boxPress = false;       // MAP で右ボタンを押している
+    Vec2 grabWorld = {0.0, 0.0};  // 右ドラッグでつかんだ点のワールド座標
+    bool panPress = false;       // MAP で右ボタンを押している
+    bool panning = false;        // そのまま動かして、MAP をつかんで視点を動かしている
     bool boxing = false;         // そのまま動かして、四角選択の枠を出している
     POINT pressPoint = {0, 0};   // Ctrl+左・右ボタンを押した点（クライアント座標）
     POINT boxEnd = {0, 0};       // 四角選択のもう一方の角（クライアント座標。MAP 内）

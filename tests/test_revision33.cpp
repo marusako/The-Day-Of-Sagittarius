@@ -148,15 +148,76 @@ TEST(rev33_old_level_4_is_loaded_as_level_3) {
     CHECK_EQ(out.setup.enemyAi, 2);
 }
 
-// 段階 68: 撃破エフェクトは「＋」→ 8 本の短い線 → 小さな点 → 消える（全体 15 tick = 0.5 秒）。
+// 段階 68・69: 撃破エフェクトは「＋」→ 8 本の短い線 → 小さな点 → 消える。旗艦は 15 tick、分隊は 8 tick。
 TEST(rev33_destroy_effect_phases) {
-    CHECK_EQ(kDestroyEffectTicks, 15);
-    CHECK(destroyEffectPhase(0) == DestroyPhase::Cross);
-    CHECK(destroyEffectPhase(4) == DestroyPhase::Cross);
-    CHECK(destroyEffectPhase(5) == DestroyPhase::Rays);
-    CHECK(destroyEffectPhase(11) == DestroyPhase::Rays);
-    CHECK(destroyEffectPhase(12) == DestroyPhase::Dots);
-    CHECK(destroyEffectPhase(14) == DestroyPhase::Dots);
-    CHECK(destroyEffectPhase(15) == DestroyPhase::None);
-    CHECK(destroyEffectPhase(-1) == DestroyPhase::None);
+    CHECK_EQ(destroyEffectTicks(true), 15);
+    CHECK_EQ(destroyEffectTicks(false), 8);
+    CHECK(destroyEffectPhase(0, true) == DestroyPhase::Cross);
+    CHECK(destroyEffectPhase(4, true) == DestroyPhase::Cross);
+    CHECK(destroyEffectPhase(5, true) == DestroyPhase::Rays);
+    CHECK(destroyEffectPhase(11, true) == DestroyPhase::Rays);
+    CHECK(destroyEffectPhase(12, true) == DestroyPhase::Dots);
+    CHECK(destroyEffectPhase(14, true) == DestroyPhase::Dots);
+    CHECK(destroyEffectPhase(15, true) == DestroyPhase::None);
+    CHECK(destroyEffectPhase(2, false) == DestroyPhase::Cross);
+    CHECK(destroyEffectPhase(3, false) == DestroyPhase::Rays);
+    CHECK(destroyEffectPhase(6, false) == DestroyPhase::Dots);
+    CHECK(destroyEffectPhase(8, false) == DestroyPhase::None);
+    CHECK(destroyEffectPhase(-1, false) == DestroyPhase::None);
+}
+
+// 段階 70: 攻撃するとステルスが解ける。
+TEST(rev34_firing_laser_breaks_stealth) {
+    Battle b = duel();
+    hide(b, 0);
+    const Vec2 p = F(b, 0).pos;
+    CHECK(b.warpFleet(1, Vec2{p.x, p.y - 250.0}));
+    CHECK(b.fireCannon(0, 1));
+    CHECK(!F(b, 0).stealth);
+}
+
+TEST(rev34_firing_missile_breaks_stealth) {
+    Battle b = duel();
+    hide(b, 0);
+    hide(b, 1);
+    const Vec2 p = F(b, 1).pos;
+    CHECK(b.warpFleet(0, Vec2{p.x, p.y + 250.0}));
+    CHECK(orderTorpid(b, 0));
+    CHECK(!F(b, 0).stealth);
+}
+
+TEST(rev34_no_stealth_while_laser_is_connected) {
+    Battle b = duel();
+    CHECK(b.setSpeed(0, 2));
+    const Vec2 p = F(b, 0).pos;
+    CHECK(b.splitSquadron(0, 1));
+    CHECK(b.warpFleet(b.fleets().back().id, Vec2{p.x, p.y - 600.0}));  // 目の分隊
+    CHECK(b.warpFleet(1, Vec2{p.x, p.y - 700.0}));
+    CHECK(b.fireCannon(0, 1));
+    CHECK(b.setSpeed(0, 0));
+    CHECK(!F(b, 0).stealth);
+}
+
+// 段階 72: 持ち場を追う CPU の分隊は、動く・止まるを繰り返さない。
+TEST(rev34_cpu_squads_move_without_stop_and_go) {
+    SetupConfig sc;
+    sc.enemyAi = 2;
+    Battle b(toBattleConfig(sc));
+    AiRunner r(sc);
+    int samples = 0, still = 0;
+    for (int i = 0; i < 60 * kTicksPerSec; ++i) {
+        r.update(b);
+        std::vector<Vec2> before;
+        for (const Fleet& f : b.fleets()) before.push_back(f.pos);
+        b.tick();
+        if (i < 30 * kTicksPerSec) continue;
+        for (size_t k = 0; k < before.size(); ++k) {
+            const Fleet& f = b.fleets()[k];
+            if (!f.alive || f.team != 1 || f.index < 2) continue;
+            ++samples;
+            if (dist(before[k], f.pos) < 0.05) ++still;
+        }
+    }
+    CHECK(samples > 0);
+    CHECK(still * 20 < samples);  // 止まっている tick は 5% 未満
 }

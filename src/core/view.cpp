@@ -135,10 +135,12 @@ int pickWeaponTarget(const Battle& b, int fleetId, const std::vector<int>& locke
 }
 }  // namespace
 
-DestroyPhase destroyEffectPhase(int age) {
-    if (age < 0 || age >= kDestroyEffectTicks) return DestroyPhase::None;
-    if (age < 5) return DestroyPhase::Cross;
-    return age < 12 ? DestroyPhase::Rays : DestroyPhase::Dots;
+int destroyEffectTicks(bool flagship) { return flagship ? 15 : 8; }
+
+DestroyPhase destroyEffectPhase(int age, bool flagship) {
+    if (age < 0 || age >= destroyEffectTicks(flagship)) return DestroyPhase::None;
+    if (age < (flagship ? 5 : 3)) return DestroyPhase::Cross;
+    return age < (flagship ? 12 : 6) ? DestroyPhase::Rays : DestroyPhase::Dots;
 }
 
 bool orderTorpid(Battle& b, int fleetId) { return orderTorpidAt(b, fleetId, std::vector<int>{}); }

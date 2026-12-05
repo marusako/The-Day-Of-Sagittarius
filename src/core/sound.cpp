@@ -122,20 +122,32 @@ std::vector<float> synthesizeSound(SoundId s, int sampleRate) {
 std::vector<float> synthesizeBeamLoop(int sampleRate) {
     if (sampleRate <= 0) return {};
     const size_t n = static_cast<size_t>(sampleRate / 2);
+    const size_t fade = std::max<size_t>(1, static_cast<size_t>(0.005 * sampleRate));
     std::vector<float> out(n);
     uint32_t rng = 54321u;
-    double low = 0.0;
-    const double a = 1.0 - std::exp(-2.0 * kPi * 1800.0 / sampleRate);
-    for (size_t i = 0; i < n; ++i) {
-        const double t = static_cast<double>(i) / sampleRate;
+    auto next = [&rng]() {
         rng = rng * 1664525u + 1013904223u;
-        const double noise = static_cast<double>(rng >> 8) / 8388608.0 - 1.0;
-        low += a * (noise - low);
-        const double hiss = noise - low;  // 高い成分だけ（焼けるチリチリ）
-        // 1 秒に 48 回の刻み。刻みの数を 0.5 秒で整数にして、繰り返しの継ぎ目を刻みの谷に合わせる
-        const double pulse = std::pow(std::fabs(std::sin(kPi * 48.0 * t)), 3.0);
-        const double buzz = std::tanh(4.0 * std::sin(2.0 * kPi * 96.0 * t));
-        const double v = pulse * (0.45 * hiss + 0.22 * buzz);
+        return static_cast<double>(rng >> 8) / 8388608.0 - 1.0;
+    };
+    // 電気のビリビリ: 約 8ms ごとに高さと強さが変わる矩形波に、火花のノイズを混ぜる
+    const size_t grain = std::max<size_t>(1, static_cast<size_t>(0.008 * sampleRate));
+    double phase = 0.0, freq = 900.0, level = 1.0, prev = 0.0;
+    for (size_t i = 0; i < n; ++i) {
+        if (i % grain == 0) {
+            freq = 1100.0 + 600.0 * next();
+            level = 0.35 + 0.65 * std::fabs(next());
+        }
+        const double t = static_cast<double>(i) / sampleRate;
+        phase += 2.0 * kPi * freq / sampleRate;
+        const double square = std::sin(phase) >= 0.0 ? 1.0 : -1.0;
+        const double buzz = std::sin(2.0 * kPi * 120.0 * t) >= -0.2 ? 1.0 : 0.25;  // 電源のうなりの刻み
+        const double noise = next();
+        const double spark = std::fabs(noise) > 0.9 ? noise - prev : 0.15 * (noise - prev);  // 高い成分の火花
+        prev = noise;
+        double edge = 1.0;
+        if (i < fade) edge = static_cast<double>(i) / fade;
+        if (n - 1 - i < fade) edge = std::min(edge, static_cast<double>(n - 1 - i) / fade);
+        const double v = edge * (0.3 * square * level * buzz + 0.25 * spark);
         out[i] = static_cast<float>(std::max(-1.0, std::min(1.0, v)));
     }
     return out;

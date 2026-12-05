@@ -161,9 +161,9 @@ void clearMouseState(App& app) {
     app.dragOnMinimap = false;
     app.pressedButton = -1;
     app.ctrlPress = false;
-    app.ctrlPan = false;
-    app.boxPress = false;
     app.boxing = false;
+    app.panPress = false;
+    app.panning = false;
     app.wayHeld = -1;
 }
 
@@ -477,7 +477,7 @@ void toggleGroup(App& app, int id) {
         app.group.push_back(id);
 }
 
-// 右ドラッグの四角の中にいる自分の分隊を、まとめて操作対象にする（いなければ選択は変えない）。
+// Ctrl+左ドラッグの四角の中にいる自分の分隊を、まとめて操作対象にする（いなければ選択は変えない）。
 void selectSquadsInBox(App& app) {
     const Layout lay = battleLayout(app);
     const Vec2 a = screenToWorld(app.cam, mapPoint(lay, app.pressPoint.x, app.pressPoint.y));
@@ -1031,7 +1031,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     playBattleSounds(events, seVolume);
                     for (DestroyEffect& fx : app->effects) ++fx.age;
                     app->effects.erase(std::remove_if(app->effects.begin(), app->effects.end(),
-                                                      [](const DestroyEffect& fx) { return fx.age >= kDestroyEffectTicks; }),
+                                                      [](const DestroyEffect& fx) { return fx.age >= destroyEffectTicks(fx.flagship); }),
                                        app->effects.end());
                     for (const BattleEvent& e : events) {
                         if (e.type != BattleEventType::Destroyed) continue;
@@ -1075,15 +1075,15 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 showScreen(hwnd, *app, Screen::Title);  // 終了後の左クリック: 確認なしでタイトルへ
                 return 0;
             }
-            if (app && app->screen == Screen::Battle && !app->boxPress) {
+            if (app && app->screen == Screen::Battle && !app->panPress) {
                 const Layout lay = battleLayout(*app);
                 const int px = GET_X_LPARAM(lp);
                 const int py = GET_Y_LPARAM(lp);
                 if ((wp & MK_CONTROL) != 0 && !app->warpPending && inRect(lay.map, px, py)) {
-                    // クリックかドラッグ（視点移動）かは、動かすか離すかで決まる
+                    // クリックか四角選択かは、動かすか離すかで決まる
                     app->ctrlPress = true;
                     app->pressPoint = POINT{px, py};
-                    app->grabWorld = screenToWorld(app->cam, mapPoint(lay, px, py));
+                    app->boxEnd = app->pressPoint;
                     SetCapture(hwnd);
                     return 0;
                 }
@@ -1111,28 +1111,28 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (app && app->ctrlPress) {
                 const int x = GET_X_LPARAM(lp);
                 const int y = GET_Y_LPARAM(lp);
-                if (!app->ctrlPan && movedFromPress(*app, x, y)) {
-                    app->ctrlPan = true;
-                    app->lockMain = false;
-                }
-                if (app->ctrlPan) {
-                    // つかんだ点が常にカーソルの下に来るよう視点を動かす
-                    const Layout lay = battleLayout(*app);
-                    const Vec2 p = mapPoint(lay, x, y);
-                    centerCamera(app->cam, Vec2{app->grabWorld.x - (p.x - app->cam.viewW / 2.0) / app->cam.zoom,
-                                                app->grabWorld.y - (p.y - app->cam.viewH / 2.0) / app->cam.zoom});
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                }
-                return 0;
-            }
-            if (app && app->boxPress) {
-                const int x = GET_X_LPARAM(lp);
-                const int y = GET_Y_LPARAM(lp);
                 if (!app->boxing && movedFromPress(*app, x, y)) app->boxing = true;
                 if (app->boxing) {
                     const Layout lay = battleLayout(*app);
                     app->boxEnd.x = std::max<LONG>(lay.map.left, std::min<LONG>(x, lay.map.right - 1));
                     app->boxEnd.y = std::max<LONG>(lay.map.top, std::min<LONG>(y, lay.map.bottom - 1));
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                }
+                return 0;
+            }
+            if (app && app->panPress) {
+                const int x = GET_X_LPARAM(lp);
+                const int y = GET_Y_LPARAM(lp);
+                if (!app->panning && movedFromPress(*app, x, y)) {
+                    app->panning = true;
+                    app->lockMain = false;
+                }
+                if (app->panning) {
+                    // つかんだ点が常にカーソルの下に来るよう視点を動かす
+                    const Layout lay = battleLayout(*app);
+                    const Vec2 p = mapPoint(lay, x, y);
+                    centerCamera(app->cam, Vec2{app->grabWorld.x - (p.x - app->cam.viewW / 2.0) / app->cam.zoom,
+                                                app->grabWorld.y - (p.y - app->cam.viewH / 2.0) / app->cam.zoom});
                     InvalidateRect(hwnd, nullptr, FALSE);
                 }
                 return 0;
@@ -1147,9 +1147,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_LBUTTONUP:
             if (app && app->ctrlPress) {
-                const bool click = !app->ctrlPan;
+                const bool click = !app->boxing;
+                if (app->boxing) selectSquadsInBox(*app);
                 app->ctrlPress = false;
-                app->ctrlPan = false;
+                app->boxing = false;
                 if (GetCapture() == hwnd) ReleaseCapture();
                 if (click && app->battle.winner() == -1) {
                     const Layout lay = battleLayout(*app);
@@ -1158,6 +1159,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     app->ctrlClick = false;
                     InvalidateRect(hwnd, nullptr, FALSE);
                 }
+                InvalidateRect(hwnd, nullptr, FALSE);  // 四角の枠を消す
                 return 0;
             }
             if (app && (app->dragMove || app->pressedButton >= 0 || app->wayHeld >= 0)) {
@@ -1218,10 +1220,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 const int x = GET_X_LPARAM(lp);
                 const int y = GET_Y_LPARAM(lp);
                 if (inRect(lay.map, x, y)) {
-                    // MAP の右ドラッグは四角選択（動かさなければ何もしない）
-                    app->boxPress = true;
+                    // MAP の右ドラッグは、つかんで視点移動
+                    app->panPress = true;
                     app->pressPoint = POINT{x, y};
-                    app->boxEnd = app->pressPoint;
+                    app->grabWorld = screenToWorld(app->cam, mapPoint(lay, x, y));
                     SetCapture(hwnd);
                 } else {
                     toggleGroup(*app, conditionFleetAt(*app, lay, x, y));
@@ -1230,12 +1232,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_RBUTTONUP:
-            if (app && app->boxPress) {
-                if (app->boxing) selectSquadsInBox(*app);
-                app->boxPress = false;
-                app->boxing = false;
+            if (app && app->panPress) {
+                app->panPress = false;
+                app->panning = false;
                 if (GetCapture() == hwnd) ReleaseCapture();
-                InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;
         case WM_KEYDOWN:

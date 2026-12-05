@@ -48,9 +48,9 @@ Vec2 worldToMinimap(Vec2 w, int mmW, int mmH, Vec2 mapSize = {5000.0, 10000.0});
 Vec2 minimapToWorld(Vec2 m, int mmW, int mmH, Vec2 mapSize = {5000.0, 10000.0});
 
 // 撃破エフェクトのコマ。age は撃破からの tick 数。
-constexpr int kDestroyEffectTicks = 15;
 enum class DestroyPhase { None, Cross, Rays, Dots };
-DestroyPhase destroyEffectPhase(int age);
+int destroyEffectTicks(bool flagship);  // 表示する tick 数（分隊は短い）
+DestroyPhase destroyEffectPhase(int age, bool flagship);
 bool orderTorpid(Battle& b, int fleetId);
 // ミサイルは分隊だけを撃つ。ロック済み（locked）のうち撃てる分隊の最寄り、無ければ見える敵分隊の最寄り。無ければ撃たず false。
 bool orderTorpidAt(Battle& b, int fleetId, const std::vector<int>& locked);

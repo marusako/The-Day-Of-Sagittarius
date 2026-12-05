@@ -457,11 +457,16 @@ void AiRunner::act(Battle& b, int team, int player) {
     }
 
     // ⑧ 初動（敵旗艦を一度も見つけていない間）は後退しない。前の判断から残った行き先も、いまの位置より後ろなら直す
-    if (know.foundFlagship) return;
-    for (const Fleet& f : b.fleets()) {
+    if (!know.foundFlagship) for (const Fleet& f : b.fleets()) {
         if (!f.alive || f.team != team || f.player != player || !f.hasDest || f.ordered || mem.swept.count(f.id)) continue;
         if ((f.dest.y - f.pos.y) * forward < 0.0) b.setDestination(f.id, Vec2{f.dest.x, f.pos.y});
     }
+
+    // 分隊は、次の判断でちょうど行き先に着く速さにする（先に着いて止まり、また動くのを繰り返さない）
+    const double reachPerDecision = b.tune().squadSpeed * fleetSpeed(1, b.speedStat(team)) * kAiIntervalTicks / kTicksPerSec;
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.team == team && f.player == player && !isFlagship(f.index) && f.hasDest && !f.ordered && !f.gathering)
+            b.setPace(f.id, distance(f.pos, f.dest) / reachPerDecision);
 }
 
 }  // namespace tdos

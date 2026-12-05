@@ -330,7 +330,7 @@ void Battle::moveFleets() {
         applySquadSpeed(f, config_.tune.squadSpeed);
         const Vec2 before = f.pos;
         // 分隊の速度レベルは旗艦の上限を超えるので、1 レベル分の速さに掛ける
-        double step = f.speedLevel * fleetSpeed(1, config_.allocation[f.team].speed) / kTicksPerSec;
+        double step = f.pace * f.speedLevel * fleetSpeed(1, config_.allocation[f.team].speed) / kTicksPerSec;
         // 集合中の分隊は主艦隊そのものを目指す（艦隊円に入れば合流する）
         const Vec2 goal = f.index >= 2 && !f.gathering ? squadGoal(f) : f.dest;
         double d = distance(f.pos, goal);
@@ -534,6 +534,7 @@ void Battle::processBeams() {
             f.beamTarget = -1;
             continue;
         }
+        f.stealth = false;
         hitByLaser(f, t);
         if (!t.alive) f.beamTarget = -1;
     }
@@ -559,11 +560,16 @@ void Battle::judge() {
 bool Battle::setDestination(int fleetId, Vec2 dest) {
     if (!aliveId(fleetId)) return false;
     Fleet& f = fleets_[static_cast<size_t>(fleetId)];
+    f.pace = 1.0;
     f.dest = clampToMap(dest);
     f.hasDest = true;
     f.gathering = false;
     applySquadSpeed(f, config_.tune.squadSpeed);
     return true;
+}
+
+void Battle::setPace(int fleetId, double pace) {
+    if (aliveId(fleetId)) fleets_[static_cast<size_t>(fleetId)].pace = std::max(0.0, std::min(1.0, pace));
 }
 
 bool Battle::setSpeed(int fleetId, int level) {
@@ -575,7 +581,7 @@ bool Battle::setSpeed(int fleetId, int level) {
     if (next != 0)
         f.stealth = false;
     else if (f.speedLevel != 0)
-        f.stealth = !isPointVisible(1 - f.team, f.pos);
+        f.stealth = f.beamTarget < 0 && !isPointVisible(1 - f.team, f.pos);  // レーザーの照射中は隠れられない
     f.speedLevel = next;
     return true;
 }
@@ -643,6 +649,7 @@ bool Battle::isMissileTarget(const Fleet& me, int targetFleetId) const {
 void Battle::launchMissile(Fleet& me, int targetFleetId) {
     const Fleet& t = fleets_[static_cast<size_t>(targetFleetId)];
     --me.missiles;
+    me.stealth = false;  // 攻撃すると解ける
     Missile nm{me.team, me.pos, targetFleetId, true};
     nm.heading = std::atan2(t.pos.y - me.pos.y, t.pos.x - me.pos.x);
     missiles_.push_back(nm);
@@ -679,6 +686,7 @@ bool Battle::fireCannon(int fleetId, int targetFleetId) {
     const double d = distance(me.pos, t.pos);
     if (!isVisible(me.team, targetFleetId) || d > config_.tune.laserRange) return false;
     me.beamTarget = targetFleetId;
+    me.stealth = false;
     events_.push_back(BattleEvent{BattleEventType::CannonFired, me.team, fleetId});
     return true;
 }
@@ -703,6 +711,7 @@ void Battle::setOrdered(int fleetId, bool on) {
 bool Battle::orderGather(int fleetId) {
     if (!aliveId(fleetId)) return false;
     Fleet& f = fleets_[static_cast<size_t>(fleetId)];
+    f.pace = 1.0;
     if (f.index < 2) return false;
     bool mainAlive = false;
     for (const Fleet& m : fleets_)

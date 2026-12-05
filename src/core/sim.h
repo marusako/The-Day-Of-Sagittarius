@@ -30,6 +30,7 @@ struct Fleet {
     int beamTarget = -1;  // レーザーを当て続けている敵艦隊の id（-1 なら撃っていない）
     int beamCarry = 0;    // レーザーの毎 tick 火力の端数の繰り越し（0 以上 kTicksPerSec 未満）
     bool stealth = false;  // ステルス状態（旗艦だけ。敵の視界の外で速度を 0 にした。敵からは見えない）
+    double pace = 1.0;     // 移動の速さの割合（CPU の分隊が使う。セーブしない）
 };
 
 struct Missile {
@@ -107,6 +108,8 @@ public:
     int elapsedSeconds() const { return tickCount_ / kTicksPerSec; }
 
     bool setDestination(int fleetId, Vec2 dest);
+    // 移動の速さの割合（0〜1。CPU の分隊が持ち場に合わせて進むため）。移動や集合の指示で 1 に戻る。
+    void setPace(int fleetId, double pace);
     bool setSpeed(int fleetId, int level);
     // 生きている艦隊の「指示中」フラグを変える。無効な id は無視。
     void setOrdered(int fleetId, bool on);
