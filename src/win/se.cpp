@@ -3,7 +3,6 @@
 #include <windows.h>
 #include <mmsystem.h>
 
-#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -83,7 +82,7 @@ const WavData& soundSample(SoundId id) {
     static const WavData sounds[kSoundKinds] = {synthSound(SoundId::MissileFired), synthSound(SoundId::CannonFired),
                                                 synthSound(SoundId::Hit), synthSound(SoundId::Destroyed),
                                                 synthSound(SoundId::FleetDestroyed)};
-    return sounds[std::max(0, static_cast<int>(id) - 1)];
+    return sounds[id == SoundId::None ? 0 : static_cast<int>(id) - 1];
 }
 
 namespace {
