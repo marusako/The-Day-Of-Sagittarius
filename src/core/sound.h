@@ -34,7 +34,7 @@ struct SoundTune {
 bool operator==(const SoundTune& a, const SoundTune& b);
 SoundTune clampSoundTune(const SoundTune& t);
 SoundTune defaultSoundTune(SoundId s);
-// 調整前の合成音（44100Hz モノラル）。レーザーは「ジー」（繰り返して鳴らす）、ミサイルは「ポン」、分隊の撃破と命中は短い「ボン」、艦隊の撃破は重い「ボン」。
+// 調整前の合成音（44100Hz モノラル）。レーザーは「ジー」（繰り返して鳴らす）、ミサイルはコルク栓の「ポン」、分隊の撃破と命中は短い「ボン」、艦隊の撃破は重い「ボン」。
 WavData synthSound(SoundId s);
 // 音を調整値で作り直す。
 WavData shapeSample(const WavData& source, const SoundTune& tune);  // 初期値なら元のまま

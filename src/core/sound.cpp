@@ -151,9 +151,18 @@ WavData synthSound(SoundId s) {
         }
         lowpass(w.samples, 5000.0);
         normalize(w.samples, 0.4);
-    } else if (s == SoundId::MissileFired) {  // 低めの「ポン」
-        thud(380.0, 170.0, 0.02, 0.4, 0.09, 0.0, 1000.0);
-        normalize(w.samples, 0.5);
+    } else if (s == SoundId::MissileFired) {  // コルク栓を抜くような、響かない低い「ポン」
+        w.samples.resize(static_cast<size_t>(rate * 0.14));
+        const size_t n = w.samples.size();
+        double phase = 0.0, click = 0.0;
+        for (size_t i = 0; i < n; ++i) {
+            const double t = i / rate;
+            phase += 280.0 * (1.0 + 0.35 * std::exp(-t / 0.006)) / rate;
+            click += 0.45 * (noise() - click);  // 抜けた瞬間の短い破裂
+            const double v = std::sin(2.0 * pi * phase) * std::exp(-t / 0.022) + click * std::exp(-t / 0.0025);
+            w.samples[i] = static_cast<float>(v * std::min(1.0, std::min(i / 20.0, (n - 1 - i) / 200.0)));
+        }
+        normalize(w.samples, 0.6);
     } else if (s == SoundId::FleetDestroyed) {  // 重い「ボン」
         thud(130.0, 40.0, 0.06, 1.0, 0.28, 1.0, 500.0);
         normalize(w.samples, 0.8);
