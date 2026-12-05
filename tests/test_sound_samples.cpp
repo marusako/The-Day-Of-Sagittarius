@@ -88,7 +88,7 @@ TEST(sample_default_tunes_follow_the_request) {
     Settings m = s;
     m.sound[3].pitch = 120;
     CHECK_EQ(parseSettings(serializeSettings(m)).sound[3].pitch, 120);
-    CHECK_EQ(parseSettings("se.hit.variant=2\nse.hit.noise=9\n").sound[2].volume, s.sound[2].volume);  // 昔の行は無視
+    CHECK_EQ(parseSettings("sample.hit.variant=2\nsample.hit.noise=9\n").sound[2].volume, s.sound[2].volume);  // 昔の行は無視
 }
 
 TEST(sample_hit_sound_only_for_missile_on_hidden_flagship) {
@@ -110,4 +110,12 @@ TEST(sample_hit_sound_only_for_missile_on_hidden_flagship) {
         b.tick();
         for (const BattleEvent& e : b.takeEvents()) CHECK(soundForEvent(e) != SoundId::Hit);
     }
+}
+
+// 合成音の版が保存した se.* の行（すべて 100）で、素材の初期値が上書きされないこと。
+TEST(sample_old_synth_lines_do_not_override_new_defaults) {
+    const Settings r = parseSettings("format=5\nse.missile.pitch=100\nse.missile.length=100\nse.destroyed.pitch=100\n");
+    CHECK_EQ(r.sound[0].pitch, defaultSoundTune(SoundId::MissileFired).pitch);
+    CHECK_EQ(r.sound[0].length, defaultSoundTune(SoundId::MissileFired).length);
+    CHECK_EQ(r.sound[3].pitch, defaultSoundTune(SoundId::Destroyed).pitch);
 }
