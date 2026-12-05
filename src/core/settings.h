@@ -84,7 +84,7 @@ std::string serializeSettings(const Settings& s);
 Settings parseSettings(const std::string& text);
 
 // 調整値を既定値として書き出すための行（tune.<名前>=値 と tune.missileInterval=10 分の 1 秒）。値は範囲内に丸める。
-// 効果音の調整値を既定値にするための行（sample.<音>.<名前>=値）。
+// 効果音の調整値を既定値にするための行（sound.<音>.<名前>=値）。
 std::string formatSoundLines(const SoundTune (&sound)[kSoundKinds]);
 
 std::string formatTuneLines(const WeaponTuning& tune, int missileIntervalTenths);

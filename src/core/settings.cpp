@@ -285,7 +285,7 @@ std::string formatSoundLines(const SoundTune (&sound)[kSoundKinds]) {
     for (int k = 0; k < kSoundKinds; ++k) {
         const SoundTune c = clampSoundTune(sound[k]);
         for (const SoundItem& it : kSoundItems)
-            t += std::string("sample.") + kSoundNames[k] + "." + it.name + "=" + std::to_string(c.*it.field) + "\n";
+            t += std::string("sound.") + kSoundNames[k] + "." + it.name + "=" + std::to_string(c.*it.field) + "\n";
     }
     return t;
 }
@@ -372,10 +372,10 @@ Settings parseSettings(const std::string& text) {
             std::string item = name.substr(5);
             for (const TuneItem& it : kTuneItems)
                 if (item == it.name && parseInt(value, v)) r.tune.*it.field = clampInt(v, it.lo, it.hi);
-        } else if (name.compare(0, 7, "sample.") == 0) {  // 合成音の版の se.* 行は読み捨てる
+        } else if (name.compare(0, 6, "sound.") == 0) {  // 前の版の se.*・sample.* の行は読み捨てる
             for (int k = 0; k < kSoundKinds; ++k)
                 for (const SoundItem& it : kSoundItems)
-                    if (name == std::string("sample.") + kSoundNames[k] + "." + it.name && parseInt(value, v)) {
+                    if (name == std::string("sound.") + kSoundNames[k] + "." + it.name && parseInt(value, v)) {
                         r.sound[k].*it.field = v;
                         r.sound[k] = clampSoundTune(r.sound[k]);
                     }

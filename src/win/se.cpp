@@ -14,8 +14,9 @@ namespace win {
 namespace {
 
 constexpr int kVoiceCount = 4;  // 同時に鳴らせる数
-constexpr int kSampleRate = kSampleSoundRate;
-constexpr size_t kWavHeaderBytes = 44;  // makeWavBytes のヘッダー。その後ろが 16bit モノラルのデータ
+constexpr int kSampleRate = 44100;  // 素材の周波数とチャンネル数（そのまま再生する）
+constexpr int kChannels = 2;
+constexpr size_t kWavHeaderBytes = 44;  // makeWavBytes のヘッダー。その後ろが 16bit のデータ
 constexpr int kMinGap = 3;  // 同じ音は、この呼び出し回数（≒ tick 数）より短い間隔では重ねない
 
 // 1 枠 = 再生装置 1 つ。bytes は鳴り終えるまで（解放するまで）書き換えない。
@@ -53,11 +54,11 @@ bool start(Voice& v, std::vector<unsigned char> bytes, bool loop = false) {
     if (!v.device) {
         WAVEFORMATEX format = {};
         format.wFormatTag = WAVE_FORMAT_PCM;
-        format.nChannels = 1;
+        format.nChannels = kChannels;
         format.nSamplesPerSec = kSampleRate;
         format.wBitsPerSample = 16;
-        format.nBlockAlign = 2;
-        format.nAvgBytesPerSec = kSampleRate * 2;
+        format.nBlockAlign = 2 * kChannels;
+        format.nAvgBytesPerSec = kSampleRate * 2 * kChannels;
         if (waveOutOpen(&v.device, WAVE_MAPPER, &format, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) {
             v.device = nullptr;
             return false;
@@ -81,8 +82,8 @@ bool start(Voice& v, std::vector<unsigned char> bytes, bool loop = false) {
 
 namespace {
 // exe に埋め込んだ素材（app.rc の 101〜103）を、初めて使うときに読み込む。命中は撃破と同じ素材。
-const std::vector<float>& sampleOf(SoundId id) {
-    static std::vector<float> samples[3];  // ミサイル・レーザー・撃破
+const WavData& sampleOf(SoundId id) {
+    static WavData samples[3];  // ミサイル・レーザー・撃破
     static bool loaded = false;
     if (!loaded) {
         loaded = true;
@@ -90,14 +91,15 @@ const std::vector<float>& sampleOf(SoundId id) {
             HRSRC res = FindResourceW(nullptr, MAKEINTRESOURCEW(101 + i), RT_RCDATA);
             HGLOBAL data = res ? LoadResource(nullptr, res) : nullptr;
             const unsigned char* p = data ? static_cast<const unsigned char*>(LockResource(data)) : nullptr;
-            if (p) samples[i] = decodeSample(std::vector<unsigned char>(p, p + SizeofResource(nullptr, res)), i == 1);
+            if (p) samples[i] = decodeSample(std::vector<unsigned char>(p, p + SizeofResource(nullptr, res)));
         }
     }
     return samples[id == SoundId::MissileFired ? 0 : id == SoundId::CannonFired ? 1 : 2];
 }
 
 std::vector<unsigned char> wavFor(SoundId id, int volumePercent, const SoundTune& tune) {
-    return makeWavBytes(shapeSample(sampleOf(id), tune), kSampleRate, volumePercent);
+    const WavData w = shapeSample(sampleOf(id), tune);
+    return makeWavBytes(w.samples, w.sampleRate, volumePercent, w.channels);
 }
 
 // 空いている枠（なければ優先度の低い音の枠）で 1 回鳴らす。

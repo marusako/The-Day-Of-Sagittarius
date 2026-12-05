@@ -60,14 +60,9 @@ SoundTune clampSoundTune(const SoundTune& t) {
 }
 
 SoundTune defaultSoundTune(SoundId s) {
-    switch (s) {
-        case SoundId::MissileFired: return SoundTune{75, 30, 100};  // 短く低く
-        case SoundId::Hit: return SoundTune{70, 100, 40};           // 撃破の音を小さく
-        case SoundId::Destroyed: return SoundTune{70, 100, 100};    // 低く
-        case SoundId::CannonFired:
-        case SoundId::None: break;
-    }
-    return SoundTune{};
+    SoundTune t;  // 元の素材のまま
+    if (s == SoundId::Hit) t.volume = 40;  // 撃破の素材を小さく
+    return t;
 }
 
 std::vector<unsigned char> unscrambleAudio(const std::vector<unsigned char>& bytes) {
@@ -76,34 +71,41 @@ std::vector<unsigned char> unscrambleAudio(const std::vector<unsigned char>& byt
     return out;
 }
 
-std::vector<float> decodeSample(const std::vector<unsigned char>& hidden, bool loop) {
+WavData decodeSample(const std::vector<unsigned char>& hidden) {
     WavData w;
-    if (!parseWav(unscrambleAudio(hidden), w, nullptr) || w.channels != 1) return {};
-    trimSilence(w, 0.01);
-    if (loop) makeLoopable(w, 0.1);
-    return w.samples;
+    if (!parseWav(unscrambleAudio(hidden), w, nullptr)) return WavData{};
+    return w;
 }
 
-std::vector<float> shapeSample(const std::vector<float>& source, const SoundTune& tune) {
-    if (source.empty()) return {};
+WavData shapeSample(const WavData& source, const SoundTune& tune) {
+    if (source.samples.empty() || source.channels < 1) return WavData{};
     const SoundTune t = clampSoundTune(tune);
+    const size_t channels = static_cast<size_t>(source.channels);
+    const size_t frames = source.samples.size() / channels;
     const double step = t.pitch / 100.0;  // 読み出しの速さ（遅いほど低くて長い）
-    const size_t full = static_cast<size_t>(source.size() / step);
-    const size_t n = full * static_cast<size_t>(t.length) / 100;
-    const size_t fade = std::max<size_t>(1, std::min<size_t>(n / 4, kSampleSoundRate / 20));
-    std::vector<float> out(n);
+    const size_t n = static_cast<size_t>(frames / step) * static_cast<size_t>(t.length) / 100;
+    const size_t fade = std::max<size_t>(1, std::min<size_t>(n / 4, static_cast<size_t>(source.sampleRate / 20)));
+    WavData out;
+    out.sampleRate = source.sampleRate;
+    out.channels = source.channels;
+    out.samples.resize(n * channels);
     for (size_t i = 0; i < n; ++i) {
         const double pos = i * step;
-        const size_t k = std::min(static_cast<size_t>(pos), source.size() - 1);
-        const double next = source[std::min(k + 1, source.size() - 1)];
-        double v = source[k] + (next - source[k]) * (pos - k);
-        if (t.length < 100 && n - 1 - i < fade) v *= static_cast<double>(n - 1 - i) / fade;
-        out[i] = static_cast<float>(std::max(-1.0, std::min(1.0, v * t.volume / 100.0)));
+        const size_t k = std::min(static_cast<size_t>(pos), frames - 1);
+        const size_t k2 = std::min(k + 1, frames - 1);
+        double gain = t.volume / 100.0;
+        if (t.length < 100 && n - 1 - i < fade) gain *= static_cast<double>(n - 1 - i) / fade;  // 切り口で鳴らさない
+        for (size_t c = 0; c < channels; ++c) {
+            const double now = source.samples[k * channels + c];
+            const double v = (now + (source.samples[k2 * channels + c] - now) * (pos - k)) * gain;
+            out.samples[i * channels + c] = static_cast<float>(std::max(-1.0, std::min(1.0, v)));
+        }
     }
     return out;
 }
 
-std::vector<unsigned char> makeWavBytes(const std::vector<float>& mono, int sampleRate, int volumePercent) {
+std::vector<unsigned char> makeWavBytes(const std::vector<float>& mono, int sampleRate, int volumePercent, int channels) {
+    const unsigned ch = static_cast<unsigned>(std::max(1, channels));
     const double vol = std::max(0, std::min(100, volumePercent)) / 100.0;
     const unsigned long dataBytes = static_cast<unsigned long>(mono.size()) * 2ul;
     const unsigned long rate = static_cast<unsigned long>(std::max(0, sampleRate));
@@ -116,10 +118,10 @@ std::vector<unsigned char> makeWavBytes(const std::vector<float>& mono, int samp
     b.insert(b.end(), wave, wave + 8);
     put32(b, 16);
     put16(b, 1);  // PCM
-    put16(b, 1);  // モノラル
+    put16(b, ch);
     put32(b, rate);
-    put32(b, rate * 2ul);
-    put16(b, 2);
+    put32(b, rate * 2ul * ch);
+    put16(b, 2 * ch);
     put16(b, 16);
     const char* data = "data";
     b.insert(b.end(), data, data + 4);
