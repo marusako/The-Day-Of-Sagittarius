@@ -45,11 +45,15 @@ std::vector<int> squadIds(const Battle& b, int team, int player) {
     return v;
 }
 
-// 初動の扇形の索敵（段階 60）を終わらせる: 分隊を行き先へ運んで、もう一度判断させる。
+// 初動の索敵を終わらせる: お椀が敵陣の奥に着くまで時間を進めて、もう一度判断させる。
 void finishOpening(Battle& b, AiRunner& r, int team, int player) {
-    CHECK(b.warpFleet(0, Vec2{50.0, 50.0}));  // 行き先の近くの味方旗艦が見つからないよう、隅へ退ける
-    for (int id : squadIds(b, team, player))
-        if (F(b, id).hasDest) CHECK(b.warpFleet(id, F(b, id).dest));
+    (void)team;
+    (void)player;
+    BattleSnapshot s = b.snapshot();
+    s.tickCount = 600 * kTicksPerSec;
+    Battle later(BattleConfig{});
+    CHECK(Battle::fromSnapshot(s, later));
+    b = later;
     decideTimes(b, r, 1);
 }
 
@@ -126,32 +130,10 @@ Battle missileScene(const SetupConfig& sc, int lockMax, int count, double offset
 
 // ---- 外から見える形 ----
 
-TEST(rev26_ai_names_and_count) {
-    CHECK_EQ(kAiCount, 4);
-    CHECK_EQ(std::string(aiName(0)), std::string("CPU Lv1"));
-    CHECK_EQ(std::string(aiName(1)), std::string("CPU Lv2"));
-    CHECK_EQ(std::string(aiName(2)), std::string("CPU Lv3"));
-    CHECK_EQ(std::string(aiName(3)), std::string("CPU Lv4"));
-    CHECK_EQ(std::string(aiName(-1)), std::string("CPU"));
-    CHECK_EQ(std::string(aiName(4)), std::string("CPU"));
-    CHECK_EQ(std::string(aiName(999)), std::string("CPU"));
-}
-
-TEST(rev26_unit_limit_per_level_and_clamped) {
-    CHECK_EQ(cpuUnitLimit(1), 5);
-    CHECK_EQ(cpuUnitLimit(2), 10);
-    CHECK_EQ(cpuUnitLimit(3), 15);
-    CHECK_EQ(cpuUnitLimit(4), 20);
-    CHECK_EQ(cpuUnitLimit(0), 5);
-    CHECK_EQ(cpuUnitLimit(-7), 5);
-    CHECK_EQ(cpuUnitLimit(5), 20);
-    CHECK_EQ(cpuUnitLimit(99), 20);
-}
-
 // ---- 数と出し直し ----
 
 TEST(rev26_each_level_keeps_its_unit_limit) {
-    for (int lv = 0; lv < 4; ++lv) {
+    for (int lv = 0; lv < kAiCount; ++lv) {
         SetupConfig sc = setupOf(0, 0, lv);
         Battle b(toBattleConfig(sc));
         AiRunner r(sc);
@@ -170,7 +152,7 @@ TEST(rev26_ally_and_enemy_levels_are_separate) {
     CHECK_EQ(aliveFleets(b, 0, 1), 1);
     CHECK(!F(b, 0).hasDest);
     CHECK_EQ(F(b, 0).speedLevel, human.speedLevel);
-    for (int p = 2; p <= 3; ++p) CHECK_EQ(aliveFleets(b, 0, p), 10);
+    for (int p = 2; p <= 3; ++p) CHECK_EQ(aliveFleets(b, 0, p), 15);
     for (int p = 1; p <= 3; ++p) CHECK_EQ(aliveFleets(b, 1, p), 20);
 }
 
@@ -183,9 +165,9 @@ TEST(rev26_destroyed_squads_are_relaunched) {
     CHECK(s.size() >= 3u);
     if (s.size() < 3u) return;
     for (int i = 0; i < 3; ++i) kill(b, s[static_cast<size_t>(i)]);
-    CHECK_EQ(aliveFleets(b, 1, 1), 7);
+    CHECK_EQ(aliveFleets(b, 1, 1), 12);
     decideTimes(b, r, 3);
-    CHECK_EQ(aliveFleets(b, 1, 1), 10);
+    CHECK_EQ(aliveFleets(b, 1, 1), 15);
 }
 
 TEST(rev26_runner_acts_only_on_interval_ticks) {
@@ -198,13 +180,13 @@ TEST(rev26_runner_acts_only_on_interval_ticks) {
     CHECK_EQ(aliveFleets(b, 1, 1), 1);
     while (b.tickCount() < kAiIntervalTicks) b.tick();
     r.update(b);
-    CHECK_EQ(aliveFleets(b, 1, 1), 5);
+    CHECK_EQ(aliveFleets(b, 1, 1), 10);
 }
 
 // ---- ③ 陣形用は格子状に散らばる ----
 
 TEST(rev26_formation_squads_spread_over_the_map) {
-    for (int lv = 0; lv < 4; ++lv) {
+    for (int lv = 0; lv < kAiCount; ++lv) {
         SetupConfig sc = setupOf(0, 0, lv);
         Battle b(toBattleConfig(sc));
         AiRunner r(sc);

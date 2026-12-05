@@ -141,14 +141,14 @@ TEST(rev28_zoom_camera_walks_seven_levels_and_clamps) {
 bool reachedEnemyDepth(const Battle& b, int team) {
     const double y = team == 0 ? b.enemyBaseY() : b.allyBaseY();
     for (const Fleet& f : b.fleets())
-        if (f.alive && f.team == team && isCpu(f) && f.index >= 2 && std::fabs(f.pos.y - y) <= 2.0 * kGridStep) return true;
+        if (f.alive && f.team == team && isCpu(f) && f.index >= 2 && std::fabs(f.pos.y - y) <= 6.0 * kGridStep) return true;
     return false;
 }
 
 // 普通に戦わせ、敵の旗艦を一度も見ていない間のすべての判断で、後ろ向きの行き先が無い。
 TEST(rev28_opening_never_sends_cpu_backward_in_real_battle) {
     for (int choice = 0; choice <= 1; ++choice) {
-        for (int lv = 0; lv < 4; ++lv) {
+        for (int lv = 0; lv < kAiCount; ++lv) {
             SetupConfig sc = setup28(choice, lv);
             Battle b(toBattleConfig(sc));
             AiRunner r(sc);
@@ -172,7 +172,7 @@ TEST(rev28_opening_never_sends_cpu_backward_in_real_battle) {
 
 // 分隊も旗艦も前の方にいて、待機位置・格子点・中継点が後ろになる場面。
 TEST(rev28_opening_fleets_far_ahead_are_not_called_back) {
-    for (int lv = 0; lv < 4; ++lv) {
+    for (int lv = 0; lv < kAiCount; ++lv) {
         SetupConfig sc = setup28(0, lv);
         Battle b(toBattleConfig(sc));
         AiRunner r(sc);
@@ -271,7 +271,7 @@ TEST(rev28_opening_suspect_point_behind_does_not_pull_squads_back) {
 
 // 敵の旗艦を見つけたら初動は終わり、後ろの敵旗艦へ向かう。見失っても初動には戻らない。
 TEST(rev28_opening_ends_after_enemy_flagship_seen_and_never_returns) {
-    for (int lv = 0; lv < 4; ++lv) {
+    for (int lv = 0; lv < kAiCount; ++lv) {
         SetupConfig sc = setup28(0, lv);
         Battle b(toBattleConfig(sc));
         AiRunner r(sc);

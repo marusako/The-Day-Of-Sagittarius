@@ -12,10 +12,17 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 
-constexpr int kUnitsPerLevel = 5;  // Lv ごとに増える艦隊の数（旗艦を含む）
-constexpr int kMaxLevel = 4;
+constexpr int kUnitsPerLevel = 5;  // Lv が 1 上がるごとに増える艦隊の数
+constexpr int kBaseUnits = 5;      // 旗艦を含む合計 = これ + kUnitsPerLevel × Lv（10・15・20）
 constexpr int kFlagshipSpeed = 2;
 constexpr double kArriveRadius = 2.0 * kGridStep;  // 旗艦が中継点・本拠に着いたとみなす距離
+
+// ⑩ 初動のお椀形（旗艦の前方の半楕円）。値は仮
+constexpr double kBowlHalfWidthRatio = 0.45;  // 左右の広がり（マップ幅に対する割合）
+constexpr double kBowlDepth = 2500.0;         // 中央のいちばん深い持ち場
+constexpr double kBowlMinDepthRatio = 0.35;   // 持ち場の奥行きの下限（お椀の縁に対する割合）
+constexpr double kBowlAdvanceRatio = 0.6;     // お椀が前へ進む速さ（分隊の速さに対する割合）
+constexpr double kPatrolArriveRadius = kGridStep;  // ③ 巡回の点に着いたとみなす距離
 
 constexpr int kAttackDivisor = 3;  // ① 分隊の 1/3（切り捨て）が攻撃用、残りは陣形用
 
@@ -23,7 +30,6 @@ constexpr double kAttackViewRatio = 0.7;  // ② 敵旗艦を囲む距離（分�
 constexpr double kWaitAhead = 600.0;      // ② 敵旗艦が不明なときに待つ、自旗艦の前方の距離
 constexpr double kWaitSpacing = 200.0;    // ② 待つときの横の間隔
 
-constexpr int kPatrolTicks = 30 * kTicksPerSec;  // ③ 格子の中で位置を変える間隔
 constexpr double kPatrolShift = 0.3;             // ③ 格子の中心からずらす量（マスの幅・高さに対する割合）
 
 constexpr double kDetourMinRatio = 0.2;     // ④ 横へずらす量の下限（マップ幅に対する割合）
@@ -104,15 +110,15 @@ void fireLaser(Battle& b, int id) {
     if (target >= 0) b.fireCannon(id, target);
 }
 
-// ③ 陣形用の格子の slot 番目（全 total 個）の位置。時間がたつとマスの中を巡回する。
-Vec2 gridPoint(const Battle& b, int slot, int total) {
+// ③ 格子の slot 番目（全 total 個）の、マスの中の step 番目の巡回点。
+Vec2 gridPoint(const Battle& b, int slot, int total, int step) {
     const int cols = std::max(1, static_cast<int>(std::ceil(std::sqrt(total * b.mapW() / b.mapH()))));
     const int rows = (total + cols - 1) / cols;
     const int row = slot / cols;
     const int inRow = row == rows - 1 ? total - row * cols : cols;
     const double cellW = b.mapW() / cols, cellH = b.mapH() / rows;
     static constexpr int kShift[5][2] = {{0, 0}, {-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
-    const int* shift = kShift[(b.tickCount() / kPatrolTicks) % 5];
+    const int* shift = kShift[step % 5];
     return Vec2{b.mapW() * (slot % cols + 0.5) / inRow + shift[0] * kPatrolShift * cellW,
                 cellH * (row + 0.5) + shift[1] * kPatrolShift * cellH};
 }
@@ -131,7 +137,7 @@ unsigned detourSeed(const SetupConfig& c, int flagId) {
 
 }  // namespace
 
-int cpuUnitLimit(int level) { return kUnitsPerLevel * std::max(1, std::min(kMaxLevel, level)); }
+int cpuUnitLimit(int level) { return kBaseUnits + kUnitsPerLevel * std::max(1, std::min(kAiCount, level)); }
 
 void runAutoFire(Battle& b, int team, int player) {
     const int id = flagshipOf(b, team, player);
@@ -378,28 +384,45 @@ void AiRunner::act(Battle& b, int team, int player) {
     }
 
     const double forward = team == 0 ? -1.0 : 1.0;
+    // ③ 巡回点に着いたら、待たずに次の点へ
+    auto patrol = [&](int id, int slot, int total) {
+        int& step = mem.patrol[id];
+        Vec2 p = gridPoint(b, slot, total, step);
+        if (distance(fleetOf(b, id).pos, p) <= kPatrolArriveRadius) p = gridPoint(b, slot, total, ++step);
+        b.setDestination(id, p);
+    };
+    // ⑩ お椀の基準点は開始の高さから前へ進む。いちばん深い持ち場が敵の本拠の高さに着いたら終わり
+    const double startY = team == 0 ? b.allyBaseY() : b.enemyBaseY();
+    const double reach = std::fabs((team == 0 ? b.enemyBaseY() : b.allyBaseY()) - startY);
+    const double depth = std::min(kBowlDepth, reach * 0.5);
+    const double advance = kBowlAdvanceRatio * b.tune().squadSpeed * fleetSpeed(1, b.speedStat(team)) *
+                           b.tickCount() / kTicksPerSec;
+    const bool bowlDone = advance + depth >= reach;
     // ③ 陣形用の格子は、同じチームの CPU で分け合う
     const int cpuCount = team == 0 ? players_ - 1 : players_;
     const int cpuOrder = team == 0 ? player - 2 : player - 1;
     const int gridTotal = (squadTotal - attackCount) * cpuCount;
     for (int id : free) {
         const Role role = mem.roles[id];
-        // ⑩ 初動: マップの幅を分け合って敵の本拠の高さまで扇形に進む。着いた分隊は通常の動きへ
+        // ⑩ 初動: チームの分隊でお椀の内側を分け合い、形を保って前へ進む
         if (!know.foundFlagship && !mem.swept.count(id)) {
-            const int lane = (role.attack ? role.slot : attackCount + role.slot) * cpuCount + cpuOrder;
-            const double enemyY = team == 0 ? b.enemyBaseY() : b.allyBaseY();
-            const Vec2 goal{b.mapW() * (lane % (squadTotal * cpuCount) + 0.5) / (squadTotal * cpuCount), enemyY};
-            if (distance(fleetOf(b, id).pos, goal) > kArriveRadius) {
-                b.setDestination(id, goal);
+            if (!bowlDone) {
+                const int total = squadTotal * cpuCount;
+                const int k = ((role.attack ? role.slot : attackCount + role.slot) * cpuCount + cpuOrder) % total;
+                const double u = 2.0 * (k + 0.5) / total - 1.0;  // 左右の位置（-1〜1）
+                const double spread = std::fmod((k + 1) * 0.6180339887, 1.0);  // 奥行きをばらけさせる
+                const double ahead = depth * std::sqrt(1.0 - u * u) *
+                                     (kBowlMinDepthRatio + (1.0 - kBowlMinDepthRatio) * spread);
+                b.setDestination(id, Vec2{b.mapW() * (0.5 + kBowlHalfWidthRatio * u), startY + forward * (advance + ahead)});
                 continue;
             }
             mem.swept.insert(id);
         }
         if (!role.attack) {
-            b.setDestination(id, gridPoint(b, (role.slot * cpuCount + cpuOrder) % gridTotal, gridTotal));
+            patrol(id, (role.slot * cpuCount + cpuOrder) % gridTotal, gridTotal);
         } else if (multi && known) {  // 見張りでない攻撃用は索敵を続ける
             const int total = attackCount * cpuCount;
-            b.setDestination(id, gridPoint(b, (role.slot * cpuCount + cpuOrder) % total, total));
+            patrol(id, (role.slot * cpuCount + cpuOrder) % total, total);
         } else if (!known) {  // ② 旗艦の前方で待つ
             const double side = (role.slot - (attackCount - 1) / 2.0) * kWaitSpacing;
             b.setDestination(id, Vec2{flag.pos.x + side, flag.pos.y + forward * kWaitAhead});

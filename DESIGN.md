@@ -257,3 +257,9 @@ docs/plans/ 段階ごとのプラン
 - フィルター: 項目はすべて 100、ハイライトは 0、全体はタイトル 70・戦闘 10（`defaultTitleFilter` / `defaultBattleFilter`）。
 - 保存済みの設定ファイルがある場合は、保存されている値が優先される。
 
+## ステルス状態と CPU の Lv（段階 64〜66。上の記述より優先）
+- `Fleet::stealth` は旗艦だけ。`setSpeed` で速度を 0 以外から 0 に変えたとき、敵の視界の外なら立つ。`isVisible` は敵に対して false（長門の敵ズルを除く）。分隊には引き継がない。
+- ミサイルは分隊に加え、射程内のステルス旗艦を狙える（`orderTorpidAt` が自動で含める）。命中で `kMissileFlagshipDamage`（1000 隻）を失い、ステルスが解ける。
+- セーブは TDOS-SAVE 9（fleet 行の末尾に stealth）。
+- CPU の Lv は 3 段階（`kAiCount`=3、旗艦を含む合計 10・15・20）。
+

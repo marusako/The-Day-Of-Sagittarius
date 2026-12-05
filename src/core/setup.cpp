@@ -3,7 +3,7 @@
 namespace tdos {
 
 const char* aiName(int index) {
-    static const char* const kNames[kAiCount] = {"CPU Lv1", "CPU Lv2", "CPU Lv3", "CPU Lv4"};
+    static const char* const kNames[kAiCount] = {"CPU Lv1", "CPU Lv2", "CPU Lv3"};
     return index >= 0 && index < kAiCount ? kNames[index] : "CPU";
 }
 

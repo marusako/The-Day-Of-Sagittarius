@@ -52,7 +52,8 @@ private:
     };
     struct CpuMemory {
         std::map<int, Role> roles;  // 分隊の id ごと
-        std::set<int> swept;        // 初動の扇形の索敵を終えた分隊の id
+        std::set<int> swept;        // 初動の索敵を終えた分隊の id
+        std::map<int, int> patrol;  // 分隊の id ごとの、巡回点の番号
         int route = -1;             // 旗艦の巡回の段階（-1 は未定）
         Vec2 waypoint{0.0, 0.0};    // 開戦時の中継点
     };

@@ -1,5 +1,6 @@
 #include "core/save.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <climits>
 #include <cstdio>
@@ -142,9 +143,9 @@ SaveData readAll(const std::string& text) {
     Reader r(text);
     if (r.current() == "TDOS-SAVE 1" || r.current() == "TDOS-SAVE 2" || r.current() == "TDOS-SAVE 3" ||
         r.current() == "TDOS-SAVE 4" || r.current() == "TDOS-SAVE 5" || r.current() == "TDOS-SAVE 6" ||
-        r.current() == "TDOS-SAVE 7")
+        r.current() == "TDOS-SAVE 7" || r.current() == "TDOS-SAVE 8")
         Reader::fail("旧形式のセーブデータです（この版では読めません）");
-    if (r.current() != "TDOS-SAVE 8") Reader::fail("セーブデータではないか、版数が違います");
+    if (r.current() != "TDOS-SAVE 9") Reader::fail("セーブデータではないか、版数が違います");
     r.advance();
 
     SaveData d;
@@ -152,6 +153,9 @@ SaveData readAll(const std::string& text) {
     d.setup.nagatoMode = toBool(r.line("setup.nagatoMode", 1)[0]);
     d.setup.allyAi = toInt(r.line("setup.allyAi", 1)[0]);
     d.setup.enemyAi = toInt(r.line("setup.enemyAi", 1)[0]);
+    // Lv の数を超える古い値（以前の Lv4）は、いちばん上の Lv にする
+    d.setup.allyAi = std::max(0, std::min(kAiCount - 1, d.setup.allyAi));
+    d.setup.enemyAi = std::max(0, std::min(kAiCount - 1, d.setup.enemyAi));
     d.setup.allocation = toAlloc(r.line("setup.allocation", 3), 0);
     d.selectedFleetId = toInt(r.line("selectedFleetId", 1)[0]);
     d.lastSquadronId = toInt(r.line("lastSquadronId", 1)[0]);
@@ -174,7 +178,7 @@ SaveData readAll(const std::string& text) {
     int nf = count(r, "fleets");
     b.fleets.reserve(static_cast<size_t>(nf));
     for (int i = 0; i < nf; ++i) {
-        auto t = r.line("fleet", 19);
+        auto t = r.line("fleet", 20);
         Fleet f{};
         f.id = toInt(t[0]);
         f.team = toInt(t[1]);
@@ -193,6 +197,7 @@ SaveData readAll(const std::string& text) {
         f.gathering = toBool(t[16]);
         f.ordered = toBool(t[17]);
         f.beamTarget = toInt(t[18]);
+        f.stealth = toBool(t[19]);
         b.fleets.push_back(f);
     }
     int nm = count(r, "missiles");
@@ -221,7 +226,7 @@ SaveData readAll(const std::string& text) {
 }  // namespace
 
 std::string serializeSave(const SaveData& d) {
-    std::string s = "TDOS-SAVE 8\n";
+    std::string s = "TDOS-SAVE 9\n";
     Line(s, "setup.playersChoice").i(d.setup.playersChoice).end();
     Line(s, "setup.nagatoMode").i(d.setup.nagatoMode ? 1 : 0).end();
     Line(s, "setup.allyAi").i(d.setup.allyAi).end();
@@ -245,7 +250,7 @@ std::string serializeSave(const SaveData& d) {
             .i(f.id).i(f.team).i(f.player).i(f.index).i(f.ships)
             .r(f.pos.x).r(f.pos.y).r(f.dest.x).r(f.dest.y)
             .i(f.hasDest ? 1 : 0).i(f.speedLevel).i(f.missiles).i(f.alive ? 1 : 0)
-            .i(f.missileCooldown).i(f.beamCarry).r(f.heading).i(f.gathering ? 1 : 0).i(f.ordered ? 1 : 0).i(f.beamTarget)
+            .i(f.missileCooldown).i(f.beamCarry).r(f.heading).i(f.gathering ? 1 : 0).i(f.ordered ? 1 : 0).i(f.beamTarget).i(f.stealth ? 1 : 0)
             .end();
     }
     Line(s, "missiles").i(static_cast<long long>(b.missiles.size())).end();

@@ -29,6 +29,7 @@ struct Fleet {
     bool ordered;         // 人間が味方 CPU へ出した移動・集合の指示の最中（CPU は移動を止める）
     int beamTarget = -1;  // レーザーを当て続けている敵艦隊の id（-1 なら撃っていない）
     int beamCarry = 0;    // レーザーの毎 tick 火力の端数の繰り越し（0 以上 kTicksPerSec 未満）
+    bool stealth = false;  // ステルス状態（旗艦だけ。敵の視界の外で速度を 0 にした。敵からは見えない）
 };
 
 struct Missile {
@@ -94,6 +95,7 @@ public:
     std::vector<BattleEvent> takeEvents();
 
     const WeaponTuning& tune() const { return config_.tune; }
+    int speedStat(int team) const { return config_.allocation[team].speed; }
     // 実行中の戦闘の調整値を差し替える（クランプはしない。呼び出し側が範囲内の値を渡す）。
     void setTune(const WeaponTuning& t);
     void setMissileIntervalTicks(int ticks);

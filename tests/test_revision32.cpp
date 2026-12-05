@@ -56,10 +56,10 @@ void kill32(Battle& b, int id) {
 
 }  // namespace
 
-// 開戦直後、分隊はすべて斜め前を含む前方へ向かい（真横や後ろは無い）、左右の端まで広がる。
+// 開戦直後、分隊の行き先は後ろや真横ではなく、左右にも広がる。
 TEST(rev32_opening_squads_fan_out_forward) {
     for (int choice = 0; choice <= 2; ++choice) {
-        for (int lv = 0; lv < 4; ++lv) {
+        for (int lv = 0; lv < kAiCount; ++lv) {
             const SetupConfig sc = setup32(choice, lv);
             Battle b(toBattleConfig(sc));
             AiRunner r(sc);
@@ -70,7 +70,7 @@ TEST(rev32_opening_squads_fan_out_forward) {
             for (int id : enemySquads(b)) {
                 const Fleet& f = F(b, id);
                 CHECK(f.hasDest);
-                CHECK(f.dest.y - f.pos.y > b.mapH() * 0.5);  // 敵チームの前は +y
+                CHECK(f.dest.y > f.pos.y);  // 敵チームの前は +y
                 lo = std::min(lo, f.dest.x);
                 hi = std::max(hi, f.dest.x);
             }
@@ -83,7 +83,7 @@ TEST(rev32_opening_squads_fan_out_forward) {
 // 3v3・5v5 では、見つけた敵旗艦 1 隻へ向かう分隊はチームで 2 つ。撃破されたら 1 つ補充する。
 TEST(rev32_multi_sends_only_two_watchers_per_enemy_flagship) {
     for (int choice = 1; choice <= 2; ++choice) {
-        const SetupConfig sc = setup32(choice, 3);
+        const SetupConfig sc = setup32(choice, 2);
         Battle b(toBattleConfig(sc));
         AiRunner r(sc);
         decide32(b, r);

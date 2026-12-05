@@ -143,6 +143,7 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
             !std::isfinite(f.dest.y))
             return false;
         if (!std::isfinite(f.heading)) return false;
+        if (f.stealth && (f.index >= 2 || f.speedLevel != 0)) return false;
     }
     for (const Missile& m : s.missiles) {
         if (m.team != 0 && m.team != 1) return false;
@@ -476,13 +477,14 @@ void Battle::moveMissiles() {
             continue;
         }
         Fleet& t = fleets_[static_cast<size_t>(m.targetFleetId)];
-        if (!m.lost && !isVisible(m.team, m.targetFleetId)) m.lost = true;
+        if (!m.lost && !t.stealth && !isVisible(m.team, m.targetFleetId)) m.lost = true;
         double d = distance(m.pos, t.pos);
-        if (d <= step) {  // 当たった分隊は 1 発で撃破
+        if (d <= step) {  // 当たった分隊は 1 発で撃破。旗艦は隻数が減り、ステルスが解ける
             m.pos = t.pos;
             m.alive = false;
-            t.ships = 0;
-            t.alive = false;
+            t.ships = isFlagship(t.index) ? std::max(0, t.ships - kMissileFlagshipDamage) : 0;
+            t.alive = t.ships > 0;
+            t.stealth = false;
             recordHit(t);
             continue;
         }
@@ -567,7 +569,14 @@ bool Battle::setDestination(int fleetId, Vec2 dest) {
 bool Battle::setSpeed(int fleetId, int level) {
     if (!aliveId(fleetId)) return false;
     if (fleets_[static_cast<size_t>(fleetId)].index >= 2) return false;  // 分隊の速度は固定
-    fleets_[static_cast<size_t>(fleetId)].speedLevel = clampSpeed(level);
+    Fleet& f = fleets_[static_cast<size_t>(fleetId)];
+    const int next = clampSpeed(level);
+    // ステルスになるのは、敵の視界の外で速度を 0 に変えた瞬間だけ。0 以外にすると解ける。
+    if (next != 0)
+        f.stealth = false;
+    else if (f.speedLevel != 0)
+        f.stealth = !isPointVisible(1 - f.team, f.pos);
+    f.speedLevel = next;
     return true;
 }
 
@@ -576,6 +585,7 @@ bool Battle::isVisible(int viewerTeam, int fleetId) const {
     const Fleet& target = fleets_[static_cast<size_t>(fleetId)];
     if (target.team == viewerTeam) return true;
     if (config_.enemyCheat && viewerTeam == 1 && target.team == 0) return true;
+    if (target.stealth) return false;  // SCAN でも見えない
     if (isPointVisible(viewerTeam, target.pos)) return true;
     // scan: 敵の視界内にいる敵（自分自身を含む）も見える
     return scanCheat_ && viewerTeam == 0 && target.team == 1 && isPointVisible(1, target.pos);
@@ -625,8 +635,9 @@ bool Battle::canFireMissile(int fleetId) const {
 bool Battle::isMissileTarget(const Fleet& me, int targetFleetId) const {
     if (!aliveId(targetFleetId)) return false;
     const Fleet& t = fleets_[static_cast<size_t>(targetFleetId)];
-    if (t.team == me.team || t.index < 2) return false;  // ミサイルは分隊だけ
-    return isVisible(me.team, targetFleetId) && distance(me.pos, t.pos) <= config_.tune.missileRange;
+    // ミサイルは分隊と、ステルス中の旗艦（見えていなくても射程内なら撃てる）
+    if (t.team == me.team || (isFlagship(t.index) && !t.stealth)) return false;
+    return (t.stealth || isVisible(me.team, targetFleetId)) && distance(me.pos, t.pos) <= config_.tune.missileRange;
 }
 
 void Battle::launchMissile(Fleet& me, int targetFleetId) {
@@ -726,6 +737,7 @@ bool Battle::splitSquadron(int fleetId, int count) {
         s.gathering = false;
         s.ordered = false;
         s.speedLevel = 0;
+        s.stealth = false;  // ステルスは旗艦だけ
         s.beamTarget = -1;
         s.beamCarry = 0;
         for (int trial = 0; trial < 32; ++trial) {  // 他人の艦隊円の外の最初の点（なければ最後の候補）

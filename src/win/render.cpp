@@ -393,7 +393,7 @@ HRGN createSightRegion(const App& app, int w, int h) {
     };
     std::vector<Disc> discs;
     for (const Fleet& f : app.battle.fleets()) {
-        if (!f.alive || (f.team != kHumanTeam && !app.scan)) continue;
+        if (!f.alive || (f.team != kHumanTeam && (!app.scan || f.stealth))) continue;
         const Vec2 s = worldToScreen(app.cam, f.pos);
         const Disc d = {roundi(s.x), roundi(s.y), roundi(app.battle.searchRadiusOf(f.id) * app.cam.zoom)};
         if (d.x + d.r < 0 || d.y + d.r < 0 || d.x - d.r > w || d.y - d.r > h) continue;
@@ -492,7 +492,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         HGDIOBJ oldSightPen = SelectObject(dc, sightPen);
         HGDIOBJ oldSightBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
         for (const Fleet& f : app.battle.fleets()) {
-            if (!f.alive || f.team == kHumanTeam) continue;
+            if (!f.alive || f.team == kHumanTeam || f.stealth) continue;
             Vec2 s = worldToScreen(app.cam, f.pos);
             circle(dc, roundi(s.x), roundi(s.y), roundi(app.battle.searchRadiusOf(f.id) * app.cam.zoom));
         }
@@ -508,7 +508,12 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
             const bool ownSquad = f.player == kHumanPlayer && !isFlagship(f.index);
             drawFleet(dc, app.cam, f, f.id == app.selected, inGroup(app, f.id), false, f.player == kHumanPlayer, false,
                       f.id == rangeFleetId, app.showSquadLines || !ownSquad, app.battle.tune(), app.smallFont, app.font);
-        } else if (app.scan || app.battle.isVisible(0, f.id)) {
+            if (f.stealth) {  // ステルス中の印
+                const Vec2 s = worldToScreen(app.cam, f.pos);
+                SelectObject(dc, app.smallFont);
+                text(dc, roundi(s.x) - 28, roundi(s.y) - 30, L"STEALTH", kYellow);
+            }
+        } else if ((app.scan && !f.stealth) || app.battle.isVisible(0, f.id)) {
             drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, false, app.battle.tune(), app.smallFont, app.font);
         }
     }
@@ -539,7 +544,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         const Fleet& t = app.battle.fleets()[static_cast<size_t>(f.beamTarget)];
         // レーザーは旗艦が敵の旗艦を撃つ線だけ（生きているもの同士）
         if (!t.alive || t.team == f.team || !isFlagship(f.index) || !isFlagship(t.index)) continue;
-        if (f.team != 0 && !app.scan && !app.battle.isVisible(0, f.id)) continue;
+        if (f.team != 0 && !(app.scan && !f.stealth) && !app.battle.isVisible(0, f.id)) continue;
         SelectObject(dc, f.team == 0 ? beamYellow : beamRed);
         const Vec2 a = worldToScreen(app.cam, f.pos);
         const Vec2 b = worldToScreen(app.cam, t.pos);
@@ -783,7 +788,7 @@ void drawLocation(HDC dc, const App& app, const Layout& lay) {
 
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive) continue;
-        if (f.team == 1 && !app.scan && !app.battle.isVisible(0, f.id)) continue;
+        if (f.team == 1 && !(app.scan && !f.stealth) && !app.battle.isVisible(0, f.id)) continue;
         Vec2 p = worldToMinimap(f.pos, mw, mh, Vec2{app.cam.mapW, app.cam.mapH});
         int x = m.left + roundi(p.x);
         int y = m.top + roundi(p.y);

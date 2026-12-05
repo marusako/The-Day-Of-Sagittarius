@@ -36,6 +36,7 @@ constexpr double kMissileLostTurnRate = 1.0;  // 視界を外れたミサイル�
 constexpr double kMissileMaxTravel = kMissileRange + 10.0;   // 誘導が弱まった（lost）ミサイルの最大飛距離（射程より少し長い）。超えたら消える（仮。実機で調整）
 constexpr double kFleetRadius = 20.0;   // 艦隊の大きさ（重ならない距離の半分）
 constexpr double kSquadRadius = 6.0;    // 分隊の大きさ（分隊どうしはこの 2 倍より近づけない）
+constexpr int kMissileFlagshipDamage = 1000;  // ステルス中の旗艦にミサイルが当たったときに失う隻数
 constexpr int kDefaultSquadSpeed = 5;   // 分隊の移動中の速度レベル
 constexpr int kMaxSquadSpeed = 10;      // 分隊の速度レベルの上限（旗艦の上限は rules.h の kMaxSpeed）
 constexpr double kFleetCircleRadius = 100.0;  // 艦隊円の半径。分隊はこの中に出現し、集合した分隊がここに入ると合体する
