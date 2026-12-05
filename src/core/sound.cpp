@@ -119,6 +119,28 @@ std::vector<float> synthesizeSound(SoundId s, int sampleRate) {
     return out;
 }
 
+std::vector<float> synthesizeBeamLoop(int sampleRate) {
+    if (sampleRate <= 0) return {};
+    const size_t n = static_cast<size_t>(sampleRate / 2);
+    std::vector<float> out(n);
+    uint32_t rng = 54321u;
+    double low = 0.0;
+    const double a = 1.0 - std::exp(-2.0 * kPi * 1800.0 / sampleRate);
+    for (size_t i = 0; i < n; ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        rng = rng * 1664525u + 1013904223u;
+        const double noise = static_cast<double>(rng >> 8) / 8388608.0 - 1.0;
+        low += a * (noise - low);
+        const double hiss = noise - low;  // 高い成分だけ（焼けるチリチリ）
+        // 1 秒に 48 回の刻み。刻みの数を 0.5 秒で整数にして、繰り返しの継ぎ目を刻みの谷に合わせる
+        const double pulse = std::pow(std::fabs(std::sin(kPi * 48.0 * t)), 3.0);
+        const double buzz = std::tanh(4.0 * std::sin(2.0 * kPi * 96.0 * t));
+        const double v = pulse * (0.45 * hiss + 0.22 * buzz);
+        out[i] = static_cast<float>(std::max(-1.0, std::min(1.0, v)));
+    }
+    return out;
+}
+
 std::vector<unsigned char> makeWavBytes(const std::vector<float>& mono, int sampleRate, int volumePercent) {
     const double vol = std::max(0, std::min(100, volumePercent)) / 100.0;
     const unsigned long dataBytes = static_cast<unsigned long>(mono.size()) * 2ul;

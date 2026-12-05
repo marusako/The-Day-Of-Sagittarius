@@ -158,3 +158,14 @@ TEST(sound_voice_never_cuts_a_more_important_sound) {
     CHECK_EQ(chooseVoice({{true, 4, 1}, {true, 3, 2}}, 1), -1);
     CHECK_EQ(chooseVoice({}, 4), -1);
 }
+
+// 段階 67: レーザーが当たっている間に繰り返す、焼ける音。
+TEST(sound_beam_loop_is_audible_deterministic_and_seamless) {
+    const std::vector<float> v = synthesizeBeamLoop(22050);
+    CHECK_EQ(v.size(), static_cast<size_t>(11025));  // 0.5 秒
+    CHECK(peak(v) >= 0.2 && peak(v) <= 1.0);
+    CHECK(v == synthesizeBeamLoop(22050));
+    if (!v.empty()) CHECK(std::fabs(v.front()) <= 0.02 && std::fabs(v.back()) <= 0.02);  // 継ぎ目で鳴らない
+    CHECK(synthesizeBeamLoop(0).empty());
+    CHECK(soundForEvent(ev(BattleEventType::CannonFired)) == SoundId::CannonFired);
+}

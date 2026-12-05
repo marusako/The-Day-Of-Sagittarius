@@ -29,6 +29,8 @@ struct Voice {
 };
 
 Voice g_voices[kVoiceCount];
+Voice g_beam;  // レーザーの繰り返し専用
+int g_beamVolume = 0;
 int g_callCount = 0;
 int g_lastPlayed[5] = {-1000, -1000, -1000, -1000, -1000};  // SoundId ごと
 unsigned long g_order = 0;
@@ -41,7 +43,7 @@ void release(Voice& v) {
     v.prepared = false;
 }
 
-bool start(Voice& v, std::vector<unsigned char> bytes) {
+bool start(Voice& v, std::vector<unsigned char> bytes, bool loop = false) {
     release(v);
     if (!v.device) {
         WAVEFORMATEX format = {};
@@ -63,6 +65,10 @@ bool start(Voice& v, std::vector<unsigned char> bytes) {
     v.header.dwBufferLength = static_cast<DWORD>(v.bytes.size() - kWavHeaderBytes);
     if (waveOutPrepareHeader(v.device, &v.header, sizeof(v.header)) != MMSYSERR_NOERROR) return false;
     v.prepared = true;
+    if (loop) {
+        v.header.dwFlags |= WHDR_BEGINLOOP | WHDR_ENDLOOP;
+        v.header.dwLoops = 100000;  // 実質、止めるまで
+    }
     return waveOutWrite(v.device, &v.header, sizeof(v.header)) == MMSYSERR_NOERROR;
 }
 
@@ -71,12 +77,13 @@ bool start(Voice& v, std::vector<unsigned char> bytes) {
 void playBattleSounds(const std::vector<BattleEvent>& events, int volumePercent) {
     ++g_callCount;
     if (events.empty() || volumePercent <= 0) return;
-    SoundId best = soundForEvent(events[0]);
+    SoundId best = SoundId::None;
     for (const BattleEvent& e : events) {
         SoundId s = soundForEvent(e);
-        if (soundPriority(s) > soundPriority(best)) best = s;
+        if (s == SoundId::Hit && g_beam.prepared) continue;  // レーザーは毎 tick 命中するので、焼ける音を打撃音で消さない
+        if (s != SoundId::CannonFired && soundPriority(s) > soundPriority(best)) best = s;
     }
-    if (best == SoundId::None) return;  // 音のない出来事だけの tick
+    if (best == SoundId::None) return;  // 音のない出来事だけの tick（レーザーは setBeamSound が鳴らす）
     int& last = g_lastPlayed[static_cast<int>(best)];
     if (g_callCount - last < kMinGap) return;
 
@@ -92,12 +99,27 @@ void playBattleSounds(const std::vector<BattleEvent>& events, int volumePercent)
     last = g_callCount;
 }
 
-void stopSe() {
-    for (Voice& v : g_voices) {
-        release(v);
-        if (v.device) waveOutClose(v.device);
-        v.device = nullptr;
+void setBeamSound(bool on, int volumePercent) {
+    if (!on || volumePercent <= 0) {
+        release(g_beam);
+        return;
     }
+    if (g_beam.prepared && g_beamVolume == volumePercent) return;  // 鳴っている
+    g_beamVolume = volumePercent;
+    start(g_beam, makeWavBytes(synthesizeBeamLoop(kSampleRate), kSampleRate, volumePercent), true);
+}
+
+namespace {
+void close(Voice& v) {
+    release(v);
+    if (v.device) waveOutClose(v.device);
+    v.device = nullptr;
+}
+}  // namespace
+
+void stopSe() {
+    for (Voice& v : g_voices) close(v);
+    close(g_beam);
 }
 
 }  // namespace win

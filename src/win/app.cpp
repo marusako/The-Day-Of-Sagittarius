@@ -1020,11 +1020,18 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         if (e.type == BattleEventType::BeamLost && e.team == kHumanTeam && weaponOn(app->laserOn, e.fleetId))
                             app->laserOn[static_cast<size_t>(e.fleetId)] = 0;
                     }
-                    playBattleSounds(events, effectiveVolumePercent(app->settings.masterVolume, app->settings.seVolume));
+                    const int seVolume = effectiveVolumePercent(app->settings.masterVolume, app->settings.seVolume);
+                    bool beam = false;
+                    for (const Fleet& f : app->battle.fleets())
+                        if (app->battle.winner() == -1 && f.alive && f.beamTarget >= 0) beam = true;
+                    setBeamSound(beam, seVolume);
+                    playBattleSounds(events, seVolume);
                     fixSelection(*app);
                     pruneGroup(*app);
                     fixTarget(*app);
                     if (app->noticeTicks > 0 && --app->noticeTicks == 0) app->notice.clear();
+                } else {
+                    setBeamSound(false, 0);
                 }
                 followLocked(*app);
                 InvalidateRect(hwnd, nullptr, FALSE);
