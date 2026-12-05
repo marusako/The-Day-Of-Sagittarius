@@ -181,11 +181,11 @@ TEST(sample_waveform_peaks_share_one_time_axis) {
 TEST(sample_default_tunes_keep_the_original_sound) {
     for (SoundId id : {SoundId::MissileFired, SoundId::CannonFired, SoundId::Hit, SoundId::Destroyed, SoundId::FleetDestroyed}) {
         SoundTune expected;
-        if (id == SoundId::Hit) expected.volume = 40;  // 命中は撃破の音を小さく
+        if (id == SoundId::CannonFired) expected.wavelength = 90;  // ユーザーが調整した値（段階 84）
         CHECK(defaultSoundTune(id) == expected);
     }
     const Settings s = defaultSettings();
-    CHECK_EQ(s.sound[2].volume, 40);
+    CHECK(s.sound[2] == s.sound[3]);  // 艦隊への命中は分隊の撃破と全く同じ
     Settings m = s;
     m.sound[3] = SoundTune{120, 80, 10, 90, 300, 5000, 8, 60};
     CHECK(parseSettings(serializeSettings(m)).sound[3] == m.sound[3]);
@@ -193,8 +193,9 @@ TEST(sample_default_tunes_keep_the_original_sound) {
 
 // 前の版が保存した行（se.* と sample.*）で、初期値が上書きされないこと。
 TEST(sample_old_lines_do_not_override_new_defaults) {
-    const Settings r = parseSettings("format=5\nse.missile.pitch=75\nsample.missile.length=30\nsample.destroyed.pitch=70\nsound.missile.pitch=70\nsound.missile.volume=30\n");
+    const Settings r = parseSettings("format=5\nse.missile.pitch=75\nsample.missile.length=30\nsample.destroyed.pitch=70\nsound.missile.pitch=70\nsound.missile.volume=30\nsynth.hit.volume=40\nsynth.missile.wavelength=170\n");
     CHECK(r.sound[0] == SoundTune{});
+    CHECK(r.sound[2] == SoundTune{});
     CHECK(r.sound[3] == SoundTune{});
 }
 

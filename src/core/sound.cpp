@@ -92,8 +92,8 @@ SoundTune clampSoundTune(const SoundTune& t) {
 }
 
 SoundTune defaultSoundTune(SoundId s) {
-    SoundTune t;  // 元の素材のまま
-    if (s == SoundId::Hit) t.volume = 40;  // 撃破の素材を小さく
+    SoundTune t;
+    if (s == SoundId::CannonFired) t.wavelength = 90;  // 少し高め（開発画面で調整した値）
     return t;
 }
 
