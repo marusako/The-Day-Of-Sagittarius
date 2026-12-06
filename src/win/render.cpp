@@ -232,14 +232,14 @@ void drawAngledButton(HDC dc, const RECT& r, const wchar_t* label, bool pressed,
     const int t = r.top + (pressed ? 1 : 0);
     const int rr = r.right - 1 - (pressed ? 1 : 0);
     const int b = r.bottom - 1 - (pressed ? 1 : 0);
-    const int slant = b - t;  // 上の辺を高さのぶん短くすると、右下の先端が 45° になる
-    POINT pts[4] = {{l, t}, {rr - slant, t}, {rr, b}, {l, b}};
+    // 右上を 45° で切り落とす。切り落とし : 残る縦の辺 = 2 : 1。左上の角は丸める。
+    const int cut = (b - t) * 2 / 3;
+    POINT pts[8] = {{l, t + 5}, {l + 1, t + 2}, {l + 2, t + 1}, {l + 5, t}, {rr - cut, t}, {rr, t + cut}, {rr, b}, {l, b}};
     const COLORREF fill = !enabled ? RGB(70, 40, 40) : lit ? kBtnLitFill : kBtnFill;
     const COLORREF edge = !enabled ? RGB(70, 40, 40) : lit ? kBtnLitEdge : kBtnEdge;  // 無効は縁も面と同色で立体感を出さない
-    fillPoly(dc, pts, 4, pressed ? darker(fill) : fill, pressed ? darker(edge) : edge, 2);
+    fillPoly(dc, pts, 8, pressed ? darker(fill) : fill, pressed ? darker(edge) : edge, 2);
     SelectObject(dc, font);
     RECT tr = r;
-    tr.right -= slant / 2;  // 形の見た目の中央に文字を置く
     if (pressed) OffsetRect(&tr, 1, 1);
     textCentered(dc, tr, label, !enabled ? RGB(100, 100, 100) : lit ? RGB(60, 20, 0) : kWhite);
 }

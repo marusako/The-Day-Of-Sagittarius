@@ -42,7 +42,7 @@ struct Layout {
 constexpr int kHeaderHeight = 24;    // 見出しの高さ
 constexpr int kHeaderTextLeft = 32;  // 見出しの左の絵の幅（文字はこの右）
 constexpr int kButtonInset = 11;     // ボタンの左右の空き
-constexpr int kButtonCut = 22;       // ボタンの右の斜めの辺の横幅（ボタンの高さと同じで、右下の先端が 45°）
+constexpr int kButtonCut = 14;       // ボタンの右上の切り落とし（45°。高さの 2/3 で、下の 1/3 は縦の辺）
 constexpr int kTitleBarExtra = 31;   // 題字が入るために中身の幅に足す分（題字の帯の余白と右の飾り − 中身の左右の余白）
 constexpr int kDefaultCommandInnerW = 96;  // 文字の幅を測る前の仮の中身の幅
 
