@@ -129,6 +129,8 @@ std::string statusLine(const Fleet& f);
 std::string statusLine(const Fleet& f, const std::string& displayName);
 // 人間の艦隊（team 0・player 1）は playerName（分隊は「・分隊N」付き）、それ以外は fleetName(f)。
 std::string displayFleetName(const Fleet& f, const std::string& playerName);
+// CONDITION に出す名前。displayFleetName から先頭の「味方」を除く（「第2艦隊」「第2艦隊・分隊1」）。
+std::string conditionFleetName(const Fleet& f, const std::string& playerName);
 // MAP の旗艦に出す名前。人間の旗艦は playerName（設定の名前）、ほかは「味方第N艦隊」「敵第N艦隊」。
 // player 1 の艦隊（味方・敵とも第 1 艦隊）は先頭に★。
 std::string mapFleetName(const Fleet& f, const std::string& playerName);

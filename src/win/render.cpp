@@ -765,7 +765,7 @@ void drawCondition(HDC dc, const App& app, const Layout& lay) {
         RECT nr = r;
         nr.right -= 2;
         DrawTextW(dc, n.c_str(), static_cast<int>(n.size()), &nr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
-        const std::wstring name = widen(displayFleetName(f, app.settings.fleetName));
+        const std::wstring name = widen(conditionFleetName(f, app.settings.fleetName));
         RECT tr = r;
         tr.left += 18;
         tr.right = nr.right - numSize.cx - 6;

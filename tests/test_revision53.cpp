@@ -86,3 +86,21 @@ TEST(rev53_squadron_change_replaces_detach_with_the_same_key) {
     CHECK_EQ(s.keys[static_cast<int>(Action::SquadronChange)], 0x52);  // R
     CHECK(std::string(actionLabel(Action::SquadronChange)) == "分隊設定");
 }
+
+// 段階 114: CONDITION の艦隊名に「味方」は付けない（「第2艦隊」「第2艦隊・分隊1」）。自分の艦隊は設定の名前。
+TEST(rev54_conditionFleetName_has_no_ally_prefix) {
+    Fleet ally2{};
+    ally2.team = 0;
+    ally2.player = 2;
+    ally2.index = 1;
+    CHECK_EQ(conditionFleetName(ally2, "ナガト"), std::string("第2艦隊"));
+    ally2.index = 3;
+    CHECK_EQ(conditionFleetName(ally2, "ナガト"), std::string("第2艦隊・分隊2"));
+    Fleet mine{};
+    mine.team = 0;
+    mine.player = 1;
+    mine.index = 1;
+    CHECK_EQ(conditionFleetName(mine, "ナガト"), std::string("ナガト"));
+    mine.index = 2;
+    CHECK_EQ(conditionFleetName(mine, "ナガト"), std::string("ナガト・分隊1"));
+}

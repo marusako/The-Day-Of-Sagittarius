@@ -480,6 +480,13 @@ std::string displayFleetName(const Fleet& f, const std::string& playerName) {
     return playerName;
 }
 
+std::string conditionFleetName(const Fleet& f, const std::string& playerName) {
+    std::string r = displayFleetName(f, playerName);
+    const std::string prefix = "味方";
+    if (r.compare(0, prefix.size(), prefix) == 0) r.erase(0, prefix.size());
+    return r;
+}
+
 std::string mapFleetName(const Fleet& f, const std::string& playerName) {
     std::string r = f.player == 1 ? "★" : "";
     if (f.team == 0 && f.player == 1) return r + playerName;
