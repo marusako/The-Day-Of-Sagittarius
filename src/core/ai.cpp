@@ -157,12 +157,11 @@ void AiRunner::update(Battle& b, const std::set<int>& humanControlled) {
     observe(b, 1);
     observe(b, 0);
     if (players_ > 1) {
-        assignWatchers(b, 1, humanControlled);
-        assignWatchers(b, 0, humanControlled);
+        assignWatchers(b, 1);
+        assignWatchers(b, 0);
     }
     for (int p = 1; p <= players_; ++p) act(b, 1, p);
-    for (int p = 2; p <= players_; ++p)
-        if (!humanControlled.count(p)) act(b, 0, p);
+    for (int p = 2; p <= players_; ++p) act(b, 0, p, humanControlled.count(p) > 0);
 }
 
 // チームで共有する記憶（敵旗艦の位置、怪しい地点、撃たれた向き）を更新する。
@@ -233,16 +232,13 @@ void AiRunner::observe(const Battle& b, int team) {
 }
 
 // ⑦ 3v3・5v5: 分かっている敵旗艦ごとに、近い CPU の分隊を決まった数だけ割り当てる。撃破されたら補充する。
-void AiRunner::assignWatchers(const Battle& b, int team, const std::set<int>& humanControlled) {
+void AiRunner::assignWatchers(const Battle& b, int team) {
     TeamMemory& mem = teams_[team];
     for (auto it = mem.watchers.begin(); it != mem.watchers.end();)
         it = mem.flagships.count(it->first) ? std::next(it) : mem.watchers.erase(it);
     std::set<int> busy;
     for (auto& w : mem.watchers) {
-        auto gone = [&](int id) {
-            const Fleet& w = fleetOf(b, id);
-            return !w.alive || w.ordered || (w.team == 0 && humanControlled.count(w.player));
-        };
+        auto gone = [&](int id) { return !fleetOf(b, id).alive || fleetOf(b, id).ordered; };
         w.second.erase(std::remove_if(w.second.begin(), w.second.end(), gone), w.second.end());
         busy.insert(w.second.begin(), w.second.end());
     }
@@ -251,7 +247,7 @@ void AiRunner::assignWatchers(const Battle& b, int team, const std::set<int>& hu
         while (list.size() < kWatchersPerFlagship) {
             int best = -1;
             for (const Fleet& f : b.fleets()) {
-                const bool cpu = team == 1 || (f.player >= 2 && !humanControlled.count(f.player));
+                const bool cpu = team == 1 || f.player >= 2;
                 if (!f.alive || f.team != team || !cpu || isFlagship(f.index) || f.ordered || busy.count(f.id)) continue;
                 if (best < 0 || distance(f.pos, s.second.pos) < distance(fleetOf(b, best).pos, s.second.pos)) best = f.id;
             }
@@ -301,16 +297,16 @@ Vec2 AiRunner::routeGoal(const Battle& b, CpuMemory& mem, const Fleet& flag) con
     return goals[mem.route];
 }
 
-void AiRunner::act(Battle& b, int team, int player) {
+void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
     const int flagId = flagshipOf(b, team, player);
     if (flagId < 0) return;
     const int limit = cpuUnitLimit((team == 0 ? config_.allyAi : config_.enemyAi) + 1);
 
-    // 撃破された分隊は、合計の上限まで旗艦から出し直す
+    // 撃破された分隊は、合計の上限まで旗艦から出し直す（旗艦をユーザーが操作中は出さない）
     int alive = 0;
     for (const Fleet& f : b.fleets())
         if (f.alive && f.team == team && f.player == player) ++alive;
-    if (alive < limit) b.splitSquadron(flagId, limit - alive);
+    if (!flagshipHuman && alive < limit) b.splitSquadron(flagId, limit - alive);
 
     std::vector<int> squads;
     for (const Fleet& f : b.fleets())
@@ -321,9 +317,11 @@ void AiRunner::act(Battle& b, int team, int player) {
     const int attackCount = squadTotal / kAttackDivisor;
     assignRoles(b, mem, squads, attackCount);
 
-    if (!fleetOf(b, flagId).ordered) b.setSpeed(flagId, kFlagshipSpeed);
-    fireMissiles(b, flagId);
-    fireLaser(b, flagId);
+    if (!flagshipHuman) {  // 旗艦をユーザーが操作中は、速度・武器を CPU は決めない
+        if (!fleetOf(b, flagId).ordered) b.setSpeed(flagId, kFlagshipSpeed);
+        fireMissiles(b, flagId);
+        fireLaser(b, flagId);
+    }
 
     const TeamMemory& know = teams_[team];
     const Fleet& flag = fleetOf(b, flagId);
@@ -461,7 +459,7 @@ void AiRunner::act(Battle& b, int team, int player) {
         }
     }
 
-    if (!flag.ordered) {
+    if (!flagshipHuman && !flag.ordered) {
         Vec2 goal;
         if (known) {  // 敵旗艦の位置が分かれば、遠回りより接近を優先する
             const double standoff = b.tune().laserRange * kLaserStandoffRatio;

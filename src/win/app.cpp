@@ -291,11 +291,8 @@ std::vector<int> weaponTargetsOf(const App& app) {
         for (const Fleet& f : app.battle.fleets())
             if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer && isFlagship(f.index)) ids.push_back(f.id);
     } else {
-        // 味方 CPU は常時攻撃なので、操作の対象は自分の艦隊だけ
-        for (int id : fleetTargetsOf(app)) {
-            const Fleet& f = app.battle.fleets()[static_cast<size_t>(id)];
-            if (f.player == kHumanPlayer) ids.push_back(id);
-        }
+        // 操作中の艦隊は、味方 CPU の艦隊でも自分の艦隊として武装を操作できる（操作中は CPU が撃たない）
+        ids = fleetTargetsOf(app);
     }
     return ids;
 }
@@ -339,7 +336,7 @@ void torpid(App& app) {
 void autoFireHuman(App& app) {
     std::vector<int> lasers;
     for (const Fleet& f : app.battle.fleets()) {
-        if (!f.alive || f.team != kHumanTeam || f.player != kHumanPlayer) continue;
+        if (!f.alive || f.team != kHumanTeam) continue;  // 味方 CPU の艦隊も、操作中にレーザーを ON にしたら撃つ
         if (!isFlagship(f.index)) continue;  // 武装を持つのは艦隊だけ
         if (weaponOn(app.laserOn, f.id)) lasers.push_back(f.id);
     }

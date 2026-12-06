@@ -20,8 +20,8 @@ class AiRunner {
 public:
     explicit AiRunner(const SetupConfig& config);
     // 毎 tick 呼ぶ。kAiIntervalTicks ごとに全 CPU が判断する。
-    // humanControlled: ユーザーが今操作している味方（team 0）の player 番号。その艦隊（分隊を含む）には何も判断しない
-    // （移動・速度・武器・分隊の出し直しすべて。操作をやめたら CPU に戻る）。
+    // humanControlled: ユーザーが今操作している味方（team 0）の player 番号。その艦隊（旗艦）には何も判断しない
+    // （移動・速度・武器・分隊の出し直し）。分隊は、ユーザーの指示（ordered）がない間は CPU が動かす。操作をやめたら旗艦も CPU に戻る。
     void update(Battle& b, const std::set<int>& humanControlled = {});
 
 private:
@@ -64,8 +64,8 @@ private:
     };
 
     void observe(const Battle& b, int team);
-    void assignWatchers(const Battle& b, int team, const std::set<int>& humanControlled);
-    void act(Battle& b, int team, int player);
+    void assignWatchers(const Battle& b, int team);
+    void act(Battle& b, int team, int player, bool flagshipHuman = false);
     void assignRoles(const Battle& b, CpuMemory& mem, const std::vector<int>& squads, int attackCount) const;
     Vec2 routeGoal(const Battle& b, CpuMemory& mem, const Fleet& flag) const;
 

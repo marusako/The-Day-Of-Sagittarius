@@ -133,17 +133,30 @@ TEST(rev54_ai_acts_on_ally_cpu_fleet_when_not_controlled) {
     CHECK(aliveFleets(b, 0, 2) > 1);  // 分隊も出す
 }
 
-TEST(rev54_ai_leaves_controlled_ally_fleet_alone) {
+TEST(rev54_ai_leaves_controlled_ally_flagship_alone_but_squads_stay_cpu) {
     Battle b = threeVsThree();
     const int id = allyFlagId(b, 2);
     CHECK(id >= 0);
+    CHECK(b.splitSquadron(id, 4));
     const int before = aliveFleets(b, 0, 2);
     AiRunner(threeSetup()).update(b, std::set<int>{2});
-    CHECK_EQ(F(b, id).speedLevel, 0);
-    CHECK_EQ(aliveFleets(b, 0, 2), before);
+    CHECK_EQ(F(b, id).speedLevel, 0);  // 旗艦は CPU が動かさない
+    CHECK(!F(b, id).hasDest);
     CHECK(F(b, id).beamTarget < 0);
-    // ほかの CPU（敵・操作していない味方）は今までどおり動く
+    CHECK_EQ(aliveFleets(b, 0, 2), before);
+    bool moved = false;  // 分隊は CPU が動かす（行き先を持つ）
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.team == 0 && f.player == 2 && !isFlagship(f.index) && f.hasDest) moved = true;
+    CHECK(moved);
+    // 操作していない味方の旗艦は今までどおり
     CHECK(F(b, allyFlagId(b, 3)).speedLevel > 0);
+}
+
+TEST(rev54_ai_does_not_refill_squads_of_a_controlled_flagship) {
+    Battle b = threeVsThree();
+    const int before = aliveFleets(b, 0, 2);
+    AiRunner(threeSetup()).update(b, std::set<int>{2});
+    CHECK_EQ(aliveFleets(b, 0, 2), before);
 }
 
 // Tab で切り替わるのは、操作中の艦隊とその分隊（人間の主艦隊には戻らない）。
