@@ -127,8 +127,8 @@ void makeStatusFonts(HWND hwnd, App& app) {
         }
         ReleaseDC(hwnd, dc);
     }
-    app.statusTextH = chosen;
-    app.statusFontH = chosen + 3;
+    app.statusTextH = chosen * 2;  // 実機確認で「倍」の指定。枠からはみ出ても左揃えで置く
+    app.statusFontH = chosen * 2 + 3;
     app.statusTextFont = makeHeavyFont(app.statusTextH);
     app.statusFont = makeHeavyFont(app.statusFontH);
     app.statusH = (W * 2 + 2) / 5;  // 完成図は横 5 : 縦 2
