@@ -388,8 +388,7 @@ namespace {
 Battle zoneScene(double off, int enemySpeed) {
     BattleConfig c = cfg24();
     c.startSpeed = kMaxSpeed;
-    c.tune.fleetSearchMin = 300;  // 視界が速度で 300（最高速）〜400（停止）に変わる前提のテスト
-    c.tune.fleetSearchMax = 400;
+    c.tune.fleetSearchRadius = 300;  // 視界が速度で 300（最高速）〜400（停止）に変わる前提のテスト
     Battle b(c);
     CHECK(b.warpFleet(1, Vec2{2500.0, 2000.0}));
     CHECK(b.setSpeed(1, enemySpeed));
@@ -402,11 +401,11 @@ Battle zoneScene(double off, int enemySpeed) {
 
 }  // namespace
 
-TEST(rev24_safe_zone_is_flagship_sight_radius_and_depends_on_speed) {
+TEST(rev24_safe_zone_is_flagship_sight_radius_at_any_speed) {
     for (int speed : {0, kMaxSpeed}) {
         Battle probe = zoneScene(200.0, speed);
         const double r = probe.searchRadiusOf(1);
-        CHECK(near(r, speed == 0 ? 400.0 : 300.0));
+        CHECK(near(r, 300.0));
         for (double off : {101.0, 200.0, r}) {  // 艦隊円の外・視界の中（境界を含む）
             Battle b = zoneScene(off, speed);
             CHECK(b.inOwnFleetCircle(2));

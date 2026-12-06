@@ -42,24 +42,21 @@ inline BattleConfig makeConfig(int n, StatusAllocation a0, StatusAllocation a1) 
     // 数値で書かれているので、開始は速度 0 にする。動かすテストは moveTo が動く間だけ最高速にする。
     c.startSpeed = 0;
     // 視界も同じ事情で、旧仕様（速度 6 で 300）の前提のテストが多いので、速度に関係なく 300 にそろえる（速度による補間を確かめるテストは自分で tune を設定する）。
-    c.tune.fleetSearchMax = c.tune.fleetSearchMin;
     return c;
 }
 
 // 味方（speed 100）が速く動ける標準設定。敵は防御も攻撃も 0。
 // 敵側からも味方が見えるように、視界円（旗艦・分隊とも）を半径 r にそろえる（長門モードの敵のズルは廃止した）。
 inline void widenSight(BattleConfig& c, int r) {
-    c.tune.fleetSearchMin = r;
-    c.tune.fleetSearchMax = r;
+    c.tune.fleetSearchRadius = r;
     c.tune.squadSearchRadius = r;
 }
 
-// 視界が速度で 300（速度 4）〜400（速度 0）に変わり、開始は最高速の設定。視界の速度依存を確かめるテスト用。
+// 視界 300 固定で、開始は最高速の設定（段階 114 で視界の速度依存は廃止）。
 inline BattleConfig speedSightConfig(int n = 1) {
     BattleConfig c = makeConfig(n, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0});
     c.startSpeed = kMaxSpeed;
-    c.tune.fleetSearchMin = 300;
-    c.tune.fleetSearchMax = 400;
+    c.tune.fleetSearchRadius = 300;
     return c;
 }
 

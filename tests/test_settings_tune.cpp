@@ -15,7 +15,7 @@ bool sameTune(const WeaponTuning& a, const WeaponTuning& b) {
            a.squadSpeed == b.squadSpeed &&
            a.missileSpeed == b.missileSpeed &&
            a.fleetCircleRadius == b.fleetCircleRadius &&
-           a.fleetSearchMin == b.fleetSearchMin && a.fleetSearchMax == b.fleetSearchMax &&
+           a.fleetSearchRadius == b.fleetSearchRadius &&
            a.squadSearchRadius == b.squadSearchRadius && a.lockSquadMax == b.lockSquadMax;
 }
 
@@ -28,8 +28,7 @@ WeaponTuning distinct() {
     t.squadSpeed = 8;
     t.missileSpeed = 300;
     t.fleetCircleRadius = 150;
-    t.fleetSearchMin = 250;
-    t.fleetSearchMax = 700;
+    t.fleetSearchRadius = 250;
     t.squadSearchRadius = 450;
     t.lockSquadMax = 3;
     return t;
@@ -45,8 +44,7 @@ TEST(tune_default_values) {
     CHECK_EQ(t.squadSpeed, 5);
     CHECK_EQ(t.missileSpeed, 200);
     CHECK_EQ(t.fleetCircleRadius, 100);
-    CHECK_EQ(t.fleetSearchMin, 300);
-    CHECK_EQ(t.fleetSearchMax, 400);
+    CHECK_EQ(t.fleetSearchRadius, 300);
     CHECK_EQ(t.squadSearchRadius, 300);
     CHECK_EQ(t.lockSquadMax, 1);
     CHECK(sameTune(WeaponTuning{}, t));  // 既定構築も既定値
@@ -67,8 +65,7 @@ TEST(tune_serialize_default_lines_and_format_unchanged) {
     CHECK(s.find("tune.missileDamage=") == std::string::npos);
     CHECK(has(s, "tune.missileSpeed=150"));
     CHECK(has(s, "tune.fleetCircleRadius=100"));
-    CHECK(has(s, "tune.fleetSearchMin=200"));
-    CHECK(has(s, "tune.fleetSearchMax=200"));
+    CHECK(has(s, "tune.fleetSearchRadius=200"));
     CHECK(has(s, "tune.squadSearchRadius=150"));
     CHECK(!has(s, "tune.searchPercent=100"));
     CHECK(!has(s, "tune.speedPercent=100"));
@@ -89,8 +86,7 @@ TEST(tune_serialize_each_item_distinct) {
     CHECK(t.find("tune.missileDamage=") == std::string::npos);
     CHECK(has(t, "tune.missileSpeed=300"));
     CHECK(has(t, "tune.fleetCircleRadius=150"));
-    CHECK(has(t, "tune.fleetSearchMin=250"));
-    CHECK(has(t, "tune.fleetSearchMax=700"));
+    CHECK(has(t, "tune.fleetSearchRadius=250"));
     CHECK(has(t, "tune.squadSearchRadius=450"));
     CHECK(has(t, "tune.lockSquadMax=3"));
 }
@@ -107,7 +103,7 @@ TEST(tune_parse_reads_lines) {
     Settings r = parseSettings(
         "format=7\ntune.laserRange=1000\ntune.missileRange=2000\ntune.laserMultiplier=75\ntune.squadSpeed=8\n"
         "tune.missileSpeed=300\ntune.missilesPerFullFleet=30\n"
-        "tune.fleetCircleRadius=150\ntune.fleetSearchMin=250\ntune.fleetSearchMax=700\ntune.squadSearchRadius=450\ntune.lockSquadMax=3\n");
+        "tune.fleetCircleRadius=150\ntune.fleetSearchRadius=250\ntune.squadSearchRadius=450\ntune.lockSquadMax=3\n");
     CHECK(sameTune(r.tune, distinct()));
 }
 
@@ -133,31 +129,29 @@ TEST(tune_parse_clamps_to_ranges) {
     Settings lo = parseSettings(
         "tune.laserRange=-1\ntune.missileRange=-1\ntune.laserMultiplier=-1\ntune.squadSpeed=-1\n"
         "tune.missileSpeed=-1\ntune.missilesPerFullFleet=-1\n"
-        "tune.fleetCircleRadius=-1\ntune.fleetSearchMin=-1\ntune.fleetSearchMax=-1\ntune.squadSearchRadius=-1\ntune.lockSquadMax=-1\n");
+        "tune.fleetCircleRadius=-1\ntune.fleetSearchRadius=-1\ntune.squadSearchRadius=-1\ntune.lockSquadMax=-1\n");
     CHECK_EQ(lo.tune.laserRange, 300);
     CHECK_EQ(lo.tune.missileRange, 300);
     CHECK_EQ(lo.tune.laserMultiplier, 1);
     CHECK_EQ(lo.tune.squadSpeed, 1);
     CHECK_EQ(lo.tune.missileSpeed, 50);
     CHECK_EQ(lo.tune.fleetCircleRadius, 50);
-    CHECK_EQ(lo.tune.fleetSearchMin, 100);
-    CHECK_EQ(lo.tune.fleetSearchMax, 100);
+    CHECK_EQ(lo.tune.fleetSearchRadius, 100);
     CHECK_EQ(lo.tune.squadSearchRadius, 100);
     CHECK_EQ(lo.tune.lockSquadMax, 0);
 
     Settings hi = parseSettings(
         "tune.laserRange=999999\ntune.missileRange=999999\ntune.laserMultiplier=999999\ntune.squadSpeed=999999\n"
         "tune.missileSpeed=999999\n"
-        "tune.missilesPerFullFleet=999999\ntune.fleetCircleRadius=999999\ntune.fleetSearchMin=999999\n"
-        "tune.fleetSearchMax=999999\ntune.squadSearchRadius=999999\ntune.lockSquadMax=999999\n");
+        "tune.missilesPerFullFleet=999999\ntune.fleetCircleRadius=999999\ntune.fleetSearchRadius=999999\n"
+        "tune.squadSearchRadius=999999\ntune.lockSquadMax=999999\n");
     CHECK_EQ(hi.tune.laserRange, 2500);
     CHECK_EQ(hi.tune.missileRange, 2500);
     CHECK_EQ(hi.tune.laserMultiplier, 100);
     CHECK_EQ(hi.tune.squadSpeed, 10);
     CHECK_EQ(hi.tune.missileSpeed, 1000);
     CHECK_EQ(hi.tune.fleetCircleRadius, 400);
-    CHECK_EQ(hi.tune.fleetSearchMin, 1000);
-    CHECK_EQ(hi.tune.fleetSearchMax, 1000);
+    CHECK_EQ(hi.tune.fleetSearchRadius, 1000);
     CHECK_EQ(hi.tune.squadSearchRadius, 1000);
     CHECK_EQ(hi.tune.lockSquadMax, 5);
 }
@@ -166,15 +160,14 @@ TEST(tune_parse_range_edges_kept) {
     Settings r = parseSettings(
         "tune.laserRange=300\ntune.missileRange=2500\ntune.laserMultiplier=1\ntune.squadSpeed=10\n"
         "tune.missileSpeed=50\ntune.missilesPerFullFleet=0\n"
-        "tune.fleetCircleRadius=400\ntune.fleetSearchMin=100\ntune.fleetSearchMax=1000\ntune.squadSearchRadius=100\ntune.lockSquadMax=5\n");
+        "tune.fleetCircleRadius=400\ntune.fleetSearchRadius=100\ntune.squadSearchRadius=100\ntune.lockSquadMax=5\n");
     CHECK_EQ(r.tune.laserRange, 300);
     CHECK_EQ(r.tune.missileRange, 2500);
     CHECK_EQ(r.tune.laserMultiplier, 1);
     CHECK_EQ(r.tune.squadSpeed, 10);
     CHECK_EQ(r.tune.missileSpeed, 50);
     CHECK_EQ(r.tune.fleetCircleRadius, 400);
-    CHECK_EQ(r.tune.fleetSearchMin, 100);
-    CHECK_EQ(r.tune.fleetSearchMax, 1000);
+    CHECK_EQ(r.tune.fleetSearchRadius, 100);
     CHECK_EQ(r.tune.squadSearchRadius, 100);
     CHECK_EQ(r.tune.lockSquadMax, 5);
 }
@@ -192,32 +185,12 @@ TEST(tune_serialize_clamps_out_of_range) {
     CHECK(has(t, "tune.lockSquadMax=5"));
 }
 
-TEST(tune_parse_search_max_raised_to_min) {
-    Settings a = parseSettings("tune.fleetSearchMin=800\ntune.fleetSearchMax=200\n");
-    CHECK_EQ(a.tune.fleetSearchMin, 800);
-    CHECK_EQ(a.tune.fleetSearchMax, 800);
-    // 最大だけが既定の最小（200）より小さい。
-    Settings b = parseSettings("tune.fleetSearchMax=150\n");
-    CHECK_EQ(b.tune.fleetSearchMin, 200);
-    CHECK_EQ(b.tune.fleetSearchMax, 200);
-    // 最大 = 最小は許す。
-    Settings c = parseSettings("tune.fleetSearchMin=500\ntune.fleetSearchMax=500\n");
-    CHECK_EQ(c.tune.fleetSearchMax, 500);
-    // 最小が既定の最大（400）より大きいだけ。
-    Settings d = parseSettings("tune.fleetSearchMin=600\n");
-    CHECK_EQ(d.tune.fleetSearchMin, 600);
-    CHECK_EQ(d.tune.fleetSearchMax, 600);
-}
-
-TEST(tune_serialize_search_max_raised_to_min) {
-    Settings s = defaultSettings();
-    s.tune.fleetSearchMin = 700;
-    s.tune.fleetSearchMax = 200;
-    std::string t = serializeSettings(s);
-    CHECK(has(t, "tune.fleetSearchMin=700"));
-    CHECK(has(t, "tune.fleetSearchMax=700"));
-    Settings q = parseSettings(t);
-    CHECK(q.tune.fleetSearchMax >= q.tune.fleetSearchMin);
+// 段階 114: 艦隊の視界の「最大」は廃止。古い設定ファイルの fleetSearchMin・fleetSearchMax の行は読み飛ばして、既定の半径を使う。
+TEST(tune_parse_ignores_old_fleet_search_min_max_lines) {
+    Settings a = parseSettings("tune.fleetSearchMin=300\ntune.fleetSearchMax=400\n");
+    CHECK_EQ(a.tune.fleetSearchRadius, gameDefaultTuning().fleetSearchRadius);
+    Settings b = parseSettings("tune.fleetSearchRadius=800\n");
+    CHECK_EQ(b.tune.fleetSearchRadius, 800);
 }
 
 TEST(tune_does_not_disturb_other_settings) {
@@ -348,12 +321,11 @@ TEST(tune_cells_radius_rounds_to_steps_of_50_and_roundtrips) {
         CHECK_EQ(radiusFromCells(cellsFromRadius(r)), r);
         CHECK(radiusFromCells(cellsFromRadius(r) + 0.01) == r);
     }
-    // 既定値はマスで見て 9 / 1 / 3 / 4 / 3 マス（半径 900 / 100 / 300 / 400 / 300）
+    // 既定値はマスで見て 9 / 1 / 3 / 3 マス（半径 900 / 100 / 300 / 300）
     WeaponTuning t = defaultWeaponTuning();
     CHECK(cellsFromRadius(t.laserRange) == 9.0);
     CHECK(cellsFromRadius(t.missileRange) == 9.0);
     CHECK(cellsFromRadius(t.fleetCircleRadius) == 1.0);
-    CHECK(cellsFromRadius(t.fleetSearchMin) == 3.0);
-    CHECK(cellsFromRadius(t.fleetSearchMax) == 4.0);
+    CHECK(cellsFromRadius(t.fleetSearchRadius) == 3.0);
     CHECK(cellsFromRadius(t.squadSearchRadius) == 3.0);
 }

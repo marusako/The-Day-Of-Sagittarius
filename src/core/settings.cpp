@@ -129,22 +129,15 @@ const TuneItem kTuneItems[] = {
     {"missileRange", &WeaponTuning::missileRange, 300, 2500},
     {"missileSpeed", &WeaponTuning::missileSpeed, 50, 1000},
     {"fleetCircleRadius", &WeaponTuning::fleetCircleRadius, 50, 400},
-    {"fleetSearchMin", &WeaponTuning::fleetSearchMin, 100, 1000},
-    {"fleetSearchMax", &WeaponTuning::fleetSearchMax, 100, 1000},
+    {"fleetSearchRadius", &WeaponTuning::fleetSearchRadius, 100, 1000},
     {"squadSearchRadius", &WeaponTuning::squadSearchRadius, 100, 1000},
     {"lockSquadMax", &WeaponTuning::lockSquadMax, 0, 5},
     {"squadSpeed", &WeaponTuning::squadSpeed, 1, kMaxSquadSpeed},
 };
 
-// 艦隊視界の最大が最小より小さければ最小に引き上げる。
-void fixSearchRange(WeaponTuning& t) {
-    if (t.fleetSearchMax < t.fleetSearchMin) t.fleetSearchMax = t.fleetSearchMin;
-}
-
 // 調整値を範囲内に丸めて "tune.<名前>=値" の行にする。
 void appendTuneLines(std::string& t, WeaponTuning tune) {
     for (const TuneItem& it : kTuneItems) tune.*it.field = clampInt(tune.*it.field, it.lo, it.hi);
-    fixSearchRange(tune);
     for (const TuneItem& it : kTuneItems)
         t += std::string("tune.") + it.name + "=" + std::to_string(tune.*it.field) + "\n";
 }
@@ -402,7 +395,6 @@ Settings parseSettings(const std::string& text) {
         applyFilterFields(f, legacy);
         applyFilterFields(f, newFields[scr]);
     }
-    fixSearchRange(r.tune);
     if (format5 && keysUnique(fileKeys)) {
         for (int i = 0; i < kActionCount; ++i) r.keys[i] = fileKeys.keys[i];
     }

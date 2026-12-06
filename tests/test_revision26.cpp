@@ -324,7 +324,7 @@ TEST(rev26_flagship_does_not_head_straight_to_enemy_base_at_start) {
 TEST(rev26_missile_not_fired_at_squad_outside_flagship_view) {
     SetupConfig sc = setupOf(0, 0, 0);
     std::vector<int> t;
-    Battle b = missileScene(sc, 1, 1, 700.0, true, t);  // 射程 900 内で分隊からは見えるが、旗艦の視界（最大 400）の外
+    Battle b = missileScene(sc, 1, 1, 700.0, true, t);  // 射程 900 内で分隊からは見えるが、旗艦の視界（300）の外
     CHECK(b.isVisible(1, t[0]));
     Battle probe = b;
     CHECK(probe.fireMissile(1, t[0]));  // 撃とうと思えば撃てる
@@ -336,7 +336,7 @@ TEST(rev26_missile_not_fired_at_squad_outside_flagship_view) {
 TEST(rev26_missile_fired_at_squad_inside_flagship_view) {
     SetupConfig sc = setupOf(0, 0, 0);
     std::vector<int> t;
-    Battle b = missileScene(sc, 1, 1, 200.0, false, t);
+    Battle b = missileScene(sc, 1, 1, 150.0, false, t);  // 視界 300 の 6 割（180）より内側
     AiRunner r(sc);
     r.update(b);
     CHECK_EQ(aliveMissiles(b), 1);
@@ -347,7 +347,7 @@ TEST(rev26_missile_volley_is_limited_by_lockSquadMax) {
     SetupConfig sc = setupOf(0, 0, 0);
     for (int lock : {1, 3}) {
         std::vector<int> t;
-        Battle b = missileScene(sc, lock, 5, 200.0, false, t);
+        Battle b = missileScene(sc, lock, 5, 150.0, false, t);
         AiRunner r(sc);
         r.update(b);
         CHECK_EQ(aliveMissiles(b), lock);

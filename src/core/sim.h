@@ -78,8 +78,6 @@ struct BattleConfig {
 double fleetSpeed(int speedLevel, int speedStat);
 // レーザーの毎秒の火力（HP/秒）= attack × multiplier × max(0, 200 − max(0, defense)) / 200（整数、切り捨て）。attack は撃つ側の攻撃配分、defense は相手の防御配分。
 int laserPerSecond(int attack, int defense, int multiplier);
-// // 速度レベル（0..4 に丸める）ごとの索敵半径。遅いほど広い。
-double searchRadiusFor(int speedLevel);
 
 // セーブ・ロード用の、戦闘の全状態の写し。
 struct BattleSnapshot {

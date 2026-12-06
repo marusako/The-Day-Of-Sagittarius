@@ -65,8 +65,8 @@ double flagStepAtLevel(int level) {
 bool sameTune23(const WeaponTuning& a, const WeaponTuning& b) {
     return a.laserRange == b.laserRange && a.missileRange == b.missileRange && a.laserMultiplier == b.laserMultiplier &&
            a.missileSpeed == b.missileSpeed &&
-           a.fleetCircleRadius == b.fleetCircleRadius && a.fleetSearchMin == b.fleetSearchMin &&
-           a.fleetSearchMax == b.fleetSearchMax && a.squadSearchRadius == b.squadSearchRadius &&
+           a.fleetCircleRadius == b.fleetCircleRadius && a.fleetSearchRadius == b.fleetSearchRadius &&
+           a.squadSearchRadius == b.squadSearchRadius &&
            a.lockSquadMax == b.lockSquadMax && a.squadSpeed == b.squadSpeed;
 }
 
@@ -742,8 +742,7 @@ TEST(rev23_isPointVisible_uses_the_same_radius_as_isVisible) {
 TEST(rev23_isPointVisible_follows_a_changed_search_radius) {
     Battle b = visibilityScene();
     WeaponTuning t = defaultWeaponTuning();
-    t.fleetSearchMin = 600;
-    t.fleetSearchMax = 600;
+    t.fleetSearchRadius = 600;
     b.setTune(t);
     CHECK(b.isPointVisible(0, Vec2{2500.0, 3000.0 - 590.0}));
     CHECK(!b.isPointVisible(0, Vec2{2500.0, 3000.0 - 610.0}));
@@ -758,8 +757,7 @@ TEST(rev23_formatTuneLines_has_every_item_as_tune_name_equals_value) {
     t.laserMultiplier = 75;
     t.missileSpeed = 300;
     t.fleetCircleRadius = 150;
-    t.fleetSearchMin = 250;
-    t.fleetSearchMax = 700;
+    t.fleetSearchRadius = 250;
     t.squadSearchRadius = 450;
     t.lockSquadMax = 3;
     t.squadSpeed = 8;
@@ -769,13 +767,12 @@ TEST(rev23_formatTuneLines_has_every_item_as_tune_name_equals_value) {
     CHECK(hasLine(s, "tune.laserMultiplier=75"));
     CHECK(hasLine(s, "tune.missileSpeed=300"));
     CHECK(hasLine(s, "tune.fleetCircleRadius=150"));
-    CHECK(hasLine(s, "tune.fleetSearchMin=250"));
-    CHECK(hasLine(s, "tune.fleetSearchMax=700"));
+    CHECK(hasLine(s, "tune.fleetSearchRadius=250"));
     CHECK(hasLine(s, "tune.squadSearchRadius=450"));
     CHECK(hasLine(s, "tune.lockSquadMax=3"));
     CHECK(hasLine(s, "tune.squadSpeed=8"));
     CHECK(hasLine(s, "tune.missileInterval=25"));  // ミサイル間隔（10 分の 1 秒）
-    CHECK_EQ(countNonEmptyLines(s), 11);           // 武装 10 + 間隔 1。余計な行は無い
+    CHECK_EQ(countNonEmptyLines(s), 10);           // 武装 9 + 間隔 1。余計な行は無い
     CHECK(s.find("missileHitRadius") == std::string::npos);
     CHECK(s.find("missileDamageRatio") == std::string::npos);
 }
@@ -794,8 +791,7 @@ TEST(rev23_formatTuneLines_every_line_is_tune_prefixed_and_parses_back_as_settin
     WeaponTuning t = defaultWeaponTuning();
     t.laserMultiplier = 33;
     t.squadSpeed = 9;
-    t.fleetSearchMin = 320;
-    t.fleetSearchMax = 420;
+    t.fleetSearchRadius = 320;
     std::string s = formatTuneLines(t, 40);
     size_t pos = 0;
     while (pos < s.size()) {

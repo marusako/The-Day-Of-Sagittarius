@@ -76,8 +76,7 @@ TEST(rev20_setTune_replaces_tune_returned_by_tune) {
     t.missileRange = 1300;
     t.missileSpeed = 321;
     t.fleetCircleRadius = 250;
-    t.fleetSearchMin = 350;
-    t.fleetSearchMax = 650;
+    t.fleetSearchRadius = 350;
     t.squadSearchRadius = 450;
     t.lockSquadMax = 3;
     b.setTune(t);
@@ -86,8 +85,7 @@ TEST(rev20_setTune_replaces_tune_returned_by_tune) {
     CHECK_EQ(b.tune().missileRange, 1300);
     CHECK_EQ(b.tune().missileSpeed, 321);
     CHECK_EQ(b.tune().fleetCircleRadius, 250);
-    CHECK_EQ(b.tune().fleetSearchMin, 350);
-    CHECK_EQ(b.tune().fleetSearchMax, 650);
+    CHECK_EQ(b.tune().fleetSearchRadius, 350);
     CHECK_EQ(b.tune().squadSearchRadius, 450);
     CHECK_EQ(b.tune().lockSquadMax, 3);
     b.setTune(defaultWeaponTuning());
@@ -101,15 +99,13 @@ TEST(rev20_setTune_flagship_sight_changes_inside_outside) {
     Battle b = squadCircleScene(450.0);  // 敵分隊は敵旗艦から 450（既定の視界の外）
     CHECK(!b.inOwnFleetCircle(3));
     WeaponTuning big = defaultWeaponTuning();
-    big.fleetSearchMin = 500;
-    big.fleetSearchMax = 500;
+    big.fleetSearchRadius = 500;
     b.setTune(big);
     CHECK(b.inOwnFleetCircle(3));  // 視界を広げたので中
     b.tick();
     CHECK(b.inOwnFleetCircle(3));  // 次の tick でも新しい値のまま（分隊は動かない）
     WeaponTuning small = defaultWeaponTuning();
-    small.fleetSearchMin = 200;
-    small.fleetSearchMax = 200;
+    small.fleetSearchRadius = 200;
     b.setTune(small);
     CHECK(!b.inOwnFleetCircle(3));
     b.setTune(defaultWeaponTuning());
@@ -133,8 +129,7 @@ TEST(rev20_setTune_flagship_sight_enlarged_during_flight_intercepts_missile) {
     for (int i = 0; i < 5; ++i) b.tick();
     CHECK(aliveMissiles(b) == 1);
     WeaponTuning big = defaultWeaponTuning();
-    big.fleetSearchMin = 500;
-    big.fleetSearchMax = 500;
+    big.fleetSearchRadius = 500;
     b.setTune(big);
     CHECK(ticksUntilMissileGone(b) > 0);
     CHECK_EQ(F(b, 3).ships, 15000);  // 迎撃された
@@ -217,15 +212,13 @@ TEST(rev20_setTune_fleet_search_radius_changes_visibility) {
     CHECK(b.warpFleet(1, Vec2{2500.0, 3500.0}));  // 距離 500（既定の視界 300〜400 の外）
     CHECK(!b.isVisible(0, 1));
     WeaponTuning t = defaultWeaponTuning();
-    t.fleetSearchMin = 600;
-    t.fleetSearchMax = 600;
+    t.fleetSearchRadius = 600;
     b.setTune(t);
     CHECK(near(b.searchRadiusOf(0), 600.0));
     CHECK(b.isVisible(0, 1));
     CHECK(b.fireCannon(0, 1));  // 見えたので射程内（500 ≤ 900）の旗艦を撃てる
     WeaponTuning u = defaultWeaponTuning();
-    u.fleetSearchMin = 200;
-    u.fleetSearchMax = 200;
+    u.fleetSearchRadius = 200;
     b.setTune(u);
     CHECK(near(b.searchRadiusOf(0), 200.0));
     CHECK(!b.isVisible(0, 1));
@@ -307,8 +300,7 @@ TEST(rev20_setTune_does_not_remove_live_missiles) {
     CHECK_EQ(alive, 1);
     WeaponTuning t = defaultWeaponTuning();
     t.laserMultiplier = 50;
-    t.fleetSearchMin = 500;
-    t.fleetSearchMax = 500;
+    t.fleetSearchRadius = 500;
     b.setTune(t);
     CHECK_EQ(aliveMissiles(b), alive);
     CHECK(ticksUntilMissileGone(b) > 0);  // 変えても飛び続けて、最後に当たる

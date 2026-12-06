@@ -21,7 +21,6 @@ constexpr double allyBaseYFor(int playersPerTeam) { return mapHeightFor(playersP
 inline double laserSpeedFactor(int speedLevel) { return 1.0 - 0.05 * (speedLevel < 0 ? 0 : speedLevel > 4 ? 4 : speedLevel); }
 constexpr int kMissileUnlockedTargets = 2;  // ロックしていないとき、TORPID を一度に撃つ分隊の最大数
 constexpr double kSearchRadius = 300.0;
-constexpr double kSearchSlowBonusPerLevel = 1.0 / 12.0;  // 速度が 1 下がるごとに広がる割合（速度 0 で 1/3 増し）
 // 旗艦の 1 レベルの速さにかける係数。速度配分 30・レベル 6 で約 44/秒（0.22 マス/秒）。マップ・距離の縮尺（原作のマス）に合わせた値
 constexpr double kSpeedScale = 0.46;
 constexpr double kMissileRange = 900.0;  // ミサイルの射程（半径。直径 9 マス）。分隊だけを撃つ
@@ -54,8 +53,7 @@ struct WeaponTuning {
     int missileRange = static_cast<int>(kMissileRange);
     int missileSpeed = static_cast<int>(kMissileSpeed);
     int fleetCircleRadius = static_cast<int>(kFleetCircleRadius);
-    int fleetSearchMin = static_cast<int>(kSearchRadius);  // 艦隊の視界円の半径（速度 4）
-    int fleetSearchMax = 400;                              // 艦隊の視界円の半径（速度 0）
+    int fleetSearchRadius = static_cast<int>(kSearchRadius);  // 艦隊の視界円の半径（速度に関係なく固定）
     int squadSearchRadius = static_cast<int>(kSearchRadius);  // 分隊の視界円の半径（速度に関係なく固定）
     int lockSquadMax = 1;                                  // ロックできる敵分隊の数（win 側で使う）
     int squadSpeed = kDefaultSquadSpeed;                    // 分隊の移動中・集合中の速度レベル（1〜kMaxSquadSpeed）
@@ -73,8 +71,7 @@ inline WeaponTuning gameDefaultTuning() {
     t.laserRange = 1000;  // 直径 10 マス
     t.missileRange = 300;  // 直径 3 マス
     t.missileSpeed = 150;
-    t.fleetSearchMin = 200;  // 直径 2 マス。速度で変えない（最小 = 最大）
-    t.fleetSearchMax = 200;
+    t.fleetSearchRadius = 200;  // 直径 2 マス
     t.squadSearchRadius = 150;  // 直径 1.5 マス
     t.lockSquadMax = 2;
     t.fleetCircleRadius = 100;  // 直径 1 マス

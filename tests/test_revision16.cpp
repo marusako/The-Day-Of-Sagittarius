@@ -201,8 +201,7 @@ TEST(rev16_missile_speed_changes_flight_ticks) {
 TEST(rev16_fleet_circle_radius_tuned) {
     for (int r : {600, 150}) {
         WeaponTuning t = defaultWeaponTuning();
-        t.fleetSearchMin = r;
-        t.fleetSearchMax = r;
+        t.fleetSearchRadius = r;
         Battle b(cfgWith(t));
         CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
         Vec2 e = F(b, 1).pos;
@@ -217,8 +216,7 @@ TEST(rev16_fleet_circle_radius_tuned) {
 
 TEST(rev16_flagship_sight_widened_intercepts_missile_at_450) {
     WeaponTuning t = defaultWeaponTuning();
-    t.fleetSearchMin = 500;
-    t.fleetSearchMax = 500;
+    t.fleetSearchRadius = 500;
     Battle b(cfgWith(t));
     CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
     Vec2 e = F(b, 1).pos;

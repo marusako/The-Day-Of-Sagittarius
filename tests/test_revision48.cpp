@@ -33,28 +33,12 @@ TEST(rev48_speed_levels_0_to_4_and_top_speed_is_about_0_15_cells_per_second) {  
     CHECK_EQ(F(b, 0).speedLevel, 4);
 }
 
-TEST(rev48_flagship_sight_is_widest_at_speed_0_and_narrowest_at_top_speed_in_the_old_tune) {
-    BattleConfig c = movingConfig();
-    c.tune.fleetSearchMin = 300;  // 速度で視界が変わる設定（ゲームの既定は速度で変えない）
-    c.tune.fleetSearchMax = 400;
-    Battle b(c);
-    CHECK(b.setSpeed(0, 0));
-    const double slow = b.searchRadiusOf(0);
-    CHECK(b.setSpeed(0, kMaxSpeed));
-    const double fast = b.searchRadiusOf(0);
-    CHECK(near(slow, b.tune().fleetSearchMax));
-    CHECK(near(fast, b.tune().fleetSearchMin));
-    CHECK(b.setSpeed(0, 2));
-    CHECK(near(b.searchRadiusOf(0), (slow + fast) / 2.0));
-}
-
 TEST(rev48_game_defaults_follow_the_tuned_values) {
     const WeaponTuning t = gameDefaultTuning();
     CHECK_EQ(t.laserRange, 1000);
     CHECK_EQ(t.missileRange, 300);
     CHECK_EQ(t.fleetCircleRadius, 100);
-    CHECK_EQ(t.fleetSearchMin, 200);
-    CHECK_EQ(t.fleetSearchMax, 200);  // 段階 108: 速度で変えない（最小 = 最大）
+    CHECK_EQ(t.fleetSearchRadius, 200);
     CHECK_EQ(t.squadSearchRadius, 150);  // 段階 109: 直径 1.5 マス
     CHECK_EQ(t.lockSquadMax, 2);
     CHECK_EQ(t.squadSpeed, 5);

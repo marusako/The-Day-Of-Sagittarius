@@ -30,9 +30,7 @@ double angleDiff(double a, double b) {
 // 味方 id 0（攻撃 100・動かない）、敵 id 1（速度 100）。
 BattleConfig shooterConfig() {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
-    c.startSpeed = kMaxSpeed;  // 視界が速度で 300（最高速）〜400（停止）に変わる前提のテスト
-    c.tune.fleetSearchMin = 300;
-    c.tune.fleetSearchMax = 400;
+    c.tune.fleetSearchRadius = 300;
     return c;
 }
 
@@ -47,14 +45,13 @@ void placeBelowEnemy(Battle& b, double gap) {
 
 int maxTicksForMissile() { return static_cast<int>(kMissileMaxTravel / (kMissileSpeed / kTicksPerSec)) + 90; }
 
-// 距離 400 から速度 0 の視界（半径 400）で撃ち、直後に速度 4（半径 300）へ戻して目標を視界外に出す。
+// 距離 250（視界 300 の内側）から撃ち、直後に撃った艦隊を遠ざけて目標を視界外に出す（視界は速度では変わらない）。
 // 目標（敵分隊 id 2）は止まったまま。撃ち終わるまで tick を回す。分隊は速度を選べない（段階 28）。
 void runEscapeScene(Battle& b) {
-    placeBelowEnemy(b, 400.0);
-    CHECK(b.setSpeed(0, 0));
+    placeBelowEnemy(b, 250.0);
     CHECK(b.isVisible(0, kSq));
     CHECK(b.fireMissile(0, kSq));
-    CHECK(b.setSpeed(0, kMaxSpeed));
+    CHECK(b.warpFleet(0, Vec2{F(b, 0).pos.x, F(b, 0).pos.y + 200.0}));  // 目標との距離 450: 視界の外へ
     CHECK(!b.isVisible(0, kSq));
     for (int i = 0; i < maxTicksForMissile() && aliveMissiles(b) > 0; ++i) b.tick();
 }
@@ -73,9 +70,7 @@ TEST(rev8_constants) {
     CHECK(near(mapHeightFor(1), 7200.0));
     CHECK(near(enemyBaseYFor(1), 720.0));
     CHECK(near(allyBaseYFor(1), 6480.0));
-    CHECK(near(searchRadiusFor(kMaxSpeed), 300.0));
-    CHECK(near(searchRadiusFor(0), 400.0));
-    CHECK(near(kSearchSlowBonusPerLevel, 1.0 / 12.0));
+    CHECK(near(kSearchRadius, 300.0));
     CHECK(kMissileLostTurnRate > 0.0);
     CHECK(near(kMissileMaxTravel, 910.0));
     CHECK(kMissileMaxTravel > kMissileRange);
@@ -259,10 +254,8 @@ TEST(rev8_lost_is_set_when_target_leaves_view_and_stays_set) {
 
 TEST(rev8_lost_missile_turns_at_most_turn_rate_per_tick) {
     Battle b(shooterConfig());
-    placeBelowEnemy(b, 400.0);
-    CHECK(b.setSpeed(0, 0));
+    placeBelowEnemy(b, 250.0);
     CHECK(b.fireMissile(0, kSq));
-    CHECK(b.setSpeed(0, kMaxSpeed));                                              // 視界 300: 目標（距離 400）は視界外
     CHECK(b.warpFleet(kSq, Vec2{F(b, 0).pos.x + 1000.0, F(b, 0).pos.y}));  // 真横へ離れる（大きく曲がる必要）
     b.tick();
     CHECK(aliveMissiles(b) == 1);
@@ -290,10 +283,8 @@ TEST(rev8_stationary_target_is_hit_even_after_losing_sight) {
 
 TEST(rev8_target_far_away_after_losing_sight_missile_expires) {
     Battle b(shooterConfig());
-    placeBelowEnemy(b, 400.0);
-    CHECK(b.setSpeed(0, 0));
+    placeBelowEnemy(b, 250.0);
     CHECK(b.fireMissile(0, kSq));
-    CHECK(b.setSpeed(0, kMaxSpeed));
     // 目標を飛距離の上限（1810）より遠くへ移す。地図の広い側（横）へ 2400 離す。
     Vec2 me = F(b, 0).pos;
     double dx = me.x < mapWidthFor(1) / 2.0 ? 2400.0 : -2400.0;
