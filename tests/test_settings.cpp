@@ -46,7 +46,7 @@ TEST(settings_action_count_and_order) {
     CHECK_EQ(I(Action::Speed3), 7);
     CHECK_EQ(I(Action::Speed4), 8);
         CHECK_EQ(I(Action::SquadronLaunch), 9);
-    CHECK_EQ(I(Action::SquadronDetach), 10);
+    CHECK_EQ(I(Action::SquadronChange), 10);
     CHECK_EQ(I(Action::SwitchMain), 11);
     CHECK_EQ(I(Action::LockMain), 12);
     CHECK_EQ(I(Action::Torpid), 13);
@@ -57,7 +57,7 @@ TEST(settings_action_count_and_order) {
 TEST(settings_action_labels) {
     const char* expect[kActionCount] = {"視点 上", "視点 下", "視点 左", "視点 右", "速度 0",
                                         "速度 1", "速度 2", "速度 3", "速度 4", "分隊発進",
-                                        "分隊切り離し", "艦隊/分隊 切替", "視点を操作中の艦隊に固定",
+                                        "分隊設定", "艦隊/分隊 切替", "視点を操作中の艦隊に固定",
                                         "TORPID", "", "レーザー切替"};
     for (int i = 0; i < kActionCount; ++i) {
         if (i == I(Action::SquadronGather)) {  // ラベルの文言はプランに無いので、空でないことだけ
@@ -80,7 +80,7 @@ TEST(settings_default_values) {
     CHECK_EQ(s.keys[I(Action::Speed3)], 0x34);
     CHECK_EQ(s.keys[I(Action::Speed4)], 0x35);
     CHECK_EQ(s.keys[I(Action::SquadronLaunch)], 0x46);
-    CHECK_EQ(s.keys[I(Action::SquadronDetach)], 0x52);  // R
+    CHECK_EQ(s.keys[I(Action::SquadronChange)], 0x52);  // R
     CHECK_EQ(s.keys[I(Action::SwitchMain)], 0x09);        // Tab
     CHECK_EQ(s.keys[I(Action::LockMain)], 0x43);          // C
     CHECK_EQ(s.keys[I(Action::Torpid)], 0x45);            // E
@@ -264,7 +264,7 @@ TEST(serialize_contains_expected_lines) {
     CHECK(t.find("key.14=71\n") != std::string::npos);   // SquadronGather G
     CHECK(t.find("key.15=81\n") != std::string::npos);   // Cannon Q
     CHECK(t.find("combat.missileInterval=100\n") != std::string::npos);
-    CHECK(t.find("key.10=82\n") != std::string::npos);   // SquadronDetach 'R'
+    CHECK(t.find("key.10=82\n") != std::string::npos);   // SquadronChange 'R'
     CHECK(t.find("key.12=67\n") != std::string::npos);   // LockMain 'C'
     CHECK(t.find("key.13=69\n") != std::string::npos);   // Torpid 'E'
     CHECK(t.find("volume.master=10\n") != std::string::npos);
@@ -427,7 +427,7 @@ TEST(parse_old_format_keeps_indices_and_format9_drops_speed_5_and_6) {
 
 TEST(parse_format3_reads_new_default_layout_back) {
     Settings r = parseSettings(serializeSettings(defaultSettings()));
-    CHECK_EQ(r.keys[I(Action::SquadronDetach)], 0x52);
+    CHECK_EQ(r.keys[I(Action::SquadronChange)], 0x52);
     CHECK_EQ(r.keys[I(Action::Torpid)], 0x45);
     CHECK_EQ(r.keys[I(Action::LockMain)], 0x43);
 }
@@ -435,18 +435,18 @@ TEST(parse_format3_reads_new_default_layout_back) {
 TEST(parse_format3_roundtrip_changed_keys) {
     Settings s = defaultSettings();
     CHECK(rebindKey(s, Action::Torpid, 'Z'));
-    CHECK(rebindKey(s, Action::SquadronDetach, 0x45));  // 空いた E を使う
+    CHECK(rebindKey(s, Action::SquadronChange, 0x45));  // 空いた E を使う
     Settings r = parseSettings(serializeSettings(s));
     CHECK(sameKeys(r, s));
     CHECK_EQ(r.keys[I(Action::Torpid)], 'Z');
-    CHECK_EQ(r.keys[I(Action::SquadronDetach)], 0x45);
+    CHECK_EQ(r.keys[I(Action::SquadronChange)], 0x45);
 }
 
 TEST(parse_format2_ignores_key_lines_and_gives_new_default_keys) {
     Settings d = defaultSettings();
     Settings r = parseSettings("format=2\nkey.0=90\nkey.10=69\nkey.12=82\nkey.13=84\nkey.14=91\n");
     CHECK(sameKeys(r, d));
-    CHECK_EQ(r.keys[I(Action::SquadronDetach)], 0x52);
+    CHECK_EQ(r.keys[I(Action::SquadronChange)], 0x52);
     CHECK_EQ(r.keys[I(Action::Torpid)], 0x45);
     CHECK_EQ(r.keys[I(Action::LockMain)], 0x43);
 }
@@ -514,7 +514,7 @@ TEST(parse_format3_duplicate_keys_still_discarded) {
 }
 
 TEST(parse_format3_duplicate_with_default_owner_discarded) {
-    // key.0 を R(82) にすると、既定で R を持つ SquadronDetach と重なる（key.10 は未指定のまま）。
+    // key.0 を R(82) にすると、既定で R を持つ SquadronChange と重なる（key.10 は未指定のまま）。
     Settings r = parseSettings("format=5\nkey.0=82\n");
     CHECK(sameKeys(r, defaultSettings()));
 }

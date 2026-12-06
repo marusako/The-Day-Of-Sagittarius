@@ -29,7 +29,7 @@ if(WIN32)
   enable_language(RC)
   add_executable(tdos WIN32 src/win/app.rc src/win/main.cpp src/win/app.cpp src/win/render.cpp src/win/dialogs.cpp
       src/win/screens.cpp src/win/filter.cpp src/win/settings_dialog.cpp src/win/dev_dialog.cpp src/win/tabbed_dialog.cpp src/win/settings_io.cpp src/win/layout.cpp src/win/save_io.cpp
-      src/win/display_mode.cpp src/win/topbar.cpp src/win/cheat_window.cpp src/win/updater.cpp src/win/bgm.cpp src/win/se.cpp)
+      src/win/display_mode.cpp src/win/topbar.cpp src/win/cheat_window.cpp src/win/squad_window.cpp src/win/updater.cpp src/win/bgm.cpp src/win/se.cpp)
   set_target_properties(tdos PROPERTIES OUTPUT_NAME TDOS-alpha)
   target_compile_definitions(tdos PRIVATE UNICODE _UNICODE TDOS_BUILD_ID="${TDOS_BUILD_ID}")
   if(TDOS_DEV_FEATURES)

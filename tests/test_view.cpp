@@ -259,10 +259,10 @@ namespace {
 Battle squadDuel() {
     Battle b(fastConfig());
     CHECK(moveTo(b, 0, Vec2{2500.0, 1300.0}));
-    CHECK_EQ(squadInPlaceOf(b, 1, 150.0), 2);
+    CHECK_EQ(squadInPlaceOf(b, 1, 350.0), 2);  // 段階 113: 迎撃される円（旗艦の視界 300）の外へ
     b = withShips(b, 2, 15000);
     CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 3
-    CHECK(b.warpFleet(3, Vec2{F(b, 0).pos.x + 150.0, F(b, 0).pos.y}));
+    CHECK(b.warpFleet(3, Vec2{F(b, 0).pos.x + 300.0, F(b, 0).pos.y - 50.0}));  // 味方旗艦から 304（円の外）、敵旗艦（2850,1000）から 255（見える）
     b = withShips(b, 3, 15000);
     return b;
 }
@@ -951,8 +951,9 @@ Battle twoTargets() {
     Battle b(fastConfig());
     CHECK(moveTo(b, 0, Vec2{2500.0, 1300.0}));
     CHECK(b.splitSquadron(0, 2));  // id 2, 3
-    CHECK(moveTo(b, 2, Vec2{2500.0, 1250.0}));
-    CHECK(moveTo(b, 3, Vec2{2500.0, 1290.0}));  // 距離 290（分隊 2 のほうが近い）
+    // 段階 113: 迎撃される円（味方旗艦の視界 300）の外、敵旗艦（2500,1000）の向こう側へ出す（敵旗艦から 240 と 270。分隊 2 のほうが近い）
+    CHECK(moveTo(b, 2, Vec2{2500.0, 760.0}));
+    CHECK(moveTo(b, 3, Vec2{2500.0, 730.0}));
     CHECK(b.isVisible(1, 0));
     CHECK(b.isVisible(1, 2));
     CHECK(b.isVisible(1, 3));

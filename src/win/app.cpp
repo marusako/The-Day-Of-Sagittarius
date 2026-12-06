@@ -13,6 +13,7 @@
 #include "bgm.h"
 #include "se.h"
 #include "cheat_window.h"
+#include "squad_window.h"
 #include "core/rules.h"
 #include "core/save.h"
 #include "core/version.h"
@@ -85,7 +86,7 @@ int measureCommandInnerW(HWND hwnd, HFONT font, HFONT headerFont) {
         }
         return w;
     };
-    const int button = 2 * kButtonInset + widest({L"LASER", L"TORPID", L"DEPLOY", L"DETACH"}) + kButtonCut;
+    const int button = 2 * kButtonInset + widest({L"LASER", L"TORPID", L"DEPLOY", L"CHANGE"}) + kButtonCut;
     const int title = widest({L"COMMAND"}) + kTitleBarExtra;
     SelectObject(dc, headerFont);
     const int header = kHeaderTextLeft + widest({L"ATTACK", L"SCOUT", L"MOVE"}) + headerart::kRightEdge;
@@ -437,35 +438,27 @@ void toggleLock(App& app, int enemyId) {
     trimSquadLocks(app);
 }
 
-// 選択中の艦隊の親から分隊を 1 個切り離す。操作対象は変えない。
-void squadronDetach(App& app) {
-    const int parentId = app.selected;  // 分隊の操作中は、その分隊から切り離す（段階 109）
-    if (parentId < 0) return;
-    std::string why = splitFailureReason(app.battle, parentId, 1);
-    if (!why.empty()) {
-        showNotice(app, widen(why));
-        return;
-    }
-    app.battle.splitSquadron(parentId, 1);
-}
-
-// 選択中の艦隊から分隊を 1 個出し、操作対象をその分隊へ移す。発艦直後の分隊として覚える。
+// 選択中の艦隊（分隊）から、分隊設定で選んだ数の分隊を出す。残りの枠が足りなければ入る数だけ。
+// 出した分隊が複数なら、すべてを同時操作（最新が主選択、残りがグループ）にする。発艦直後の分隊として覚える。
 void squadronLaunch(App& app) {
     const int parentId = app.selected;  // 分隊の操作中は、その分隊から発艦する（段階 109）
     if (parentId < 0) return;
     const Fleet parent = app.battle.fleets()[static_cast<size_t>(parentId)];
-    std::string why = splitFailureReason(app.battle, parentId, 1);
-    if (!why.empty()) {
-        showNotice(app, widen(why));
+    const int n = std::min(std::max(1, app.launchCount), launchLimit(app.battle, parentId));
+    std::string why = splitFailureReason(app.battle, parentId, std::max(1, n));
+    if (n < 1 || !why.empty()) {
+        showNotice(app, widen(why.empty() ? std::string("艦隊の数が上限を超えます") : why));
         return;
     }
-    if (app.battle.splitSquadron(parentId, 1)) {
-        const int id = newestSquadronId(app.battle, parent.team, parent.player);
-        if (id >= 0) {
-            selectFleet(app, id);  // group は解除され、lastSquadronId も更新される
-            app.launchedSquadId = id;
-        }
-    }
+    const size_t before = app.battle.fleets().size();
+    if (!app.battle.splitSquadron(parentId, n)) return;
+    std::vector<int> launched;
+    for (size_t i = before; i < app.battle.fleets().size(); ++i) launched.push_back(static_cast<int>(i));
+    const int main = launched.back();  // 最新
+    selectFleet(app, main);  // group は解除され、lastSquadronId も更新される
+    for (int id : launched)
+        if (id != main) app.group.push_back(id);  // 同時操作
+    app.launchedSquadId = main;
 }
 
 // 発艦直後の分隊を操作中なら、親の艦隊へ操作対象を戻す（移動地点の指定が終わったとき）。
@@ -572,6 +565,25 @@ void openCheatWindow(HWND hwnd, App& app) {
     InvalidateRect(hwnd, nullptr, FALSE);
 }
 
+// 分隊設定ウィンドウを開き、選んだ数を launchCount に入れる。開いている間は進行が止まる。
+void openSquadWindow(HWND hwnd, App& app) {
+    app.wantSquadWindow = false;
+    if (app.selected < 0) return;
+    const int limit = launchLimit(app.battle, app.selected);
+    if (limit < 1) {
+        showNotice(app, widen(splitFailureReason(app.battle, app.selected, 1)));
+        return;
+    }
+    app.cheatOpen = true;
+    clearMouseState(app);
+    if (GetCapture() == hwnd) ReleaseCapture();
+    int count = app.launchCount;
+    if (showSquadWindow(hwnd, limit, count)) app.launchCount = count;
+    app.cheatOpen = false;
+    SetFocus(hwnd);
+    InvalidateRect(hwnd, nullptr, FALSE);
+}
+
 // 左クリックの処理。空き地で移動を指定したとき（長押しで追従を始めてよいとき）だけ true。
 bool onLeftClick(App& app, const Layout& lay, int x, int y) {
     // WAY は視点を動かすだけなので、一時停止中も使える
@@ -639,7 +651,7 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
         return false;
     }
     if (inRect(lay.changeButton, x, y)) {
-        squadronDetach(app);
+        app.wantSquadWindow = true;  // 分隊設定ウィンドウ（開く場所で hwnd を使う）
         return false;
     }
     const int cid = conditionFleetAt(app, lay, x, y);
@@ -700,8 +712,8 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
         case Action::SquadronGather:
             if (!repeat) orderGatherFor(app.battle, targetsOf(app));
             break;
-        case Action::SquadronDetach:
-            if (!repeat) squadronDetach(app);
+        case Action::SquadronChange:
+            if (!repeat) app.wantSquadWindow = true;
             break;
         case Action::SquadronLaunch:
             if (!repeat) squadronLaunch(app);
@@ -804,6 +816,8 @@ void startBattle(HWND hwnd, App& app) {
     app.ai = std::make_unique<AiRunner>(app.setup);
     app.lastSquadronId = -1;
     app.launchedSquadId = -1;
+    app.launchCount = 1;
+    app.wantSquadWindow = false;
     app.lockMain = false;
     app.notice.clear();
     app.noticeTicks = 0;
@@ -874,6 +888,8 @@ void loadGame(HWND hwnd, App& app, bool fromTitle = false) {
     app.selected = d.selectedFleetId;
     app.lastSquadronId = d.lastSquadronId;
     app.launchedSquadId = -1;
+    app.launchCount = 1;
+    app.wantSquadWindow = false;
     app.lockMain = d.cameraLocked;
     app.notice.clear();
     app.noticeTicks = 0;
@@ -1142,7 +1158,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 const Layout lay = battleLayout(*app);
                 const int px = GET_X_LPARAM(lp);
                 const int py = GET_Y_LPARAM(lp);
-                int pressed = -1;  // 押し込み表示の対象（LASER / MISSILE / DEPLOY / DETACH）
+                int pressed = -1;  // 押し込み表示の対象（LASER / MISSILE / DEPLOY / CHANGE）
                 if (!app->paused && !app->warpPending) {
                     const RECT* bs[4] = {&lay.laserButton, &lay.torpidButton, &lay.deployButton, &lay.changeButton};
                     for (int i = 0; i < 4; ++i)
@@ -1150,6 +1166,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     if (pressed == 1 && missileButtonDisabled(*app)) pressed = -1;  // 無効のボタンはくぼまない
                 }
                 bool drag = onLeftClick(*app, lay, px, py);
+                if (app->wantSquadWindow) openSquadWindow(hwnd, *app);
                 if (pressed >= 0 && (GetKeyState(VK_LBUTTON) & 0x8000) != 0) {
                     app->pressedButton = pressed;  // 動作は押した瞬間に 1 回済み。離すまでくぼんだ表示
                     SetCapture(hwnd);
@@ -1242,7 +1259,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_KEYDOWN:
-            if (app && app->screen == Screen::Battle) onKey(hwnd, *app, wp, lp);
+            if (app && app->screen == Screen::Battle) {
+                onKey(hwnd, *app, wp, lp);
+                if (app->wantSquadWindow) openSquadWindow(hwnd, *app);
+            }
             return 0;
         case WM_COMMAND:
             if (app) {

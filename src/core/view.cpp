@@ -193,7 +193,8 @@ bool orderTorpidAt(Battle& b, int fleetId, const std::vector<int>& locked) {
         const double d = std::hypot(me.pos.x - e.pos.x, me.pos.y - e.pos.y);
         if (d > b.tune().missileRange) continue;
         if (std::find(locked.begin(), locked.end(), e.id) != locked.end()) anyLocked = true;
-        near.push_back({d, e.id});
+        // 自分の旗艦の視界の円の中の分隊は迎撃で TORPID が消えるので、自動で選ぶ候補に入れない（ロックした分隊は、選んだとおり撃つ）
+        if (!b.inOwnFleetCircle(e.id)) near.push_back({d, e.id});
     }
     if (!anyLocked) {
         std::sort(near.begin(), near.end());
@@ -379,6 +380,16 @@ void orderGatherFor(Battle& b, const std::vector<int>& fleetIds) {
     for (int id : targets) {
         if (b.orderGather(id)) b.setOrdered(id, true);
     }
+}
+
+int launchLimit(const Battle& b, int fleetId) {
+    const std::vector<Fleet>& fs = b.fleets();
+    if (fleetId < 0 || fleetId >= static_cast<int>(fs.size()) || !fs[static_cast<size_t>(fleetId)].alive) return 0;
+    const Fleet& parent = fs[static_cast<size_t>(fleetId)];
+    int aliveCount = 0;
+    for (const Fleet& f : fs)
+        if (f.alive && f.team == parent.team && f.player == parent.player) ++aliveCount;
+    return std::max(0, kMaxFleets - aliveCount);
 }
 
 std::string splitFailureReason(const Battle& b, int fleetId, int count) {

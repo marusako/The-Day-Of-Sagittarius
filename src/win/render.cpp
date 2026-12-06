@@ -381,10 +381,17 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     if (isFlagship(f.index)) {  // 名前と隻数は艦隊だけ（分隊の識別表示は出さない）
         const std::string label = mapFleetName(f, playerName);  // 設定の名前（自分の旗艦）か「味方／敵 第N艦隊」。第 1 艦隊は★
         SelectObject(dc, labelFont);
-        const int lx = x + std::max(12, ir + 4);  // 文字の大きさは固定。位置だけ図形の外へ
-        text(dc, lx, y - 8, widen(label), enemy ? kLabelRed : kLabelAlly);
+        // 文字の大きさは固定。位置はアイコンの真下の中央そろえ（名前、その下に隻数）
+        const int top = y + std::max(8, ir + 4);
+        SetTextColor(dc, enemy ? kLabelRed : kLabelAlly);
+        RECT nameBox = {x - 100, top, x + 100, top + 16};
+        const std::wstring wlabel = widen(label);
+        DrawTextW(dc, wlabel.c_str(), static_cast<int>(wlabel.size()), &nameBox, DT_CENTER | DT_SINGLELINE | DT_NOCLIP);
         SelectObject(dc, normalFont);
-        text(dc, lx, y + 8, std::to_wstring(f.ships), col);
+        SetTextColor(dc, col);
+        RECT shipsBox = {x - 100, top + 16, x + 100, top + 32};
+        const std::wstring wships = std::to_wstring(f.ships);
+        DrawTextW(dc, wships.c_str(), static_cast<int>(wships.size()), &shipsBox, DT_CENTER | DT_SINGLELINE | DT_NOCLIP);
     }
 }
 
@@ -758,7 +765,7 @@ void drawCommand(HDC dc, const App& app, const Layout& lay) {
     drawAngledButton(dc, lay.torpidButton, L"TORPID", app.pressedButton == 1, f, false, missileReady);
     drawSectionHeader(dc, lay.scoutHeader, L"SCOUT", app.headerFont);
     drawAngledButton(dc, lay.deployButton, L"DEPLOY", app.pressedButton == 2, f);
-    drawAngledButton(dc, lay.changeButton, L"DETACH", app.pressedButton == 3, f);
+    drawAngledButton(dc, lay.changeButton, L"CHANGE", app.pressedButton == 3, f);
     drawSectionHeader(dc, lay.moveHeader, L"MOVE", app.headerFont);
     drawSubLabel(dc, lay.speedLabelX, lay.speedLabelY, 18, L"SPEED", f);
 

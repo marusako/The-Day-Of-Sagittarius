@@ -128,7 +128,7 @@ Battle twoTargets() {
     Battle b(cfg());
     CHECK(b.splitSquadron(1, 1));
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
-    CHECK(b.warpFleet(2, Vec2{2600.0, 1200.0}));
+    CHECK(b.warpFleet(2, Vec2{2600.0, 1350.0}));  // 味方旗艦の反対側へ（敵旗艦の円の外。迎撃されない）
     return withShips(b, 2, 15000);
 }
 }  // namespace

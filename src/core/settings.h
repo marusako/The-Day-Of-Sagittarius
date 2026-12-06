@@ -17,7 +17,7 @@ enum class Action {
     Speed3,
     Speed4,
     SquadronLaunch,
-    SquadronDetach,
+    SquadronChange,
     SwitchMain,
     LockMain,
     Torpid,

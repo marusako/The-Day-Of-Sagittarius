@@ -32,6 +32,7 @@ Battle duelWithSquads() {
     CHECK(b.warpFleet(3, Vec2{2500.0, 1250.0}));
     // 段階 41: ミサイルの目標は分隊だけ。敵分隊 id 4（15000 隻・敵旗艦の円の外）を敵旗艦の横に置く。
     CHECK_EQ(squadInPlaceOf(b, 1, 120.0), 4);
+    CHECK(b.warpFleet(1, Vec2{2500.0, 1480.0}));  // 段階 113: 敵旗艦を分隊 4 から離す（旗艦の視界の円の外。迎撃されない）
     return withShips(b, 4, 15000);
 }
 }  // namespace

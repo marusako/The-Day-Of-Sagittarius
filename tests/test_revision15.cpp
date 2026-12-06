@@ -35,6 +35,7 @@ Battle squadScene() {
     CHECK(b.warpFleet(2, Vec2{2600.0, 1200.0}));
     CHECK(b.warpFleet(3, Vec2{2700.0, 1100.0}));
     CHECK(b.warpFleet(4, Vec2{2500.0, 1480.0}));
+    CHECK(b.warpFleet(1, Vec2{2400.0, 1450.0}));  // 段階 113: 敵旗艦を分隊 2・3 から離す（その視界の円の外にして、迎撃されないようにする）
     for (int id : {1, 2, 3, 4}) CHECK(b.isVisible(0, id));
     return b;
 }

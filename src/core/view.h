@@ -66,7 +66,7 @@ int destroyEffectTicks(bool flagship);  // 表示する tick 数（分隊は短�
 DestroyPhase destroyEffectPhase(int age, bool flagship);
 bool orderTorpid(Battle& b, int fleetId);
 // ミサイルは分隊だけを撃つ。ロック済み（locked）のうち撃てる分隊の最寄り、無ければ見える敵分隊の最寄り。無ければ撃たず false。
-bool orderTorpidAt(Battle& b, int fleetId, const std::vector<int>& locked);
+bool orderTorpidAt(Battle& b, int fleetId, const std::vector<int>& locked);  // ロックなしの自動選びは、迎撃される（敵旗艦の視界の円の中の）分隊を外す
 // レーザーは旗艦だけを撃つ。ロック済みのうち射程内の旗艦の最寄り、無ければ射程内の見える敵旗艦の最寄り。無ければ false。
 // fleetId の team から見える（isVisible）敵の旗艦が 1 つでもいるか。射程は問わない。レーザー ON の自動解除に使う。
 bool hasVisibleEnemyFlagship(const Battle& b, int fleetId);
@@ -103,6 +103,8 @@ void orderCannonFor(Battle& b, const std::vector<int>& fleetIds, const std::vect
 // 主艦隊が含まれていれば同じ team・player の全分隊を、分隊だけならその分隊を集合させる。
 void orderGatherFor(Battle& b, const std::vector<int>& fleetIds);
 // splitSquadron が成功する条件なら空文字、失敗するなら理由（日本語）。
+// fleetId の艦隊・分隊（同じ team・player）が、艦隊の総数の上限 kMaxFleets までに、あと何隻の分隊を出せるか。fleetId が不正・死亡なら 0。
+int launchLimit(const Battle& b, int fleetId);
 std::string splitFailureReason(const Battle& b, int fleetId, int count);
 
 // selectedId の team に、操作中の親（同じ player）を除く旗艦があるか（生死は問わない）。selectedId が不正なら false。
