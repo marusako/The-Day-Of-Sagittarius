@@ -215,6 +215,20 @@ void selectFleet(App& app, int id) {
         app.lastSquadronId = id;
 }
 
+// ユーザーが今操作している味方 CPU（player 2 以降）の番号。操作中の艦隊とグループ。その艦隊に CPU は判断を出さない。
+std::set<int> humanControlledPlayers(const App& app) {
+    std::set<int> players;
+    const std::vector<Fleet>& fs = app.battle.fleets();
+    auto add = [&](int id) {
+        if (id < 0 || id >= static_cast<int>(fs.size())) return;
+        const Fleet& f = fs[static_cast<size_t>(id)];
+        if (f.team == kHumanTeam && f.player >= 2) players.insert(f.player);
+    };
+    add(app.selected);
+    for (int id : app.group) add(id);
+    return players;
+}
+
 // 選択中の艦隊が死んでいたら次の艦隊へ。
 void fixSelection(App& app) {
     int s = app.selected;
@@ -721,7 +735,13 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
             break;
         case Action::SwitchMain:
             if (!repeat) {
-                int n = toggleMainSquadron(app.battle, kHumanTeam, kHumanPlayer, app.selected, app.lastSquadronId);
+                // 操作中の艦隊（ほかの味方でも）とその分隊の間で切り替える。人間の主艦隊には戻らない
+                int player = kHumanPlayer;
+                const std::vector<Fleet>& fs = app.battle.fleets();
+                if (app.selected >= 0 && app.selected < static_cast<int>(fs.size()) &&
+                    fs[static_cast<size_t>(app.selected)].team == kHumanTeam)
+                    player = fs[static_cast<size_t>(app.selected)].player;
+                int n = toggleMainSquadron(app.battle, kHumanTeam, player, app.selected, app.lastSquadronId);
                 if (n >= 0) selectFleet(app, n);
             }
             break;
@@ -1089,7 +1109,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     if (app->battle.winner() == -1 && app->dragMove) dragMoveToCursor(hwnd, *app);
                     if (app->battle.winner() == -1) {
                         autoFireHuman(*app);  // レーザー ON の艦隊だけが撃つ（CPU の AI は ai->update が常時攻撃）
-                        if (app->ai) app->ai->update(app->battle);
+                        if (app->ai) app->ai->update(app->battle, humanControlledPlayers(*app));
                     }
                     app->battle.tick();
                     const std::vector<BattleEvent> events = app->battle.takeEvents();

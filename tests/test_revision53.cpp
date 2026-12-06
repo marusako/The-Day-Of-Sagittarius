@@ -1,6 +1,10 @@
 // 段階 113（修正 53）: ロックなしの TORPID が迎撃される分隊を選んで不発にならない、launchLimit、SquadronChange。
 // 仕様は docs/plans/64-revision53.md。
+#include <set>
 #include <vector>
+
+#include "core/ai.h"
+#include "core/setup.h"
 
 #include "core/settings.h"
 #include "core/sim.h"
@@ -103,4 +107,54 @@ TEST(rev54_conditionFleetName_has_no_ally_prefix) {
     CHECK_EQ(conditionFleetName(mine, "ナガト"), std::string("ナガト"));
     mine.index = 2;
     CHECK_EQ(conditionFleetName(mine, "ナガト"), std::string("ナガト・分隊1"));
+}
+
+// 段階 114: ユーザーが操作中の味方艦隊（player 2 以降）には、CPU の判断（速度・分隊の出し直し・武器）を一切出さない。
+namespace {
+int allyFlagId(const Battle& b, int player) {
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.team == 0 && f.player == player && isFlagship(f.index)) return f.id;
+    return -1;
+}
+Battle threeVsThree() { return Battle(makeConfig(3, StatusAllocation{34, 33, 33}, StatusAllocation{34, 33, 33})); }
+SetupConfig threeSetup() {
+    SetupConfig sc;
+    sc.playersChoice = 1;
+    return sc;
+}
+}  // namespace
+
+TEST(rev54_ai_acts_on_ally_cpu_fleet_when_not_controlled) {
+    Battle b = threeVsThree();
+    const int id = allyFlagId(b, 2);
+    CHECK(id >= 0);
+    AiRunner(threeSetup()).update(b);
+    CHECK(F(b, id).speedLevel > 0);  // CPU が旗艦を動かす
+    CHECK(aliveFleets(b, 0, 2) > 1);  // 分隊も出す
+}
+
+TEST(rev54_ai_leaves_controlled_ally_fleet_alone) {
+    Battle b = threeVsThree();
+    const int id = allyFlagId(b, 2);
+    CHECK(id >= 0);
+    const int before = aliveFleets(b, 0, 2);
+    AiRunner(threeSetup()).update(b, std::set<int>{2});
+    CHECK_EQ(F(b, id).speedLevel, 0);
+    CHECK_EQ(aliveFleets(b, 0, 2), before);
+    CHECK(F(b, id).beamTarget < 0);
+    // ほかの CPU（敵・操作していない味方）は今までどおり動く
+    CHECK(F(b, allyFlagId(b, 3)).speedLevel > 0);
+}
+
+// Tab で切り替わるのは、操作中の艦隊とその分隊（人間の主艦隊には戻らない）。
+TEST(rev54_toggleMainSquadron_works_on_the_operated_players_fleet) {
+    Battle b = threeVsThree();
+    const int flag2 = allyFlagId(b, 2);
+    CHECK(b.splitSquadron(flag2, 2));
+    int sq = -1;
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.team == 0 && f.player == 2 && !isFlagship(f.index)) { sq = f.id; break; }
+    CHECK(sq >= 0);
+    CHECK_EQ(toggleMainSquadron(b, 0, 2, flag2, -1), sq);       // 旗艦 → 自分の分隊
+    CHECK_EQ(toggleMainSquadron(b, 0, 2, sq, sq), flag2);        // 分隊 → 自分の旗艦
 }
