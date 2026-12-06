@@ -452,7 +452,7 @@ void toggleLock(App& app, int enemyId) {
 }
 
 // 選択中の艦隊（分隊）から、分隊設定で選んだ数の分隊を出す。残りの枠が足りなければ入る数だけ。
-// 出した分隊が複数なら、すべてを同時操作（最新が主選択、残りがグループ）にする。発艦直後の分隊として覚える。
+// 出したら分隊設定は 1 に戻る。出した分隊が複数なら、すべてを同時操作（最新が主選択、残りがグループ）にする。発艦直後の分隊として覚える。
 void squadronLaunch(App& app) {
     const int parentId = app.selected;  // 分隊の操作中は、その分隊から発艦する（段階 109）
     if (parentId < 0) return;
@@ -465,6 +465,7 @@ void squadronLaunch(App& app) {
     }
     const size_t before = app.battle.fleets().size();
     if (!app.battle.splitSquadron(parentId, n)) return;
+    app.launchCount = 1;  // 分隊設定は「次の 1 回」だけ。出したら 1 に戻る
     std::vector<int> launched;
     for (size_t i = before; i < app.battle.fleets().size(); ++i) launched.push_back(static_cast<int>(i));
     const int main = launched.back();  // 最新

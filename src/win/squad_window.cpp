@@ -23,7 +23,7 @@ INT_PTR CALLBACK squadProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             SquadData* d = reinterpret_cast<SquadData*>(lp);
             HWND combo = GetDlgItem(dlg, kIdCombo);
             for (int i = 1; i <= d->limit; ++i) {
-                const std::wstring s = std::to_wstring(i) + L" 隻";
+                const std::wstring s = std::to_wstring(i);
                 SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(s.c_str()));
             }
             const int sel = d->count < 1 ? 1 : (d->count > d->limit ? d->limit : d->count);
