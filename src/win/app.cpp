@@ -115,9 +115,10 @@ void makeStatusFonts(HWND hwnd, App& app) {
                 GetTextExtentPoint32W(dc, s, lstrlenW(s), &size);
                 return static_cast<int>(size.cx);
             };
-            const bool fits = width(L"OFFENSIVE POWER") <= W * (0.459 - 0.073) &&                          // 左の列（OFFENSIVE の値の手前まで）
-                              width(L"DEFENSIVE POWER") + gap + width(L"40") <= W * (0.97 - 0.498) &&     // 右の列
-                              width(L"SHIPS LEFT") + gap <= W * (0.409 - 0.060);                         // 1 行目（現在の隻数の手前まで）
+            const bool fits = width(L"OFFENSIVE POWER") + gap + width(L"40") <= W * (0.452 - 0.055) &&   // 3 行目の左の枠
+                              width(L"DEFENSIVE POWER") + gap + width(L"40") <= W * (0.950 - 0.503) &&   // 2 行目の右の枠
+                              width(L"SHIPS LEFT") <= W * (0.302 - 0.055) &&                              // 1 行目の左の枠
+                              width(L"SPEED") + gap + width(L"4") <= W * (0.302 - 0.055);                 // 2 行目の左の枠
             SelectObject(dc, old);
             DeleteObject(f);
             if (fits) {
