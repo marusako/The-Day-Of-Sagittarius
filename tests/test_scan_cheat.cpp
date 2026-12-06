@@ -35,7 +35,7 @@ TEST(scan_off_visibility_is_unchanged) {
     CHECK(!b.isVisible(0, 1));
     CHECK_EQ(b.nearestVisibleEnemy(0), -1);
     CHECK(!b.fireCannon(0, 1));
-    CHECK(!b.fireMissile(0, 1));
+    CHECK(!b.fireTorpid(0, 1));
     CHECK(b.isVisible(0, 0));
     CHECK(b.isVisible(1, 1));
 }
@@ -84,22 +84,6 @@ TEST(scan_on_still_respects_weapon_range) {
     CHECK(c.isVisible(0, 1));
     CHECK(!c.fireCannon(0, 1));
     CHECK_EQ(F(c, 0).beamTarget, -1);
-}
-
-TEST(scan_missile_lost_follows_the_shared_visibility) {
-    Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
-    const int sq = squadInPlaceOf(b, 1);  // 段階 41: ミサイルは分隊だけ。敵分隊（旗艦の円の外）を撃つ
-    CHECK_EQ(sq, 2);
-    CHECK(b.warpFleet(0, Vec2{F(b, sq).pos.x, F(b, sq).pos.y + 450.0}));
-    b.setScanCheat(true);
-    CHECK(b.fireMissile(0, sq));
-    b.tick();
-    CHECK_EQ(aliveMissiles(b), 1);
-    CHECK(!b.missiles().back().lost);  // 共有視界の中なので見失わない
-    b.setScanCheat(false);
-    b.tick();
-    CHECK_EQ(aliveMissiles(b), 1);
-    CHECK(b.missiles().back().lost);   // 旗を落とすと自分の視界（300）の外なので見失う
 }
 
 TEST(scan_flag_is_not_saved_and_resets_to_false_on_restore) {

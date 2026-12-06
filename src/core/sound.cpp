@@ -44,7 +44,7 @@ void filterChannel(std::vector<float>& s, size_t channels, size_t c, double cuto
 
 SoundId soundForEvent(const BattleEvent& e) {
     switch (e.type) {
-        case BattleEventType::MissileFired: return SoundId::MissileFired;
+        case BattleEventType::TorpidFired: return SoundId::TorpidFired;
         case BattleEventType::CannonFired: return SoundId::CannonFired;
         case BattleEventType::Hit: return SoundId::None;
         case BattleEventType::Destroyed: return e.squad ? SoundId::Destroyed : SoundId::FleetDestroyed;
@@ -56,7 +56,7 @@ SoundId soundForEvent(const BattleEvent& e) {
 int soundPriority(SoundId s) {
     switch (s) {
         case SoundId::None: return 0;
-        case SoundId::MissileFired: return 1;
+        case SoundId::TorpidFired: return 1;
         case SoundId::CannonFired: return 2;
         case SoundId::Destroyed: return 3;
         case SoundId::FleetDestroyed: return 4;
@@ -93,7 +93,7 @@ SoundTune clampSoundTune(const SoundTune& t) {
 SoundTune defaultSoundTune(SoundId s) {
     SoundTune t;
     // 開発画面で調整した値
-    if (s == SoundId::MissileFired) t.volume = 50;
+    if (s == SoundId::TorpidFired) t.volume = 50;
     if (s == SoundId::CannonFired) {
         t.wavelength = 90;
         t.volume = 60;
@@ -155,7 +155,7 @@ WavData synthSound(SoundId s) {
         }
         lowpass(w.samples, 5000.0);
         normalize(w.samples, 0.4);
-    } else if (s == SoundId::MissileFired) {  // コルク栓を抜くような、響かない低い「ポン」
+    } else if (s == SoundId::TorpidFired) {  // コルク栓を抜くような、響かない低い「ポン」
         w.samples.resize(static_cast<size_t>(rate * 0.14));
         const size_t n = w.samples.size();
         double phase = 0.0, click = 0.0;

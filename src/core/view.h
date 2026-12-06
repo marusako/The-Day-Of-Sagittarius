@@ -50,9 +50,9 @@ enum class DestroyPhase { None, Cross, Rays, Dots };
 int destroyEffectTicks(bool flagship);  // 表示する tick 数（分隊は短い）
 DestroyPhase destroyEffectPhase(int age, bool flagship);
 bool orderTorpid(Battle& b, int fleetId);
-// ミサイルは分隊だけを撃つ。ロック済み（locked）のうち撃てる分隊の最寄り、無ければ見える敵分隊の最寄り。無ければ撃たず false。
+// TORPID は敵の旗艦だけを撃つ。ロック済み（locked）の旗艦、無ければ射程内の見える最寄りの旗艦。無ければ撃たず false。
 bool orderTorpidAt(Battle& b, int fleetId, const std::vector<int>& locked);
-// レーザーは旗艦だけを撃つ。ロック済みのうち射程内の旗艦の最寄り、無ければ射程内の見える敵旗艦の最寄り。無ければ false。
+// レーザーは、射程内の見える敵をロックした相手 → 旗艦 → 分隊の順（同じ順位は最寄り）で撃つ。無ければ false。
 bool orderCannon(Battle& b, int fleetId, const std::vector<int>& locked);
 // (team, player) の生きている分艦隊（旗艦以外）のうち id が最大のもの。なければ -1。
 int newestSquadronId(const Battle& b, int team, int player);
@@ -76,8 +76,8 @@ void followFleet(Camera& cam, const Battle& b, int fleetId);
 void orderMoveFor(Battle& b, const std::vector<int>& fleetIds, Vec2 dest);
 void setSpeedFor(Battle& b, const std::vector<int>& fleetIds, int level);
 void orderTorpidFor(Battle& b, const std::vector<int>& fleetIds);
-// 攻撃 ON の艦隊に撃たせる（毎 tick 呼ぶ）。ロック済みが撃てなければ種類が合う最寄りの見える敵。撃てない艦隊は何もしない。
-void autoFireFor(Battle& b, const std::vector<int>& laserFleetIds, const std::vector<int>& missileFleetIds,
+// 攻撃 ON の艦隊に撃たせる（毎 tick 呼ぶ）。目標の選び方は orderTorpidAt・orderCannon と同じ。撃てない艦隊は何もしない。
+void autoFireFor(Battle& b, const std::vector<int>& laserFleetIds, const std::vector<int>& torpidFleetIds,
                  const std::vector<int>& locked);
 void orderCannonFor(Battle& b, const std::vector<int>& fleetIds, const std::vector<int>& locked);
 // 主艦隊が含まれていれば同じ team・player の全分隊を、分隊だけならその分隊を集合させる。

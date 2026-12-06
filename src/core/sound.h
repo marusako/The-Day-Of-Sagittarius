@@ -6,10 +6,10 @@
 
 namespace tdos {
 
-enum class SoundId { None, MissileFired, CannonFired, Destroyed, FleetDestroyed };  // None は無音。Destroyed は分隊の撃破
+enum class SoundId { None, TorpidFired, CannonFired, Destroyed, FleetDestroyed };  // None は無音。Destroyed は分隊の撃破
 
 SoundId soundForEvent(const BattleEvent& e);
-// 大きいほど優先（FleetDestroyed > Destroyed > CannonFired > MissileFired）。
+// 大きいほど優先（FleetDestroyed > Destroyed > CannonFired > TorpidFired）。
 int soundPriority(SoundId s);
 // 効果音を重ねて鳴らすための枠 1 つの状態。order は鳴らし始めた順（小さいほど古い）。
 struct VoiceState {
@@ -19,7 +19,7 @@ struct VoiceState {
 };
 // 次の音に使う枠。空きがあればそれ、無ければ優先度が priority 以下のうち、いちばん低くて古いもの。無ければ -1。
 int chooseVoice(const std::vector<VoiceState>& voices, int priority);
-constexpr int kSoundKinds = 4;  // ミサイル・レーザー・分隊撃破・艦隊撃破（SoundId の 1〜4 の順）
+constexpr int kSoundKinds = 4;  // TORPID・レーザー・分隊撃破・艦隊撃破（SoundId の 1〜4 の順）
 // 音 1 種類の調整値（波の言葉でそろえる）。初期値はどれも「何もしない」。
 struct SoundTune {
     int wavelength = 100;  // 波長（50〜200%。延ばすと低く、長くなる）
@@ -34,7 +34,7 @@ struct SoundTune {
 bool operator==(const SoundTune& a, const SoundTune& b);
 SoundTune clampSoundTune(const SoundTune& t);
 SoundTune defaultSoundTune(SoundId s);
-// 調整前の合成音（44100Hz モノラル）。レーザーは「ジー」（繰り返して鳴らす）、ミサイルはコルク栓の「ポン」、分隊の撃破は短い「ボン」、艦隊の撃破は重い「ボン」。
+// 調整前の合成音（44100Hz モノラル）。レーザーは「ジー」（繰り返して鳴らす）、TORPIDはコルク栓の「ポン」、分隊の撃破は短い「ボン」、艦隊の撃破は重い「ボン」。
 WavData synthSound(SoundId s);
 // 音を調整値で作り直す。
 WavData shapeSample(const WavData& source, const SoundTune& tune);  // 初期値なら元のまま

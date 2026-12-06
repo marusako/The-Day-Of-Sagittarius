@@ -13,9 +13,6 @@ int cpuUnitLimit(int level);
 // CPU の初動の長さ（tick）: 旗艦（速度 2）が開始位置からマップ中央の線に着くおおよその時間。
 int cpuOpeningTicks(const Battle& b, int team);
 
-// 人間側の自動ミサイル。旗艦の視界の 6 割より内側に入った敵分隊だけを撃つ（CPU の行動原理⑤と同じ判断）。移動の命令は出さない。
-void runAutoFire(Battle& b, int team, int player);
-
 class AiRunner {
 public:
     explicit AiRunner(const SetupConfig& config);

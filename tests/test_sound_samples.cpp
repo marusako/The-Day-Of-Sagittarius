@@ -37,7 +37,7 @@ WavData ramp() {
 }  // namespace
 
 TEST(synth_sounds_are_audible_mono_and_repeatable) {
-    for (SoundId id : {SoundId::MissileFired, SoundId::CannonFired, SoundId::Destroyed,
+    for (SoundId id : {SoundId::TorpidFired, SoundId::CannonFired, SoundId::Destroyed,
                        SoundId::FleetDestroyed}) {
         const WavData w = synthSound(id);
         CHECK_EQ(w.sampleRate, 44100);
@@ -59,7 +59,7 @@ TEST(synth_laser_sustains_and_the_others_die_away) {
     const size_t n = laser.samples.size();
     CHECK(part(laser, 0, 2000) > 0.2);
     CHECK(part(laser, n - 2000, 2000) > 0.2);
-    for (SoundId id : {SoundId::MissileFired, SoundId::Destroyed, SoundId::FleetDestroyed}) {
+    for (SoundId id : {SoundId::TorpidFired, SoundId::Destroyed, SoundId::FleetDestroyed}) {
         const WavData w = synthSound(id);
         CHECK(w.samples.size() <= 44100u);
         CHECK(part(w, w.samples.size() - 200, 200) < 0.05);
@@ -68,7 +68,7 @@ TEST(synth_laser_sustains_and_the_others_die_away) {
 
 // 「ポン」は短いので、小さく聞こえないように最大近くまで使い、波も太らせる。
 TEST(synth_missile_is_loud_enough) {
-    const WavData w = synthSound(SoundId::MissileFired);
+    const WavData w = synthSound(SoundId::TorpidFired);
     CHECK(peakOf(w.samples) >= 0.9);
     double sum = 0.0;
     for (size_t i = 0; i < 1323; ++i) sum += w.samples[i] * w.samples[i];  // 最初の 0.03 秒
@@ -187,10 +187,10 @@ TEST(sample_waveform_peaks_share_one_time_axis) {
 }
 
 TEST(sample_default_tunes_keep_the_original_sound) {
-    for (SoundId id : {SoundId::MissileFired, SoundId::CannonFired, SoundId::Destroyed, SoundId::FleetDestroyed}) {
+    for (SoundId id : {SoundId::TorpidFired, SoundId::CannonFired, SoundId::Destroyed, SoundId::FleetDestroyed}) {
         SoundTune expected;
         // ユーザーが開発画面で調整した値（段階 85）
-        if (id == SoundId::MissileFired) expected.volume = 50;
+        if (id == SoundId::TorpidFired) expected.volume = 50;
         if (id == SoundId::CannonFired) {
             expected.wavelength = 90;
             expected.volume = 60;
@@ -206,7 +206,7 @@ TEST(sample_default_tunes_keep_the_original_sound) {
 // 前の版が保存した行（se.* と sample.*）で、初期値が上書きされないこと。
 TEST(sample_old_lines_do_not_override_new_defaults) {
     const Settings r = parseSettings("format=5\nse.missile.pitch=75\nsample.missile.length=30\nsample.destroyed.pitch=70\nsound.missile.pitch=70\nsound.missile.volume=30\nsynth.hit.volume=40\nsynth.missile.wavelength=170\ntone.laser.volume=80\n");
-    CHECK(r.sound[0] == defaultSoundTune(SoundId::MissileFired));
+    CHECK(r.sound[0] == defaultSoundTune(SoundId::TorpidFired));
     CHECK(r.sound[1] == defaultSoundTune(SoundId::CannonFired));
     CHECK(r.sound[2] == SoundTune{});
 }

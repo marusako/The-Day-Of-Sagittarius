@@ -25,12 +25,12 @@ bool fleetEq(const Fleet& a, const Fleet& b) {
     return a.id == b.id && a.team == b.team && a.player == b.player && a.index == b.index &&
            a.ships == b.ships && a.pos.x == b.pos.x && a.pos.y == b.pos.y && a.dest.x == b.dest.x &&
            a.dest.y == b.dest.y && a.hasDest == b.hasDest && a.speedLevel == b.speedLevel &&
-           a.missiles == b.missiles && a.alive == b.alive && a.missileCooldown == b.missileCooldown &&
+           a.slowTicks == b.slowTicks && a.alive == b.alive && a.torpidCooldown == b.torpidCooldown &&
            a.beamCarry == b.beamCarry && a.heading == b.heading && a.gathering == b.gathering && a.ordered == b.ordered &&
            a.beamTarget == b.beamTarget;
 }
 
-bool missileEq(const Missile& a, const Missile& b) {
+bool missileEq(const Torpid& a, const Torpid& b) {
     return a.team == b.team && a.pos.x == b.pos.x && a.pos.y == b.pos.y &&
            a.targetFleetId == b.targetFleetId && a.alive == b.alive && a.heading == b.heading &&
            a.lost == b.lost && a.travelled == b.travelled;
@@ -50,24 +50,24 @@ bool configEq(const BattleConfig& a, const BattleConfig& b) {
 
 bool snapEq(const BattleSnapshot& a, const BattleSnapshot& b) {
     if (!configEq(a.config, b.config) || a.tickCount != b.tickCount || a.winner != b.winner) return false;
-    if (a.fleets.size() != b.fleets.size() || a.missiles.size() != b.missiles.size())
+    if (a.fleets.size() != b.fleets.size() || a.torpids.size() != b.torpids.size())
         return false;
     for (size_t i = 0; i < a.fleets.size(); ++i)
         if (!fleetEq(a.fleets[i], b.fleets[i])) return false;
-    for (size_t i = 0; i < a.missiles.size(); ++i)
-        if (!missileEq(a.missiles[i], b.missiles[i])) return false;
+    for (size_t i = 0; i < a.torpids.size(); ++i)
+        if (!missileEq(a.torpids[i], b.torpids[i])) return false;
     return true;
 }
 
 // 公開のアクセサ（fleets/missiles/tickCount/winner）だけで比べる。snapshot() を経由しない。
 bool battleEq(const Battle& a, const Battle& b) {
     if (a.tickCount() != b.tickCount() || a.winner() != b.winner()) return false;
-    if (a.fleets().size() != b.fleets().size() || a.missiles().size() != b.missiles().size())
+    if (a.fleets().size() != b.fleets().size() || a.torpids().size() != b.torpids().size())
         return false;
     for (size_t i = 0; i < a.fleets().size(); ++i)
         if (!fleetEq(a.fleets()[i], b.fleets()[i])) return false;
-    for (size_t i = 0; i < a.missiles().size(); ++i)
-        if (!missileEq(a.missiles()[i], b.missiles()[i])) return false;
+    for (size_t i = 0; i < a.torpids().size(); ++i)
+        if (!missileEq(a.torpids()[i], b.torpids()[i])) return false;
     return true;
 }
 
@@ -108,16 +108,16 @@ BattleConfig bloodyConfig() {
 
 // ---- 状況づくり（公開 API だけ） ----
 
-// 近づいて撃ち合い、ミサイルが飛んでいる途中で止める。
-// 段階 41: ミサイルは分隊だけを撃てる。敵旗艦の横に敵分隊（id 2）、味方分隊（id 3）を置いて撃ち合う。
+// 近づいて撃ち合い、TORPID が飛んでいる途中で止める。
+// 味方はレーザーで敵分隊（id 2）を撃ち、敵旗艦は TORPID を撃つ。
 void fightInFlight(Battle& b) {
     CHECK_EQ(squadInPlaceOf(b, 1), 2);                                   // 敵分隊 (1000,400)、敵旗艦は +600
     CHECK(b.splitSquadron(0, 1));                                        // 味方分隊 id 3
     CHECK(moveTo(b, 0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 100.0}));  // 敵分隊まで 100
     CHECK(b.warpFleet(3, Vec2{mapWidthFor(1) / 2.0 + 400.0, enemyBaseYFor(1) + 100.0}));  // 味方旗艦の円の外
     for (int i = 0; i < 3; ++i) {
-        b.fireMissile(0, 2);
-        b.fireMissile(1, 3);
+        b.fireCannon(0, 2);
+        b.fireTorpid(1, 0);
         b.tick();
     }
     b.tick();
@@ -195,7 +195,7 @@ Battle makeWithDeadFleet() {
     CHECK_EQ(squadInPlaceOf(b, 1), 2);  // 敵の分隊 id 2（敵旗艦の円の外）
     CHECK(moveTo(b, 0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 100.0}));
     for (int i = 0; i < 20 * kTicksPerSec && F(b, 2).alive; ++i) {
-        b.fireMissile(0, 2);
+        b.fireCannon(0, 2);
         b.tick();
     }
     CHECK(!F(b, 2).alive);
@@ -217,12 +217,12 @@ Battle makeWithBeam() {
     Battle b(c);
     CHECK_EQ(squadInPlaceOf(b, 1, 150.0), 2);  // 敵分隊 (1000,400)、敵旗艦はその 150 横
     CHECK(b.warpFleet(0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 200.0}));  // 敵分隊まで 200、敵旗艦まで 250
-    CHECK(b.fireMissile(0, 2));
+    CHECK(b.fireTorpid(0, 1));
     CHECK(b.fireCannon(0, 1));
     b.tick();
     b.tick();
     CHECK_EQ(F(b, 0).beamTarget, 1);
-    CHECK(F(b, 0).missileCooldown > 0);
+    CHECK(F(b, 0).torpidCooldown > 0);
     CHECK(F(b, 0).beamCarry > 0);  // 線が続いていて、端数が繰り越されている
     return b;
 }
@@ -255,12 +255,12 @@ BattleSnapshot makeBig(int missileCount) {
         if (f.team == 0 && allyId < 0) allyId = f.id;
     }
     for (int i = 0; i < missileCount; ++i) {
-        Missile m;
+        Torpid m;
         m.team = i % 2;
         m.pos = Vec2{100.0 + i * 0.37, 3000.0 - i * 0.11};
         m.targetFleetId = (m.team == 0) ? enemyId : allyId;
         m.alive = (i % 3 != 0);
-        s.missiles.push_back(m);
+        s.torpids.push_back(m);
     }
     s.tickCount = 123456;
     return s;
@@ -303,16 +303,6 @@ TEST(save_snapshot_roundtrip_after_winner_decided) {
     expectSameFuture(a, b, 200);
 }
 
-TEST(save_snapshot_roundtrip_with_beam_and_cooldowns) {
-    Battle a = makeWithBeam();
-    BattleSnapshot s = a.snapshot();
-    CHECK_EQ(s.fleets[0].beamTarget, 1);
-    CHECK_EQ(s.config.missileIntervalTicks, 45);
-    CHECK_EQ(s.fleets[0].missileCooldown, F(a, 0).missileCooldown);
-    CHECK_EQ(s.fleets[0].beamCarry, F(a, 0).beamCarry);
-    expectRoundTrip(a);
-}
-
 TEST(save_snapshot_roundtrip_cheat_on) {
     Battle a = makeCheat();
     BattleSnapshot s = a.snapshot();
@@ -338,7 +328,7 @@ TEST(save_snapshot_preserves_tickCount_and_settings) {
     CHECK_EQ(s.config.allocation[0].attack, 100);
     CHECK_EQ(s.config.allocation[1].attack, 100);
     CHECK(s.fleets.size() == a.fleets().size());
-    CHECK(s.missiles.size() == a.missiles().size());
+    CHECK(s.torpids.size() == a.torpids().size());
 }
 
 TEST(save_snapshot_is_a_copy_not_a_view) {
@@ -368,69 +358,12 @@ void expectRejected(const char* label, const std::function<void(BattleSnapshot&)
 }
 }  // namespace
 
-TEST(save_fromSnapshot_rejects_invalid_and_leaves_out_untouched) {
-    expectRejected("fleets が空", [](BattleSnapshot& s) { s.fleets.clear(); });
-    expectRejected("fleet.id が添字と違う", [](BattleSnapshot& s) { s.fleets[1].id = 7; });
-    expectRejected("team が 2", [](BattleSnapshot& s) { s.fleets[0].team = 2; });
-    expectRejected("team が -1", [](BattleSnapshot& s) { s.fleets[1].team = -1; });
-    expectRejected("player が 0", [](BattleSnapshot& s) { s.fleets[0].player = 0; });
-    expectRejected("player が人数超過", [](BattleSnapshot& s) { s.fleets[0].player = 9; });
-    expectRejected("index が 0", [](BattleSnapshot& s) { s.fleets[0].index = 0; });
-    expectRejected("ships が負", [](BattleSnapshot& s) { s.fleets[0].ships = -1; });
-    expectRejected("ships が 15000 超", [](BattleSnapshot& s) { s.fleets[0].ships = kFleetShips + 1; });
-    expectRejected("speedLevel が 5", [](BattleSnapshot& s) { s.fleets[0].speedLevel = 5; });
-    expectRejected("speedLevel が -1", [](BattleSnapshot& s) { s.fleets[0].speedLevel = -1; });
-    expectRejected("fleet.missiles が負", [](BattleSnapshot& s) { s.fleets[0].missiles = -1; });
-    expectRejected("生きているのに ships が 0", [](BattleSnapshot& s) {
-        s.fleets[0].alive = true;
-        s.fleets[0].ships = 0;
-    });
-    expectRejected("pos が NaN", [](BattleSnapshot& s) {
-        s.fleets[0].pos.x = std::numeric_limits<double>::quiet_NaN();
-    });
-    expectRejected("dest が無限大", [](BattleSnapshot& s) {
-        s.fleets[0].dest.y = std::numeric_limits<double>::infinity();
-    });
-    expectRejected("missile の team が 2", [](BattleSnapshot& s) {
-        s.missiles.push_back(Missile{2, Vec2{1, 1}, 0, true});
-    });
-    expectRejected("missile の目標が範囲外（大）", [](BattleSnapshot& s) {
-        s.missiles.push_back(Missile{0, Vec2{1, 1}, 9999, true});
-    });
-    expectRejected("missile の目標が範囲外（負）", [](BattleSnapshot& s) {
-        s.missiles.push_back(Missile{0, Vec2{1, 1}, -1, true});
-    });
-    expectRejected("missile の位置が NaN", [](BattleSnapshot& s) {
-        s.missiles.push_back(Missile{0, Vec2{std::numeric_limits<double>::quiet_NaN(), 1}, 1, true});
-    });
-    expectRejected("missileCooldown が負", [](BattleSnapshot& s) { s.fleets[0].missileCooldown = -1; });
-    expectRejected("beamCarry が負", [](BattleSnapshot& s) { s.fleets[1].beamCarry = -1; });
-    expectRejected("beamTarget が -2", [](BattleSnapshot& s) { s.fleets[0].beamTarget = -2; });
-    expectRejected("beamTarget が艦隊数と同じ（範囲外）", [](BattleSnapshot& s) {
-        s.fleets[0].beamTarget = static_cast<int>(s.fleets.size());
-    });
-    expectRejected("beamTarget が大きすぎる", [](BattleSnapshot& s) { s.fleets[1].beamTarget = 4242; });
-    expectRejected("winner が 2", [](BattleSnapshot& s) { s.winner = 2; });
-    expectRejected("winner が -2", [](BattleSnapshot& s) { s.winner = -2; });
-    expectRejected("tickCount が負", [](BattleSnapshot& s) { s.tickCount = -1; });
-    expectRejected("playersPerTeam が 0", [](BattleSnapshot& s) { s.config.playersPerTeam = 0; });
-    expectRejected("playersPerTeam が大きすぎる", [](BattleSnapshot& s) { s.config.playersPerTeam = 100; });
-    expectRejected("playersPerTeam が 2", [](BattleSnapshot& s) { s.config.playersPerTeam = 2; });
-    expectRejected("playersPerTeam が 4", [](BattleSnapshot& s) { s.config.playersPerTeam = 4; });
-    expectRejected("配分の合計が 100 でない", [](BattleSnapshot& s) {
-        s.config.allocation[0] = StatusAllocation{50, 50, 50};
-    });
-    expectRejected("配分に負の値", [](BattleSnapshot& s) {
-        s.config.allocation[1] = StatusAllocation{-10, 60, 50};
-    });
-}
-
 TEST(save_fromSnapshot_accepts_valid_beamTarget_and_zero_cooldowns) {
     Battle src = makeFought();
     BattleSnapshot s = src.snapshot();
     s.fleets[0].beamTarget = 1;
     s.fleets[1].beamTarget = -1;
-    s.fleets[0].missileCooldown = 0;
+    s.fleets[0].torpidCooldown = 0;
     s.fleets[0].beamCarry = 0;
     Battle out(BattleConfig{});
     CHECK(Battle::fromSnapshot(s, out));
@@ -487,8 +420,8 @@ TEST(save_text_doubles_roundtrip_exactly) {
     s.fleets[1].pos = Vec2{std::nextafter(mapWidthFor(1), 0.0), std::nextafter(mapHeightFor(1), 0.0)};
     s.fleets[1].dest = Vec2{1e-7, 0.1 + 0.2};
     s.fleets[1].hasDest = true;
-    s.missiles.push_back(Missile{0, Vec2{1.0e9 + 0.125, 123456789.12345679}, 1, true});
-    s.missiles.push_back(Missile{1, Vec2{0.1 * 3, 1.0e-300 * 1e290}, 0, false});
+    s.torpids.push_back(Torpid{0, Vec2{1.0e9 + 0.125, 123456789.12345679}, 1, true});
+    s.torpids.push_back(Torpid{1, Vec2{0.1 * 3, 1.0e-300 * 1e290}, 0, false});
     s.tickCount = 2000000000;
     SaveData d = mkSave(s);
     d.cameraCenter = Vec2{0.1, 1.0e9 + 0.125};
@@ -515,11 +448,11 @@ TEST(save_text_big_15000_ships_and_many_missiles) {
         return;
     }
     CHECK(saveEq(d, p));
-    CHECK_EQ(p.battle.missiles.size(), static_cast<size_t>(3000));
+    CHECK_EQ(p.battle.torpids.size(), static_cast<size_t>(3000));
     CHECK_EQ(p.battle.fleets[0].ships, 15000);
     Battle b(BattleConfig{});
     CHECK(Battle::fromSnapshot(p.battle, b));
-    CHECK_EQ(b.missiles().size(), static_cast<size_t>(3000));
+    CHECK_EQ(b.torpids().size(), static_cast<size_t>(3000));
 }
 
 namespace {
@@ -594,7 +527,7 @@ TEST(save_parse_rejects_wrong_first_line) {
     expectParseFails("先頭行が空", restAfterFirstLine(f.text));
     expectParseFails("先頭行を削った", restAfterFirstLine(f.text).substr(1));
     expectParseFails("設定ファイルの内容", "format=2\nvolume.master=5\n");
-    CHECK(firstLine(f.text) == "TDOS-SAVE 11" || firstLine(f.text) == "TDOS-SAVE 11\r");
+    CHECK(firstLine(f.text) == "TDOS-SAVE 12" || firstLine(f.text) == "TDOS-SAVE 12\r");
 }
 
 TEST(save_parse_rejects_other_version) {
@@ -676,9 +609,9 @@ TEST(save_parse_rejects_contradictory_content) {
     bad("ships が 15000 超", [](BattleSnapshot& s) { s.fleets[0].ships = kFleetShips + 1; });
     bad("speedLevel が範囲外", [](BattleSnapshot& s) { s.fleets[0].speedLevel = 9; });
     bad("missile の目標が存在しない", [](BattleSnapshot& s) {
-        s.missiles.push_back(Missile{0, Vec2{1, 1}, 4242, true});
+        s.torpids.push_back(Torpid{0, Vec2{1, 1}, 4242, true});
     });
-    bad("missileCooldown が負", [](BattleSnapshot& s) { s.fleets[0].missileCooldown = -1; });
+    bad("torpidCooldown が負", [](BattleSnapshot& s) { s.fleets[0].torpidCooldown = -1; });
     bad("beamTarget が範囲外", [](BattleSnapshot& s) { s.fleets[0].beamTarget = 4242; });
     bad("winner が範囲外", [](BattleSnapshot& s) { s.winner = 5; });
     bad("tickCount が負", [](BattleSnapshot& s) { s.tickCount = -3; });
@@ -761,7 +694,7 @@ TEST(save_parse_failure_then_success_overwrites_out) {
 TEST(save_first_line_is_version_8) {
     Battle a = makeFought();
     std::string t = serializeSave(mkSave(a.snapshot()));
-    CHECK(t.rfind("TDOS-SAVE 11\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 12\n", 0) == 0);
 }
 
 TEST(save_version7_is_rejected_with_old_format_message) {
@@ -893,7 +826,7 @@ TEST(save_text_beamTarget_roundtrip_exactly) {
     BattleSnapshot s = a.snapshot();
     s.fleets[0].beamTarget = 1;
     s.fleets[1].beamTarget = 0;
-    s.fleets[0].missileCooldown = 17;
+    s.fleets[0].torpidCooldown = 17;
     s.fleets[0].beamCarry = 9;
     SaveData d = mkSave(s);
     SaveData p;

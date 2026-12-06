@@ -21,18 +21,18 @@ struct Fleet {
     Vec2 dest;
     bool hasDest;
     int speedLevel;
-    int missiles;
     bool alive;
-    int missileCooldown;  // 次にミサイルを撃てるまでの tick 数
+    int torpidCooldown;  // 次に TORPID を撃てるまでの tick 数
     double heading;       // 向き（ラジアン）。(cos, sin) が画面座標の向き（y は下向き正）
     bool gathering;       // 分隊が主艦隊へ集合中
     bool ordered;         // 人間が味方 CPU へ出した移動・集合の指示の最中（CPU は移動を止める）
     int beamTarget = -1;  // レーザーを当て続けている敵艦隊の id（-1 なら撃っていない）
     int beamCarry = 0;    // レーザーの毎 tick 火力の端数の繰り越し（0 以上 kTicksPerSec 未満）
+    int slowTicks = 0;     // TORPID を受けて遅くなっている残りの tick 数
     double pace = 1.0;     // 移動の速さの割合（CPU の分隊が使う。セーブしない）
 };
 
-struct Missile {
+struct Torpid {
     int team;
     Vec2 pos;
     int targetFleetId;
@@ -43,7 +43,7 @@ struct Missile {
     int shooterId = -1;      // 撃った艦
 };
 
-enum class BattleEventType { MissileFired, CannonFired, Hit, Destroyed, BeamLost };  // BeamLost はレーザーが視界外で切れた
+enum class BattleEventType { TorpidFired, CannonFired, Hit, Destroyed, BeamLost };  // BeamLost はレーザーが視界外で切れた
 
 // 戦闘中に起きた出来事（効果音などの通知用。snapshot には含めない）。
 struct BattleEvent {
@@ -72,9 +72,6 @@ struct BattleConfig {
 double fleetSpeed(int speedLevel, int speedStat);
 // レーザーの毎秒の火力（HP/秒）= attack × multiplier × max(0, 200 − max(0, defense)) / 200（整数、切り捨て）。attack は撃つ側の攻撃配分、defense は相手の防御配分。
 int laserPerSecond(int attack, int defense, int multiplier);
-int initialMissiles(int ships);
-// 満艦隊の所持数を指定する版（0 以下なら 0）。
-int initialMissiles(int ships, int missilesPerFullFleet);
 // 速度レベル（0..4 に丸める）ごとの索敵半径。遅いほど広い。
 double searchRadiusFor(int speedLevel);
 
@@ -82,7 +79,7 @@ double searchRadiusFor(int speedLevel);
 struct BattleSnapshot {
     BattleConfig config;
     std::vector<Fleet> fleets;
-    std::vector<Missile> missiles;
+    std::vector<Torpid> torpids;
     int tickCount = 0;
     int winner = -1;
 };
@@ -102,7 +99,7 @@ public:
     void setTune(const WeaponTuning& t);
     void setMissileIntervalTicks(int ticks);
     const std::vector<Fleet>& fleets() const { return fleets_; }
-    const std::vector<Missile>& missiles() const { return missiles_; }
+    const std::vector<Torpid>& torpids() const { return torpids_; }
     // 見えなくなった敵の記録（1 敵 1 件、kLostMarkTicks の間だけ残る。再び見えるか撃破されたら消える）。
     const std::vector<LostMark>& lostMarks() const { return lostMarks_; }
     int tickCount() const { return tickCount_; }
@@ -123,24 +120,19 @@ public:
     void setScanCheat(bool on) { scanCheat_ = on; }
     bool scanCheat() const { return scanCheat_; }
     int nearestVisibleEnemy(int fleetId) const;
-    // 分隊が、自分と同じ team・player の生きている旗艦の視界半径（searchRadiusOf）以下（境界含む）にいるか。無効 id・旗艦・死亡は false。
-    // この中の分隊を狙うミサイルは迎撃されて消える。
-    bool inOwnFleetCircle(int fleetId) const;
-    bool fireMissile(int fleetId, int targetFleetId);
-    // targets のうち撃てる敵分隊へ、順に 1 発ずつ（弾が尽きるまで、重複は 1 回）同時に撃つ。クールダウンは全体で 1 回。戻り値は発射数。
-    int fireMissileVolley(int fleetId, const std::vector<int>& targets);
-    // 見えている射程内（tune().laserRange）の敵へレーザーを向け、線をつなぐだけ（ダメージは次の tick から）。以後は条件が続く限り毎 tick、毎秒火力（laserPerSecond。tune().laserMultiplier）の 1 tick 分が当たる。ミサイルの弾数は使わない。
+    // 旗艦が、射程内の見える敵の旗艦へ TORPID を 1 発撃つ（弾数の上限はなく、CT だけがある）。
+    bool fireTorpid(int fleetId, int targetFleetId);
+    // 見えている射程内（tune().laserRange）の敵へレーザーを向け、線をつなぐだけ（ダメージは次の tick から）。以後は条件が続く限り毎 tick、毎秒火力（laserPerSecond。tune().laserMultiplier）の 1 tick 分が当たる。旗艦だけが撃て、敵の旗艦と分隊に当てられる。
     bool fireCannon(int fleetId, int targetFleetId);
     // レーザーを止める（beamTarget=-1。beamCarry は変えない）。不正な id は無視。
     void stopCannon(int fleetId);
     // 生きた自分側の分隊 fleetId を、生きている主艦隊へ集合させる（艦隊円に入ると消える）。条件を満たさなければ false。
     bool orderGather(int fleetId);
-    // 親の隻数は減らさず、1 隻（HP1）・攻撃なしの分隊を count 個、親の艦隊円の中に出す。
+    // 親の隻数は減らさず、HP kSquadHp・攻撃なしの分隊を count 個、親の艦隊円の中に出す。
     bool splitSquadron(int fleetId, int count);
     // 生きている艦隊を pos（マップ内にクランプ）へ瞬間移動し、移動中の命令も取り消す。
     bool warpFleet(int fleetId, Vec2 pos);
     // 「敵のズル」の切り替え。
-    // false にすると敵（team 1）の各艦隊のミサイルを kMissilesPerFullFleet までに切り詰める。true は弾数を変えない。
     void setEnemyCheat(bool on);
 
     BattleSnapshot snapshot() const;
@@ -170,10 +162,10 @@ private:
     void updateLostMarks();
     void separateFleets(const std::vector<Vec2>& prevPos);
     bool separateSquads();
-    void moveMissiles();
-    bool canFireMissile(int fleetId) const;
-    bool isMissileTarget(const Fleet& me, int targetFleetId) const;
-    void launchMissile(Fleet& me, int targetFleetId);
+    void moveTorpids();
+    bool canFireTorpid(int fleetId) const;
+    bool isTorpidTarget(const Fleet& me, int targetFleetId) const;
+    void launchTorpid(Fleet& me, int targetFleetId);
     void processBeams();
     void hitByLaser(Fleet& shooter, Fleet& target);
     void judge();
@@ -182,7 +174,7 @@ private:
 
     BattleConfig config_;
     std::vector<Fleet> fleets_;
-    std::vector<Missile> missiles_;
+    std::vector<Torpid> torpids_;
     int tickCount_ = 0;
     int winner_ = -1;
     bool scanCheat_ = false;

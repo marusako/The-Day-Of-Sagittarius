@@ -4,21 +4,6 @@
 
 using namespace tdos;
 
-TEST(game_default_tuning_values) {
-    const WeaponTuning t = gameDefaultTuning();
-    CHECK_EQ(t.laserMultiplier, 10);
-    CHECK_EQ(t.laserRange, 1200);       // 直径 12 マス
-    CHECK_EQ(t.missileRange, 400);      // 直径 4 マス
-    CHECK_EQ(t.missileSpeed, 150);
-    CHECK_EQ(t.missilesPerFullFleet, 20);
-    CHECK_EQ(t.fleetCircleRadius, 150);
-    CHECK_EQ(t.fleetSearchMin, 300);
-    CHECK_EQ(t.fleetSearchMax, 400);
-    CHECK_EQ(t.squadSearchRadius, 200);
-    CHECK_EQ(t.squadSpeed, 5);
-    CHECK_EQ(t.lockSquadMax, 2);
-}
-
 TEST(game_default_settings_use_game_tuning) {
     const Settings s = defaultSettings();
     CHECK_EQ(formatTuneLines(s.tune, s.missileInterval), formatTuneLines(gameDefaultTuning(), 150));

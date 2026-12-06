@@ -19,16 +19,12 @@ double fleetSpeed(int speedLevel, int speedStat) {
     return clampSpeed(speedLevel) * (10.0 + speedStat * 0.2);
 }
 
+// TORPID を受けている間は、選んでいる速度にかかわらず遅い。
+static int movingSpeed(const Fleet& f) { return f.slowTicks > 0 ? std::min(f.speedLevel, kSlowedSpeed) : f.speedLevel; }
+
 int laserPerSecond(int attack, int defense, int multiplier) {
     return static_cast<int>(static_cast<long long>(attack) * multiplier * std::max(0, 200 - std::max(0, defense)) / 200);
 }
-
-int initialMissiles(int ships, int missilesPerFullFleet) {
-    if (ships < kMissileMinShips || missilesPerFullFleet <= 0) return 0;
-    return std::max(1, ships * missilesPerFullFleet / kFleetShips);
-}
-
-int initialMissiles(int ships) { return initialMissiles(ships, kMissilesPerFullFleet); }
 
 namespace {
 // 決定論的な疑似乱数（保存する状態を持たない）。分隊の出現位置を艦隊円の中に散らす。
@@ -96,7 +92,6 @@ Battle::Battle(const BattleConfig& config) : config_(config) {
             f.dest = f.pos;
             f.hasDest = false;
             f.speedLevel = kMaxSpeed;
-            f.missiles = initialMissiles(kFleetShips, config_.tune.missilesPerFullFleet) * (team == 1 && config_.enemyCheat ? 2 : 1);
             f.alive = true;
             fleets_.push_back(f);
         }
@@ -105,18 +100,13 @@ Battle::Battle(const BattleConfig& config) : config_(config) {
 
 Vec2 Battle::clampToMap(Vec2 p) const { return Vec2{clampd(p.x, 0.0, mapW()), clampd(p.y, 0.0, mapH())}; }
 
-void Battle::setEnemyCheat(bool on) {
-    config_.enemyCheat = on;
-    if (on) return;
-    for (Fleet& f : fleets_)
-        if (f.team == 1) f.missiles = std::min(f.missiles, config_.tune.missilesPerFullFleet);
-}
+void Battle::setEnemyCheat(bool on) { config_.enemyCheat = on; }
 
 BattleSnapshot Battle::snapshot() const {
     BattleSnapshot s;
     s.config = config_;
     s.fleets = fleets_;
-    s.missiles = missiles_;
+    s.torpids = torpids_;
     s.tickCount = tickCount_;
     s.winner = winner_;
     return s;
@@ -135,16 +125,16 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
         if (f.player < 1 || f.player > n || f.index < 1) return false;
         if (f.ships < 0 || f.ships > kFleetShips) return false;
         const int maxSpeed = f.index >= 2 ? kMaxSquadSpeed : kMaxSpeed;
-        if (f.speedLevel < kMinSpeed || f.speedLevel > maxSpeed || f.missiles < 0) return false;
+        if (f.speedLevel < kMinSpeed || f.speedLevel > maxSpeed) return false;
         if (f.alive && f.ships == 0) return false;
-        if (f.missileCooldown < 0 || f.beamCarry < 0) return false;
+        if (f.torpidCooldown < 0 || f.beamCarry < 0 || f.slowTicks < 0) return false;
         if (f.beamTarget < -1 || f.beamTarget >= count) return false;
         if (!std::isfinite(f.pos.x) || !std::isfinite(f.pos.y) || !std::isfinite(f.dest.x) ||
             !std::isfinite(f.dest.y))
             return false;
         if (!std::isfinite(f.heading)) return false;
     }
-    for (const Missile& m : s.missiles) {
+    for (const Torpid& m : s.torpids) {
         if (m.team != 0 && m.team != 1) return false;
         if (m.targetFleetId < 0 || m.targetFleetId >= count) return false;
         if (!std::isfinite(m.pos.x) || !std::isfinite(m.pos.y)) return false;
@@ -153,7 +143,7 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
     }
     out.config_ = s.config;
     out.fleets_ = s.fleets;
-    out.missiles_ = s.missiles;
+    out.torpids_ = s.torpids;
     out.tickCount_ = s.tickCount;
     out.winner_ = s.winner;
     out.scanCheat_ = false;
@@ -174,10 +164,11 @@ void Battle::tick() {
     ++tickCount_;
     for (Fleet& f : fleets_) {
         if (!f.alive) continue;
-        f.missileCooldown = std::max(0, f.missileCooldown - 1);
+        f.torpidCooldown = std::max(0, f.torpidCooldown - 1);
     }
     moveFleets();
-    moveMissiles();
+    for (Fleet& f : fleets_) f.slowTicks = std::max(0, f.slowTicks - 1);  // 当たった tick の移動は数えない
+    moveTorpids();
     processBeams();
     for (Fleet& f : fleets_)
         if (f.ordered && !f.hasDest && !f.gathering) f.ordered = false;  // 指示が済んだら CPU に戻る
@@ -330,7 +321,7 @@ void Battle::moveFleets() {
         applySquadSpeed(f, config_.tune.squadSpeed);
         const Vec2 before = f.pos;
         // 分隊の速度レベルは旗艦の上限を超えるので、1 レベル分の速さに掛ける
-        double step = f.pace * f.speedLevel * fleetSpeed(1, config_.allocation[f.team].speed) / kTicksPerSec;
+        double step = f.pace * movingSpeed(f) * fleetSpeed(1, config_.allocation[f.team].speed) / kTicksPerSec;
         // 集合中の分隊は主艦隊そのものを目指す（艦隊円に入れば合流する）
         const Vec2 goal = f.index >= 2 && !f.gathering ? squadGoal(f) : f.dest;
         double d = distance(f.pos, goal);
@@ -373,7 +364,7 @@ void Battle::separateFleets(const std::vector<Vec2>& prevPos) {
                 double dx = f.pos.x - o.pos.x, dy = f.pos.y - o.pos.y;
                 double d = std::sqrt(dx * dx + dy * dy);
                 if (d >= R) continue;
-                if (bothMain && o.speedLevel == f.speedLevel &&
+                if (bothMain && movingSpeed(o) == movingSpeed(f) &&
                     distance(prevPos[i], prevPos[j]) >= R) {
                     o.pos = prevPos[i];
                     f.pos = prevPos[j];
@@ -392,14 +383,14 @@ void Battle::separateFleets(const std::vector<Vec2>& prevPos) {
                     uy = dy / d;
                     push = R - d + 1e-9;
                 }
-                if (!bothMain || o.speedLevel == f.speedLevel) {
+                if (!bothMain || movingSpeed(o) == movingSpeed(f)) {
                     if (bothMain) {
                         o.pos = clampToMap(Vec2{o.pos.x - ux * push / 2.0, o.pos.y - uy * push / 2.0});
                         f.pos = clampToMap(Vec2{f.pos.x + ux * push / 2.0, f.pos.y + uy * push / 2.0});
                     } else {
                         f.pos = clampToMap(Vec2{f.pos.x + ux * push, f.pos.y + uy * push});
                     }
-                } else if (f.speedLevel > o.speedLevel) {
+                } else if (movingSpeed(f) > movingSpeed(o)) {
                     f.pos = clampToMap(Vec2{f.pos.x + ux * push, f.pos.y + uy * push});
                 } else {
                     o.pos = clampToMap(Vec2{o.pos.x - ux * push, o.pos.y - uy * push});
@@ -448,10 +439,9 @@ void Battle::mergeGatherers() {
         for (const Fleet& m : fleets_)
             if (m.alive && m.team == f.team && m.player == f.player && m.index == 1) main = &m;
         if (main == nullptr || distance(f.pos, main->pos) > config_.tune.fleetCircleRadius) continue;
-        // 分隊は艦隊円に入ると消える（隻数・ミサイルは主艦隊に足さない）
+        // 分隊は艦隊円に入ると消える（隻数は主艦隊に足さない）
         f.alive = false;
         f.ships = 0;
-        f.missiles = 0;
         f.gathering = false;
         f.ordered = false;
     }
@@ -468,28 +458,27 @@ std::vector<BattleEvent> Battle::takeEvents() {
     return r;
 }
 
-void Battle::moveMissiles() {
-    const double step = config_.tune.missileSpeed / static_cast<double>(kTicksPerSec);
-    for (Missile& m : missiles_) {
+void Battle::moveTorpids() {
+    const double step = config_.tune.torpidSpeed / static_cast<double>(kTicksPerSec);
+    for (Torpid& m : torpids_) {
         if (!m.alive) continue;
-        if (!aliveId(m.targetFleetId) || inOwnFleetCircle(m.targetFleetId)) {  // 目標が死亡、または自分の旗艦の視界に入った（迎撃）
+        if (!aliveId(m.targetFleetId)) {
             m.alive = false;
             continue;
         }
         Fleet& t = fleets_[static_cast<size_t>(m.targetFleetId)];
         if (!m.lost && !isVisible(m.team, m.targetFleetId)) m.lost = true;
         double d = distance(m.pos, t.pos);
-        if (d <= step) {  // 当たった分隊は 1 発で撃破
+        if (d <= step) {  // ダメージはなく、しばらく遅くする
             m.pos = t.pos;
             m.alive = false;
-            t.ships = 0;
-            t.alive = false;
+            t.slowTicks = kTorpidSlowTicks;
             recordHit(t);
             continue;
         }
         const double want = std::atan2(t.pos.y - m.pos.y, t.pos.x - m.pos.x);
         if (m.lost) {
-            const double maxTurn = kMissileLostTurnRate / kTicksPerSec;
+            const double maxTurn = kTorpidLostTurnRate / kTicksPerSec;
             double diff = std::fmod(want - m.heading, 2.0 * kPi);
             if (diff > kPi) diff -= 2.0 * kPi;
             if (diff < -kPi) diff += 2.0 * kPi;
@@ -502,7 +491,7 @@ void Battle::moveMissiles() {
             m.pos.y += (t.pos.y - m.pos.y) / d * step;
         }
         m.travelled += step;
-        if (m.lost && m.travelled > config_.tune.missileRange + 10.0) m.alive = false;  // 誘導が弱まったミサイルだけ、飛距離の上限で消える
+        if (m.lost && m.travelled > config_.tune.torpidRange + 10.0) m.alive = false;  // 誘導が弱まったTORPIDだけ、飛距離の上限で消える
     }
 }
 
@@ -596,17 +585,6 @@ bool Battle::isPointVisible(int team, Vec2 p) const {
     return false;
 }
 
-bool Battle::inOwnFleetCircle(int fleetId) const {
-    if (!aliveId(fleetId)) return false;
-    const Fleet& f = fleets_[static_cast<size_t>(fleetId)];
-    if (isFlagship(f.index)) return false;
-    for (const Fleet& m : fleets_)
-        if (m.alive && m.team == f.team && m.player == f.player && isFlagship(m.index) &&
-            distance(f.pos, m.pos) <= searchRadiusOf(m.id))
-            return true;
-    return false;
-}
-
 int Battle::nearestVisibleEnemy(int fleetId) const {
     if (!aliveId(fleetId)) return -1;
     const Fleet& me = fleets_[static_cast<size_t>(fleetId)];
@@ -615,7 +593,7 @@ int Battle::nearestVisibleEnemy(int fleetId) const {
     for (const Fleet& e : fleets_) {
         if (!e.alive || e.team == me.team) continue;
         double d = distance(me.pos, e.pos);
-        if (d > config_.tune.missileRange || !isVisible(me.team, e.id)) continue;
+        if (d > config_.tune.torpidRange || !isVisible(me.team, e.id)) continue;
         if (best == -1 || d < bestDist) {
             best = e.id;
             bestDist = d;
@@ -624,56 +602,42 @@ int Battle::nearestVisibleEnemy(int fleetId) const {
     return best;
 }
 
-bool Battle::canFireMissile(int fleetId) const {
+bool Battle::canFireTorpid(int fleetId) const {
     if (!aliveId(fleetId)) return false;
     const Fleet& me = fleets_[static_cast<size_t>(fleetId)];
-    return me.index < 2 && me.missiles > 0 && me.missileCooldown <= 0;
+    return isFlagship(me.index) && me.torpidCooldown <= 0;
 }
 
-bool Battle::isMissileTarget(const Fleet& me, int targetFleetId) const {
+bool Battle::isTorpidTarget(const Fleet& me, int targetFleetId) const {
     if (!aliveId(targetFleetId)) return false;
     const Fleet& t = fleets_[static_cast<size_t>(targetFleetId)];
-    if (t.team == me.team || isFlagship(t.index)) return false;  // ミサイルは分隊だけ
-    return isVisible(me.team, targetFleetId) && distance(me.pos, t.pos) <= config_.tune.missileRange;
+    if (t.team == me.team || !isFlagship(t.index)) return false;  // TORPID は旗艦だけを狙う
+    return isVisible(me.team, targetFleetId) && distance(me.pos, t.pos) <= config_.tune.torpidRange;
 }
 
-void Battle::launchMissile(Fleet& me, int targetFleetId) {
+void Battle::launchTorpid(Fleet& me, int targetFleetId) {
     const Fleet& t = fleets_[static_cast<size_t>(targetFleetId)];
-    --me.missiles;
-    Missile nm{me.team, me.pos, targetFleetId, true};
+    Torpid nm{me.team, me.pos, targetFleetId, true};
     nm.shooterId = me.id;
     nm.heading = std::atan2(t.pos.y - me.pos.y, t.pos.x - me.pos.x);
-    missiles_.push_back(nm);
-    events_.push_back(BattleEvent{BattleEventType::MissileFired, me.team, me.id});
+    torpids_.push_back(nm);
+    events_.push_back(BattleEvent{BattleEventType::TorpidFired, me.team, me.id});
 }
 
-bool Battle::fireMissile(int fleetId, int targetFleetId) {
-    if (!canFireMissile(fleetId)) return false;
+bool Battle::fireTorpid(int fleetId, int targetFleetId) {
+    if (!canFireTorpid(fleetId)) return false;
     Fleet& me = fleets_[static_cast<size_t>(fleetId)];
-    if (!isMissileTarget(me, targetFleetId)) return false;
-    launchMissile(me, targetFleetId);
-    me.missileCooldown = std::max(0, config_.missileIntervalTicks);
+    if (!isTorpidTarget(me, targetFleetId)) return false;
+    launchTorpid(me, targetFleetId);
+    me.torpidCooldown = std::max(0, config_.missileIntervalTicks);
     return true;
-}
-
-int Battle::fireMissileVolley(int fleetId, const std::vector<int>& targets) {
-    if (!canFireMissile(fleetId)) return 0;
-    Fleet& me = fleets_[static_cast<size_t>(fleetId)];
-    int fired = 0;
-    for (auto it = targets.begin(); it != targets.end() && me.missiles > 0; ++it) {
-        if (std::find(targets.begin(), it, *it) != it || !isMissileTarget(me, *it)) continue;  // 重複は 1 回だけ
-        launchMissile(me, *it);
-        ++fired;
-    }
-    if (fired > 0) me.missileCooldown = std::max(0, config_.missileIntervalTicks);
-    return fired;
 }
 
 bool Battle::fireCannon(int fleetId, int targetFleetId) {
     if (!aliveId(fleetId) || !aliveId(targetFleetId)) return false;
     Fleet& me = fleets_[static_cast<size_t>(fleetId)];
     const Fleet& t = fleets_[static_cast<size_t>(targetFleetId)];
-    if (me.index >= 2 || t.team == me.team || !isFlagship(t.index)) return false;  // レーザーは旗艦だけ
+    if (me.index >= 2 || t.team == me.team) return false;  // レーザーを撃つのは旗艦だけ
     const double d = distance(me.pos, t.pos);
     if (!isVisible(me.team, targetFleetId) || d > config_.tune.laserRange) return false;
     me.beamTarget = targetFleetId;
@@ -730,14 +694,15 @@ bool Battle::splitSquadron(int fleetId, int count) {
         Fleet s = parent;
         s.id = static_cast<int>(fleets_.size());
         s.index = maxIndex + 1 + i;
-        s.ships = 1;
-        s.missiles = 0;
+        s.ships = kSquadHp;
+        s.slowTicks = 0;
         s.hasDest = false;
         s.gathering = false;
         s.ordered = false;
         s.speedLevel = 0;
         s.beamTarget = -1;
         s.beamCarry = 0;
+        s.slowTicks = 0;
         for (int trial = 0; trial < 32; ++trial) {  // 他人の旗艦に重ならない最初の点（なければ最後の候補）
             s.pos = spawnInCircle(parent.pos, config_.tune.fleetCircleRadius, tickCount_, parent.id, s.index, trial);
             bool clear = true;

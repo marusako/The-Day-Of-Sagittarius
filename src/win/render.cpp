@@ -325,9 +325,9 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     HGDIOBJ oldPen = SelectObject(dc, solid);
     HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
     if (!enemy && showRange) {
-        // 射程円（ミサイルとレーザー。分隊は武装なし。色は索敵円と同じ 1 色）
+        // 射程円（TORPID とレーザー。分隊は武装なし。色は索敵円と同じ 1 色）
         if (f.index < 2) {
-            circle(dc, x, y, roundi(tune.missileRange * cam.zoom));
+            circle(dc, x, y, roundi(tune.torpidRange * cam.zoom));
             circle(dc, x, y, roundi(tune.laserRange * cam.zoom));
         }
         // 艦隊円（主艦隊のみ。分隊が出現し、集合で合体する範囲）
@@ -342,6 +342,8 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     }
     SelectObject(dc, oldPen);
     DeleteObject(solid);
+
+    if (f.slowTicks > 0) text(dc, x + ir + 3, y + ir, L"SLOW", kYellow);  // TORPID の効果中
 
     const bool squad = f.index >= 2;
     const bool chosen = selected || grouped;  // 操作対象（主選択とグループ）
@@ -537,9 +539,9 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
             drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, false, app.battle.tune(), app.smallFont, app.font);
         }
     }
-    for (const Missile& ms : app.battle.missiles()) {
+    for (const Torpid& ms : app.battle.torpids()) {
         if (!ms.alive) continue;
-        // 敵のミサイルは味方の視界内にあるときだけ描く
+        // 敵の TORPIDは味方の視界内にあるときだけ描く
         if (ms.team != kHumanTeam && !app.scan && !app.battle.isPointVisible(kHumanTeam, ms.pos)) continue;
         Vec2 s = worldToScreen(app.cam, ms.pos);
         int x = roundi(s.x);
@@ -562,8 +564,8 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive || f.beamTarget < 0 || f.beamTarget >= fleetCount) continue;
         const Fleet& t = app.battle.fleets()[static_cast<size_t>(f.beamTarget)];
-        // レーザーは旗艦が敵の旗艦を撃つ線だけ（生きているもの同士）
-        if (!t.alive || t.team == f.team || !isFlagship(f.index) || !isFlagship(t.index)) continue;
+        // レーザーは旗艦が敵の艦隊・分隊を撃つ線だけ（生きているもの同士）
+        if (!t.alive || t.team == f.team || !isFlagship(f.index)) continue;
         if (f.team != 0 && !app.scan && !app.battle.isVisible(0, f.id)) continue;
         SelectObject(dc, f.team == 0 ? beamYellow : beamRed);
         const Vec2 a = worldToScreen(app.cam, f.pos);
@@ -587,24 +589,18 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     // 艦隊のラベル描画で選ばれたままのフォントが文字の太さを変えないよう、通常のフォントへ戻す
     SelectObject(dc, app.font);
 
-    // 左上の情報 6 行（ズーム・経過・艦隊数・SPEED・MISSILE・LASER）
+    // 左上の情報 3 行（SPEED・LASER・TORPID）
     if (app.selected >= 0) {
         const Fleet& sel = app.battle.fleets()[static_cast<size_t>(app.selected)];
-        // 分隊の操作中は SPEED・MISSILE・LASER を親の艦隊の値で出す
+        // 分隊の操作中は親の艦隊の値を出す
         const int parentId = parentFleetId(app.battle, app.selected);
         const Fleet& src = parentId >= 0 ? app.battle.fleets()[static_cast<size_t>(parentId)] : sel;
-        int alive = 0;  // 艦隊 + 分隊
-        for (const Fleet& f : app.battle.fleets()) {
-            if (f.alive && f.team == sel.team && f.player == sel.player) ++alive;
-        }
-        const std::wstring missile = std::to_wstring(src.missiles);
+        const int wait = (src.torpidCooldown + kTicksPerSec - 1) / kTicksPerSec;  // 撃てるまでの秒（切り上げ）
+        const std::wstring torpid = wait > 0 ? std::to_wstring(wait) : L"OK";
         const std::wstring laser = weaponOn(app.laserOn, src.id) ? L"ON" : L"OFF";
-        text(dc, 8, 6, widen(zoomLabel(app.cam.zoom)), kWhite);
-        text(dc, 8, 24, L"経過 " + widen(elapsedText(app.battle.elapsedSeconds())), kWhite);
-        text(dc, 8, 42, std::to_wstring(alive) + L" / " + std::to_wstring(kMaxFleets), kWhite);
-        text(dc, 8, 60, L"SPEED " + std::to_wstring(src.speedLevel), kWhite);
-        text(dc, 8, 78, L"MISSILE " + missile, kWhite);
-        text(dc, 8, 96, L"LASER " + laser, kWhite);
+        text(dc, 8, 6, L"SPEED " + std::to_wstring(src.speedLevel), kWhite);
+        text(dc, 8, 24, L"LASER " + laser, kWhite);
+        text(dc, 8, 42, L"TORPID " + torpid, kWhite);
     }
     // チート・SCAN の表示は右上（左上の情報とぶつからない位置）
     if (app.lockMain) text(dc, all.right - 80, 6, L"視点固定", kYellow);
@@ -638,35 +634,57 @@ void drawMapFrame(HDC dc, const App& app, const Layout& lay) {
     drawTitleBar(dc, lay.mapFrame, L"MAP", app.panelFont);
 }
 
+// 配置は原作の画面に合わせる。帯の左に軍隊名・中央より右に艦隊名、中は SHIPS LEFT／SPEED と DEFENSIVE POWER／
+// OFFENSIVE POWER の 3 行。その下の 2 行（拡大レベル・経過時間・艦隊と分隊の数）は原作にない追加。
 void drawStatus(HDC dc, const App& app, const Layout& lay) {
     const RECT& r = lay.status;
     drawPanelBackground(dc, r);
-    drawTitleBar(dc, r, L"STATUS", app.panelFont);
+    drawTitleBar(dc, r, L"", app.panelFont);
     if (app.selected < 0) return;
+    const Fleet& sel = app.battle.fleets()[static_cast<size_t>(app.selected)];
     // 分隊の操作中は親の艦隊の値を出す（親がいなければ分隊のまま）
     const int parentId = parentFleetId(app.battle, app.selected);
-    const Fleet& f = app.battle.fleets()[static_cast<size_t>(parentId >= 0 ? parentId : app.selected)];
-    const StatusAllocation& a = app.config.allocation[f.team];
-    // 軍隊名と艦隊名は見出し帯の右側へ
+    const Fleet& f = parentId >= 0 ? app.battle.fleets()[static_cast<size_t>(parentId)] : sel;
+    const int left = r.left + 12, right = r.right - 10;
+    const int middle = r.left + (r.right - r.left) * 46 / 100;
+    auto put = [&](const std::wstring& s, int x0, int x1, int top, UINT align) {
+        RECT box = {x0, top, x1, top + 18};
+        DrawTextW(dc, s.c_str(), static_cast<int>(s.size()), &box, align | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    };
+
     SelectObject(dc, app.panelFont);
     SetTextColor(dc, kBarText);
-    std::wstring title = widen(displayFleetName(f, app.settings.fleetName));
-    if (!app.settings.armyName.empty()) title = widen(app.settings.armyName) + L" " + title;
-    RECT tr = {r.left + 74, r.top + 4, r.right - 34, r.top + 22};
-    DrawTextW(dc, title.c_str(), static_cast<int>(title.size()), &tr,
-              DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    const std::wstring army = widen(app.settings.armyName);  // 未入力なら何も出ない
+    put(army, r.left + 9, middle - 4, r.top + 4, DT_LEFT);
+    put(widen(displayFleetName(f, app.settings.fleetName)), army.empty() ? r.left + 9 : middle, r.right - 34, r.top + 4,
+        DT_LEFT);
+
+    SelectObject(dc, app.statusFont);
+    SetTextColor(dc, kYellow);
+    put(L"STATUS", left, right, r.top + 26, DT_LEFT);
+
+    SelectObject(dc, app.panelFont);
     SetTextColor(dc, kWhite);
-    const std::wstring labels[4] = {L"SHIPS LEFT", L"SPEED", L"DEFENSIVE POWER", L"OFFENSIVE POWER"};
-    const std::wstring values[4] = {std::to_wstring(f.ships) + L" / " + std::to_wstring(kFleetShips),
-                                    std::to_wstring(a.speed), std::to_wstring(a.defense),
-                                    std::to_wstring(a.attack)};
-    for (int i = 0; i < 4; ++i) {
-        RECT row = {r.left + 12, r.top + 26 + i * 18, r.right - 12, r.top + 44 + i * 18};
-        DrawTextW(dc, labels[i].c_str(), static_cast<int>(labels[i].size()), &row,
-                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
-        DrawTextW(dc, values[i].c_str(), static_cast<int>(values[i].size()), &row,
-                  DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
-    }
+    const StatusAllocation& a = app.config.allocation[f.team];
+    int alive = 0;  // 艦隊 + 分隊
+    for (const Fleet& u : app.battle.fleets())
+        if (u.alive && u.team == sel.team && u.player == sel.player) ++alive;
+    const std::wstring full = std::to_wstring(kFleetShips);
+    int y = r.top + 47;
+    put(L"SHIPS LEFT", left, middle, y, DT_LEFT);
+    put(std::to_wstring(f.ships), left, left + (right - left) * 62 / 100, y, DT_RIGHT);
+    put(L"/", left + (right - left) * 62 / 100, left + (right - left) * 80 / 100, y, DT_CENTER);
+    put(full, middle, right, y, DT_RIGHT);
+    y += 18;
+    put(L"SPEED  " + std::to_wstring(a.speed), left, middle, y, DT_LEFT);
+    put(L"DEFENSIVE POWER " + std::to_wstring(a.defense), left + 56, right, y, DT_RIGHT);
+    y += 18;
+    put(L"OFFENSIVE POWER  " + std::to_wstring(a.attack), left, right, y, DT_LEFT);
+    y += 20;
+    put(L"MAP ZOOM  " + widen(zoomLabel(app.cam.zoom)), left, middle + 20, y, DT_LEFT);
+    put(L"TIME  " + widen(elapsedText(app.battle.elapsedSeconds())), middle, right, y, DT_RIGHT);
+    y += 18;
+    put(L"FLEETS  " + std::to_wstring(alive) + L" / " + std::to_wstring(kMaxFleets), left, right, y, DT_LEFT);
 }
 
 // 敵の情報の 3 行（オレンジの矢印 ＋ 見出し ＋ 右寄せの値）。文字は呼び出し側で選んだものを使う。
@@ -747,9 +765,9 @@ void drawCommand(HDC dc, const App& app, const Layout& lay) {
     const int parentId = parentFleetId(app.battle, app.selected);
     const bool laserLit = parentId >= 0 && weaponOn(app.laserOn, parentId);
     drawAngledButton(dc, lay.laserButton, L"LASER", app.pressedButton == 0, f, laserLit);
-    const bool missileReady =
-        parentId < 0 || app.battle.fleets()[static_cast<size_t>(parentId)].missileCooldown <= 0;
-    drawAngledButton(dc, lay.torpidButton, L"MISSILE", app.pressedButton == 1, f, false, missileReady);
+    const bool torpidReady =
+        parentId < 0 || app.battle.fleets()[static_cast<size_t>(parentId)].torpidCooldown <= 0;
+    drawAngledButton(dc, lay.torpidButton, L"TORPID", app.pressedButton == 1, f, false, torpidReady);
     drawSectionHeader(dc, lay.scoutHeader, L"SCOUT", app.headerFont);
     drawAngledButton(dc, lay.deployButton, L"DEPLOY", app.pressedButton == 2, f);
     drawAngledButton(dc, lay.changeButton, L"DETACH", app.pressedButton == 3, f);

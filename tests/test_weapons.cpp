@@ -51,14 +51,14 @@ Battle squads(int interval = 0) {
 TEST(weapons_laser_range_is_900_and_other_constants_unchanged) {
     CHECK(near(kLaserRange, 900.0));
     CHECK_EQ(kDefaultLaserMultiplier, 10);  // レーザー火力の整数倍
-    CHECK(near(kMissileRange, 900.0));
-    CHECK(near(kMissileSpeed, 200.0));
+    CHECK(near(kTorpidRange, 900.0));
+    CHECK(near(kTorpidSpeed, 200.0));
 }
 
 TEST(weapons_laser_vs_missile_relations) {
     WeaponTuning t;
     CHECK_EQ(t.laserMultiplier, 10);
-    CHECK(near(kLaserRange, kMissileRange));                           // 射程は同じ（どちらも 900）
+    CHECK(near(kLaserRange, kTorpidRange));                           // 射程は同じ（どちらも 900）
 }
 
 // ---- fireCannon の射程 ----
@@ -94,27 +94,6 @@ TEST(autoFireFor_empty_lists_fire_nothing) {
     for (const Fleet& f : b.fleets()) CHECK_EQ(f.beamCarry, 0);
 }
 
-TEST(autoFireFor_laser_only) {
-    Battle b = squads();
-    int m0 = F(b, 0).missiles;
-    autoFireFor(b, Ids{0}, Ids{}, simtest::L(1));
-    CHECK_EQ(F(b, 0).beamTarget, 1);
-    CHECK_EQ(aliveMissiles(b), 0);
-    CHECK_EQ(F(b, 0).missiles, m0);
-    CHECK_EQ(F(b, 2).beamTarget, -1);  // 入れていない艦隊は撃たない
-}
-
-TEST(autoFireFor_missile_only) {
-    Battle b = squads();
-    int m0 = F(b, 0).missiles;
-    autoFireFor(b, Ids{}, Ids{0, 2}, simtest::L(1));
-    CHECK(noBeams(b));
-    CHECK_EQ(aliveMissiles(b), 1);  // 分隊は撃てない
-    CHECK_EQ(F(b, 0).missiles, m0 - 1);
-    CHECK_EQ(F(b, 2).missiles, 0);
-    CHECK_EQ(F(b, 3).missiles, 0);
-}
-
 TEST(autoFireFor_both_lists_fire_both_weapons) {
     Battle b = squads();
     autoFireFor(b, Ids{0, 2}, Ids{0, 3}, simtest::L(1));  // 旗艦は両方。分隊 2、3 は入れても撃てない
@@ -122,8 +101,6 @@ TEST(autoFireFor_both_lists_fire_both_weapons) {
     CHECK_EQ(aliveMissiles(b), 1);
     CHECK_EQ(F(b, 2).beamTarget, -1);
     CHECK_EQ(F(b, 3).beamTarget, -1);
-    CHECK_EQ(F(b, 3).missiles, 0);
-    CHECK_EQ(F(b, 2).missiles, 0);
 }
 
 namespace {
@@ -136,52 +113,6 @@ Battle twoTargets() {
     return withShips(b, 2, 15000);
 }
 }  // namespace
-
-TEST(autoFireFor_target_id_is_preferred_over_nearest) {
-    Battle b = twoTargets();
-    autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));
-    CHECK_EQ(F(b, 0).beamTarget, 1);  // 指定した旗艦へ（レーザーは旗艦だけ）
-    CHECK_EQ(aliveMissiles(b), 1);
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);  // ミサイルは分隊へ（旗艦は指定されても撃てない）
-}
-
-TEST(autoFireFor_minus1_uses_nearest_visible_enemy) {
-    Battle b = twoTargets();
-    autoFireFor(b, Ids{0}, Ids{0}, simtest::L(-1));
-    CHECK_EQ(F(b, 0).beamTarget, 1);  // レーザーは最寄りの旗艦へ（分隊は撃てない）
-    CHECK_EQ(aliveMissiles(b), 1);
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
-}
-
-TEST(autoFireFor_unshootable_target_falls_back_to_nearest) {
-    Battle b = twoTargets();
-    autoFireFor(b, Ids{0}, Ids{0}, simtest::L(99));  // 存在しない目標
-    CHECK_EQ(F(b, 0).beamTarget, 1);
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
-}
-
-TEST(autoFireFor_respects_missile_cooldown_but_laser_has_none) {
-    Battle b = squads(60);
-    CHECK(b.splitSquadron(1, 1));  // 1 発目で分隊 4 が沈むので、次の目標（分隊 4 より少し遠い）
-    CHECK(b.warpFleet(b.fleets().back().id, Vec2{2440.0, 1000.0}));
-    autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));
-    CHECK_EQ(F(b, 0).beamTarget, 1);
-    CHECK_EQ(aliveMissiles(b), 1);
-    int m0 = F(b, 0).missiles;
-    autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));
-    autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));
-    CHECK_EQ(F(b, 0).beamTarget, 1);
-    CHECK_EQ(aliveMissiles(b), 1);
-    CHECK_EQ(F(b, 0).missiles, m0);
-    for (int i = 0; i < 8; ++i) b.tick();
-    autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));  // レーザーに間隔は無い。ミサイルはまだ間隔の中
-    CHECK_EQ(F(b, 0).beamTarget, 1);
-    CHECK_EQ(aliveMissiles(b), 1);
-    CHECK_EQ(F(b, 0).missiles, m0);
-    for (int i = 0; i < 60; ++i) b.tick();
-    autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));
-    CHECK_EQ(F(b, 0).missiles, m0 - 1);
-}
 
 TEST(autoFireFor_ignores_dead_and_invalid_ids) {
     Battle b = squads();

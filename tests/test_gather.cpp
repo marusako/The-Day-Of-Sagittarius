@@ -92,20 +92,6 @@ TEST(gather_squadron_chases_a_moving_main) {
     }
 }
 
-TEST(gather_merges_into_main_when_within_circle_without_adding_ships_or_missiles) {
-    Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 1));
-    CHECK(b.warpFleet(2, Vec2{mapWidthFor(1) / 2.0, allyBaseYFor(1) - 20.0}));  // 主艦隊から 20（40 以下）
-    int ships = F(b, 0).ships, missiles = F(b, 0).missiles;
-    CHECK(b.orderGather(2));
-    for (int i = 0; i < 10 && F(b, 2).alive; ++i) b.tick();
-    CHECK(!F(b, 2).alive);
-    CHECK_EQ(F(b, 2).ships, 0);
-    CHECK_EQ(F(b, 0).ships, ships);
-    CHECK_EQ(F(b, 0).missiles, missiles);
-    CHECK(F(b, 0).alive);
-}
-
 TEST(gather_full_trip_ends_in_merge_and_main_is_unchanged) {
     Battle b = oneSquad();
     CHECK(b.orderGather(2));
@@ -115,7 +101,6 @@ TEST(gather_full_trip_ends_in_merge_and_main_is_unchanged) {
     }
     CHECK(!F(b, 2).alive);
     CHECK_EQ(F(b, 0).ships, 15000);
-    CHECK_EQ(F(b, 0).missiles, 20);
 }
 
 TEST(gather_two_squadrons_both_merge) {
@@ -156,7 +141,7 @@ TEST(gather_stops_in_place_when_main_dies) {
     CHECK(near(F(r, 2).pos.x, p.x));
     CHECK(near(F(r, 2).pos.y, p.y));
     CHECK(F(r, 2).alive);
-    CHECK_EQ(F(r, 2).ships, 1);
+    CHECK_EQ(F(r, 2).ships, kSquadHp);
 }
 
 TEST(gather_snapshot_keeps_flag) {

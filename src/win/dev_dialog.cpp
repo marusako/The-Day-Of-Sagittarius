@@ -24,7 +24,7 @@ constexpr int kIdTuneExport = 491;
 constexpr int kIdFilterTrack0 = 500;  // 画面ごとに 16 個ずつ（500.. = タイトル、516.. = 戦闘）。0 番目が「全体」、1.. が各項目
 constexpr int kFilterScreens = 2;     // 0 = タイトル、1 = 戦闘
 constexpr int kFilterRows = 9;        // 全体 + 8 項目（戦闘はハイライトが無いので 8 行）
-constexpr int kTuneItems = 11;
+constexpr int kTuneItems = 9;
 constexpr int kPageCount = 4;  // フィルター(タイトル)・フィルター(戦闘)・武装・音
 constexpr int kSoundPage = 3;
 constexpr int kIdSoundKind = 420;
@@ -48,16 +48,16 @@ const SoundRow kSoundRows[kSoundSliders] = {{L"波長（%・長いと低い）",
                                             {L"高い成分を削る（Hz）", &SoundTune::highCut, 200, 20000, 1000},
                                             {L"揺れの速さ（回/秒）", &SoundTune::wobbleRate, 0, 30, 2},
                                             {L"揺れの深さ（%）", &SoundTune::wobbleDepth, 0, 100, 10}};
-const SoundId kSoundIds[kSoundKinds] = {SoundId::MissileFired, SoundId::CannonFired, SoundId::Destroyed,
+const SoundId kSoundIds[kSoundKinds] = {SoundId::TorpidFired, SoundId::CannonFired, SoundId::Destroyed,
                                          SoundId::FleetDestroyed};
 constexpr int kTunePage = 2;
 
 struct DevState : TabbedDialog {
     Settings* target = nullptr;
-    Settings work;  // このダイアログが書き戻すのはフィルター・武装の調整値・ミサイル間隔だけ
+    Settings work;  // このダイアログが書き戻すのはフィルター・武装の調整値・TORPID間隔だけ
     FilterSet savedFilter[kFilterScreens];  // 開いたときのフィルター設定。キャンセルで戻す
     WeaponTuning savedTune;        // 開いたときの調整値。キャンセルで live に渡して戻す
-    int savedMissileInterval = 0;  // 同じく開いたときのミサイル間隔（10 分の 1 秒）
+    int savedMissileInterval = 0;  // 同じく開いたときのTORPID間隔（10 分の 1 秒）
     std::function<void(const WeaponTuning&, int)> live;  // 武装・間隔の調整のたびに呼ぶ（なければ空）
     HWND filterCheck[kFilterScreens] = {};
     HWND filterTrack[kFilterScreens][kFilterRows] = {};  // 0 番目が「全体」
@@ -105,15 +105,13 @@ struct TuneRow {
 const TuneRow kTuneRows[kTuneItems] = {
     {L"レーザー火力の倍率（×）", &WeaponTuning::laserMultiplier, 1, 100, 10, TuneUnit::Times},
     {L"レーザー射程（直径・マス）", &WeaponTuning::laserRange, 300, 2500, 4, TuneUnit::Cells},
-    {L"ミサイル射程（直径・マス）", &WeaponTuning::missileRange, 300, 2500, 4, TuneUnit::Cells},
-    {L"ミサイル速度", &WeaponTuning::missileSpeed, 50, 1000, 50},
-    {L"ミサイル総弾数", &WeaponTuning::missilesPerFullFleet, 0, 100, 10},
+    {L"TORPID射程（直径・マス）", &WeaponTuning::torpidRange, 300, 2500, 4, TuneUnit::Cells},
+    {L"TORPID速度", &WeaponTuning::torpidSpeed, 50, 1000, 50},
     {L"艦隊円（直径・マス）", &WeaponTuning::fleetCircleRadius, 50, 400, 2, TuneUnit::Cells},
     {L"艦隊視界円 最小（直径・マス）", &WeaponTuning::fleetSearchMin, 100, 1000, 2, TuneUnit::Cells},
     {L"艦隊視界円 最大（直径・マス）", &WeaponTuning::fleetSearchMax, 100, 1000, 2, TuneUnit::Cells},
     {L"分隊視界円（直径・マス）", &WeaponTuning::squadSearchRadius, 100, 1000, 2, TuneUnit::Cells},
     {L"分隊の速力", &WeaponTuning::squadSpeed, 1, kMaxSquadSpeed, 1},
-    {L"最大ロック分隊数", &WeaponTuning::lockSquadMax, 0, 5, 1},
 };
 
 // 内部値とスライダー位置の変換（Cells は 0.5 マス刻み = 位置はマス × 2）。
@@ -324,9 +322,9 @@ void buildDialog(HWND dlg, DevState& st) {
         SendMessageW(st.tuneTrack[i], TBM_SETPAGESIZE, 0, kTuneRows[i].page);
         st.tuneValue[i] = mk(dlg, st, kTunePage, L"STATIC", L"", SS_LEFT, px + pw - 60, y + 3, 56, 18, 0);
     }
-    {  // 最後の行: ミサイルの攻撃間隔（Settings::missileInterval は tune の外なので専用の行）
+    {  // 最後の行: TORPIDの攻撃間隔（Settings::missileInterval は tune の外なので専用の行）
         const int y = py + 4 + kTuneItems * 22;
-        mk(dlg, st, kTunePage, L"STATIC", L"ミサイルの攻撃間隔", SS_LEFT, px + 10, y + 3, 225, 18, 0);
+        mk(dlg, st, kTunePage, L"STATIC", L"TORPIDの攻撃間隔", SS_LEFT, px + 10, y + 3, 225, 18, 0);
         st.intervalTrack = mk(dlg, st, kTunePage, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, px + 240,
                               y, pw - 240 - 66, 20, kIdInterval);
         SendMessageW(st.intervalTrack, TBM_SETRANGE, TRUE, MAKELONG(0, 40));
@@ -344,7 +342,7 @@ void buildDialog(HWND dlg, DevState& st) {
     mk(dlg, st, kSoundPage, L"STATIC", L"音の種類", SS_LEFT, px + 10, py + 12, 120, 20, 0);
     st.soundKind = mk(dlg, st, kSoundPage, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, px + 140, py + 8, 180, 160,
                       kIdSoundKind);
-    for (const wchar_t* name : {L"ミサイル発射", L"レーザー", L"分隊の撃破", L"艦隊の撃破"})
+    for (const wchar_t* name : {L"TORPID発射", L"レーザー", L"分隊の撃破", L"艦隊の撃破"})
         SendMessageW(st.soundKind, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
     SendMessageW(st.soundKind, CB_SETCURSEL, 0, 0);
     // 波形グラフは、スライダーと下のボタンを置いた残りの高さを使う

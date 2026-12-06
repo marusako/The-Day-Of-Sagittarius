@@ -16,7 +16,7 @@ BattleEvent ev(BattleEventType t) { return BattleEvent{t, 0, 0}; }
 }  // namespace
 
 TEST(sound_forEvent_maps_each_type) {
-    CHECK(soundForEvent(ev(BattleEventType::MissileFired)) == SoundId::MissileFired);
+    CHECK(soundForEvent(ev(BattleEventType::TorpidFired)) == SoundId::TorpidFired);
     CHECK(soundForEvent(ev(BattleEventType::CannonFired)) == SoundId::CannonFired);
     CHECK(soundForEvent(ev(BattleEventType::Hit)) == SoundId::None);  // 隠れた艦隊への命中だけ鳴る（段階 80）
     CHECK(soundForEvent(ev(BattleEventType::Destroyed)) == SoundId::FleetDestroyed);  // 分隊は別の音（段階 83）
@@ -24,7 +24,7 @@ TEST(sound_forEvent_maps_each_type) {
 
 TEST(sound_priority_order_and_distinct) {
     CHECK(soundPriority(SoundId::Destroyed) > soundPriority(SoundId::CannonFired));
-    CHECK(soundPriority(SoundId::CannonFired) > soundPriority(SoundId::MissileFired));
+    CHECK(soundPriority(SoundId::CannonFired) > soundPriority(SoundId::TorpidFired));
 }
 
 TEST(sound_wav_roundtrip_values) {

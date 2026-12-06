@@ -36,7 +36,6 @@ Fleet mkFleet(int team, int player, int index, int ships, int speed, int missile
     f.dest = Vec2{0.0, 0.0};
     f.hasDest = false;
     f.speedLevel = speed;
-    f.missiles = missiles;
     f.alive = true;
     return f;
 }
@@ -45,7 +44,7 @@ Fleet mkFleet(int team, int player, int index, int ships, int speed, int missile
 bool killSquadron(Battle& b, int id) {
     if (!moveTo(b, id, Vec2{2500.0, 1300.0})) return false;
     for (int i = 0; i < 40 && F(b, id).alive; ++i) {
-        b.fireMissile(1, id);
+        b.fireCannon(1, id);
         runSeconds(b, 3.0);
     }
     return !F(b, id).alive;
@@ -267,42 +266,6 @@ Battle squadDuel() {
 }
 }  // namespace
 
-TEST(view_orderTorpid_fires_at_nearest_visible_enemy) {
-    Battle b = squadDuel();
-    CHECK_EQ(b.nearestVisibleEnemy(0), 2);  // 最寄りは敵分隊（旗艦は 150 先）
-    int before = F(b, 0).missiles;
-    CHECK(orderTorpid(b, 0));
-    CHECK_EQ(F(b, 0).missiles, before - 1);
-    CHECK_EQ(aliveMissiles(b), 1);
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
-    CHECK_EQ(b.missiles().back().team, 0);
-}
-
-TEST(view_orderTorpid_works_for_enemy_side_too) {
-    Battle b = squadDuel();
-    int before = F(b, 1).missiles;
-    CHECK(orderTorpid(b, 1));
-    CHECK_EQ(F(b, 1).missiles, before - 1);
-    CHECK_EQ(b.missiles().back().targetFleetId, 3);
-}
-
-TEST(view_orderTorpid_fails_without_visible_target) {
-    Battle b(fastConfig());
-    int before = F(b, 0).missiles;
-    CHECK(!orderTorpid(b, 0));
-    CHECK_EQ(F(b, 0).missiles, before);
-    CHECK_EQ(aliveMissiles(b), 0);
-}
-
-TEST(view_orderTorpid_fails_when_out_of_missiles) {
-    Battle b = squadDuel();
-    for (int i = 0; i < 100 && F(b, 0).missiles > 0; ++i) CHECK(orderTorpid(b, 0));
-    CHECK_EQ(F(b, 0).missiles, 0);
-    int shots = aliveMissiles(b);
-    CHECK(!orderTorpid(b, 0));
-    CHECK_EQ(aliveMissiles(b), shots);
-}
-
 TEST(view_orderTorpid_fails_for_invalid_id) {
     Battle b(fastConfig());
     CHECK(moveTo(b, 0, Vec2{2500.0, 1300.0}));
@@ -379,15 +342,15 @@ TEST(view_fleetName_team1_starts_with_enemy) {
 
 TEST(view_statusLine_exact) {
     CHECK_EQ(statusLine(mkFleet(0, 1, 1, 15000, 4, 30)),
-             std::string("1-1 味方主艦隊 / 残り 15000 隻 / 速度 4 / ミサイル 誘導 / 残弾 30"));
+             std::string("1-1 味方主艦隊 / 残り 15000 隻 / 速度 4"));
     CHECK_EQ(statusLine(mkFleet(0, 2, 3, 700, 0, 1)),
-             std::string("2-3 味方第2艦隊・分隊2 / 残り 700 隻 / 速度 0 / ミサイル 誘導 / 残弾 1"));
+             std::string("2-3 味方第2艦隊・分隊2 / 残り 700 隻 / 速度 0"));
 }
 
 TEST(view_statusLine_enemy_uses_label_name_and_numbers) {
     Fleet e = mkFleet(1, 1, 2, 123, 2, 7);
     std::string expected = std::string("1-2 ") + fleetName(e) +
-                           " / 残り 123 隻 / 速度 2 / ミサイル 誘導 / 残弾 7";
+                           " / 残り 123 隻 / 速度 2";
     CHECK_EQ(statusLine(e), expected);
 }
 
@@ -643,18 +606,6 @@ TEST(view_splitFailureReason_dead_fleet) {
     CHECK(killSquadron(b, 2));
     CHECK(!splitFailureReason(b, 2, 1).empty());
     CHECK(!b.splitSquadron(2, 1));
-}
-
-TEST(view_splitFailureReason_has_no_side_effects) {
-    Battle b(fastConfig());
-    size_t n = b.fleets().size();
-    int ships = F(b, 0).ships;
-    int missiles = F(b, 0).missiles;
-    (void)splitFailureReason(b, 0, 1);
-    (void)splitFailureReason(b, 0, 0);
-    CHECK_EQ(b.fleets().size(), n);
-    CHECK_EQ(F(b, 0).ships, ships);
-    CHECK_EQ(F(b, 0).missiles, missiles);
 }
 
 TEST(view_splitFailureReason_matches_splitSquadron_initial_state) {
@@ -981,83 +932,6 @@ Battle twoTargets() {
 }
 }  // namespace
 
-TEST(orderTorpidAt_valid_target_is_used_even_if_not_nearest) {
-    Battle b = twoTargets();
-    int before = F(b, 1).missiles;
-    CHECK(orderTorpidAt(b, 1, simtest::L(3)));  // 段階 41: ミサイルの目標は分隊。遠いほうの分隊 3 を指定
-    CHECK_EQ(F(b, 1).missiles, before - 1);
-    CHECK_EQ(aliveMissiles(b), 1);
-    CHECK_EQ(b.missiles().back().targetFleetId, 3);
-    CHECK_EQ(b.missiles().back().team, 1);
-}
-
-TEST(orderTorpidAt_valid_target_nearest_too) {
-    Battle b = twoTargets();
-    CHECK(orderTorpidAt(b, 1, simtest::L(2)));
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
-    CHECK_EQ(aliveMissiles(b), 1);
-}
-
-TEST(orderTorpidAt_minus1_falls_back_to_nearest) {
-    Battle b = twoTargets();
-    int before = F(b, 1).missiles;
-    CHECK(orderTorpidAt(b, 1, simtest::L(-1)));
-    CHECK_EQ(F(b, 1).missiles, before - 1);
-    CHECK_EQ(aliveMissiles(b), 1);
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
-}
-
-TEST(orderTorpidAt_invalid_ids_fall_back_to_nearest) {
-    Battle b = twoTargets();
-    CHECK(orderTorpidAt(b, 1, simtest::L(99)));  // 範囲外
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
-    CHECK(orderTorpidAt(b, 1, simtest::L(-7)));
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
-    CHECK(orderTorpidAt(b, 1, simtest::L(1)));  // 自分自身（味方）は撃てない
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
-    CHECK_EQ(aliveMissiles(b), 3);
-}
-
-TEST(orderTorpidAt_invisible_target_falls_back_to_nearest) {
-    Battle b = twoTargets();
-    CHECK(moveTo(b, 0, Vec2{2500.0, 1800.0}));  // 敵 1 から 800。見えない
-    CHECK(!b.isVisible(1, 0));
-    CHECK(b.isVisible(1, 2));
-    int before = F(b, 1).missiles;
-    CHECK(orderTorpidAt(b, 1, simtest::L(0)));
-    CHECK_EQ(F(b, 1).missiles, before - 1);
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
-}
-
-TEST(orderTorpidAt_out_of_range_target_falls_back_to_nearest) {
-    Battle b = twoTargets();
-    CHECK(moveTo(b, 0, Vec2{2500.0, 1550.0}));  // 距離 550（旗艦はミサイルの目標にならない）
-    CHECK(!b.fireMissile(1, 0));
-    int before = F(b, 1).missiles;
-    CHECK(orderTorpidAt(b, 1, simtest::L(0)));
-    CHECK_EQ(F(b, 1).missiles, before - 1);
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
-}
-
-TEST(orderTorpidAt_out_of_ammo_returns_false) {
-    Battle b = twoTargets();
-    for (int i = 0; i < 100 && F(b, 1).missiles > 0; ++i) CHECK(orderTorpidAt(b, 1, simtest::L(0)));
-    CHECK_EQ(F(b, 1).missiles, 0);
-    int shots = aliveMissiles(b);
-    CHECK(!orderTorpidAt(b, 1, simtest::L(0)));
-    CHECK(!orderTorpidAt(b, 1, simtest::L(-1)));
-    CHECK_EQ(aliveMissiles(b), shots);
-}
-
-TEST(orderTorpidAt_no_visible_enemy_returns_false) {
-    Battle b(fastConfig());
-    int before = F(b, 0).missiles;
-    CHECK(!orderTorpidAt(b, 0, simtest::L(1)));
-    CHECK(!orderTorpidAt(b, 0, simtest::L(-1)));
-    CHECK_EQ(F(b, 0).missiles, before);
-    CHECK_EQ(aliveMissiles(b), 0);
-}
-
 TEST(orderTorpidAt_invalid_shooter_returns_false) {
     Battle b = twoTargets();
     CHECK(!orderTorpidAt(b, -1, simtest::L(0)));
@@ -1070,8 +944,7 @@ TEST(orderTorpidAt_same_as_orderTorpid_for_single_target) {
     Battle c = squadDuel();
     CHECK(orderTorpidAt(a, 0, simtest::L(2)));
     CHECK(orderTorpid(c, 0));
-    CHECK_EQ(F(a, 0).missiles, F(c, 0).missiles);
-    CHECK_EQ(a.missiles().back().targetFleetId, c.missiles().back().targetFleetId);
+    CHECK_EQ(a.torpids().back().targetFleetId, c.torpids().back().targetFleetId);
 }
 
 // ---- 段階 16: 視点クランプ ----
@@ -1303,14 +1176,6 @@ TEST(orderCannon_invalid_shooter_gives_false) {
     CHECK_EQ(F(b, 0).beamTarget, -1);
 }
 
-TEST(orderCannon_does_not_consume_missiles) {
-    Battle b = cannonDuel();
-    int m = F(b, 0).missiles;
-    CHECK(orderCannon(b, 0, simtest::L(1)));
-    CHECK_EQ(F(b, 0).missiles, m);
-    CHECK_EQ(aliveMissiles(b), 0);
-}
-
 // ---- 段階 18: displayFleetName / statusLine(f, displayName) ----
 
 TEST(view_displayFleetName_human_uses_player_name) {
@@ -1332,7 +1197,7 @@ TEST(view_displayFleetName_others_use_fleetName) {
 
 TEST(view_statusLine_with_display_name) {
     CHECK_EQ(statusLine(mkFleet(0, 1, 1, 15000, 4, 30), "ナガト"),
-             std::string("1-1 ナガト / 残り 15000 隻 / 速度 4 / ミサイル 誘導 / 残弾 30"));
+             std::string("1-1 ナガト / 残り 15000 隻 / 速度 4"));
 }
 
 TEST(view_statusLine_default_equals_fleetName_version) {

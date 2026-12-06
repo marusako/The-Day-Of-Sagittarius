@@ -282,3 +282,11 @@ docs/plans/ 段階ごとのプラン
 - ステルスは廃止。ミサイルは分隊だけを撃つ。艦隊への命中音は鳴る場面がない。
 - セーブは TDOS-SAVE 11。10 は読める（ステルスの値は捨てる）。
 - 設定は format=6。5 以前の `combat.missileInterval` と `tune.fleetCircleRadius` は読まない。
+
+## 段階 91〜94（上の記述と食い違うところはこちらが正しい）
+詳細は `docs/plans/51-revision40.md`。
+- 分隊の HP は `kSquadHp`（280）。レーザーは旗艦が撃ち、敵の旗艦と分隊に当たる。狙う順はロックした相手 → 旗艦 → 分隊。ロックは 1 つ。
+- ミサイル・弾数・分隊の迎撃は廃止。TORPID は敵旗艦だけを追い、当たると `kTorpidSlowTicks`（5 秒）の間、実際の速さが速度 1 まで（`Fleet::slowTicks`）。弾は無限で CT のみ。射程の既定は 900。
+- 発射音と調整値の保存名は以前のミサイルのもの（`snd.missile.*`・`combat.missileInterval`）を使い続ける。
+- セーブは TDOS-SAVE 12（11 以前は読めない）。
+- STATUS 枠（ユーザーの原作の写真に合わせた配置）: 帯の左に軍隊名・中央より右に艦隊名、黄色の STATUS、SHIPS LEFT ○ / 15000、SPEED と DEFENSIVE POWER が横並び、OFFENSIVE POWER。下に追加の MAP ZOOM・TIME と FLEETS。MAP 左上は SPEED・LASER・TORPID（残り秒）。

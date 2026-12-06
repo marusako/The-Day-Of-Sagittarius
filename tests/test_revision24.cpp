@@ -55,7 +55,7 @@ bool beamsAreSound(const Battle& b) {
         if (f.index != 1) return false;
         if (f.beamTarget < 0 || f.beamTarget >= static_cast<int>(b.fleets().size())) return false;
         const Fleet& t = F(b, f.beamTarget);
-        if (t.index != 1 || t.team == f.team) return false;
+        if (t.team == f.team) return false;
     }
     return true;
 }
@@ -82,7 +82,7 @@ int fuzzBeams(int players, unsigned seed, int steps, int& beamsSeen) {
             case 1: b.warpFleet(id, p); break;
             case 2: b.setDestination(id, p); break;
             case 3: b.fireCannon(id, other); break;
-            case 4: b.fireMissile(id, other); break;
+            case 4: b.fireTorpid(id, other); break;
             case 5: b.orderGather(id); break;
             case 6: orderCannonFor(b, Ids24{id, other}, Ids24{pick(n)}); break;
             case 7: autoFireFor(b, Ids24{id, other}, Ids24{id, other}, Ids24{pick(n)}); break;
@@ -113,7 +113,7 @@ int fuzzBeams(int players, unsigned seed, int steps, int& beamsSeen) {
 
 }  // namespace
 
-TEST(rev24_regress_beams_only_between_flagships_under_random_operations) {
+TEST(rev24_regress_only_flagships_fire_beams_under_random_operations) {
     for (int players : {1, 3}) {
         int seen = 0;
         for (unsigned seed = 1; seed <= 40; ++seed) CHECK_EQ(fuzzBeams(players, seed, 400, seen), -1);
@@ -138,24 +138,6 @@ TEST(rev24_regress_squad_split_from_a_firing_flagship_has_no_beam) {
         b.tick();
         CHECK(beamsAreSound(b));
         CHECK_EQ(F(b, shooter).beamTarget, 1 - shooter);  // 旗艦の線はそのまま
-    }
-}
-
-TEST(rev24_regress_squads_never_get_a_beam_and_cannot_be_beamed) {
-    Battle b(cfg24());
-    CHECK(b.warpFleet(0, Vec2{2500.0, 3000.0}));
-    CHECK(b.warpFleet(1, Vec2{2500.0, 2750.0}));
-    int mine = addSquad24(b, 0, Vec2{2450.0, 2900.0});
-    int theirs = addSquad24(b, 1, Vec2{2550.0, 2850.0});
-    CHECK(b.fireCannon(0, 1));
-    CHECK(!b.fireCannon(mine, 1));
-    CHECK(!b.fireCannon(0, theirs));
-    CHECK(!b.fireCannon(0, mine));
-    CHECK(!b.fireCannon(1, mine));
-    orderCannonFor(b, Ids24{mine, theirs}, Ids24{});
-    for (int i = 0; i < 60; ++i) {
-        b.tick();
-        CHECK(beamsAreSound(b));
     }
 }
 
@@ -365,21 +347,6 @@ TEST(rev24_lostMarks_none_for_never_seen_enemy_or_own_fleets) {
     CHECK_EQ(marksOf(b, 0).size(), 0u);
 }
 
-TEST(rev24_lostMarks_none_for_destroyed_enemy) {
-    BattleConfig c = cfg24();
-    Battle b = neutral24(c);
-    int id = addSquad24(b, 1, Vec2{2500.0, 3700.0});
-    int shooterEyes = addSquad24(b, 0, Vec2{2500.0, 3850.0});
-    (void)shooterEyes;
-    b.tick();
-    CHECK(b.isVisible(0, id));
-    CHECK(b.fireMissile(0, id));
-    for (int i = 0; i < 600 && F(b, id).alive; ++i) b.tick();
-    CHECK(!F(b, id).alive);
-    for (int i = 0; i < 5; ++i) b.tick();
-    CHECK_EQ(marksOf(b, id).size(), 0u);
-}
-
 // =============================== 11. 安全圏 = 自軍旗艦の視界 ===============================
 
 namespace {
@@ -397,75 +364,6 @@ Battle zoneScene(double off, int enemySpeed) {
 }
 
 }  // namespace
-
-TEST(rev24_safe_zone_is_flagship_sight_radius_and_depends_on_speed) {
-    for (int speed : {0, 4}) {
-        Battle probe = zoneScene(200.0, speed);
-        const double r = probe.searchRadiusOf(1);
-        CHECK(near(r, speed == 0 ? 400.0 : 300.0));
-        for (double off : {101.0, 200.0, r}) {  // 艦隊円の外・視界の中（境界を含む）
-            Battle b = zoneScene(off, speed);
-            CHECK(b.inOwnFleetCircle(2));
-            CHECK(b.fireMissile(0, 2));  // 安全圏内でも発射はできる
-            CHECK_EQ(aliveMissiles(b), 1);
-            b.tick();
-            CHECK_EQ(aliveMissiles(b), 0);
-            CHECK(F(b, 2).alive);
-        }
-        Battle out = zoneScene(r + 1.0, speed);
-        CHECK(!out.inOwnFleetCircle(2));
-        CHECK(out.fireMissile(0, 2));
-        out.tick();
-        CHECK_EQ(aliveMissiles(out), 1);
-        runSeconds(out, 3.0);
-        CHECK(!F(out, 2).alive);
-    }
-}
-
-TEST(rev24_safe_zone_spends_ammo_when_firing_inside) {
-    Battle b = zoneScene(200.0, 4);
-    int m0 = F(b, 0).missiles;
-    CHECK(b.fireMissile(0, 2));
-    CHECK_EQ(F(b, 0).missiles, m0 - 1);
-}
-
-TEST(rev24_safe_zone_removes_missile_when_squad_enters_sight) {
-    Battle b = zoneScene(600.0, 4);
-    CHECK(b.fireMissile(0, 2));
-    for (int i = 0; i < 3; ++i) b.tick();
-    CHECK_EQ(aliveMissiles(b), 1);
-    CHECK(b.warpFleet(2, Vec2{2500.0, 2250.0}));
-    b.tick();
-    CHECK_EQ(aliveMissiles(b), 0);
-    CHECK(F(b, 2).alive);
-}
-
-TEST(rev24_safe_zone_applies_to_ally_squads_and_only_own_flagship) {
-    for (double off : {200.0, 350.0}) {
-        Battle b = neutral24();
-        int sq = addSquad24(b, 0, Vec2{2500.0, 4200.0 - off});
-        CHECK(b.warpFleet(1, Vec2{2500.0, 4200.0 - off - 250.0}));
-        const double r = b.searchRadiusOf(0);
-        CHECK(b.isVisible(1, sq));
-        CHECK(b.fireMissile(1, sq));
-        b.tick();
-        CHECK_EQ(aliveMissiles(b), off <= r ? 0 : 1);
-    }
-    // 敵の旗艦の視界の中でも、自軍の旗艦から遠ければ守られない。
-    Battle b = neutral24();
-    int sq = addSquad24(b, 0, Vec2{2500.0, 1000.0});
-    CHECK(!b.inOwnFleetCircle(sq));
-}
-
-TEST(rev24_safe_zone_does_not_use_other_players_flagship) {
-    Battle b(cfg24(3));
-    CHECK(b.warpFleet(0, Vec2{1000.0, 9000.0}));
-    CHECK(b.warpFleet(1, Vec2{4000.0, 9000.0}));
-    CHECK(b.splitSquadron(0, 1));
-    int sq = b.fleets().back().id;
-    CHECK(b.warpFleet(sq, Vec2{4000.0, 8800.0}));  // 味方 player 2 の視界の中
-    CHECK(!b.inOwnFleetCircle(sq));
-}
 
 // =============================== 12. 分隊が指示どおり動く ===============================
 
