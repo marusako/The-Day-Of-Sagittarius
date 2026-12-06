@@ -93,6 +93,8 @@ TEST(rev32_multi_sends_only_two_watchers_per_enemy_flagship) {
         CHECK(b.warpFleet(0, target));
         CHECK(b.warpFleet(enemySquads(b).front(), Vec2{target.x, target.y - 150.0}));
         CHECK(b.isVisible(1, 0));
+        for (int id : enemySquads(b))
+            if (id != enemySquads(b).front()) CHECK(b.warpFleet(id, F(b, id).pos));  // ほかの分隊は着いて止まっている
         decide32(b, r);
         std::vector<int> w = watchers(b, target);
         CHECK_EQ(w.size(), static_cast<size_t>(2));

@@ -24,9 +24,10 @@ Battle duel() { return Battle(BattleConfig{}); }
 }  // namespace
 
 TEST(rev33_three_cpu_levels_with_10_15_20_units) {
-    CHECK_EQ(kAiCount, 3);
+    CHECK_EQ(kAiCount, 4);  // Lv4 は Lv3 と同じ数（段階 104）
     CHECK_EQ(std::string(aiName(2)), std::string("CPU Lv3"));
-    CHECK_EQ(std::string(aiName(3)), std::string("CPU"));
+    CHECK_EQ(std::string(aiName(3)), std::string("CPU Lv4"));
+    CHECK_EQ(std::string(aiName(4)), std::string("CPU"));
     CHECK_EQ(cpuUnitLimit(1), 10);
     CHECK_EQ(cpuUnitLimit(2), 15);
     CHECK_EQ(cpuUnitLimit(3), 20);
@@ -61,15 +62,15 @@ TEST(rev33_opening_fills_a_bowl_in_front) {
     }
 }
 
-TEST(rev33_old_level_4_is_loaded_as_level_3) {
+TEST(rev33_too_large_level_is_loaded_as_the_highest_level) {
     SaveData d;
     d.battle = duel().snapshot();
-    d.setup.allyAi = 3;
-    d.setup.enemyAi = 3;
+    d.setup.allyAi = 9;
+    d.setup.enemyAi = 9;
     SaveData out;
     CHECK(parseSave(serializeSave(d), out, nullptr));
-    CHECK_EQ(out.setup.allyAi, 2);
-    CHECK_EQ(out.setup.enemyAi, 2);
+    CHECK_EQ(out.setup.allyAi, 3);
+    CHECK_EQ(out.setup.enemyAi, 3);
 }
 
 // 段階 68・69: 撃破エフェクトは「＋」→ 8 本の短い線 → 小さな点 → 消える。旗艦は 15 tick、分隊は 8 tick。
@@ -91,9 +92,9 @@ TEST(rev33_destroy_effect_phases) {
 }
 
 // 段階 72: 持ち場を追う CPU の分隊は、動く・止まるを繰り返さない。
-TEST(rev34_cpu_squads_move_without_stop_and_go) {
+TEST(rev34_cpu_squads_move_without_stop_and_go) {  // 到着に合わせた速さの調整は Lv4（従来の Lv3）だけ
     SetupConfig sc;
-    sc.enemyAi = 2;
+    sc.enemyAi = 3;
     Battle b(toBattleConfig(sc));
     AiRunner r(sc);
     int samples = 0, still = 0;

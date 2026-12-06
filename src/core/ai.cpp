@@ -22,6 +22,7 @@ constexpr double kBowlHalfWidthRatio = 0.45;  // 左右の広がり（マップ�
 constexpr double kBowlDepth = 2500.0;         // 中央のいちばん深い持ち場
 constexpr double kBowlMinDepthRatio = 0.35;   // 持ち場の奥行きの下限（お椀の縁に対する割合）
 constexpr double kBowlAdvanceRatio = 0.6;     // お椀が前へ進む速さ（分隊の速さに対する割合）
+constexpr int kLiveSwitchTicks = 2 * kTicksPerSec;  // 追従する分隊を替えるまでの最短の間隔（2 秒）
 constexpr double kPatrolArriveRadius = kGridStep;  // ③ 巡回の点に着いたとみなす距離
 
 constexpr int kAttackDivisor = 3;  // ① 分隊の 1/3（切り捨て）が攻撃用、残りは陣形用
@@ -137,7 +138,7 @@ unsigned detourSeed(const SetupConfig& c, int flagId) {
 
 }  // namespace
 
-int cpuUnitLimit(int level) { return kBaseUnits + kUnitsPerLevel * std::max(1, std::min(kAiCount, level)); }
+int cpuUnitLimit(int level) { return kBaseUnits + kUnitsPerLevel * std::max(1, std::min(kConstrainedAiCount, level)); }
 
 int cpuOpeningTicks(const Battle& b, int team) {
     const double toMiddle = b.allyBaseY() - b.mapH() / 2.0;  // 両チームとも中央から同じ距離で始まる
@@ -339,6 +340,25 @@ void AiRunner::act(Battle& b, int team, int player) {
     std::vector<int> free;
     for (int id : squads)
         if (!fleetOf(b, id).ordered) free.push_back(id);
+    // Lv4 は従来どおり、分隊へ制約なしに指示を出す。Lv1〜3 は分隊への指示を、ユーザーと同じ「移動地点の指定」だけにする。
+    // 遠くへ向かっている最中の分隊の行き先を変えてよいのは、脳ごとに 1 つ（live。長押しの追従に相当）。
+    // live を別の分隊に替えるには kLiveSwitchTicks（人間の選び直し）だけ空ける。ほかの分隊は着く直前か、着いて止まってから次の行き先をもらう。
+    bool tookLive = false;  // この判断で live を替えたか（同じ判断で 2 つ目を動かさない）
+    const bool classic = (team == 0 ? config_.allyAi : config_.enemyAi) >= kConstrainedAiCount;
+    auto aim = [&](int id, Vec2 p) {
+        const Fleet& f = fleetOf(b, id);
+        if (!classic && f.hasDest && !f.gathering && distance(f.pos, f.dest) > kPatrolArriveRadius) {
+            const bool holding = mem.live == id && b.tickCount() < mem.liveUntil;
+            if (!holding) {
+                const bool vacant = mem.live < 0 || !fleetOf(b, mem.live).alive || b.tickCount() >= mem.liveUntil;
+                if (!vacant || tookLive) return;
+                mem.live = id;
+                mem.liveUntil = b.tickCount() + kLiveSwitchTicks;
+                tookLive = true;
+            }
+        }
+        b.setDestination(id, p);
+    };
     auto sendNearest = [&](Vec2 p, bool allowAttack, double standoff) {
         int best = -1;
         for (const bool attack : {false, true}) {  // 陣形用を先に使う
@@ -349,7 +369,7 @@ void AiRunner::act(Battle& b, int team, int player) {
                     best = id;
         }
         if (best < 0) return;
-        b.setDestination(best, standoff > 0.0 ? pointToward(p, fleetOf(b, best).pos, standoff) : p);
+        aim(best, standoff > 0.0 ? pointToward(p, fleetOf(b, best).pos, standoff) : p);
         free.erase(std::find(free.begin(), free.end(), best));
     };
 
@@ -363,7 +383,7 @@ void AiRunner::act(Battle& b, int team, int player) {
             for (int id : w.second) {
                 const auto it = std::find(free.begin(), free.end(), id);
                 if (it == free.end()) continue;
-                b.setDestination(id, seen ? pointToward(p, fleetOf(b, id).pos, view * kWatchViewRatio) : p);
+                aim(id, seen ? pointToward(p, fleetOf(b, id).pos, view * kWatchViewRatio) : p);
                 free.erase(it);
             }
         }
@@ -394,7 +414,7 @@ void AiRunner::act(Battle& b, int team, int player) {
         int& step = mem.patrol[id];
         Vec2 p = gridPoint(b, slot, total, step);
         if (distance(fleetOf(b, id).pos, p) <= kPatrolArriveRadius) p = gridPoint(b, slot, total, ++step);
-        b.setDestination(id, p);
+        aim(id, p);
     };
     // ③ 陣形用の格子は、同じチームの CPU で分け合う
     const int cpuCount = team == 0 ? players_ - 1 : players_;
@@ -417,7 +437,7 @@ void AiRunner::act(Battle& b, int team, int player) {
             const double spread = std::fmod((k + 1) * 0.6180339887, 1.0);  // 奥行きをばらけさせる
             const double ahead = depth * std::sqrt(1.0 - u * u) *
                                  (kBowlMinDepthRatio + (1.0 - kBowlMinDepthRatio) * spread);
-            b.setDestination(id, Vec2{b.mapW() * (0.5 + kBowlHalfWidthRatio * u), startY + forward * (advance + ahead)});
+            aim(id, Vec2{b.mapW() * (0.5 + kBowlHalfWidthRatio * u), startY + forward * (advance + ahead)});
             continue;
         }
         if (!role.attack) {
@@ -427,13 +447,13 @@ void AiRunner::act(Battle& b, int team, int player) {
             patrol(id, (role.slot * cpuCount + cpuOrder) % total, total);
         } else if (!known) {  // ② 旗艦の前方で待つ
             const double side = (role.slot - (attackCount - 1) / 2.0) * kWaitSpacing;
-            b.setDestination(id, Vec2{flag.pos.x + side, flag.pos.y + forward * kWaitAhead});
+            aim(id, Vec2{flag.pos.x + side, flag.pos.y + forward * kWaitAhead});
         } else if (visible) {  // ② 敵旗艦を囲んで視界を保つ
             const double angle = 2.0 * kPi * role.slot / attackCount;
             const double r = view * kAttackViewRatio;
-            b.setDestination(id, Vec2{target.x + r * std::cos(angle), target.y + r * std::sin(angle)});
+            aim(id, Vec2{target.x + r * std::cos(angle), target.y + r * std::sin(angle)});
         } else {
-            b.setDestination(id, target);
+            aim(id, target);
         }
     }
 
@@ -461,14 +481,18 @@ void AiRunner::act(Battle& b, int team, int player) {
     // ⑧ 初動の間は後退しない。前の判断から残った行き先も、いまの位置より後ろなら直す
     if (opening) for (const Fleet& f : b.fleets()) {
         if (!f.alive || f.team != team || f.player != player || !f.hasDest || f.ordered) continue;
-        if ((f.dest.y - f.pos.y) * forward < 0.0) b.setDestination(f.id, Vec2{f.dest.x, f.pos.y});
+        if ((f.dest.y - f.pos.y) * forward < 0.0) {
+            b.setDestination(f.id, Vec2{f.dest.x, f.pos.y});  // 行き先を後ろから手前へ直すだけ（追従ではない）
+        }
     }
 
-    // 分隊は、次の判断でちょうど行き先に着く速さにする（先に着いて止まり、また動くのを繰り返さない）
-    const double reachPerDecision = b.tune().squadSpeed * fleetSpeed(1, b.speedStat(team)) * kAiIntervalTicks / kTicksPerSec;
-    for (const Fleet& f : b.fleets())
-        if (f.alive && f.team == team && f.player == player && !isFlagship(f.index) && f.hasDest && !f.ordered && !f.gathering)
-            b.setPace(f.id, distance(f.pos, f.dest) / reachPerDecision);
+    // Lv4: 分隊は、次の判断でちょうど行き先に着く速さにする（先に着いて止まり、また動くのを繰り返さない）
+    if (classic) {
+        const double reachPerDecision = b.tune().squadSpeed * fleetSpeed(1, b.speedStat(team)) * kAiIntervalTicks / kTicksPerSec;
+        for (const Fleet& f : b.fleets())
+            if (f.alive && f.team == team && f.player == player && !isFlagship(f.index) && f.hasDest && !f.ordered && !f.gathering)
+                b.setPace(f.id, distance(f.pos, f.dest) / reachPerDecision);
+    }
 }
 
 }  // namespace tdos

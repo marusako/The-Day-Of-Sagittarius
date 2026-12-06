@@ -45,6 +45,11 @@ std::vector<int> squadIds(const Battle& b, int team, int player) {
     return v;
 }
 
+// 分隊をその場で止める（着いて止まった状態。段階 104 以降、Lv1〜3 は移動中の分隊の行き先を同時にはあまり変えられない）。
+void idleSquads(Battle& b, int team, int player) {
+    for (int id : squadIds(b, team, player)) CHECK(b.warpFleet(id, F(b, id).pos));
+}
+
 // 初動の索敵を終わらせる: お椀が敵陣の奥に着くまで時間を進めて、もう一度判断させる。
 void finishOpening(Battle& b, AiRunner& r, int team, int player) {
     (void)team;
@@ -54,6 +59,7 @@ void finishOpening(Battle& b, AiRunner& r, int team, int player) {
     Battle later(BattleConfig{});
     CHECK(Battle::fromSnapshot(s, later));
     b = later;
+    idleSquads(b, 1, 1);
     decideTimes(b, r, 1);
 }
 
@@ -380,6 +386,7 @@ TEST(rev26_squad_is_sent_to_where_own_squad_was_destroyed) {
     CHECK(b.warpFleet(victim, q));
     decideTimes(b, r, 1);  // 生きている状態を覚えさせる
     kill(b, victim);
+    idleSquads(b, 1, 1);  // ほかの分隊は着いて止まっている
     bool sent = false;
     for (int i = 0; i < 3; ++i) {
         decide(b, r);
@@ -404,6 +411,8 @@ TEST(rev26_allied_cpu_also_watches_where_a_friend_was_destroyed) {
     CHECK(b.warpFleet(victim, q));
     decideTimes(b, r, 1);
     kill(b, victim);
+    idleSquads(b, 1, 1);
+    idleSquads(b, 1, 3);
     bool sent = false;
     for (int i = 0; i < 3; ++i) {
         decide(b, r);

@@ -57,6 +57,8 @@ private:
         std::map<int, int> patrol;  // 分隊の id ごとの、巡回点の番号
         int route = -1;             // 旗艦の巡回の段階（-1 は未定）
         Vec2 waypoint{0.0, 0.0};    // 開戦時の中継点
+        int live = -1;              // 遠くへ向かう途中でも行き先を変えてよい分隊（長押しの追従は同時に 1 つ）
+        int liveUntil = 0;          // live を別の分隊に替えてよくなる tick
     };
 
     void observe(const Battle& b, int team);
