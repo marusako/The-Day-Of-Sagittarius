@@ -32,17 +32,17 @@ Camera camWith(Vec2 center, double zoom, double mw, double mh) {
 // ---- 寸法の関数 ----
 
 TEST(tier_dimensions_for_1_3_5) {
-    CHECK(near(mapWidthFor(1), 3600.0));
+    CHECK(near(mapWidthFor(1), 4000.0));  // 段階 110: 4 の倍数のマス数（20・36 / 28・52 / 44・64）
     CHECK(near(mapHeightFor(1), 7200.0));
     CHECK(near(mapWidthFor(3), 5600.0));
-    CHECK(near(mapHeightFor(3), 10000.0));
-    CHECK(near(mapWidthFor(5), 8400.0));
+    CHECK(near(mapHeightFor(3), 10400.0));
+    CHECK(near(mapWidthFor(5), 8800.0));
     CHECK(near(mapHeightFor(5), 12800.0));
 }
 
 TEST(tier_other_counts_use_the_1v1_size) {
     for (int n : {-3, 0, 2, 4, 6, 7, 99}) {
-        CHECK(near(mapWidthFor(n), 3600.0));
+        CHECK(near(mapWidthFor(n), 4000.0));
         CHECK(near(mapHeightFor(n), 7200.0));
     }
 }
@@ -54,8 +54,8 @@ TEST(tier_base_y_is_10_and_90_percent_of_height) {
     }
     CHECK(near(enemyBaseYFor(1), 720.0));
     CHECK(near(allyBaseYFor(1), 6480.0));
-    CHECK(near(enemyBaseYFor(3), 1000.0));
-    CHECK(near(allyBaseYFor(3), 9000.0));
+    CHECK(near(enemyBaseYFor(3), 1040.0));
+    CHECK(near(allyBaseYFor(3), 9360.0));
     CHECK(near(enemyBaseYFor(5), 1280.0));
     CHECK(near(allyBaseYFor(5), 11520.0));
 }
@@ -79,7 +79,7 @@ TEST(tier_battle_reports_dimensions_per_players) {
         CHECK(near(g.allyBaseY(), allyBaseYFor(n)));
     }
     Battle d{BattleConfig{}};
-    CHECK(near(d.mapW(), 3600.0));
+    CHECK(near(d.mapW(), 4000.0));
     CHECK(near(d.mapH(), 7200.0));
 }
 
@@ -202,7 +202,7 @@ TEST(tier_save_text_roundtrip_keeps_dimensions_and_version) {
     SaveData d;
     d.battle = a.snapshot();
     std::string t = serializeSave(d);
-    CHECK(t.rfind("TDOS-SAVE 16\n", 0) == 0);  // 形式は変えない
+    CHECK(t.rfind("TDOS-SAVE 17\n", 0) == 0);  // 形式は変えない
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));
@@ -217,10 +217,10 @@ TEST(tier_save_text_roundtrip_keeps_dimensions_and_version) {
 
 TEST(tier_camera_defaults_to_1v1_size) {
     Camera c;
-    CHECK(near(c.mapW, 3600.0));
+    CHECK(near(c.mapW, 4000.0));
     CHECK(near(c.mapH, 7200.0));
     Camera d{Vec2{100.0, 200.0}, 0.5, 800, 600};  // 既存の集成体初期化
-    CHECK(near(d.mapW, 3600.0));
+    CHECK(near(d.mapW, 4000.0));
     CHECK(near(d.mapH, 7200.0));
 }
 

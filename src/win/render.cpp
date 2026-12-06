@@ -40,6 +40,7 @@ const COLORREF kBtnEdge = RGB(255, 100, 60);
 const COLORREF kBtnLitFill = RGB(255, 200, 60);  // 攻撃 ON のボタン（点灯）
 const COLORREF kBtnLitEdge = RGB(255, 245, 160);
 const COLORREF kBgLit = RGB(18, 38, 90);           // 視界の内側の背景（明るい濃紺）
+const COLORREF kGridQuarter = RGB(0, 130, 160);   // マップを 4 等分する太い線
 const COLORREF kGridLit = RGB(0, 170, 200);        // 視界の内側のグリッド（明るいシアン）
 const COLORREF kRoundFill = RGB(200, 55, 30);
 const COLORREF kPadFill = RGB(25, 80, 190);
@@ -497,6 +498,25 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         DeleteObject(lit);
         drawGrid(kGridLit);
         RestoreDC(dc, clipSaved);
+    }
+
+    // 縦横 4 等分の太い線（ミニマップと同じ区切り。細かい 1 マスの線と見分ける）
+    {
+        const QuarterLines q = quarterLines(Vec2{app.cam.mapW, app.cam.mapH});
+        HPEN thick = CreatePen(PS_SOLID, 3, kGridQuarter);
+        HGDIOBJ oldThick = SelectObject(dc, thick);
+        for (int i = 0; i < 3; ++i) {
+            Vec2 a = worldToScreen(app.cam, Vec2{q.x[i], 0.0});
+            Vec2 b = worldToScreen(app.cam, Vec2{q.x[i], app.cam.mapH});
+            MoveToEx(dc, roundi(a.x), roundi(a.y), nullptr);
+            LineTo(dc, roundi(b.x), roundi(b.y));
+            a = worldToScreen(app.cam, Vec2{0.0, q.y[i]});
+            b = worldToScreen(app.cam, Vec2{app.cam.mapW, q.y[i]});
+            MoveToEx(dc, roundi(a.x), roundi(a.y), nullptr);
+            LineTo(dc, roundi(b.x), roundi(b.y));
+        }
+        SelectObject(dc, oldThick);
+        DeleteObject(thick);
     }
 
     // マップの外枠

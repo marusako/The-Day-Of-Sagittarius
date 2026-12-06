@@ -145,6 +145,15 @@ std::vector<char> overlappingOpposingBeams(const std::vector<Segment>& beams, co
     return out;
 }
 
+QuarterLines quarterLines(Vec2 mapSize) {
+    QuarterLines q{};
+    for (int i = 0; i < 3; ++i) {
+        q.x[i] = mapSize.x * (i + 1) / 4.0;
+        q.y[i] = mapSize.y * (i + 1) / 4.0;
+    }
+    return q;
+}
+
 int destroyEffectTicks(bool flagship) { return flagship ? 15 : 8; }
 
 DestroyPhase destroyEffectPhase(int age, bool flagship) {

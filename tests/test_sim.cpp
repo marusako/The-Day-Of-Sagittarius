@@ -11,7 +11,7 @@ using namespace simtest;
 
 TEST(tuning_constants) {
     CHECK_EQ(kTicksPerSec, 30);
-    CHECK(near(mapWidthFor(1), 3600.0));
+    CHECK(near(mapWidthFor(1), 4000.0));
     CHECK(near(mapHeightFor(1), 7200.0));
     CHECK(near(kSearchRadius, 300.0));
     CHECK(near(kMissileRange, 900.0));

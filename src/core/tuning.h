@@ -8,10 +8,10 @@ namespace tdos {
 constexpr int kTicksPerSec = 30;
 // マップの寸法は 1 チームの人数（1・3・5）で 3 段階。それ以外は 1v1 と同じ。
 constexpr double mapWidthFor(int playersPerTeam) {
-    return playersPerTeam == 3 ? 5600.0 : playersPerTeam == 5 ? 8400.0 : 3600.0;  // 28・42・18 マス（1 マス = kGridStep）
+    return playersPerTeam == 3 ? 5600.0 : playersPerTeam == 5 ? 8800.0 : 4000.0;  // 28・44・20 マス（1 マス = kGridStep）。4 の倍数
 }
 constexpr double mapHeightFor(int playersPerTeam) {
-    return playersPerTeam == 3 ? 10000.0 : playersPerTeam == 5 ? 12800.0 : 7200.0;  // 50・64・36 マス
+    return playersPerTeam == 3 ? 10400.0 : playersPerTeam == 5 ? 12800.0 : 7200.0;  // 52・64・36 マス。4 の倍数
 }
 constexpr double kEnemyBaseRatio = 0.1;  // 敵の本拠（初期位置）の y の、マップの高さに対する割合
 constexpr double kAllyBaseRatio = 0.9;   // 味方の本拠の y の割合
@@ -28,7 +28,8 @@ constexpr double kMissileRange = 900.0;  // ミサイルの射程（半径。直
 constexpr double kMissileSpeed = 200.0;
 constexpr int kMapViewWidth = 518;  // MAP の描画幅（px）。win の computeLayout(800, 600) の lay.map の幅と同じ
 // 拡大（1 ワールド単位あたりの px）。表示の ×1.0 は、段階 106 までの ×1.0（1v1 の横幅の 2 倍の拡大）の 1.75 倍（段階 107）。
-constexpr double kDefaultZoom = 1.75 * 2.0 * kMapViewWidth / mapWidthFor(1);  // 表示 ×1.0（1 マス ≈ 100px）
+constexpr double kZoomReferenceWidth = 3600.0;  // 拡大の基準の幅（段階 109 までの 1v1 の幅。マップの幅が変わっても ×1 の大きさを変えない）
+constexpr double kDefaultZoom = 1.75 * 2.0 * kMapViewWidth / kZoomReferenceWidth;  // 表示 ×1.0（1 マス ≈ 100px）
 constexpr double kZoomStep = kDefaultZoom / 2;  // ホイール 1 ノッチ（表示の 0.5 ぶん）。段は ×0.5・×1・×1.5・×2.0 の 4 つ（段階 108）
 constexpr double kZoomMin = kZoomStep;          // 表示 ×0.5
 constexpr double kZoomMax = 4 * kZoomStep;      // 表示 ×2.0

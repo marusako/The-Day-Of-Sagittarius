@@ -49,6 +49,13 @@ int pickPlayerFleet(const Battle& b, int team, int player, const Camera& cam, Ve
                     double radiusPx = 16.0);
 
 // マップ全体を (0..mmW, 0..mmH) に線形対応させる。上が y=0。
+// マップを縦横 4 等分する線の位置（i = 1..3 の x と y。MAP とミニマップで同じ区切りを引く）。
+struct QuarterLines {
+    double x[3];
+    double y[3];
+};
+QuarterLines quarterLines(Vec2 mapSize);
+
 Vec2 worldToMinimap(Vec2 w, int mmW, int mmH, Vec2 mapSize = {5000.0, 10000.0});
 // 範囲外の入力はミニマップ内にクランプする。
 Vec2 minimapToWorld(Vec2 m, int mmW, int mmH, Vec2 mapSize = {5000.0, 10000.0});

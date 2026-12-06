@@ -38,9 +38,9 @@ SaveData mk(const BattleSnapshot& snap) {
 // ---- 1. マップ ----
 
 TEST(map_constants) {
-    CHECK(near(mapWidthFor(1), 3600.0));
+    CHECK(near(mapWidthFor(1), 4000.0));
     CHECK(near(mapHeightFor(1), 7200.0));
-    CHECK(near(mapHeightFor(1), mapWidthFor(1) * 2.0));
+    CHECK(near(mapHeightFor(1), 7200.0));
     CHECK(near(enemyBaseYFor(1), mapHeightFor(1) * 0.1));
     CHECK(near(allyBaseYFor(1), mapHeightFor(1) * 0.9));
     CHECK(near(enemyBaseYFor(1), 720.0));
@@ -199,7 +199,7 @@ TEST(save4_first_line_and_ordered_roundtrip) {
     CHECK(s.fleets[6].ordered);
     CHECK(!s.fleets[0].ordered);
     std::string t = serializeSave(mk(s));
-    CHECK(t.rfind("TDOS-SAVE 16\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 17\n", 0) == 0);
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));

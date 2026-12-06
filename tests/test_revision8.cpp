@@ -69,7 +69,7 @@ TEST(rev8_constants) {
     CHECK(near(kLaserRange, 900.0));  // 段階 44: 直径 9 マス（半径 900）
     CHECK(near(kMissileRange, 900.0));
     CHECK(near(kLaserRange, kMissileRange));
-    CHECK(near(mapWidthFor(1), 3600.0));
+    CHECK(near(mapWidthFor(1), 4000.0));
     CHECK(near(mapHeightFor(1), 7200.0));
     CHECK(near(enemyBaseYFor(1), 720.0));
     CHECK(near(allyBaseYFor(1), 6480.0));
@@ -371,7 +371,7 @@ TEST(rev8_save_first_line_is_version_5_and_missile_fields_roundtrip) {
     s.missiles[0].lost = true;
     s.missiles[0].travelled = 1.0 / 3.0 * 100.0;
     std::string t = serializeSave(saveOf(s));
-    CHECK(t.rfind("TDOS-SAVE 16\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 17\n", 0) == 0);
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));

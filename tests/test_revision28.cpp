@@ -95,7 +95,7 @@ void killFleet28(Battle& b, int id) {
 
 TEST(rev28_zoom_constants) {
     CHECK_EQ(static_cast<int>(kMapViewWidth), 518);
-    CHECK(near(kDefaultZoom, 1.75 * 2.0 * 518.0 / mapWidthFor(1), 1e-12));  // 段階 107: 以前の ×1.0 の 1.75 倍
+    CHECK(near(kDefaultZoom, 1.75 * 2.0 * 518.0 / kZoomReferenceWidth, 1e-12));  // 段階 107: 以前の ×1.0 の 1.75 倍
     CHECK(near(kZoomStep, kDefaultZoom / 2.0, 1e-12));  // 段階 108: 0.5 刻み
     CHECK(near(kZoomMin, kZoomStep, 1e-12));
     CHECK(near(kZoomMax, 4.0 * kZoomStep, 1e-12));

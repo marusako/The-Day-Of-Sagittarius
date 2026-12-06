@@ -13,11 +13,11 @@ using namespace tdos;
 using namespace simtest;
 
 TEST(rev48_map_sizes_in_cells) {
-    CHECK(near(mapWidthFor(1) / kGridStep, 18.0));
+    CHECK(near(mapWidthFor(1) / kGridStep, 20.0));  // 段階 110: 4 の倍数
     CHECK(near(mapHeightFor(1) / kGridStep, 36.0));
     CHECK(near(mapWidthFor(3) / kGridStep, 28.0));
-    CHECK(near(mapHeightFor(3) / kGridStep, 50.0));
-    CHECK(near(mapWidthFor(5) / kGridStep, 42.0));
+    CHECK(near(mapHeightFor(3) / kGridStep, 52.0));
+    CHECK(near(mapWidthFor(5) / kGridStep, 44.0));
     CHECK(near(mapHeightFor(5) / kGridStep, 64.0));
 }
 
@@ -80,7 +80,7 @@ TEST(rev48_save_14_and_older_saves_are_rejected) {
     SaveData d;
     d.battle = Battle(BattleConfig{}).snapshot();
     std::string text = serializeSave(d);
-    CHECK(text.compare(0, 13, "TDOS-SAVE 16\n") == 0);
+    CHECK(text.compare(0, 13, "TDOS-SAVE 17\n") == 0);
     SaveData back;
     CHECK(parseSave(text, back, nullptr));
     for (int v : {10, 11, 12, 13}) {
