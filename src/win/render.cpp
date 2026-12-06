@@ -851,7 +851,8 @@ void drawLocation(HDC dc, const App& app, const Layout& lay) {
         HGDIOBJ oldPen = SelectObject(dc, pen);
         HGDIOBJ oldBrush = SelectObject(dc, b);
         if (isFlagship(f.index)) {
-            cone(dc, x, y, 4, -3.14159265358979323846 / 2);  // ミニマップでは向きに関係なく上向き固定
+            const double pi = 3.14159265358979323846;
+            cone(dc, x, y, 4, f.team == 0 ? -pi / 2 : pi / 2);  // ミニマップでは向きに関係なく、味方は上向き・敵は下向き固定
         } else {
             circle(dc, x, y, 2);  // 分隊は点
         }
