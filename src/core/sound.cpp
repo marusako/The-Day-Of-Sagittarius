@@ -46,7 +46,7 @@ SoundId soundForEvent(const BattleEvent& e) {
     switch (e.type) {
         case BattleEventType::MissileFired: return SoundId::MissileFired;
         case BattleEventType::CannonFired: return SoundId::CannonFired;
-        case BattleEventType::Hit: return e.hiddenMissileHit ? SoundId::Hit : SoundId::None;
+        case BattleEventType::Hit: return e.hiddenMissileHit ? SoundId::Destroyed : SoundId::None;
         case BattleEventType::Destroyed: return e.squad ? SoundId::Destroyed : SoundId::FleetDestroyed;
         case BattleEventType::BeamLost: return SoundId::None;
     }
@@ -58,9 +58,8 @@ int soundPriority(SoundId s) {
         case SoundId::None: return 0;
         case SoundId::MissileFired: return 1;
         case SoundId::CannonFired: return 2;
-        case SoundId::Hit: return 3;
-        case SoundId::Destroyed: return 4;
-        case SoundId::FleetDestroyed: return 5;
+        case SoundId::Destroyed: return 3;
+        case SoundId::FleetDestroyed: return 4;
     }
     return 0;
 }

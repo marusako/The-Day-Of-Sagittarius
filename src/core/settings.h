@@ -62,7 +62,7 @@ struct Settings {
     FilterSet titleFilter;   // タイトル画面
     FilterSet battleFilter;  // 戦闘画面
     WeaponTuning tune;  // 武装・視界・速度の調整値（開発タブ）
-    SoundTune sound[kSoundKinds];  // 効果音の調整値（開発タブ）。順はミサイル・レーザー・命中・分隊撃破・艦隊撃破
+    SoundTune sound[kSoundKinds];  // 効果音の調整値（開発タブ）。順はミサイル・レーザー・分隊撃破（艦隊命中）・艦隊撃破
 };
 
 Settings defaultSettings();

@@ -271,7 +271,7 @@ std::string clampFleetName(const std::string& utf8) {
 
 namespace {
 
-const char* const kSoundNames[kSoundKinds] = {"missile", "laser", "hit", "destroyed", "flagship"};
+const char* const kSoundNames[kSoundKinds] = {"missile", "laser", "destroyed", "flagship"};
 struct SoundItem {
     const char* name;
     int SoundTune::*field;

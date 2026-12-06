@@ -23,8 +23,7 @@ TEST(sound_forEvent_maps_each_type) {
 }
 
 TEST(sound_priority_order_and_distinct) {
-    CHECK(soundPriority(SoundId::Destroyed) > soundPriority(SoundId::Hit));
-    CHECK(soundPriority(SoundId::Hit) > soundPriority(SoundId::CannonFired));
+    CHECK(soundPriority(SoundId::Destroyed) > soundPriority(SoundId::CannonFired));
     CHECK(soundPriority(SoundId::CannonFired) > soundPriority(SoundId::MissileFired));
 }
 

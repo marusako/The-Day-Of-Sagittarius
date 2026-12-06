@@ -35,7 +35,7 @@ int g_beamVolume = 0;
 SoundTune g_beamTune;
 
 int g_callCount = 0;
-int g_lastPlayed[kSoundKinds + 1] = {-1000, -1000, -1000, -1000, -1000, -1000};  // SoundId ごと
+int g_lastPlayed[kSoundKinds + 1] = {-1000, -1000, -1000, -1000, -1000};  // SoundId ごと
 unsigned long g_order = 0;
 
 // 鳴っていれば止めて、データを手放せる状態にする。
@@ -80,8 +80,7 @@ bool start(Voice& v, std::vector<unsigned char> bytes, bool loop = false) {
 // 調整前の合成音は、初めて使うときに作る。
 const WavData& soundSample(SoundId id) {
     static const WavData sounds[kSoundKinds] = {synthSound(SoundId::MissileFired), synthSound(SoundId::CannonFired),
-                                                synthSound(SoundId::Hit), synthSound(SoundId::Destroyed),
-                                                synthSound(SoundId::FleetDestroyed)};
+                                                synthSound(SoundId::Destroyed), synthSound(SoundId::FleetDestroyed)};
     return sounds[id == SoundId::None ? 0 : static_cast<int>(id) - 1];
 }
 

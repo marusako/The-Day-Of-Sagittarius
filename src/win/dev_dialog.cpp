@@ -48,7 +48,7 @@ const SoundRow kSoundRows[kSoundSliders] = {{L"波長（%・長いと低い）",
                                             {L"高い成分を削る（Hz）", &SoundTune::highCut, 200, 20000, 1000},
                                             {L"揺れの速さ（回/秒）", &SoundTune::wobbleRate, 0, 30, 2},
                                             {L"揺れの深さ（%）", &SoundTune::wobbleDepth, 0, 100, 10}};
-const SoundId kSoundIds[kSoundKinds] = {SoundId::MissileFired, SoundId::CannonFired, SoundId::Hit, SoundId::Destroyed,
+const SoundId kSoundIds[kSoundKinds] = {SoundId::MissileFired, SoundId::CannonFired, SoundId::Destroyed,
                                          SoundId::FleetDestroyed};
 constexpr int kTunePage = 2;
 
@@ -344,7 +344,7 @@ void buildDialog(HWND dlg, DevState& st) {
     mk(dlg, st, kSoundPage, L"STATIC", L"音の種類", SS_LEFT, px + 10, py + 12, 120, 20, 0);
     st.soundKind = mk(dlg, st, kSoundPage, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, px + 140, py + 8, 180, 160,
                       kIdSoundKind);
-    for (const wchar_t* name : {L"ミサイル発射", L"レーザー", L"艦隊への命中", L"分隊の撃破", L"艦隊の撃破"})
+    for (const wchar_t* name : {L"ミサイル発射", L"レーザー", L"分隊撃破・艦隊命中", L"艦隊の撃破"})
         SendMessageW(st.soundKind, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
     SendMessageW(st.soundKind, CB_SETCURSEL, 0, 0);
     // 波形グラフは、スライダーと下のボタンを置いた残りの高さを使う

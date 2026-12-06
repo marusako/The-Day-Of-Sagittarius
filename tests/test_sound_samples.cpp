@@ -37,7 +37,7 @@ WavData ramp() {
 }  // namespace
 
 TEST(synth_sounds_are_audible_mono_and_repeatable) {
-    for (SoundId id : {SoundId::MissileFired, SoundId::CannonFired, SoundId::Hit, SoundId::Destroyed,
+    for (SoundId id : {SoundId::MissileFired, SoundId::CannonFired, SoundId::Destroyed,
                        SoundId::FleetDestroyed}) {
         const WavData w = synthSound(id);
         CHECK_EQ(w.sampleRate, 44100);
@@ -46,7 +46,6 @@ TEST(synth_sounds_are_audible_mono_and_repeatable) {
         CHECK(w.samples == synthSound(id).samples);  // 毎回同じ音
     }
     CHECK(synthSound(SoundId::None).samples.empty());
-    CHECK(synthSound(SoundId::Hit).samples == synthSound(SoundId::Destroyed).samples);  // 命中は分隊撃破と同じ短い「ボン」
     // 艦隊の撃破は重い「ボン」
     CHECK(synthSound(SoundId::FleetDestroyed).samples.size() > synthSound(SoundId::Destroyed).samples.size());
 }
@@ -73,10 +72,10 @@ TEST(sound_destroyed_differs_for_fleet_and_squad) {
     e.squad = true;
     CHECK(soundForEvent(e) == SoundId::Destroyed);
     CHECK(soundPriority(SoundId::FleetDestroyed) > soundPriority(SoundId::Destroyed));
-    CHECK_EQ(kSoundKinds, 5);
+    CHECK_EQ(kSoundKinds, 4);  // 艦隊への命中は分隊の撃破と 1 つの音
     Settings s = defaultSettings();
-    s.sound[4].volume = 70;
-    CHECK(parseSettings(serializeSettings(s)).sound[4] == s.sound[4]);
+    s.sound[3].volume = 70;
+    CHECK(parseSettings(serializeSettings(s)).sound[3] == s.sound[3]);
 }
 
 TEST(sample_shape_wavelength_and_amplitude) {
@@ -179,16 +178,15 @@ TEST(sample_waveform_peaks_share_one_time_axis) {
 }
 
 TEST(sample_default_tunes_keep_the_original_sound) {
-    for (SoundId id : {SoundId::MissileFired, SoundId::CannonFired, SoundId::Hit, SoundId::Destroyed, SoundId::FleetDestroyed}) {
+    for (SoundId id : {SoundId::MissileFired, SoundId::CannonFired, SoundId::Destroyed, SoundId::FleetDestroyed}) {
         SoundTune expected;
         if (id == SoundId::CannonFired) expected.wavelength = 90;  // ユーザーが調整した値（段階 84）
         CHECK(defaultSoundTune(id) == expected);
     }
     const Settings s = defaultSettings();
-    CHECK(s.sound[2] == s.sound[3]);  // 艦隊への命中は分隊の撃破と全く同じ
     Settings m = s;
-    m.sound[3] = SoundTune{120, 80, 10, 90, 300, 5000, 8, 60};
-    CHECK(parseSettings(serializeSettings(m)).sound[3] == m.sound[3]);
+    m.sound[2] = SoundTune{120, 80, 10, 90, 300, 5000, 8, 60};
+    CHECK(parseSettings(serializeSettings(m)).sound[2] == m.sound[2]);
 }
 
 // 前の版が保存した行（se.* と sample.*）で、初期値が上書きされないこと。
@@ -196,7 +194,6 @@ TEST(sample_old_lines_do_not_override_new_defaults) {
     const Settings r = parseSettings("format=5\nse.missile.pitch=75\nsample.missile.length=30\nsample.destroyed.pitch=70\nsound.missile.pitch=70\nsound.missile.volume=30\nsynth.hit.volume=40\nsynth.missile.wavelength=170\n");
     CHECK(r.sound[0] == SoundTune{});
     CHECK(r.sound[2] == SoundTune{});
-    CHECK(r.sound[3] == SoundTune{});
 }
 
 TEST(sample_hit_sound_only_for_missile_on_hidden_flagship) {
@@ -210,12 +207,12 @@ TEST(sample_hit_sound_only_for_missile_on_hidden_flagship) {
     for (int i = 0; i < 150; ++i) {
         b.tick();
         for (const BattleEvent& e : b.takeEvents())
-            if (soundForEvent(e) == SoundId::Hit) ++hits;
+            if (soundForEvent(e) == SoundId::Destroyed) ++hits;
     }
     CHECK_EQ(hits, 1);
     CHECK(b.fireCannon(0, 1));  // レーザーの命中は無音
     for (int i = 0; i < 10; ++i) {
         b.tick();
-        for (const BattleEvent& e : b.takeEvents()) CHECK(soundForEvent(e) != SoundId::Hit);
+        for (const BattleEvent& e : b.takeEvents()) CHECK(soundForEvent(e) != SoundId::Destroyed);
     }
 }
