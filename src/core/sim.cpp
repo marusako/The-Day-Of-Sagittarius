@@ -168,6 +168,7 @@ void Battle::tick() {
     moveFleets();
     moveMissiles();
     processBeams();
+    sinkOrphanSquads();
     for (Fleet& f : fleets_)
         if (f.ordered && !f.hasDest && !f.gathering && f.followTarget < 0) f.ordered = false;  // 指示が済んだら CPU に戻る
     updateLostMarks();
@@ -456,6 +457,23 @@ void Battle::mergeGatherers() {
         f.ships = 0;
         f.gathering = false;
         f.ordered = false;
+    }
+}
+
+void Battle::sinkOrphanSquads() {
+    for (Fleet& f : fleets_) {
+        if (!f.alive || f.index < 2) continue;
+        bool flagshipAlive = false;
+        for (const Fleet& m : fleets_)
+            if (m.alive && m.index == 1 && m.team == f.team && m.player == f.player) flagshipAlive = true;
+        if (flagshipAlive) continue;
+        f.alive = false;
+        f.ships = 0;
+        f.hasDest = false;
+        f.gathering = false;
+        f.ordered = false;
+        f.beamTarget = -1;
+        events_.push_back(BattleEvent{BattleEventType::Destroyed, f.team, f.id, true});
     }
 }
 

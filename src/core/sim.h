@@ -182,6 +182,7 @@ private:
     void hitByLaser(Fleet& shooter, Fleet& target);
     void judge();
     void recordHit(const Fleet& f);
+    void sinkOrphanSquads();  // 旗艦が沈んだ艦隊の分隊も沈める
     Vec2 clampToMap(Vec2 p) const;
 
     BattleConfig config_;

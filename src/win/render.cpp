@@ -690,7 +690,8 @@ void drawStatus(HDC dc, const App& app, const Layout& lay) {
 
     SelectObject(dc, app.panelFont);
     SetTextColor(dc, kBarText);
-    const std::wstring army = widen(app.settings.armyName);  // 未入力なら何も出ない
+    // 軍隊名は自分の艦隊（とその分隊）のときだけ。ほかの味方の艦隊は、その艦隊の名前だけ出す。未入力なら何も出ない
+    const std::wstring army = f.player == kHumanPlayer ? widen(app.settings.armyName) : std::wstring();
     // 軍隊名・艦隊名は、ほかのパネルの帯の題字と同じ位置・フォント・色（帯は枠の上から 4〜22px）
     const int barCenterY = r.top + 13;
     auto putBar = [&](const std::wstring& str, int x0, int x1) {
@@ -698,7 +699,7 @@ void drawStatus(HDC dc, const App& app, const Layout& lay) {
         DrawTextW(dc, str.c_str(), static_cast<int>(str.size()), &box, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     };
     putBar(army, X(0.051), X(0.50));
-    putBar(widen(displayFleetName(f, app.settings.fleetName)), army.empty() ? X(0.051) : X(0.515), r.right - 34);
+    putBar(widen(conditionFleetName(f, app.settings.fleetName)), army.empty() ? X(0.051) : X(0.515), r.right - 34);
 
     // 完成図（1568x612）の比率。STATUS は黄色、行の中心は 0.49 / 0.67 / 0.85。文字は左揃え、数字は図の位置。
     SelectObject(dc, app.statusFont);

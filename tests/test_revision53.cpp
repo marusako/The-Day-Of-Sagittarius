@@ -171,3 +171,46 @@ TEST(rev54_toggleMainSquadron_works_on_the_operated_players_fleet) {
     CHECK_EQ(toggleMainSquadron(b, 0, 2, flag2, -1), sq);       // 旗艦 → 自分の分隊
     CHECK_EQ(toggleMainSquadron(b, 0, 2, sq, sq), flag2);        // 分隊 → 自分の旗艦
 }
+
+// 段階 114: 3 つの艦隊が同じ敵旗艦へレーザーを撃つと、1 つの艦隊の 3 倍の火力が出る。
+namespace {
+int damageWithShooters(int shooters) {
+    BattleConfig c = makeConfig(3, StatusAllocation{0, 0, 100}, StatusAllocation{0, 100, 0});  // {速度, 防御, 攻撃}
+    widenSight(c, 400);
+    Battle b(c);
+    int enemy = -1;
+    for (const Fleet& f : b.fleets())
+        if (f.team == 1 && f.player == 1 && isFlagship(f.index)) enemy = f.id;
+    const Vec2 e = F(b, enemy).pos;
+    for (int p = 1; p <= shooters; ++p) {
+        const int id = allyFlagId(b, p);
+        CHECK(b.warpFleet(id, Vec2{e.x + 40.0 * p, e.y + 200.0}));
+        CHECK(b.fireCannon(id, enemy));
+    }
+    const int before = F(b, enemy).ships;
+    for (int i = 0; i < kTicksPerSec; ++i) b.tick();
+    return before - F(b, enemy).ships;
+}
+}  // namespace
+
+TEST(rev54_three_lasers_deal_three_times_the_damage) {
+    const int one = damageWithShooters(1);
+    CHECK(one > 0);
+    CHECK_EQ(damageWithShooters(3), one * 3);
+}
+
+// 段階 114: 艦隊（旗艦）が沈んだら、その分隊も沈む。ほかの艦隊の分隊は残る。
+TEST(rev54_squads_sink_with_their_flagship) {
+    Battle b = threeVsThree();
+    const int f2 = allyFlagId(b, 2), f3 = allyFlagId(b, 3);
+    CHECK(b.splitSquadron(f2, 3));
+    CHECK(b.splitSquadron(f3, 2));
+    BattleSnapshot s = b.snapshot();
+    s.fleets[static_cast<size_t>(f2)].alive = false;
+    s.fleets[static_cast<size_t>(f2)].ships = 0;
+    Battle r(BattleConfig{});
+    CHECK(Battle::fromSnapshot(s, r));
+    r.tick();
+    CHECK_EQ(aliveFleets(r, 0, 2), 0);
+    CHECK_EQ(aliveFleets(r, 0, 3), 3);  // 旗艦 + 分隊 2
+}
