@@ -66,6 +66,15 @@ TEST(synth_laser_sustains_and_the_others_die_away) {
     }
 }
 
+// 「ポン」は短いので、小さく聞こえないように最大近くまで使い、波も太らせる。
+TEST(synth_missile_is_loud_enough) {
+    const WavData w = synthSound(SoundId::MissileFired);
+    CHECK(peakOf(w.samples) >= 0.9);
+    double sum = 0.0;
+    for (size_t i = 0; i < 1323; ++i) sum += w.samples[i] * w.samples[i];  // 最初の 0.03 秒
+    CHECK(std::sqrt(sum / 1323) >= 0.5);
+}
+
 TEST(sound_destroyed_differs_for_fleet_and_squad) {
     BattleEvent e{BattleEventType::Destroyed, 1, 1};
     CHECK(soundForEvent(e) == SoundId::FleetDestroyed);

@@ -161,7 +161,9 @@ WavData synthSound(SoundId s) {
             const double v = std::sin(2.0 * pi * phase) * std::exp(-t / 0.022) + click * std::exp(-t / 0.0025);
             w.samples[i] = static_cast<float>(v * std::min(1.0, std::min(i / 20.0, (n - 1 - i) / 200.0)));
         }
-        normalize(w.samples, 0.6);
+        normalize(w.samples, 1.0);
+        // 短い音は小さく聞こえるので、山をつぶし気味にして音量感を上げる
+        for (float& x : w.samples) x = static_cast<float>(0.95 * std::tanh(2.5 * x) / std::tanh(2.5));
     } else if (s == SoundId::FleetDestroyed) {  // 重い「ボン」
         thud(130.0, 40.0, 0.06, 1.0, 0.28, 1.0, 500.0);
         normalize(w.samples, 0.8);
