@@ -667,7 +667,7 @@ void drawMapFrame(HDC dc, const App& app, const Layout& lay) {
     drawTitleBar(dc, lay.mapFrame, L"MAP", app.panelFont);
 }
 
-// 配置は、ユーザーが作った方眼の完成図（横 5 : 縦 2。602x242）の比率で置く。x は枠の幅、y は枠の高さに対する割合。
+// 配置は、ユーザーが作った方眼の完成図（横 5 : 縦 2。810x327）の比率で置く。x は枠の幅、y は枠の高さに対する割合。
 // 窓の飾り（帯・右の四角）は他のパネルと同じ。帯の左に軍隊名・右寄りに艦隊名、黄色の STATUS、SHIPS LEFT の行、
 // SPEED と DEFENSIVE POWER（少し上）、OFFENSIVE POWER の行。
 void drawStatus(HDC dc, const App& app, const Layout& lay) {
@@ -700,23 +700,45 @@ void drawStatus(HDC dc, const App& app, const Layout& lay) {
     putBar(army, r.left + 9, X(0.50));
     putBar(widen(displayFleetName(f, app.settings.fleetName)), army.empty() ? r.left + 9 : X(0.52), r.right - 34);
 
+    // 赤い枠の文字は、枠の端から端までに埋まるように文字と文字の間を広げて置く。
+    auto putSpread = [&](const std::wstring& str, int x0, int x1, double centerY, int height) {
+        const int n = static_cast<int>(str.size());
+        if (n == 0) return;
+        std::vector<int> w(static_cast<size_t>(n));
+        int sum = 0;
+        for (int i = 0; i < n; ++i) {
+            SIZE size = {};
+            GetTextExtentPoint32W(dc, &str[static_cast<size_t>(i)], 1, &size);
+            w[static_cast<size_t>(i)] = static_cast<int>(size.cx);
+            sum += w[static_cast<size_t>(i)];
+        }
+        const double gap = n > 1 ? std::max(0.0, static_cast<double>(x1 - x0 - sum) / (n - 1)) : 0.0;
+        double x = x0;
+        const int top = Y(centerY) - height / 2;
+        for (int i = 0; i < n; ++i) {
+            RECT box = {static_cast<int>(x + 0.5), top, static_cast<int>(x + 0.5) + w[static_cast<size_t>(i)] + 2, top + height};
+            DrawTextW(dc, &str[static_cast<size_t>(i)], 1, &box, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+            x += w[static_cast<size_t>(i)] + gap;
+        }
+    };
+
+    // 完成図（810x327）の枠。黄色 = STATUS、赤 = 文字、青 = 数字。行の中心は 0.505 / 0.688 / 0.872。
     SelectObject(dc, app.statusFont);
     SetTextColor(dc, kStatusYellow);
-    put(L"STATUS", X(0.055), r.right - 4, 0.293, app.statusFontH + 2, DT_LEFT);
+    putSpread(L"STATUS", X(0.0556), X(0.3025), 0.2905, app.statusFontH + 2);
 
     SelectObject(dc, app.statusTextFont);
     SetTextColor(dc, kWhite);
     const StatusAllocation& a = app.config.allocation[f.team];
     const int rowH = app.statusTextH + 2;
-    // 行の中心: 0.514 / 0.700 / 0.886。左の枠は 0.055〜0.302、右の枠は 0.503〜0.950、3 行目の左は 0.055〜0.452。
-    put(L"SHIPS LEFT", X(0.055), X(0.302), 0.514, rowH, DT_LEFT);
-    put(std::to_wstring(f.ships) + L" / " + std::to_wstring(kFleetShips), X(0.503), X(0.950), 0.514, rowH, DT_LEFT);
-    put(L"SPEED", X(0.055), X(0.302), 0.700, rowH, DT_LEFT);
-    put(std::to_wstring(a.speed), X(0.055), X(0.302), 0.700, rowH, DT_RIGHT);
-    put(L"DEFENSIVE POWER", X(0.503), X(0.950), 0.700, rowH, DT_LEFT);
-    put(std::to_wstring(a.defense), X(0.503), X(0.950), 0.700, rowH, DT_RIGHT);
-    put(L"OFFENSIVE POWER", X(0.055), X(0.452), 0.886, rowH, DT_LEFT);
-    put(std::to_wstring(a.attack), X(0.055), X(0.452), 0.886, rowH, DT_RIGHT);
+    putSpread(L"SHIPS LEFT", X(0.0556), X(0.3025), 0.505, rowH);
+    put(std::to_wstring(f.ships) + L" / " + std::to_wstring(kFleetShips), X(0.500), X(0.870), 0.505, rowH, DT_CENTER);
+    putSpread(L"SPEED", X(0.0556), X(0.3025), 0.688, rowH);
+    put(std::to_wstring(a.speed), X(0.352), X(0.426), 0.688, rowH, DT_CENTER);
+    putSpread(L"DEFENSIVE POWER", X(0.500), X(0.747), 0.688, rowH);
+    put(std::to_wstring(a.defense), X(0.796), X(0.870), 0.688, rowH, DT_CENTER);
+    putSpread(L"OFFENSIVE POWER", X(0.0556), X(0.3025), 0.872, rowH);
+    put(std::to_wstring(a.attack), X(0.352), X(0.426), 0.872, rowH, DT_CENTER);
 }
 
 void drawCondition(HDC dc, const App& app, const Layout& lay) {

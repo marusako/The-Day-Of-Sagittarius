@@ -104,7 +104,6 @@ HFONT makeHeavyFont(int height) {
 // 見出し「STATUS」は中身より一回り（3px）大きい。枠の高さ statusH は幅の 2/5。
 void makeStatusFonts(HWND hwnd, App& app) {
     const int W = kGameScreenWidth * 34 / 100;  // 右列の幅
-    const int gap = 6;
     int chosen = 10;
     if (HDC dc = GetDC(hwnd)) {
         for (int h = 20; h >= 10; --h) {
@@ -115,10 +114,10 @@ void makeStatusFonts(HWND hwnd, App& app) {
                 GetTextExtentPoint32W(dc, s, lstrlenW(s), &size);
                 return static_cast<int>(size.cx);
             };
-            const bool fits = width(L"OFFENSIVE POWER") + gap + width(L"40") <= W * (0.452 - 0.055) &&   // 3 行目の左の枠
-                              width(L"DEFENSIVE POWER") + gap + width(L"40") <= W * (0.950 - 0.503) &&   // 2 行目の右の枠
-                              width(L"SHIPS LEFT") <= W * (0.302 - 0.055) &&                              // 1 行目の左の枠
-                              width(L"SPEED") + gap + width(L"4") <= W * (0.302 - 0.055);                 // 2 行目の左の枠
+            // 赤い枠（幅 0.247W）に、いちばん長い文字が収まる最大の大きさ。余りは文字の間で埋める。
+            const bool fits = width(L"OFFENSIVE POWER") <= W * (0.3025 - 0.0556) &&
+                              width(L"DEFENSIVE POWER") <= W * (0.747 - 0.500) &&
+                              width(L"SHIPS LEFT") <= W * (0.3025 - 0.0556);
             SelectObject(dc, old);
             DeleteObject(f);
             if (fits) {
