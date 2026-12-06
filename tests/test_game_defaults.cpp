@@ -12,7 +12,7 @@ TEST(game_default_tuning_values) {
     CHECK_EQ(t.missileSpeed, 150);
     CHECK_EQ(t.fleetCircleRadius, 100);
     CHECK_EQ(t.fleetSearchMin, 200);
-    CHECK_EQ(t.fleetSearchMax, 400);
+    CHECK_EQ(t.fleetSearchMax, 200);  // 段階 108: 速度で変えない（最小 = 最大）
     CHECK_EQ(t.squadSearchRadius, 100);
     CHECK_EQ(t.squadSpeed, 5);
     CHECK_EQ(t.lockSquadMax, 2);

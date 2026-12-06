@@ -683,38 +683,38 @@ TEST(game_screen_is_4_3) {
 // ---- 段階 14: ズーム ----
 
 TEST(zoom_constants) {
-    CHECK(near(kZoomMin, kMapViewWidth / mapWidthFor(1), 1e-12));
-    CHECK(near(kZoomStep, kDefaultZoom / 4.0, 1e-12));
-    CHECK(near(kZoomMax, 6.0 * kZoomStep, 1e-12));
+    CHECK(near(kZoomMin, kZoomStep, 1e-12));
+    CHECK(near(kZoomStep, kDefaultZoom / 2.0, 1e-12));
+    CHECK(near(kZoomMax, 4.0 * kZoomStep, 1e-12));
 }
 
 TEST(zoom_steps_change_zoom_by_step) {
-    Camera c = makeCam(Vec2{1000.0, 2000.0}, 4 * kZoomStep);
+    Camera c = makeCam(Vec2{1000.0, 2000.0}, 2 * kZoomStep);
     zoomCamera(c, 1, Vec2{400.0, 300.0});
-    CHECK(near(c.zoom, 5 * kZoomStep, 1e-12));
-    zoomCamera(c, -2, Vec2{400.0, 300.0});
     CHECK(near(c.zoom, 3 * kZoomStep, 1e-12));
+    zoomCamera(c, -2, Vec2{400.0, 300.0});
+    CHECK(near(c.zoom, 1 * kZoomStep, 1e-12));
     zoomCamera(c, 3, Vec2{400.0, 300.0});
-    CHECK(near(c.zoom, 6 * kZoomStep, 1e-12));
+    CHECK(near(c.zoom, 4 * kZoomStep, 1e-12));
 }
 
 TEST(zoom_rounds_non_multiple_start_to_step) {
-    Camera c = makeCam(Vec2{1000.0, 2000.0}, 3.13 * kZoomStep);
-    zoomCamera(c, 1, Vec2{400.0, 300.0});  // 4.13 段 -> 4 段
-    CHECK(near(c.zoom, 4 * kZoomStep, 1e-12));
-    Camera d = makeCam(Vec2{1000.0, 2000.0}, 5.87 * kZoomStep);
-    zoomCamera(d, -1, Vec2{400.0, 300.0});  // 4.87 段 -> 5 段
-    CHECK(near(d.zoom, 5 * kZoomStep, 1e-12));
+    Camera c = makeCam(Vec2{1000.0, 2000.0}, 1.13 * kZoomStep);
+    zoomCamera(c, 1, Vec2{400.0, 300.0});  // 2.13 段 -> 2 段
+    CHECK(near(c.zoom, 2 * kZoomStep, 1e-12));
+    Camera d = makeCam(Vec2{1000.0, 2000.0}, 3.87 * kZoomStep);
+    zoomCamera(d, -1, Vec2{400.0, 300.0});  // 2.87 段 -> 3 段
+    CHECK(near(d.zoom, 3 * kZoomStep, 1e-12));
 }
 
 TEST(zoom_clamps_to_max_and_min) {
-    Camera c = makeCam(Vec2{1000.0, 2000.0}, 4 * kZoomStep);
+    Camera c = makeCam(Vec2{1000.0, 2000.0}, 2 * kZoomStep);
     zoomCamera(c, 100, Vec2{400.0, 300.0});
     CHECK(near(c.zoom, kZoomMax, 1e-12));
-    Camera d = makeCam(Vec2{1000.0, 2000.0}, 4 * kZoomStep);
+    Camera d = makeCam(Vec2{1000.0, 2000.0}, 2 * kZoomStep);
     zoomCamera(d, -100, Vec2{400.0, 300.0});
     CHECK(near(d.zoom, kZoomMin, 1e-12));
-    Camera e = makeCam(Vec2{1000.0, 2000.0}, 5 * kZoomStep);
+    Camera e = makeCam(Vec2{1000.0, 2000.0}, 3 * kZoomStep);
     zoomCamera(e, 7, Vec2{100.0, 100.0});
     CHECK(near(e.zoom, kZoomMax, 1e-12));
 }
@@ -758,10 +758,9 @@ TEST(zoom_anchor_world_point_stays_under_cursor) {
     const int steps[] = {1, -1, 3, -3, 2};
     for (Vec2 a : anchors) {
         for (int s : steps) {
-            Camera c = makeCam(Vec2{1000.0, 2000.0}, 4 * kZoomStep);
+            Camera c = makeCam(Vec2{1000.0, 2000.0}, 2 * kZoomStep);
             Vec2 before = screenToWorld(c, a);
-            int level = std::max(1, std::min(6, 4 + s));  // 開始は 4 段目（段 1 だけ最小の kZoomMin）
-            double newZoom = level == 1 ? kZoomMin : level * kZoomStep;
+            double newZoom = std::max(1, std::min(4, 2 + s)) * kZoomStep;  // 開始は 2 段目（段は 1〜4）
             // ズーム後に anchor を動かさないために必要な center
             Vec2 need{before.x - (a.x - 400.0) / newZoom, before.y - (a.y - 300.0) / newZoom};
             Vec2 expected{clampAxis(need.x, 400.0 / newZoom, testMapW(1)), clampAxis(need.y, 300.0 / newZoom, testMapH(1))};
@@ -829,7 +828,7 @@ TEST(zoom_center_is_clamped_to_visible_range) {
 }
 
 TEST(zoom_in_at_corner_stops_at_lower_and_upper_bounds) {
-    const double z0 = 4 * kZoomStep, z1 = 6 * kZoomStep;
+    const double z0 = 2 * kZoomStep, z1 = 4 * kZoomStep;
     Camera e = makeCam(Vec2{400.0 / z0, 300.0 / z0}, z0);
     zoomCamera(e, 2, Vec2{0.0, 0.0});  // 左上端のままズームイン
     CHECK(near(e.zoom, z1, 1e-12));
@@ -983,20 +982,20 @@ TEST(orderTorpidAt_minus1_falls_back_to_nearest) {
     Battle b = twoTargets();
     const size_t before = b.missiles().size();
     CHECK(orderTorpidAt(b, 1, simtest::L(-1)));
-    CHECK_EQ(b.missiles().size(), before + 1);
-    CHECK_EQ(aliveMissiles(b), 1);
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+    CHECK_EQ(b.missiles().size(), before + 2);  // 段階 108: ロックなしは最寄りの 2 分隊へ
+    CHECK_EQ(aliveMissiles(b), 2);
+    CHECK_EQ(b.missiles().front().targetFleetId, 2);
 }
 
 TEST(orderTorpidAt_invalid_ids_fall_back_to_nearest) {
     Battle b = twoTargets();
     CHECK(orderTorpidAt(b, 1, simtest::L(99)));  // 範囲外
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+    CHECK_EQ(b.missiles().front().targetFleetId, 2);
     CHECK(orderTorpidAt(b, 1, simtest::L(-7)));
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+    CHECK_EQ(b.missiles()[b.missiles().size() - 2].targetFleetId, 2);
     CHECK(orderTorpidAt(b, 1, simtest::L(1)));  // 自分自身（味方）は撃てない
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
-    CHECK_EQ(aliveMissiles(b), 3);
+    CHECK_EQ(b.missiles().back().targetFleetId, 3);  // 最寄りの 2 分隊（2、次に 3）の 2 つ目
+    CHECK_EQ(aliveMissiles(b), 6);
 }
 
 TEST(orderTorpidAt_invisible_target_falls_back_to_nearest) {
@@ -1006,8 +1005,8 @@ TEST(orderTorpidAt_invisible_target_falls_back_to_nearest) {
     CHECK(b.isVisible(1, 2));
     const size_t before = b.missiles().size();
     CHECK(orderTorpidAt(b, 1, simtest::L(0)));
-    CHECK_EQ(b.missiles().size(), before + 1);
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+    CHECK_EQ(b.missiles().size(), before + 2);  // 段階 108: 最寄りの 2 分隊へ
+    CHECK_EQ(b.missiles().front().targetFleetId, 2);
 }
 
 TEST(orderTorpidAt_out_of_range_target_falls_back_to_nearest) {
@@ -1016,8 +1015,8 @@ TEST(orderTorpidAt_out_of_range_target_falls_back_to_nearest) {
     CHECK(!b.fireMissile(1, 0));
     const size_t before = b.missiles().size();
     CHECK(orderTorpidAt(b, 1, simtest::L(0)));
-    CHECK_EQ(b.missiles().size(), before + 1);
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+    CHECK_EQ(b.missiles().size(), before + 2);  // 段階 108: 最寄りの 2 分隊へ
+    CHECK_EQ(b.missiles().front().targetFleetId, 2);
 }
 
 TEST(orderTorpidAt_no_visible_enemy_returns_false) {
@@ -1121,7 +1120,12 @@ TEST(camera_clamp_zoom_out_never_exposes_outside_of_map_on_fitting_axes) {
         if (hx <= testMapW(1) - hx) CHECK(c.center.x >= hx - 1e-9);
     }
     CHECK(near(c.zoom, kZoomMin, 1e-12));
-    CHECK(near(c.center.x, testMapW(1) / 2.0, 1e-9));
+    // 段階 108: 最小（×0.5）でも、この画面（幅 800）なら 1v1 の旧マップ幅（5000）は収まる軸なので、左端に寄ったまま（はみ出さない）
+    const double hxMin = 400.0 / kZoomMin;
+    if (hxMin <= testMapW(1) - hxMin)
+        CHECK(c.center.x >= hxMin - 1e-9);
+    else
+        CHECK(near(c.center.x, testMapW(1) / 2.0, 1e-9));
     CHECK(near(c.center.y, 300.0 / kZoomMin, 1e-6));  // 高さは収まるので下限（上端）
 }
 

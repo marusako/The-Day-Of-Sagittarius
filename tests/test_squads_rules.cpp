@@ -35,7 +35,7 @@ TEST(rules28_failure_reason_for_squadron_even_with_bad_count) {
 }
 
 TEST(rules28_squadron_speed_zero_when_launched) {
-    Battle b(fastConfig());
+    Battle b(movingConfig());
     CHECK(b.splitSquadron(0, 3));
     for (int id = 2; id <= 4; ++id) CHECK_EQ(F(b, id).speedLevel, 0);
     b.tick();

@@ -45,7 +45,7 @@ Layout computeLayout(int vpW, int vpH, int commandInnerW) {
     lay.mapFrame = makeRect(0, 0, mapRight, vpH);
     lay.map = makeRect(5, 24, std::max(6, mapRight - 5), std::max(25, vpH - 5));
 
-    const int statusH = 108;
+    const int statusH = 156;  // 段階 108: STATUS の文字を 1.5 倍にして 4 行にした
     const int condMinH = 60;
     const int commandPad = 6;       // COMMAND の枠の左右と中身の間
     const int minimapMargin = 8;    // LOCATION の枠の左右とミニマップの間
@@ -95,10 +95,11 @@ Layout computeLayout(int vpW, int vpH, int commandInnerW) {
     lay.speedLabelX = cl;
     lay.speedLabelY = cy;
     cy += kSpeedLabelH;
-    // SPEED: 7 つを間を空けて横に並べる。
-    const int sw = std::max(8, (cr - cl - 6 * kSpeedGap) / 7);
-    const int sl = cl + std::max(0, (cr - cl - 7 * sw - 6 * kSpeedGap) / 2);
-    for (int i = 0; i < 7; ++i) {
+    // SPEED: 艦隊の速度 0〜4 の 5 つを間を空けて横に並べる。
+    constexpr int kSpeedCount = 5;
+    const int sw = std::max(8, (cr - cl - (kSpeedCount - 1) * kSpeedGap) / kSpeedCount);
+    const int sl = cl + std::max(0, (cr - cl - kSpeedCount * sw - (kSpeedCount - 1) * kSpeedGap) / 2);
+    for (int i = 0; i < kSpeedCount; ++i) {
         const int x = sl + i * (sw + kSpeedGap);
         lay.speedButton[i] = makeRect(x, cy, x + sw, cy + kSpeedH);
     }

@@ -28,7 +28,13 @@ double angleDiff(double a, double b) {
 }
 
 // 味方 id 0（攻撃 100・動かない）、敵 id 1（速度 100）。
-BattleConfig shooterConfig() { return makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}); }
+BattleConfig shooterConfig() {
+    BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
+    c.startSpeed = kMaxSpeed;  // 視界が速度で 300（最高速）〜400（停止）に変わる前提のテスト
+    c.tune.fleetSearchMin = 300;
+    c.tune.fleetSearchMax = 400;
+    return c;
+}
 
 // 味方旗艦を敵旗艦の gap 下（y が大きい側）へ置く。tick は回さない。
 // 段階 41: ミサイルは分隊にだけ撃てるので、目標は敵分隊（id 2、15000 隻）。旗艦の円の外に出してある。
@@ -69,7 +75,7 @@ TEST(rev8_constants) {
     CHECK(near(allyBaseYFor(1), 6480.0));
     CHECK(near(searchRadiusFor(kMaxSpeed), 300.0));
     CHECK(near(searchRadiusFor(0), 400.0));
-    CHECK(near(kSearchSlowBonusPerLevel, 1.0 / 18.0));
+    CHECK(near(kSearchSlowBonusPerLevel, 1.0 / 12.0));
     CHECK(kMissileLostTurnRate > 0.0);
     CHECK(near(kMissileMaxTravel, 910.0));
     CHECK(kMissileMaxTravel > kMissileRange);
@@ -365,7 +371,7 @@ TEST(rev8_save_first_line_is_version_5_and_missile_fields_roundtrip) {
     s.missiles[0].lost = true;
     s.missiles[0].travelled = 1.0 / 3.0 * 100.0;
     std::string t = serializeSave(saveOf(s));
-    CHECK(t.rfind("TDOS-SAVE 14\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 15\n", 0) == 0);
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));

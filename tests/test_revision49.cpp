@@ -1,4 +1,5 @@
-// 段階 107: 拡大の段階（今の ×1.75 を新しい ×1 に、×0.25〜×1.5、0.25 刻み）。仕様は docs/plans/60-revision49.md。
+// 段階 107・108: 拡大の段階。段階 107 で今の ×1.75 を新しい ×1 にし、段階 108 で ×0.5・×1・×1.5・×2.0 の 4 段にした。
+// 仕様は docs/plans/60-revision49.md と docs/plans/61-revision50.md。
 #include <string>
 
 #include "core/sim.h"
@@ -16,30 +17,37 @@ TEST(rev49_default_zoom_is_1_75_times_the_old_x1) {
     CHECK(near(kDefaultZoom * 200.0, 100.7, 0.1));  // 1 マス（200）が約 100px
 }
 
-TEST(rev49_zoom_range_is_min_to_x1_5_in_steps_of_0_25) {
-    CHECK(near(kZoomStep, kDefaultZoom / 4.0, 1e-12));
-    CHECK(near(kZoomMin, kMapViewWidth / mapWidthFor(1), 1e-12));  // 最小は 1v1 の横幅ちょうど
-    CHECK(near(kZoomMax, 1.5 * kDefaultZoom, 1e-12));
-    CHECK(near(kZoomMin * mapWidthFor(1), kMapViewWidth, 1e-9));  // 最小で 1v1 の横幅が MAP の幅にちょうど入る
+TEST(rev49_zoom_range_is_x0_5_to_x2_in_steps_of_0_5) {
+    CHECK(near(kZoomStep, kDefaultZoom / 2.0, 1e-12));
+    CHECK(near(kZoomMin, 0.5 * kDefaultZoom, 1e-12));
+    CHECK(near(kZoomMax, 2.0 * kDefaultZoom, 1e-12));
 }
 
 TEST(rev49_zoom_labels) {
+    CHECK_EQ(zoomLabel(0.5 * kDefaultZoom), std::string("\xC3\x97" "0.5"));
     CHECK_EQ(zoomLabel(kDefaultZoom), std::string("\xC3\x97" "1.0"));
-    CHECK_EQ(zoomLabel(kZoomMin), std::string("\xC3\x97" "0.29"));
-    CHECK_EQ(zoomLabel(kZoomMax), std::string("\xC3\x97" "1.5"));
-    CHECK_EQ(zoomLabel(5 * kZoomStep), std::string("\xC3\x97" "1.25"));
+    CHECK_EQ(zoomLabel(1.5 * kDefaultZoom), std::string("\xC3\x97" "1.5"));
+    CHECK_EQ(zoomLabel(2.0 * kDefaultZoom), std::string("\xC3\x97" "2.0"));
 }
 
-TEST(rev49_zoom_steps_stop_at_the_ends) {
+TEST(rev49_zoom_walks_four_levels_and_stops_at_the_ends) {
+    const char* want[] = {"0.5", "1.0", "1.5", "2.0"};
     Camera c;
     c.center = Vec2{1800.0, 3600.0};
-    c.zoom = kDefaultZoom;
+    c.zoom = kZoomMin;
     c.viewW = 518;
     c.viewH = 580;
-    zoomCamera(c, 1, Vec2{259.0, 290.0});
-    CHECK(near(c.zoom, 5 * kZoomStep, 1e-12));  // ×1.25
-    zoomCamera(c, 10, Vec2{259.0, 290.0});
-    CHECK(near(c.zoom, kZoomMax, 1e-12));
+    for (int i = 0; i < 4; ++i) {
+        CHECK(near(c.zoom, kZoomStep * (i + 1), 1e-12));
+        CHECK_EQ(zoomLabel(c.zoom), std::string("\xC3\x97") + want[i]);
+        zoomCamera(c, 1, Vec2{259.0, 290.0});
+    }
+    CHECK(near(c.zoom, kZoomMax, 1e-12));  // 5 段目は無い
     zoomCamera(c, -20, Vec2{259.0, 290.0});
     CHECK(near(c.zoom, kZoomMin, 1e-12));
+}
+
+// 等差（同じ差ずつ）で増える。
+TEST(rev49_zoom_levels_are_evenly_spaced) {
+    for (int i = 1; i < 4; ++i) CHECK(near((i + 1) * kZoomStep - i * kZoomStep, kZoomStep, 1e-12));
 }

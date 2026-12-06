@@ -38,6 +38,11 @@ inline BattleConfig makeConfig(int n, StatusAllocation a0, StatusAllocation a1) 
     // その広さの盤面を使う。ゲームの大きさ（mapWidthFor）は test_revision48.cpp で確かめる。
     c.mapWidth = testMapW(n);
     c.mapHeight = testMapH(n);
+    // 段階 108: レーザーの火力は撃つ旗艦の速度で変わる（速度 0 が 1.0、速度 4 が 0.8）。多くのテストは「速度 0 の旗艦が 1.0 倍で撃つ」前提の
+    // 数値で書かれているので、開始は速度 0 にする。動かすテストは moveTo が動く間だけ最高速にする。
+    c.startSpeed = 0;
+    // 視界も同じ事情で、旧仕様（速度 6 で 300）の前提のテストが多いので、速度に関係なく 300 にそろえる（速度による補間を確かめるテストは自分で tune を設定する）。
+    c.tune.fleetSearchMax = c.tune.fleetSearchMin;
     return c;
 }
 
@@ -49,6 +54,22 @@ inline void widenSight(BattleConfig& c, int r) {
     c.tune.squadSearchRadius = r;
 }
 
+// 視界が速度で 300（速度 4）〜400（速度 0）に変わり、開始は最高速の設定。視界の速度依存を確かめるテスト用。
+inline BattleConfig speedSightConfig(int n = 1) {
+    BattleConfig c = makeConfig(n, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0});
+    c.startSpeed = kMaxSpeed;
+    c.tune.fleetSearchMin = 300;
+    c.tune.fleetSearchMax = 400;
+    return c;
+}
+
+// 動く速さを確かめるテスト用。開始は最高速。
+inline BattleConfig movingConfig(int n = 1) {
+    BattleConfig c = makeConfig(n, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0});
+    c.startSpeed = kMaxSpeed;
+    return c;
+}
+
 inline BattleConfig fastConfig(int n = 1) {
     return makeConfig(n, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0});
 }
@@ -56,10 +77,13 @@ inline BattleConfig fastConfig(int n = 1) {
 // dest を指定して、着くまで tick を回す（最大 300 秒）。着けば true。
 inline bool moveTo(Battle& b, int id, Vec2 dest) {
     if (!b.setDestination(id, dest)) return false;
-    for (int i = 0; i < 300 * kTicksPerSec; ++i) {
+    const int savedSpeed = F(b, id).speedLevel;
+    b.setSpeed(id, kMaxSpeed);  // 分隊は変わらない（false）
+    for (int i = 0; i < 900 * kTicksPerSec; ++i) {
         if (!F(b, id).hasDest) break;
         b.tick();
     }
+    if (F(b, id).index < 2) b.setSpeed(id, savedSpeed);
     return !F(b, id).hasDest && near(F(b, id).pos.x, dest.x) && near(F(b, id).pos.y, dest.y);
 }
 

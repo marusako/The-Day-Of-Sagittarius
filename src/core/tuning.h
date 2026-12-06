@@ -17,8 +17,11 @@ constexpr double kEnemyBaseRatio = 0.1;  // 敵の本拠（初期位置）の y 
 constexpr double kAllyBaseRatio = 0.9;   // 味方の本拠の y の割合
 constexpr double enemyBaseYFor(int playersPerTeam) { return mapHeightFor(playersPerTeam) * kEnemyBaseRatio; }
 constexpr double allyBaseYFor(int playersPerTeam) { return mapHeightFor(playersPerTeam) * kAllyBaseRatio; }
+// レーザーの火力の速度による倍率（撃つ旗艦の速度 0〜kMaxSpeed）。速度 0 が 1.0、1 上がるごとに 0.05 下がる（速度 4 で 0.8）。
+inline double laserSpeedFactor(int speedLevel) { return 1.0 - 0.05 * (speedLevel < 0 ? 0 : speedLevel > 4 ? 4 : speedLevel); }
+constexpr int kMissileUnlockedTargets = 2;  // ロックしていないとき、TORPID を一度に撃つ分隊の最大数
 constexpr double kSearchRadius = 300.0;
-constexpr double kSearchSlowBonusPerLevel = 1.0 / 18.0;  // 速度が 1 下がるごとに広がる割合（速度 0 で 1/3 増し）
+constexpr double kSearchSlowBonusPerLevel = 1.0 / 12.0;  // 速度が 1 下がるごとに広がる割合（速度 0 で 1/3 増し）
 // 旗艦の 1 レベルの速さにかける係数。速度配分 30・レベル 6 で約 44/秒（0.22 マス/秒）。マップ・距離の縮尺（原作のマス）に合わせた値
 constexpr double kSpeedScale = 0.46;
 constexpr double kMissileRange = 900.0;  // ミサイルの射程（半径。直径 9 マス）。分隊だけを撃つ
@@ -26,9 +29,9 @@ constexpr double kMissileSpeed = 200.0;
 constexpr int kMapViewWidth = 518;  // MAP の描画幅（px）。win の computeLayout(800, 600) の lay.map の幅と同じ
 // 拡大（1 ワールド単位あたりの px）。表示の ×1.0 は、段階 106 までの ×1.0（1v1 の横幅の 2 倍の拡大）の 1.75 倍（段階 107）。
 constexpr double kDefaultZoom = 1.75 * 2.0 * kMapViewWidth / mapWidthFor(1);  // 表示 ×1.0（1 マス ≈ 100px）
-constexpr double kZoomStep = kDefaultZoom / 4;                                 // ホイール 1 ノッチ（表示の 0.25 ぶん）
-constexpr double kZoomMin = kMapViewWidth / mapWidthFor(1);                    // 表示 ×0.29（1v1 の横幅がちょうど MAP の幅に入る最小。次の段は ×0.5）
-constexpr double kZoomMax = 6 * kZoomStep;                                     // 表示 ×1.5
+constexpr double kZoomStep = kDefaultZoom / 2;  // ホイール 1 ノッチ（表示の 0.5 ぶん）。段は ×0.5・×1・×1.5・×2.0 の 4 つ（段階 108）
+constexpr double kZoomMin = kZoomStep;          // 表示 ×0.5
+constexpr double kZoomMax = 4 * kZoomStep;      // 表示 ×2.0
 constexpr int kLostMarkTicks = 3 * kTicksPerSec;  // 見失った敵の記録が残る時間
 constexpr double kLaserRange = 900.0;  // レーザーの射程（半径。直径 9 マス）。旗艦だけを撃つ
 constexpr int kDefaultLaserMultiplier = 10;  // レーザー火力の倍率（整数）。毎秒の火力 = 攻撃の配分値 × これ × (200 − 防御) / 200
@@ -69,8 +72,8 @@ inline WeaponTuning gameDefaultTuning() {
     t.laserRange = 1000;  // 直径 10 マス
     t.missileRange = 300;  // 直径 3 マス
     t.missileSpeed = 150;
-    t.fleetSearchMin = 200;  // 直径 2 マス（速度 6）
-    t.fleetSearchMax = 400;  // 直径 4 マス（速度 0）
+    t.fleetSearchMin = 200;  // 直径 2 マス。速度で変えない（最小 = 最大）
+    t.fleetSearchMax = 200;
     t.squadSearchRadius = 100;  // 直径 1 マス
     t.lockSquadMax = 2;
     t.fleetCircleRadius = 100;  // 直径 1 マス

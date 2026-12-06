@@ -18,75 +18,59 @@ int feed(CheatKeyBuffer& buf, const std::string& s) {
 int I(CheatCommand c) { return static_cast<int>(c); }
 }  // namespace
 
-// ---- CheatKeyBuffer ----（段階 101: "yuki" のあとに Enter を押したときだけ true）
+// ---- CheatKeyBuffer ----（段階 108: "yuki" と打っただけで true。Enter は要らない）
 
-TEST(cheat_buffer_yuki_alone_does_not_open) {
-    CheatKeyBuffer b;
-    CHECK_EQ(feed(b, "yuki"), 0);
-    CHECK_EQ(feed(b, "YUKI"), 0);
-}
-
-TEST(cheat_buffer_yuki_then_enter_returns_true_only_on_enter) {
+TEST(cheat_buffer_yuki_opens_without_enter) {
     CheatKeyBuffer b;
     CHECK(!b.push('y'));
     CHECK(!b.push('u'));
     CHECK(!b.push('k'));
-    CHECK(!b.push('i'));
-    CHECK(b.push('\r'));
-}
-
-TEST(cheat_buffer_newline_also_counts_as_enter) {
-    CheatKeyBuffer b;
-    CHECK_EQ(feed(b, "yuki\n"), 1);
+    CHECK(b.push('i'));
+    CheatKeyBuffer c;
+    CHECK_EQ(feed(c, "YUKI"), 1);
 }
 
 TEST(cheat_buffer_case_insensitive) {
     CheatKeyBuffer a;
-    CHECK_EQ(feed(a, "YUKI\r"), 1);
-    CheatKeyBuffer b;
-    CHECK_EQ(feed(b, "YuKi\r"), 1);
+    CHECK_EQ(feed(a, "YuKi"), 1);
 }
 
 TEST(cheat_buffer_extra_chars_before) {
     CheatKeyBuffer a;
-    CHECK_EQ(feed(a, "xyyuki\r"), 1);
+    CHECK_EQ(feed(a, "xyyuki"), 1);
     CheatKeyBuffer b;
-    CHECK_EQ(feed(b, "yukyuki\r"), 1);
+    CHECK_EQ(feed(b, "yukyuki"), 1);
 }
 
 TEST(cheat_buffer_broken_sequence_is_false) {
     CheatKeyBuffer a;
-    CHECK_EQ(feed(a, "yukyi\r"), 0);
+    CHECK_EQ(feed(a, "yukyi"), 0);
     CheatKeyBuffer b;
     CHECK_EQ(feed(b, "yuk\r"), 0);
     CheatKeyBuffer c;
-    CHECK_EQ(feed(c, "yu ki\r"), 0);
-    CheatKeyBuffer d;
-    CHECK_EQ(feed(d, "yuki x\r"), 0);  // yuki のあとに別の字が入ったら開かない
-    CheatKeyBuffer e;
-    CHECK_EQ(feed(e, "\r\r"), 0);
+    CHECK_EQ(feed(c, "yu ki"), 0);
 }
 
 TEST(cheat_buffer_clears_after_true) {
     CheatKeyBuffer b;
-    CHECK_EQ(feed(b, "yuki\r"), 1);
-    CHECK(!b.push('\r'));
-    CHECK_EQ(feed(b, "yuki\ryuki\r"), 2);
+    CHECK_EQ(feed(b, "yuki"), 1);
+    CHECK(!b.push('i'));
+    CHECK_EQ(feed(b, "yukiyuki"), 2);
 }
 
 TEST(cheat_buffer_clear_discards_history) {
     CheatKeyBuffer b;
-    CHECK_EQ(feed(b, "yuki"), 0);
+    CHECK_EQ(feed(b, "yuk"), 0);
     b.clear();
-    CHECK(!b.push('\r'));
-    CHECK_EQ(feed(b, "yuki\r"), 1);  // clear のあとも普通に使える
+    CHECK(!b.push('i'));
+    CHECK_EQ(feed(b, "yuki"), 1);  // clear のあとも普通に使える
 }
 
-TEST(cheat_buffer_long_garbage_then_yuki_enter) {
+TEST(cheat_buffer_long_garbage_then_yuki) {
     CheatKeyBuffer b;
     std::string junk(1000, 'q');
     CHECK_EQ(feed(b, junk), 0);
-    CHECK_EQ(feed(b, "yuki\r"), 1);
+    CHECK_EQ(feed(b, "yuki"), 1);
 }
 
 // ---- parseCheatCommand ----

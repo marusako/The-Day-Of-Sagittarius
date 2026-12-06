@@ -129,7 +129,7 @@ TEST(ordered_orderGatherFor_sets_flag_on_gathering_squadrons_not_on_main) {
 }
 
 TEST(ordered_cleared_on_arrival_at_end_of_tick) {
-    Battle b(fastConfig());
+    Battle b(movingConfig());
     Vec2 d{F(b, 0).pos.x, F(b, 0).pos.y - 50.0};
     orderMoveFor(b, std::vector<int>{0}, d);
     CHECK(F(b, 0).ordered);
@@ -199,7 +199,7 @@ TEST(save4_first_line_and_ordered_roundtrip) {
     CHECK(s.fleets[6].ordered);
     CHECK(!s.fleets[0].ordered);
     std::string t = serializeSave(mk(s));
-    CHECK(t.rfind("TDOS-SAVE 14\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 15\n", 0) == 0);
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));

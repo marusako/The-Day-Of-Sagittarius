@@ -47,7 +47,7 @@ TEST(ai_cannon_repeated_calls_do_not_change_damage_and_do_not_depend_on_cooldown
     cpuStep(b);
     cpuStep(b);
     CHECK_EQ(F(b, 0).ships, 15000);  // 同じ tick に何度呼んでもダメージは入らない
-    // CPU が 10 tick ごとに判断しても、毎秒の火力（敵の攻撃 100・味方の防御 0 で 1000）のまま
+    // CPU が 10 tick ごとに判断しても、毎秒の火力（敵の攻撃 100・味方の防御 0 で 1000、CPU の旗艦は速度 2 なので 0.9 倍の 900）のまま
     const Vec2 home = F(b, 1).pos;
     for (int i = 0; i < 30; ++i) {
         if (i % 10 == 0) cpuStep(b);
@@ -55,8 +55,7 @@ TEST(ai_cannon_repeated_calls_do_not_change_damage_and_do_not_depend_on_cooldown
         b.tick();
     }
     CHECK_EQ(F(b, 1).beamTarget, 0);
-    CHECK_EQ(15000 - F(b, 0).ships, beamLoss(100, 0, 30));
-    CHECK_EQ(15000 - F(b, 0).ships, 1000);
+    CHECK_EQ(15000 - F(b, 0).ships, 900);  // CPU の旗艦は速度 2（火力 0.9 倍）で撃つ
 }
 
 TEST(ai_cannon_does_not_fire_when_enemy_not_visible_or_out_of_range) {
@@ -136,10 +135,10 @@ TEST(ai_beam_keeps_reducing_the_enemy_without_further_calls_and_can_decide_the_b
     cpuStep(b);
     CHECK_EQ(F(b, 1).beamTarget, 0);
     CHECK_EQ(F(b, 0).ships, 15000);  // つないだ tick には減らない
-    // CPU を呼ばなくても、線がつながっている間は毎秒 1000（敵の攻撃 100・味方の防御 0）ずつ減る
+    // CPU を呼ばなくても、線がつながっている間は毎秒 900（敵の攻撃 100・味方の防御 0・速度 2 の 0.9 倍）ずつ減る
     for (int i = 0; i < 60; ++i) b.tick();
-    CHECK_EQ(F(b, 0).ships, 15000 - 2 * 1000);
-    // 以後 CPU が 10 tick ごとに判断しても、線で敵を倒し切れる（15000 / 1000 = 15 秒）
+    CHECK_EQ(F(b, 0).ships, 15000 - 2 * 900);  // CPU の旗艦は速度 2（火力 0.9 倍）
+    // 以後 CPU が 10 tick ごとに判断しても、線で敵を倒し切れる（15000 / 900 ≒ 17 秒）
     const Vec2 home = F(b, 1).pos;
     for (int i = 0; i < 90 * kTicksPerSec && F(b, 0).alive; ++i) {
         if (b.tickCount() % kAiIntervalTicks == 0) cpuStep(b);

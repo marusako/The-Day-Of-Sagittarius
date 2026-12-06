@@ -3,7 +3,7 @@
 
 namespace tdos {
 
-// 文字を 1 つずつ受け、末尾が "yuki" + Enter（大小文字不問。Enter は '\r' か '\n'）になったら true を返してバッファを空にする。
+// 文字を 1 つずつ受け、末尾が "yuki"（大小文字不問。Enter は要らない）になったら true を返してバッファを空にする。
 class CheatKeyBuffer {
 public:
     bool push(char c);

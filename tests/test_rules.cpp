@@ -12,7 +12,7 @@ TEST(constants) {
     CHECK_EQ(kSquadronUnit, 500);
     CHECK_EQ(kMaxFleets, 20);
     CHECK_EQ(kMinSpeed, 0);
-    CHECK_EQ(kMaxSpeed, 6);
+    CHECK_EQ(kMaxSpeed, 4);  // 段階 108: 旗艦は 0〜4
     CHECK_EQ(kStatusTotal, 100);
 }
 
@@ -51,9 +51,9 @@ TEST(clampSpeed_range) {
     CHECK_EQ(clampSpeed(0), 0);
     CHECK_EQ(clampSpeed(2), 2);
     CHECK_EQ(clampSpeed(4), 4);
-    CHECK_EQ(clampSpeed(6), 6);
-    CHECK_EQ(clampSpeed(7), 6);
-    CHECK_EQ(clampSpeed(1000), 6);
+    CHECK_EQ(clampSpeed(5), 4);
+    CHECK_EQ(clampSpeed(6), 4);
+    CHECK_EQ(clampSpeed(1000), 4);
 }
 
 TEST(maxSquadrons_values) {

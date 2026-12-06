@@ -68,6 +68,8 @@ struct BattleConfig {
     // ゲームでは使わない。セーブには入る。
     double mapWidth = 0.0;
     double mapHeight = 0.0;
+    // 旗艦の開始時の速度。-1 なら kMaxSpeed。テストが速度による火力の違いを避けるための指定で、ゲームでは使わない（セーブには入らない）。
+    int startSpeed = -1;
 };
 
 // 1 秒あたりの移動距離。

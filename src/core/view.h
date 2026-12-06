@@ -22,8 +22,9 @@ struct Segment {
     Vec2 a;
     Vec2 b;
 };
-// ほぼ同じ線の上で重なるレーザーを、gap ずつ横へずらす（1 本目はそのまま、以降は交互に左右へ）。順と本数は変えない。
-std::vector<Segment> spreadBeams(const std::vector<Segment>& beams, double gap);
+// 別の team の線と、ほぼ同じ線の上（横のずれが gap 未満）で gap より長く重なっている線に 1、そうでない線に 0（beams と同じ順）。
+// teams は beams と同じ並びの team 番号。
+std::vector<char> overlappingOpposingBeams(const std::vector<Segment>& beams, const std::vector<int>& teams, double gap);
 Vec2 screenToWorld(const Camera& cam, Vec2 s);
 // center を「画面がマップ内に収まる範囲」にクランプして設定する（収まらない軸はマップ中央）。
 void centerCamera(Camera& cam, Vec2 target);
@@ -60,6 +61,8 @@ bool orderTorpid(Battle& b, int fleetId);
 // ミサイルは分隊だけを撃つ。ロック済み（locked）のうち撃てる分隊の最寄り、無ければ見える敵分隊の最寄り。無ければ撃たず false。
 bool orderTorpidAt(Battle& b, int fleetId, const std::vector<int>& locked);
 // レーザーは旗艦だけを撃つ。ロック済みのうち射程内の旗艦の最寄り、無ければ射程内の見える敵旗艦の最寄り。無ければ false。
+// fleetId の team から見える（isVisible）敵の旗艦が 1 つでもいるか。射程は問わない。レーザー ON の自動解除に使う。
+bool hasVisibleEnemyFlagship(const Battle& b, int fleetId);
 bool orderCannon(Battle& b, int fleetId, const std::vector<int>& locked);
 // (team, player) の生きている分艦隊（旗艦以外）のうち id が最大のもの。なければ -1。
 int newestSquadronId(const Battle& b, int team, int player);

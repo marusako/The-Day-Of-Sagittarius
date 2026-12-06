@@ -89,7 +89,7 @@ Battle::Battle(const BattleConfig& config) : config_(config) {
             f.gathering = false;
             f.dest = f.pos;
             f.hasDest = false;
-            f.speedLevel = kMaxSpeed;
+            f.speedLevel = config_.startSpeed < 0 ? kMaxSpeed : clampSpeed(config_.startSpeed);
             f.alive = true;
             fleets_.push_back(f);
         }
@@ -495,7 +495,8 @@ void Battle::moveMissiles() {
 // 1 tick 分の毎秒火力を与える。端数は beamCarry に繰り越す。
 void Battle::hitByLaser(Fleet& shooter, Fleet& target) {
     const int perSec = laserPerSecond(config_.allocation[shooter.team].attack, config_.allocation[target.team].defense, config_.tune.laserMultiplier);
-    const int acc = shooter.beamCarry + perSec;
+    // 撃つ旗艦の速度で火力が変わる（速度 0 が 1.0、速度 4 が 0.8）。端数は beamCarry に繰り越す
+    const int acc = shooter.beamCarry + static_cast<int>(perSec * laserSpeedFactor(shooter.speedLevel) + 1e-9);
     shooter.beamCarry = acc % kTicksPerSec;
     target.ships -= acc / kTicksPerSec;
     if (target.ships <= 0) {

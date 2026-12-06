@@ -56,7 +56,7 @@ TEST(tune_default_values) {
 
 TEST(tune_serialize_default_lines_and_format_unchanged) {
     std::string s = serializeSettings(defaultSettings());
-    CHECK(s.rfind("format=9\n", 0) == 0);
+    CHECK(s.rfind("format=10\n", 0) == 0);
     CHECK(has(s, "tune.laserRange=1000"));
     CHECK(has(s, "tune.missileRange=300"));
     CHECK(has(s, "tune.laserMultiplier=10"));
@@ -68,7 +68,7 @@ TEST(tune_serialize_default_lines_and_format_unchanged) {
     CHECK(has(s, "tune.missileSpeed=150"));
     CHECK(has(s, "tune.fleetCircleRadius=100"));
     CHECK(has(s, "tune.fleetSearchMin=200"));
-    CHECK(has(s, "tune.fleetSearchMax=400"));
+    CHECK(has(s, "tune.fleetSearchMax=200"));
     CHECK(has(s, "tune.squadSearchRadius=100"));
     CHECK(!has(s, "tune.searchPercent=100"));
     CHECK(!has(s, "tune.speedPercent=100"));

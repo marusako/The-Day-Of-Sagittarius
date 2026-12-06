@@ -299,6 +299,8 @@ TEST(speed_level_changes_step_and_zero_stops) {
 
 TEST(speed_stat_comes_from_each_teams_allocation) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 50, 50}));
+    CHECK(b.setSpeed(0, kMaxSpeed));
+    CHECK(b.setSpeed(1, kMaxSpeed));
     b.setDestination(0, Vec2{testMapW(1) / 2.0, 4800.0});
     b.setDestination(1, Vec2{testMapW(1) / 2.0, 1200.0});
     b.tick();

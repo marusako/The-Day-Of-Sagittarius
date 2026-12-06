@@ -46,9 +46,9 @@ TEST(searchRadiusFor_by_speed_level) {
     CHECK(near(searchRadiusFor(kMaxSpeed), 300.0));
     CHECK(near(searchRadiusFor(0), 400.0));
     CHECK(near(searchRadiusFor(kMaxSpeed), kSearchRadius));
-    CHECK(near(kSearchSlowBonusPerLevel, 1.0 / 18.0));
+    CHECK(near(kSearchSlowBonusPerLevel, 1.0 / 12.0));
     for (int level = 0; level < kMaxSpeed; ++level) CHECK(searchRadiusFor(level) > searchRadiusFor(level + 1));  // 遅いほど広い
-    CHECK(near(searchRadiusFor(3), 350.0));  // 中間（速度 0 と 6 の真ん中）
+    CHECK(near(searchRadiusFor(2), 350.0));  // 中間（速度 0 と 4 の真ん中）
 }
 
 TEST(searchRadiusFor_clamps_level_to_0_to_max) {
@@ -59,7 +59,7 @@ TEST(searchRadiusFor_clamps_level_to_0_to_max) {
 }
 
 TEST(isVisible_speed0_sees_400_but_top_speed_does_not) {
-    Battle b(fastConfig());
+    Battle b(speedSightConfig());
     approach(b, 400.0);
     CHECK_EQ(F(b, 0).speedLevel, kMaxSpeed);
     CHECK(!b.isVisible(0, 1));  // 最高速は半径 300
@@ -70,11 +70,11 @@ TEST(isVisible_speed0_sees_400_but_top_speed_does_not) {
 }
 
 TEST(isVisible_speed0_boundary_400_inclusive_401_hidden) {
-    Battle b(fastConfig());
+    Battle b(speedSightConfig());
     approach(b, 401.0);
     CHECK(b.setSpeed(0, 0));
     CHECK(!b.isVisible(0, 1));
-    Battle c(fastConfig());
+    Battle c(speedSightConfig());
     approach(c, 400.0);
     CHECK(c.setSpeed(0, 0));
     CHECK(c.isVisible(0, 1));
@@ -83,11 +83,11 @@ TEST(isVisible_speed0_boundary_400_inclusive_401_hidden) {
 TEST(isVisible_boundary_for_each_speed_level) {
     for (int level = 0; level <= kMaxSpeed; ++level) {
         double r = searchRadiusFor(level);
-        Battle in(fastConfig());
+        Battle in(speedSightConfig());
         approach(in, r - 1e-6);  // 境界の浮動小数点の誤差を避ける
         CHECK(in.setSpeed(0, level));
         CHECK(in.isVisible(0, 1));
-        Battle out(fastConfig());
+        Battle out(speedSightConfig());
         approach(out, r + 1.0);
         CHECK(out.setSpeed(0, level));
         CHECK(!out.isVisible(0, 1));
@@ -104,7 +104,7 @@ TEST(isVisible_speed4_unchanged_300_boundary) {
 }
 
 TEST(isVisible_enemy_side_speed_widens_enemy_view_only) {
-    Battle b(fastConfig());
+    Battle b(speedSightConfig());
     approach(b, 400.0);
     CHECK(!b.isVisible(0, 1));
     CHECK(!b.isVisible(1, 0));
@@ -126,7 +126,7 @@ TEST(isVisible_each_fleet_uses_its_own_speed) {
 }
 
 TEST(fireMissile_follows_speed_dependent_visibility) {
-    Battle b(fastConfig());
+    Battle b(speedSightConfig());
     int sq = squadInPlaceOf(b, 1);  // 段階 41: ミサイルの目標は分隊
     approach(b, 400.0);  // 射程内、速度 4 の視界 300 の外
     CHECK(!b.fireMissile(0, sq));

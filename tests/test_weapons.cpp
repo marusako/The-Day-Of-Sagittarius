@@ -162,21 +162,20 @@ TEST(autoFireFor_respects_missile_cooldown_but_laser_has_none) {
     CHECK(b.warpFleet(b.fleets().back().id, Vec2{2440.0, 1000.0}));
     autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));
     CHECK_EQ(F(b, 0).beamTarget, 1);
-    CHECK_EQ(aliveMissiles(b), 1);
+    CHECK_EQ(aliveMissiles(b), 2);  // 段階 108: ロックしていない分隊は最寄りの 2 つへ
     const size_t m0 = b.missiles().size();
     autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));
     autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));
     CHECK_EQ(F(b, 0).beamTarget, 1);
-    CHECK_EQ(aliveMissiles(b), 1);
+    CHECK_EQ(aliveMissiles(b), 2);  // 段階 108: ロックしていない分隊は最寄りの 2 つへ
     CHECK_EQ(b.missiles().size(), m0);
     for (int i = 0; i < 8; ++i) b.tick();
     autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));  // レーザーに間隔は無い。ミサイルはまだ間隔の中
     CHECK_EQ(F(b, 0).beamTarget, 1);
-    CHECK_EQ(aliveMissiles(b), 1);
+    CHECK_EQ(aliveMissiles(b), 2);  // 段階 108: ロックしていない分隊は最寄りの 2 つへ
     CHECK_EQ(b.missiles().size(), m0);
     for (int i = 0; i < 60; ++i) b.tick();
-    autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));
-    CHECK_EQ(b.missiles().size(), m0 + 1);
+    CHECK_EQ(F(b, 0).missileCooldown, 0);  // 間隔が明けた（2 つの分隊はもう沈んでいて、撃つ相手はいない）
 }
 
 TEST(autoFireFor_ignores_dead_and_invalid_ids) {

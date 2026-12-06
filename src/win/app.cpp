@@ -45,22 +45,22 @@ HMENU createMainMenu() {
     HMENU play = CreatePopupMenu();
     HMENU save = CreatePopupMenu();
     HMENU help = CreatePopupMenu();
-    AppendMenuW(menu, MF_STRING, kMenuTitle, L"タイトル(&T)");
+    AppendMenuW(menu, MF_STRING, kMenuTitle, L"タイトル");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, kMenuExit, L"終了(&X)");
-    AppendMenuW(play, MF_STRING | MF_GRAYED, kMenuRestart, L"リスタート(&R)");  // 対戦中だけ有効
-    AppendMenuW(save, MF_STRING, kMenuSave, L"セーブ(&S)");
-    AppendMenuW(save, MF_STRING, kMenuLoad, L"ロード(&L)");
-    AppendMenuW(help, MF_STRING, kMenuAbout, L"バージョン情報(&A)...");
-    AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(menu), L"メニュー(&M)");
-    AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(play), L"プレイ(&P)");
-    AppendMenuW(bar, MF_STRING, kMenuSettings, L"設定(&E)");     // 直接ダイアログを開く
-    AppendMenuW(bar, MF_STRING, kMenuDisplay, L"ウィンドウ(&W)");  // 直接ダイアログを開く
+    AppendMenuW(menu, MF_STRING, kMenuExit, L"終了");
+    AppendMenuW(play, MF_STRING | MF_GRAYED, kMenuRestart, L"リスタート");  // 対戦中だけ有効
+    AppendMenuW(save, MF_STRING, kMenuSave, L"セーブ");
+    AppendMenuW(save, MF_STRING, kMenuLoad, L"ロード");
+    AppendMenuW(help, MF_STRING, kMenuAbout, L"バージョン情報...");
+    AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(menu), L"メニュー");
+    AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(play), L"プレイ");
+    AppendMenuW(bar, MF_STRING, kMenuSettings, L"設定");     // 直接ダイアログを開く
+    AppendMenuW(bar, MF_STRING, kMenuDisplay, L"ウィンドウ");  // 直接ダイアログを開く
 #ifdef TDOS_DEV_FEATURES
-    AppendMenuW(bar, MF_STRING, kMenuDev, L"開発(&D)");  // 直接ダイアログを開く
+    AppendMenuW(bar, MF_STRING, kMenuDev, L"開発");  // 直接ダイアログを開く
 #endif
-    AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(save), L"保存(&S)");
-    AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(help), L"ヘルプ(&H)");
+    AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(save), L"保存");
+    AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(help), L"ヘルプ");
     return bar;
 }
 
@@ -253,9 +253,12 @@ void cannon(App& app) {
     for (int id : ids)
         if (id >= 0 && id < static_cast<int>(on.size())) {
             on[static_cast<size_t>(id)] = allOn ? 0 : 1;
+            if (static_cast<size_t>(id) < app.laserSeen.size()) app.laserSeen[static_cast<size_t>(id)] = 0;  // ON にし直したら見えた記録は付け直す
             if (allOn) app.battle.stopCannon(id);  // OFF にしたらレーザーも止める
         }
 }
+
+void showNotice(App& app, const std::wstring& text);
 
 // MISSILE ボタンが無効（操作対象、分隊なら親の艦隊のミサイルが間隔待ち）か。
 bool missileButtonDisabled(const App& app) {
@@ -267,7 +270,11 @@ bool missileButtonDisabled(const App& app) {
 void torpid(App& app) {
     const std::vector<int> ids = weaponTargetsOf(app);
     if (ids.empty()) return;
+    const size_t before = app.battle.missiles().size();
     autoFireFor(app.battle, {}, ids, app.lockIds);
+    // 撃てなかったのが間隔待ちでなければ、理由を知らせる（射程内に撃てる分隊がいない）
+    if (app.battle.missiles().size() == before && !missileButtonDisabled(app))
+        showNotice(app, L"射程内に敵の分隊がいません");
 }
 
 // レーザー ON の味方艦隊に撃たせる（毎 tick）。
@@ -277,6 +284,22 @@ void autoFireHuman(App& app) {
         if (!f.alive || f.team != kHumanTeam || f.player != kHumanPlayer) continue;
         if (!isFlagship(f.index)) continue;  // 武装を持つのは艦隊だけ
         if (weaponOn(app.laserOn, f.id)) lasers.push_back(f.id);
+    }
+    // ON にしたあと敵の旗艦が見えていて、1 つも見えなくなったら OFF にする（見えたことが無いうちは ON のまま待つ）
+    if (app.laserSeen.size() < app.battle.fleets().size()) app.laserSeen.resize(app.battle.fleets().size(), 0);
+    for (auto it = lasers.begin(); it != lasers.end();) {
+        const size_t id = static_cast<size_t>(*it);
+        if (hasVisibleEnemyFlagship(app.battle, *it)) {
+            app.laserSeen[id] = 1;
+            ++it;
+        } else if (app.laserSeen[id]) {
+            app.laserOn[id] = 0;
+            app.laserSeen[id] = 0;
+            app.battle.stopCannon(*it);
+            it = lasers.erase(it);
+        } else {
+            ++it;
+        }
     }
     if (lasers.empty()) return;
     // ロックした旗艦が見えているときは、ロック外へ向いているレーザーを止めてロック側へつなぎ替える
@@ -542,7 +565,7 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
         return true;
     }
     // 分隊の操作中も、これらは親の艦隊に作用する
-    for (int i = 0; i < 7; ++i) {
+    for (int i = 0; i <= kMaxSpeed; ++i) {
         if (inRect(lay.speedButton[i], x, y)) {
             setSpeed(app, i);
             return false;
@@ -617,8 +640,6 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
         case Action::Speed2: setSpeed(app, 2); break;
         case Action::Speed3: setSpeed(app, 3); break;
         case Action::Speed4: setSpeed(app, 4); break;
-        case Action::Speed5: setSpeed(app, 5); break;
-        case Action::Speed6: setSpeed(app, 6); break;
         case Action::Torpid: torpid(app); break;
         case Action::Cannon: cannon(app); break;
         case Action::SquadronGather:
@@ -724,6 +745,7 @@ void startBattle(HWND hwnd, App& app) {
     app.config.tune = activeTune(app);
     app.battle = Battle(app.config);
     app.laserOn.clear();
+    app.laserSeen.clear();
     app.ai = std::make_unique<AiRunner>(app.setup);
     app.lastSquadronId = -1;
     app.launchedSquadId = -1;
@@ -792,6 +814,7 @@ void loadGame(HWND hwnd, App& app, bool fromTitle = false) {
     app.config = d.battle.config;
     app.battle = restored;
     app.laserOn.clear();
+    app.laserSeen.clear();
     app.ai = std::make_unique<AiRunner>(app.setup);
     app.selected = d.selectedFleetId;
     app.lastSquadronId = d.lastSquadronId;
@@ -974,10 +997,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             a->panelFont = CreateFontW(13, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                        DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
-            a->statusTextFont = CreateFontW(12, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+            a->statusTextFont = CreateFontW(18, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                        DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
-            a->statusFont = CreateFontW(18, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+            a->statusFont = CreateFontW(27, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                        DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
             a->headerFont = CreateFontW(-22, 8, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,

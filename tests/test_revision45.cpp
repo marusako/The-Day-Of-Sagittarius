@@ -11,13 +11,14 @@
 using namespace tdos;
 using namespace simtest;
 
-TEST(rev45_yuki_opens_only_with_enter) {
+TEST(rev45_yuki_opens_without_enter) {  // 段階 108: Enter は要らない
     CheatKeyBuffer b;
-    for (char c : std::string("yuki")) CHECK(!b.push(c));
-    CHECK(b.push('\r'));
+    for (char c : std::string("yuk")) CHECK(!b.push(c));
+    CHECK(b.push('i'));
     CheatKeyBuffer d;
     for (char c : std::string("yuk")) CHECK(!d.push(c));
     CHECK(!d.push('\r'));
+    CHECK(!d.push('i'));
 }
 
 TEST(rev45_enemy_does_not_see_the_player_from_far_away) {

@@ -397,9 +397,9 @@ TEST(rev23_gathering_squad_step_uses_squadSpeed) {
 }
 
 TEST(rev23_top_fleet_speed_is_max) {
-    CHECK_EQ(kMaxSpeed, 6);
+    CHECK_EQ(kMaxSpeed, 4);
     Battle b = neutralBattle();
-    CHECK_EQ(F(b, 0).speedLevel, kMaxSpeed);
+    CHECK(b.setSpeed(0, kMaxSpeed));
     b.setSpeed(0, 7);  // 戻り値は問わない。最高速を超えないことだけを確かめる
     CHECK(F(b, 0).speedLevel <= kMaxSpeed);
     b.setSpeed(0, 10);
@@ -660,13 +660,13 @@ TEST(rev23_orderTorpidAt_without_valid_lock_fires_one_at_the_nearest) {
     Battle b = volleyScene(attackerConfig());
     const size_t ammo = b.missiles().size();
     CHECK(orderTorpidAt(b, 0, std::vector<int>{}));
-    CHECK_EQ(b.missiles().size(), ammo + 1);
-    CHECK(eq(liveMissileTargets(b), std::vector<int>{3}));  // 最寄り 1 発
+    CHECK_EQ(b.missiles().size(), ammo + 2);  // 段階 108: 最寄りから 2 発（B が先、次に A）
+    CHECK(eq(liveMissileTargets(b), std::vector<int>{3, 2}));
 
     Battle c = volleyScene(attackerConfig());
     CHECK(orderTorpidAt(c, 0, std::vector<int>{1, 4, 5}));  // ロックはあるが有効な分隊が 1 つも無い
-    CHECK_EQ(c.missiles().size(), ammo + 1);
-    CHECK(eq(liveMissileTargets(c), std::vector<int>{3}));
+    CHECK_EQ(c.missiles().size(), ammo + 2);
+    CHECK(eq(liveMissileTargets(c), std::vector<int>{3, 2}));
 }
 
 // =============================== 5. isPointVisible ===============================

@@ -202,7 +202,7 @@ TEST(tier_save_text_roundtrip_keeps_dimensions_and_version) {
     SaveData d;
     d.battle = a.snapshot();
     std::string t = serializeSave(d);
-    CHECK(t.rfind("TDOS-SAVE 14\n", 0) == 0);  // 形式は変えない
+    CHECK(t.rfind("TDOS-SAVE 15\n", 0) == 0);  // 形式は変えない
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));
@@ -254,7 +254,7 @@ TEST(tier_zoomCamera_clamps_with_camera_map_size) {
     CHECK(c.center.x >= hx - 1e-6 && c.center.x <= 8000.0 - hx + 1e-6);
     CHECK(c.center.y >= hy - 1e-6 && c.center.y <= 14000.0 - hy + 1e-6);
     // 12000x18000 の右下端でのズームイン後も、画面がマップ内に収まる
-    const double z0 = 4 * kZoomStep, z1 = 6 * kZoomStep;
+    const double z0 = 2 * kZoomStep, z1 = 4 * kZoomStep;
     Camera d = camWith(Vec2{12000.0 - 400.0 / z0, 18000.0 - 300.0 / z0}, z0, 12000.0, 18000.0);
     zoomCamera(d, 2, Vec2{800.0, 600.0});
     CHECK(near(d.zoom, z1, 1e-12));

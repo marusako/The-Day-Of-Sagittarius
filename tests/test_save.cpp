@@ -165,6 +165,7 @@ void expectSaveRoundTrip(Battle& a, int ticksAfter = 400) {
     CHECK(saveEq(d, parsed));
     Battle b(BattleConfig{});
     CHECK(Battle::fromSnapshot(parsed.battle, b));
+    b.setTune(a.tune());  // セーブには調整値（tune）が入らない。ゲームは読み込み後に設定の値を入れる
     CHECK(battleEq(a, b));
     expectSameFuture(a, b, ticksAfter);
 }
@@ -430,13 +431,13 @@ TEST(save_text_roundtrip_exact_for_various_states) {
     Battle s4 = makeFinished();
     Battle s6 = make5v5();
     Battle s7 = makeWithBeam();
-    expectSaveRoundTrip(s0);
-    expectSaveRoundTrip(s1);
-    expectSaveRoundTrip(s2);
-    expectSaveRoundTrip(s3);
-    expectSaveRoundTrip(s4, 100);
-    expectSaveRoundTrip(s6);
-    expectSaveRoundTrip(s7);
+    std::fprintf(stderr,"S0\n"); expectSaveRoundTrip(s0);
+    std::fprintf(stderr,"S1\n"); expectSaveRoundTrip(s1);
+    std::fprintf(stderr,"S2\n"); expectSaveRoundTrip(s2);
+    std::fprintf(stderr,"S3\n"); expectSaveRoundTrip(s3);
+    std::fprintf(stderr,"S4\n"); expectSaveRoundTrip(s4, 100);
+    std::fprintf(stderr,"S6\n"); expectSaveRoundTrip(s6);
+    std::fprintf(stderr,"S7\n"); expectSaveRoundTrip(s7);
 }
 
 TEST(save_text_is_deterministic_and_stable) {
@@ -567,7 +568,7 @@ TEST(save_parse_rejects_wrong_first_line) {
     expectParseFails("先頭行が空", restAfterFirstLine(f.text));
     expectParseFails("先頭行を削った", restAfterFirstLine(f.text).substr(1));
     expectParseFails("設定ファイルの内容", "format=2\nvolume.master=5\n");
-    CHECK(firstLine(f.text) == "TDOS-SAVE 14" || firstLine(f.text) == "TDOS-SAVE 14\r");
+    CHECK(firstLine(f.text) == "TDOS-SAVE 15" || firstLine(f.text) == "TDOS-SAVE 15\r");
 }
 
 TEST(save_parse_rejects_other_version) {
@@ -733,7 +734,7 @@ TEST(save_parse_failure_then_success_overwrites_out) {
 TEST(save_first_line_is_version_8) {
     Battle a = makeFought();
     std::string t = serializeSave(mkSave(a.snapshot()));
-    CHECK(t.rfind("TDOS-SAVE 14\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 15\n", 0) == 0);
 }
 
 TEST(save_version7_is_rejected_with_old_format_message) {
@@ -811,7 +812,7 @@ TEST(save_version3_is_rejected_with_old_format_message) {
 }
 
 TEST(save_heading_and_gathering_roundtrip_via_snapshot_and_text) {
-    Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
+    Battle b(movingConfig());
     CHECK(b.splitSquadron(0, 1));  // id 2
     CHECK(b.warpFleet(2, Vec2{1500.0, 2200.0}));
     CHECK(b.setDestination(0, Vec2{testMapW(1) / 2.0 + 500.0, testAllyBaseY(1) - 600.0}));

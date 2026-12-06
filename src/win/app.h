@@ -83,6 +83,7 @@ struct App {
     double lastPanMs = 0.0;      // 前回の視点移動の処理の時刻
     bool showSquadLines = true;  // 自分の分隊の移動線を出す（X で切り替え）
     std::vector<int> lockIds;    // ロックオン中の敵艦隊・分隊の id（左クリックで追加・解除。旗艦と分隊が混ざる。空は未選択）
+    std::vector<char> laserSeen;  // 艦隊 id ごと、レーザー ON にしてから敵の旗艦が見えたことがある（見えなくなったら自動で OFF にする）
     std::vector<char> laserOn;    // 艦隊 id ごとのレーザー攻撃 ON（範囲外の id は OFF。戦闘開始・ロードで全 OFF）
     bool scan = false;           // チート scan: 敵と敵の視界円を常に表示
     bool warpPending = false;    // チート warp: 次のマップ上のクリックで選択中の艦隊を移す

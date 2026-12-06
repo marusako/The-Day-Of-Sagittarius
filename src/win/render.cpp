@@ -12,8 +12,8 @@ namespace win {
 namespace {
 
 const COLORREF kWhite = RGB(255, 255, 255);
-const COLORREF kBlue = RGB(80, 140, 255);
-const COLORREF kAllyAi = RGB(110, 150, 190);  // 味方 AI の艦隊（薄い青）
+const COLORREF kAllyGreen = RGB(70, 200, 100);  // 自分の艦隊・分隊・TORPID・レーザー（緑）
+const COLORREF kAllyAi = RGB(150, 210, 160);  // 味方 AI の艦隊（薄い緑）
 const COLORREF kRed = RGB(255, 70, 70);
 const COLORREF kLostMark = RGB(150, 60, 60);  // 見失いの「？」は薄めにする
 const COLORREF kYellow = RGB(255, 230, 0);
@@ -21,7 +21,7 @@ const COLORREF kGray = RGB(90, 90, 110);
 const COLORREF kGridCyan = RGB(0, 90, 110);    // マップのグリッド
 const COLORREF kMiniGrid = RGB(50, 60, 90);    // ミニマップの薄いグリッド
 const COLORREF kSearchBlue = RGB(70, 100, 170);  // 味方の索敵円
-const COLORREF kLabelBlue = RGB(130, 160, 220);  // 「A-B」ラベル（味方）
+const COLORREF kLabelAlly = RGB(130, 215, 150);  // 艦隊名ラベル（味方）
 const COLORREF kLabelRed = RGB(220, 140, 140);   // 同じく敵
 const COLORREF kPanelBg = RGB(8, 18, 56);          // 右列パネルの背景
 const COLORREF kPanelStripe = RGB(18, 44, 120);    // 斜めの縞
@@ -50,7 +50,7 @@ const COLORREF kMiniScan = RGB(14, 30, 60);
 const COLORREF kEnemySight = RGB(150, 50, 50);   // scan で見せる敵の視界円（赤系の細い実線）
 const int kMinIconRadius = 2;                  // 分隊の描画半径の下限（px）
 const int kFlagshipIconRadius = 8;             // 艦隊の描画半径（px）。強調のため倍率で変えない
-const double kSquadIconWorldRadius = 6.0;      // 分隊の描画半径（ワールドの大きさ。倍率に合わせて変わる）
+const double kSquadIconWorldRadius = 3.0;      // 分隊の描画半径（ワールドの大きさ。倍率に合わせて変わる）
 
 int roundi(double v) { return static_cast<int>(std::lround(v)); }
 
@@ -318,7 +318,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     Vec2 s = worldToScreen(cam, f.pos);
     int x = roundi(s.x);
     int y = roundi(s.y);
-    COLORREF col = enemy ? kRed : (human ? kBlue : kAllyAi);
+    COLORREF col = enemy ? kRed : (human ? kAllyGreen : kAllyAi);
     const int ir = iconRadius(f, cam.zoom);  // 艦隊・分隊の大きさ（ズーム連動）
 
     // 射程円と艦隊円（操作中の艦隊。分隊の操作中は親の艦隊に出す。視界は明るい塗りだけで輪郭は描かない）
@@ -345,9 +345,8 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     DeleteObject(solid);
 
     const bool squad = f.index >= 2;
-    const bool chosen = selected || grouped;  // 操作対象（主選択とグループ）
-    const bool framed = chosen && !squad;     // 艦隊は黄枠、分隊は輪で示す
-    HPEN pen = CreatePen(PS_SOLID, framed ? 3 : 1, framed ? kYellow : col);
+    const bool chosen = selected || grouped;  // 操作対象（主選択とグループ）。敵のロックオンと同じ形で、味方の色の印を付ける
+    HPEN pen = CreatePen(PS_SOLID, 1, col);
     HBRUSH brush = CreateSolidBrush(col);
     oldPen = SelectObject(dc, pen);
     SelectObject(dc, brush);
@@ -363,9 +362,9 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
 
     if (squad && (chosen || target)) {
         drawSquadRing(dc, x, y, ir, target ? kRed : col);
-    } else if (target) {
-        // 攻撃対象に選んだ敵艦隊の赤い二重丸
-        HPEN ring = CreatePen(PS_SOLID, 2, RGB(255, 0, 0));
+    } else if (target || chosen) {
+        // 攻撃対象に選んだ敵艦隊の赤い二重丸。操作中の味方艦隊は同じ形を味方の色で
+        HPEN ring = CreatePen(PS_SOLID, 2, target ? RGB(255, 0, 0) : col);
         oldPen = SelectObject(dc, ring);
         oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
         circle(dc, x, y, std::max(roundi(ir * 1.45), 8));  // 小さい図形でも目立つ下限
@@ -381,7 +380,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
         const std::string label = mapFleetName(f, playerName);  // 設定の名前（自分の旗艦）か「味方／敵 第N艦隊」。第 1 艦隊は★
         SelectObject(dc, labelFont);
         const int lx = x + std::max(12, ir + 4);  // 文字の大きさは固定。位置だけ図形の外へ
-        text(dc, lx, y - 8, widen(label), enemy ? kLabelRed : kLabelBlue);
+        text(dc, lx, y - 8, widen(label), enemy ? kLabelRed : kLabelAlly);
         SelectObject(dc, normalFont);
         text(dc, lx, y + 8, std::to_wstring(f.ships), col);
     }
@@ -536,11 +535,12 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
             drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, false, app.battle.tune(), app.smallFont, app.font, app.settings.fleetName);
         }
     }
-    // レーザー（射手から目標へ引く線）。味方は黄色、敵は赤。敵の線は味方の視界の中を通る部分だけを描く
-    // （射手が見えていなくても、撃たれている向きは分かる）。重なる線は少しずらす。
-    HPEN beamYellow = CreatePen(PS_SOLID, 2, kYellow);
+    // レーザー（射手から目標へ引く線）。味方は緑、敵は赤。敵味方の線が重なっているところは黄色 1 本。敵の線は味方の視界の中を通る部分だけを描く
+    // （射手が見えていなくても、撃たれている向きは分かる）。
+    HPEN beamGreen = CreatePen(PS_SOLID, 2, kAllyGreen);
     HPEN beamRed = CreatePen(PS_SOLID, 2, kRed);
-    HGDIOBJ oldBeamPen = SelectObject(dc, beamYellow);
+    HPEN beamYellow = CreatePen(PS_SOLID, 2, kYellow);
+    HGDIOBJ oldBeamPen = SelectObject(dc, beamGreen);
     const int fleetCount = static_cast<int>(app.battle.fleets().size());
     std::vector<Segment> lines;
     std::vector<int> teams;
@@ -552,11 +552,11 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         lines.push_back(Segment{worldToScreen(app.cam, f.pos), worldToScreen(app.cam, t.pos)});
         teams.push_back(f.team);
     }
-    lines = spreadBeams(lines, 4.0);
+    const std::vector<char> overlapping = overlappingOpposingBeams(lines, teams, 4.0);
     for (size_t i = 0; i < lines.size(); ++i) {
         const int clipSaved = SaveDC(dc);
         if (teams[i] != kHumanTeam) ExtSelectClipRgn(dc, sight, RGN_AND);  // sight は上でデバイス座標に直してある
-        SelectObject(dc, teams[i] == kHumanTeam ? beamYellow : beamRed);
+        SelectObject(dc, overlapping[i] ? beamYellow : (teams[i] == kHumanTeam ? beamGreen : beamRed));
         MoveToEx(dc, roundi(lines[i].a.x), roundi(lines[i].a.y), nullptr);
         LineTo(dc, roundi(lines[i].b.x), roundi(lines[i].b.y));
         RestoreDC(dc, clipSaved);
@@ -570,7 +570,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         Vec2 s = worldToScreen(app.cam, ms.pos);
         int x = roundi(s.x);
         int y = roundi(s.y);
-        HBRUSH b = CreateSolidBrush(ms.team == 0 ? RGB(160, 200, 255) : RGB(255, 160, 160));
+        HBRUSH b = CreateSolidBrush(ms.team == 0 ? RGB(150, 255, 170) : RGB(255, 160, 160));
         RECT dot;
         dot.left = x - 2;
         dot.top = y - 2;
@@ -581,6 +581,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     }
     SelectObject(dc, oldBeamPen);
     drawDestroyEffects(dc, app);
+    DeleteObject(beamGreen);
     DeleteObject(beamYellow);
     DeleteObject(beamRed);
 
@@ -606,12 +607,12 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         text(dc, 8, 24, L"経過 " + widen(elapsedText(app.battle.elapsedSeconds())), kWhite);
         text(dc, 8, 42, std::to_wstring(alive) + L" / " + std::to_wstring(kMaxFleets), kWhite);
     }
-    // チート・SCAN の表示は右上（左上の情報とぶつからない位置）
-    if (app.lockMain) text(dc, all.right - 80, 6, L"視点固定", kYellow);
-    if (app.nagato) text(dc, all.right - 80, 24, L"長門", kYellow);
-    if (app.scan) text(dc, all.right - 80, 42, L"SCAN", kYellow);
+    // 視点固定・SCAN・warp の今の状態だけを、左上の情報（3 行）の下に黄色で出す（「長門」の文字は出さない）
+    int stateY = 60;
+    if (app.lockMain) { text(dc, 8, stateY, L"視点固定", kYellow); stateY += 18; }
+    if (app.scan) { text(dc, 8, stateY, L"SCAN", kYellow); stateY += 18; }
+    if (app.warpPending) { text(dc, 8, stateY, L"warp", kYellow); stateY += 18; }
     if (!app.notice.empty()) text(dc, 8, all.bottom - 26, app.notice, kYellow);
-    if (app.warpPending) text(dc, 8, all.bottom - 46, L"ワープ先をクリックしてください（Esc で取消）", kYellow);
 
     // 勝敗
     int w = app.battle.winner();
@@ -638,8 +639,8 @@ void drawMapFrame(HDC dc, const App& app, const Layout& lay) {
     drawTitleBar(dc, lay.mapFrame, L"MAP", app.panelFont);
 }
 
-// 配置は原作の画面に合わせる。帯の左に軍隊名・中央より右に艦隊名、中は SHIPS LEFT／SPEED と DEFENSIVE POWER／
-// OFFENSIVE POWER の 3 行。
+// 配置は原作の画面に合わせる。帯の左に軍隊名・中央より右に艦隊名、中は SHIPS LEFT／SPEED／DEFENSIVE POWER／
+// OFFENSIVE POWER の 4 行（段階 108: 文字を 1.5 倍にしたので、横に並べず 1 行 1 項目。値は右にそろえる）。
 void drawStatus(HDC dc, const App& app, const Layout& lay) {
     const RECT& r = lay.status;
     drawPanelBackground(dc, r);
@@ -649,41 +650,42 @@ void drawStatus(HDC dc, const App& app, const Layout& lay) {
     // 分隊の操作中は親の艦隊の値を出す（親がいなければ分隊のまま）
     const int parentId = parentFleetId(app.battle, app.selected);
     const Fleet& f = parentId >= 0 ? app.battle.fleets()[static_cast<size_t>(parentId)] : sel;
-    // 原作の写真の比率（本体の幅 = 1.0）で置く。x は左端からの割合。
     const int w = r.right - r.left;
     auto X = [&](double ratio) { return r.left + static_cast<int>(w * ratio); };
-    auto put = [&](const std::wstring& s, int x0, int x1, int top, UINT align) {
-        RECT box = {x0, top, x1, top + 18};
+    auto put = [&](const std::wstring& s, int x0, int x1, int top, int height, UINT align) {
+        RECT box = {x0, top, x1, top + height};
         DrawTextW(dc, s.c_str(), static_cast<int>(s.size()), &box, align | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     };
 
     SelectObject(dc, app.panelFont);
     SetTextColor(dc, kBarText);
     const std::wstring army = widen(app.settings.armyName);  // 未入力なら何も出ない
-    put(army, X(0.05), X(0.52) - 4, r.top + 4, DT_LEFT);
+    put(army, X(0.05), X(0.52) - 4, r.top + 4, 18, DT_LEFT);
     put(widen(displayFleetName(f, app.settings.fleetName)), army.empty() ? X(0.05) : X(0.52), r.right - 34, r.top + 4,
-        DT_LEFT);
+        18, DT_LEFT);
 
     SelectObject(dc, app.statusFont);
     SetTextColor(dc, kYellow);
-    put(L"STATUS", X(0.05), r.right - 10, r.top + 24, DT_LEFT);
+    put(L"STATUS", X(0.05), r.right - 10, r.top + 22, 30, DT_LEFT);
 
     SelectObject(dc, app.statusTextFont);
     SetTextColor(dc, kWhite);
     const StatusAllocation& a = app.config.allocation[f.team];
-    int y = r.top + 46;
-    put(L"SHIPS LEFT", X(0.05), X(0.40), y, DT_LEFT);
-    put(std::to_wstring(f.ships), X(0.40), X(0.56), y, DT_RIGHT);
-    put(L"/", X(0.60), X(0.72), y, DT_CENTER);
-    put(std::to_wstring(kFleetShips), X(0.72), X(0.90), y, DT_RIGHT);
-    y += 20;
-    put(L"SPEED", X(0.05), X(0.27), y, DT_LEFT);
-    put(std::to_wstring(a.speed), X(0.27), X(0.40), y, DT_LEFT);
-    put(L"DEFENSIVE POWER", X(0.49), X(0.88), y, DT_LEFT);
-    put(std::to_wstring(a.defense), X(0.88), X(0.97), y, DT_RIGHT);
-    y += 20;
-    put(L"OFFENSIVE POWER", X(0.05), X(0.45), y, DT_LEFT);
-    put(std::to_wstring(a.attack), X(0.49), X(0.97), y, DT_LEFT);
+    const int rowH = 24;
+    int y = r.top + 56;
+    put(L"SHIPS LEFT", X(0.05), X(0.45), y, rowH, DT_LEFT);
+    put(std::to_wstring(f.ships), X(0.45), X(0.70), y, rowH, DT_RIGHT);
+    put(L"/", X(0.70), X(0.78), y, rowH, DT_CENTER);
+    put(std::to_wstring(kFleetShips), X(0.78), X(0.95), y, rowH, DT_RIGHT);
+    y += rowH;
+    put(L"SPEED", X(0.05), X(0.70), y, rowH, DT_LEFT);
+    put(std::to_wstring(a.speed), X(0.70), X(0.95), y, rowH, DT_RIGHT);
+    y += rowH;
+    put(L"DEFENSIVE POWER", X(0.05), X(0.70), y, rowH, DT_LEFT);
+    put(std::to_wstring(a.defense), X(0.70), X(0.95), y, rowH, DT_RIGHT);
+    y += rowH;
+    put(L"OFFENSIVE POWER", X(0.05), X(0.70), y, rowH, DT_LEFT);
+    put(std::to_wstring(a.attack), X(0.70), X(0.95), y, rowH, DT_RIGHT);
 }
 
 void drawCondition(HDC dc, const App& app, const Layout& lay) {
@@ -743,7 +745,7 @@ void drawCommand(HDC dc, const App& app, const Layout& lay) {
 
     int current = -1;
     if (parentId >= 0) current = app.battle.fleets()[static_cast<size_t>(parentId)].speedLevel;
-    for (int i = 0; i < 7; ++i) {
+    for (int i = 0; i <= kMaxSpeed; ++i) {
         drawSpeedKey(dc, lay.speedButton[i], std::to_wstring(i), i == current, f);
     }
 
@@ -791,13 +793,13 @@ void drawLocation(HDC dc, const App& app, const Layout& lay) {
         Vec2 p = worldToMinimap(f.pos, mw, mh, Vec2{app.cam.mapW, app.cam.mapH});
         int x = m.left + roundi(p.x);
         int y = m.top + roundi(p.y);
-        COLORREF col = f.team == 0 ? (f.player == kHumanPlayer ? kBlue : kAllyAi) : kRed;
+        COLORREF col = f.team == 0 ? (f.player == kHumanPlayer ? kAllyGreen : kAllyAi) : kRed;
         HPEN pen = CreatePen(PS_SOLID, 1, f.id == app.selected ? kWhite : col);  // 操作中の艦は白い縁
         HBRUSH b = CreateSolidBrush(col);
         HGDIOBJ oldPen = SelectObject(dc, pen);
         HGDIOBJ oldBrush = SelectObject(dc, b);
         if (isFlagship(f.index)) {
-            cone(dc, x, y, 4, f.heading);
+            cone(dc, x, y, 4, -3.14159265358979323846 / 2);  // ミニマップでは向きに関係なく上向き固定
         } else {
             circle(dc, x, y, 2);  // 分隊は点
         }

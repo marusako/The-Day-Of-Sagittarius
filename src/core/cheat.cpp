@@ -11,8 +11,8 @@ bool isTrim(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
 }  // namespace
 
 bool CheatKeyBuffer::push(char c) {
-    static const std::string kWord = "yuki\r";
-    history_ += (c == '\n') ? '\r' : lower(c);
+    static const std::string kWord = "yuki";
+    history_ += lower(c);
     if (history_.size() > kWord.size()) history_.erase(0, history_.size() - kWord.size());
     if (history_ == kWord) {
         history_.clear();

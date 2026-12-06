@@ -386,7 +386,11 @@ namespace {
 
 // 敵旗艦 id 1 (2500,2000)、敵分隊 id 2 を旗艦の下 off に、味方旗艦 id 0 を分隊のさらに下 250 に置く。
 Battle zoneScene(double off, int enemySpeed) {
-    Battle b(cfg24());
+    BattleConfig c = cfg24();
+    c.startSpeed = kMaxSpeed;
+    c.tune.fleetSearchMin = 300;  // 視界が速度で 300（最高速）〜400（停止）に変わる前提のテスト
+    c.tune.fleetSearchMax = 400;
+    Battle b(c);
     CHECK(b.warpFleet(1, Vec2{2500.0, 2000.0}));
     CHECK(b.setSpeed(1, enemySpeed));
     int sq = addSquad24(b, 1, Vec2{2500.0, 2000.0 + off});

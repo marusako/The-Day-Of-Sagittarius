@@ -39,10 +39,9 @@ void panCamera(Camera& cam, double dxPixels, double dyPixels) {
 
 void zoomCamera(Camera& cam, int steps, Vec2 anchorScreen) {
     if (steps == 0) return;
-    // 段は 1（最小。kZoomMin）、2..6（kZoomStep の倍数）。最小だけ kZoomStep の倍数ではない。
-    double notches = cam.zoom < 1.5 * kZoomStep ? 1.0 : std::round(cam.zoom / kZoomStep);
-    notches = std::min(std::max(notches + steps, 1.0), std::round(kZoomMax / kZoomStep));
-    double newZoom = notches == 1.0 ? kZoomMin : notches * kZoomStep;
+    double notches = std::round(cam.zoom / kZoomStep) + steps;
+    notches = std::min(std::max(notches, std::round(kZoomMin / kZoomStep)), std::round(kZoomMax / kZoomStep));
+    double newZoom = notches * kZoomStep;
     if (newZoom == cam.zoom) return;
     Vec2 w = screenToWorld(cam, anchorScreen);
     cam.zoom = newZoom;
@@ -51,7 +50,7 @@ void zoomCamera(Camera& cam, int steps, Vec2 anchorScreen) {
 }
 
 std::string zoomLabel(double zoom) {
-    const long hundredths = std::lround(zoom / kDefaultZoom * 100.0);  // 0.25 刻み（最小だけ ×0.29）
+    const long hundredths = std::lround(zoom / kDefaultZoom * 2.0) * 50;  // 0.5 刻み
     std::string s = "\xC3\x97" + std::to_string(hundredths / 100) + "." + std::to_string(hundredths / 10 % 10);  // "×1.0"
     if (hundredths % 10 != 0) s += std::to_string(hundredths % 10);  // "×0.75"
     return s;
@@ -125,30 +124,23 @@ int pickWeaponTarget(const Battle& b, int fleetId, const std::vector<int>& locke
 }
 }  // namespace
 
-std::vector<Segment> spreadBeams(const std::vector<Segment>& beams, double gap) {
-    std::vector<Segment> out = beams;
-    std::vector<int> lane(beams.size(), 0);  // 0, +1, -1, +2, -2 … の順に使う番号
+std::vector<char> overlappingOpposingBeams(const std::vector<Segment>& beams, const std::vector<int>& teams, double gap) {
+    std::vector<char> out(beams.size(), 0);
     for (size_t i = 0; i < beams.size(); ++i) {
         const double dx = beams[i].b.x - beams[i].a.x, dy = beams[i].b.y - beams[i].a.y;
         const double len = std::hypot(dx, dy);
         if (len < 1e-9) continue;
-        // 向きの正負をそろえて、逆向きの線とも同じ側を基準にする
-        const double flip = dx < 0.0 || (dx == 0.0 && dy < 0.0) ? -1.0 : 1.0;
-        const double ux = dx / len * flip, uy = dy / len * flip;
-        std::vector<char> used(beams.size() + 1, 0);
-        for (size_t j = 0; j < i; ++j) {
-            auto along = [&](Vec2 p) { return (p.x - beams[i].a.x) * ux + (p.y - beams[i].a.y) * uy; };
-            auto side = [&](Vec2 p) { return (p.y - beams[i].a.y) * ux - (p.x - beams[i].a.x) * uy; };
+        const double ux = dx / len, uy = dy / len;
+        auto along = [&](Vec2 p) { return (p.x - beams[i].a.x) * ux + (p.y - beams[i].a.y) * uy; };
+        auto side = [&](Vec2 p) { return (p.y - beams[i].a.y) * ux - (p.x - beams[i].a.x) * uy; };
+        for (size_t j = 0; j < beams.size(); ++j) {
+            if (j == i || teams[j] == teams[i]) continue;
             const Segment& o = beams[j];
             if (std::fabs(side(o.a)) >= gap || std::fabs(side(o.b)) >= gap) continue;  // 離れているか、交わるだけ
-            const double lo = std::max(std::min(along(o.a), along(o.b)), std::min(0.0, along(beams[i].b)));
-            const double hi = std::min(std::max(along(o.a), along(o.b)), std::max(0.0, along(beams[i].b)));
-            if (hi - lo > gap) used[static_cast<size_t>(lane[j])] = 1;
+            const double lo = std::max(std::min(along(o.a), along(o.b)), std::min(0.0, len));
+            const double hi = std::min(std::max(along(o.a), along(o.b)), std::max(0.0, len));
+            if (hi - lo > gap) out[i] = 1;
         }
-        while (used[static_cast<size_t>(lane[i])]) ++lane[i];
-        const double shift = gap * ((lane[i] + 1) / 2) * (lane[i] % 2 ? 1.0 : -1.0);
-        out[i].a = Vec2{beams[i].a.x - uy * shift, beams[i].a.y + ux * shift};
-        out[i].b = Vec2{beams[i].b.x - uy * shift, beams[i].b.y + ux * shift};
     }
     return out;
 }
@@ -180,11 +172,34 @@ int pickEnemyFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos,
 }
 
 bool orderTorpidAt(Battle& b, int fleetId, const std::vector<int>& locked) {
-    // ロックした分隊には全部に撃つ。撃てるロックが無ければ最寄りの分隊。
+    // ロックした分隊のうち撃てるものには全部に撃つ。撃てるロックが無ければ、射程内の見える敵分隊の近い順に最大 kMissileUnlockedTargets つ。
     std::vector<int> targets = locked;
-    const int t = pickWeaponTarget(b, fleetId, locked, true, b.tune().missileRange);
-    if (t >= 0 && std::find(targets.begin(), targets.end(), t) == targets.end()) targets.push_back(t);
+    const std::vector<Fleet>& fs = b.fleets();
+    if (fleetId < 0 || fleetId >= static_cast<int>(fs.size()) || !fs[static_cast<size_t>(fleetId)].alive) return false;
+    const Fleet& me = fs[static_cast<size_t>(fleetId)];
+    bool anyLocked = false;
+    std::vector<std::pair<double, int>> near;
+    for (const Fleet& e : fs) {
+        if (!e.alive || e.team == me.team || e.index < 2 || !b.isVisible(me.team, e.id)) continue;
+        const double d = std::hypot(me.pos.x - e.pos.x, me.pos.y - e.pos.y);
+        if (d > b.tune().missileRange) continue;
+        if (std::find(locked.begin(), locked.end(), e.id) != locked.end()) anyLocked = true;
+        near.push_back({d, e.id});
+    }
+    if (!anyLocked) {
+        std::sort(near.begin(), near.end());
+        for (size_t i = 0; i < near.size() && i < static_cast<size_t>(kMissileUnlockedTargets); ++i) targets.push_back(near[i].second);
+    }
     return b.fireMissileVolley(fleetId, targets) > 0;
+}
+
+bool hasVisibleEnemyFlagship(const Battle& b, int fleetId) {
+    const std::vector<Fleet>& fs = b.fleets();
+    if (fleetId < 0 || fleetId >= static_cast<int>(fs.size())) return false;
+    const int team = fs[static_cast<size_t>(fleetId)].team;
+    for (const Fleet& e : fs)
+        if (e.alive && e.team != team && isFlagship(e.index) && b.isVisible(team, e.id)) return true;
+    return false;
 }
 
 bool orderCannon(Battle& b, int fleetId, const std::vector<int>& locked) {

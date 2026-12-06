@@ -330,14 +330,14 @@ TEST(rev15_view_missile_fires_at_every_locked_squad) {
 TEST(rev15_view_missile_empty_lock_uses_nearest_squad) {
     Battle b = squadScene();
     autoFireFor(b, Ids{}, Ids{0}, Ids{});
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);  // 旗艦 (250) ではなく最寄りの分隊（約 112）
+    CHECK_EQ(b.missiles().front().targetFleetId, 2);  // 旗艦 (250) ではなく最寄りの分隊（約 112）
 }
 
 TEST(rev15_view_missile_ignores_flagship_in_lock_and_falls_back_to_squad) {
     Battle b = squadScene();
     autoFireFor(b, Ids{}, Ids{0}, Ids{1});
-    CHECK_EQ(aliveMissiles(b), 1);
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+    CHECK_EQ(aliveMissiles(b), 2);  // 段階 108: ロックなしは最寄りの 2 分隊
+    CHECK_EQ(b.missiles().front().targetFleetId, 2);
 }
 
 TEST(rev15_view_missile_lock_with_flagship_and_squad_picks_the_squad) {
@@ -349,7 +349,7 @@ TEST(rev15_view_missile_lock_with_flagship_and_squad_picks_the_squad) {
 TEST(rev15_view_missile_invalid_lock_ids_fall_back) {
     Battle b = squadScene();
     autoFireFor(b, Ids{}, Ids{0}, Ids{-1, 99, 0});  // 無効・存在しない・味方自身
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+    CHECK_EQ(b.missiles().front().targetFleetId, 2);
 }
 
 TEST(rev15_view_missile_never_targets_flagship_when_only_flagship_is_visible) {
@@ -445,10 +445,10 @@ TEST(rev15_view_orderTorpidAt_uses_locks_squads_only) {
     CHECK_EQ(b.missiles().back().targetFleetId, 4);
     Battle c = squadScene();
     CHECK(orderTorpidAt(c, 0, Ids{}));
-    CHECK_EQ(c.missiles().back().targetFleetId, 2);
+    CHECK_EQ(c.missiles().front().targetFleetId, 2);  // 段階 108: ロックなしは最寄りの 2 分隊（2、次に 3）
     Battle d = squadScene();
     CHECK(orderTorpidAt(d, 0, Ids{1}));  // 旗艦のロックは無視して最寄りの分隊へ
-    CHECK_EQ(d.missiles().back().targetFleetId, 2);
+    CHECK_EQ(d.missiles().front().targetFleetId, 2);
 }
 
 TEST(rev15_view_orderTorpidAt_fails_when_only_flagship_is_visible) {
@@ -464,7 +464,7 @@ TEST(rev15_view_orderTorpidAt_fails_when_only_flagship_is_visible) {
 TEST(rev15_view_orderTorpid_without_lock_targets_nearest_squad_not_flagship) {
     Battle b = squadScene();
     CHECK(orderTorpid(b, 0));
-    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+    CHECK_EQ(b.missiles().front().targetFleetId, 2);
     Battle c(cfg());
     CHECK(c.warpFleet(0, Vec2{2500.0, 1250.0}));
     CHECK(!orderTorpid(c, 0));

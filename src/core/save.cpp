@@ -141,10 +141,10 @@ int count(Reader& r, const char* name) {
 
 SaveData readAll(const std::string& text) {
     Reader r(text);
-    // 版 14 でマップの大きさと速度の段階を変えたので、それ以前のセーブ（位置・速度が合わない）は読まない。
-    if (r.current().compare(0, 10, "TDOS-SAVE ") == 0 && r.current() != "TDOS-SAVE 14")
+    // 版 15 で艦隊の速度を 0〜4 にしたので（版 14 でマップの大きさと速度の段階を変えている）、それ以前のセーブ（位置・速度が合わない）は読まない。
+    if (r.current().compare(0, 10, "TDOS-SAVE ") == 0 && r.current() != "TDOS-SAVE 15")
         Reader::fail("旧形式のセーブデータです（この版では読めません）");
-    if (r.current() != "TDOS-SAVE 14") Reader::fail("セーブデータではないか、版数が違います");
+    if (r.current() != "TDOS-SAVE 15") Reader::fail("セーブデータではないか、版数が違います");
     r.advance();
 
     SaveData d;
@@ -228,7 +228,7 @@ SaveData readAll(const std::string& text) {
 }  // namespace
 
 std::string serializeSave(const SaveData& d) {
-    std::string s = "TDOS-SAVE 14\n";
+    std::string s = "TDOS-SAVE 15\n";
     Line(s, "setup.playersChoice").i(d.setup.playersChoice).end();
     Line(s, "setup.allyAi").i(d.setup.allyAi).end();
     Line(s, "setup.enemyAi").i(d.setup.enemyAi).end();
