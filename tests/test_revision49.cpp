@@ -16,16 +16,16 @@ TEST(rev49_default_zoom_is_1_75_times_the_old_x1) {
     CHECK(near(kDefaultZoom * 200.0, 100.7, 0.1));  // 1 マス（200）が約 100px
 }
 
-TEST(rev49_zoom_range_is_x0_25_to_x1_5_in_steps_of_0_25) {
+TEST(rev49_zoom_range_is_min_to_x1_5_in_steps_of_0_25) {
     CHECK(near(kZoomStep, kDefaultZoom / 4.0, 1e-12));
-    CHECK(near(kZoomMin, 0.25 * kDefaultZoom, 1e-12));
+    CHECK(near(kZoomMin, kMapViewWidth / mapWidthFor(1), 1e-12));  // 最小は 1v1 の横幅ちょうど
     CHECK(near(kZoomMax, 1.5 * kDefaultZoom, 1e-12));
-    CHECK(kZoomMin * mapWidthFor(1) >= 0.0 && kMapViewWidth / kZoomMin >= mapWidthFor(1));  // 最小で 1v1 の横幅が全部入る
+    CHECK(near(kZoomMin * mapWidthFor(1), kMapViewWidth, 1e-9));  // 最小で 1v1 の横幅が MAP の幅にちょうど入る
 }
 
 TEST(rev49_zoom_labels) {
     CHECK_EQ(zoomLabel(kDefaultZoom), std::string("\xC3\x97" "1.0"));
-    CHECK_EQ(zoomLabel(kZoomMin), std::string("\xC3\x97" "0.25"));
+    CHECK_EQ(zoomLabel(kZoomMin), std::string("\xC3\x97" "0.29"));
     CHECK_EQ(zoomLabel(kZoomMax), std::string("\xC3\x97" "1.5"));
     CHECK_EQ(zoomLabel(5 * kZoomStep), std::string("\xC3\x97" "1.25"));
 }

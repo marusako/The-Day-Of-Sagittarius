@@ -39,9 +39,10 @@ void panCamera(Camera& cam, double dxPixels, double dyPixels) {
 
 void zoomCamera(Camera& cam, int steps, Vec2 anchorScreen) {
     if (steps == 0) return;
-    double notches = std::round(cam.zoom / kZoomStep) + steps;
-    notches = std::min(std::max(notches, std::round(kZoomMin / kZoomStep)), std::round(kZoomMax / kZoomStep));
-    double newZoom = notches * kZoomStep;
+    // 段は 1（最小。kZoomMin）、2..6（kZoomStep の倍数）。最小だけ kZoomStep の倍数ではない。
+    double notches = cam.zoom < 1.5 * kZoomStep ? 1.0 : std::round(cam.zoom / kZoomStep);
+    notches = std::min(std::max(notches + steps, 1.0), std::round(kZoomMax / kZoomStep));
+    double newZoom = notches == 1.0 ? kZoomMin : notches * kZoomStep;
     if (newZoom == cam.zoom) return;
     Vec2 w = screenToWorld(cam, anchorScreen);
     cam.zoom = newZoom;
@@ -50,7 +51,7 @@ void zoomCamera(Camera& cam, int steps, Vec2 anchorScreen) {
 }
 
 std::string zoomLabel(double zoom) {
-    const long hundredths = std::lround(zoom / kDefaultZoom * 4.0) * 25;  // 0.25 刻み
+    const long hundredths = std::lround(zoom / kDefaultZoom * 100.0);  // 0.25 刻み（最小だけ ×0.29）
     std::string s = "\xC3\x97" + std::to_string(hundredths / 100) + "." + std::to_string(hundredths / 10 % 10);  // "×1.0"
     if (hundredths % 10 != 0) s += std::to_string(hundredths % 10);  // "×0.75"
     return s;
