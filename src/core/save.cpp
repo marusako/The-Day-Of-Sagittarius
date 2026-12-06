@@ -141,21 +141,14 @@ int count(Reader& r, const char* name) {
 
 SaveData readAll(const std::string& text) {
     Reader r(text);
-    if (r.current() == "TDOS-SAVE 1" || r.current() == "TDOS-SAVE 2" || r.current() == "TDOS-SAVE 3" ||
-        r.current() == "TDOS-SAVE 4" || r.current() == "TDOS-SAVE 5" || r.current() == "TDOS-SAVE 6" ||
-        r.current() == "TDOS-SAVE 7" || r.current() == "TDOS-SAVE 8" || r.current() == "TDOS-SAVE 9")
+    // 版 14 でマップの大きさと速度の段階を変えたので、それ以前のセーブ（位置・速度が合わない）は読まない。
+    if (r.current().compare(0, 10, "TDOS-SAVE ") == 0 && r.current() != "TDOS-SAVE 14")
         Reader::fail("旧形式のセーブデータです（この版では読めません）");
-    // 版 10 は fleet 行に弾数と、末尾に廃止したステルスの値がある。版 11 は弾数だけ。版 12 は弾数もない。
-    // 版 13 は、廃止した長門モードと敵のズルの行（setup.nagatoMode・config.enemyCheat）もない。
-    int version = 0;
-    for (int v = 10; v <= 13; ++v)
-        if (r.current() == "TDOS-SAVE " + std::to_string(v)) version = v;
-    if (version == 0) Reader::fail("セーブデータではないか、版数が違います");
+    if (r.current() != "TDOS-SAVE 14") Reader::fail("セーブデータではないか、版数が違います");
     r.advance();
 
     SaveData d;
     d.setup.playersChoice = toInt(r.line("setup.playersChoice", 1)[0]);
-    if (version <= 12) r.line("setup.nagatoMode", 1);  // 版 12 までの長門モード（廃止）は読み捨てる
     d.setup.allyAi = toInt(r.line("setup.allyAi", 1)[0]);
     d.setup.enemyAi = toInt(r.line("setup.enemyAi", 1)[0]);
     // Lv の数を超える古い値（以前の Lv4）は、いちばん上の Lv にする
@@ -173,8 +166,13 @@ SaveData readAll(const std::string& text) {
 
     BattleSnapshot& b = d.battle;
     b.config.playersPerTeam = toInt(r.line("config.playersPerTeam", 1)[0]);
-    if (version <= 12) r.line("config.enemyCheat", 1);  // 版 12 までの敵のズル（廃止）は読み捨てる
     b.config.missileIntervalTicks = toInt(r.line("config.missileIntervalTicks", 1)[0]);
+    {
+        auto t = r.line("config.mapSize", 2);
+        b.config.mapWidth = toReal(t[0]);
+        b.config.mapHeight = toReal(t[1]);
+        if (!(b.config.mapWidth >= 0.0) || !(b.config.mapHeight >= 0.0)) Reader::fail("マップの大きさが不正です");
+    }
     b.config.allocation[0] = toAlloc(r.line("config.allocation0", 3), 0);
     b.config.allocation[1] = toAlloc(r.line("config.allocation1", 3), 0);
     b.tickCount = toInt(r.line("tickCount", 1)[0]);
@@ -183,8 +181,7 @@ SaveData readAll(const std::string& text) {
     int nf = count(r, "fleets");
     b.fleets.reserve(static_cast<size_t>(nf));
     for (int i = 0; i < nf; ++i) {
-        auto t = r.line("fleet", version == 10 ? 20 : version == 11 ? 19 : 18);
-        const size_t o = version <= 11 ? 1 : 0;  // 弾数の列があれば、その分あとの列がずれる
+        auto t = r.line("fleet", 18);
         Fleet f{};
         f.id = toInt(t[0]);
         f.team = toInt(t[1]);
@@ -195,13 +192,13 @@ SaveData readAll(const std::string& text) {
         f.dest = Vec2{toReal(t[7]), toReal(t[8])};
         f.hasDest = toBool(t[9]);
         f.speedLevel = toInt(t[10]);
-        f.alive = toBool(t[11 + o]);
-        f.missileCooldown = toInt(t[12 + o]);
-        f.beamCarry = toInt(t[13 + o]);
-        f.heading = toReal(t[14 + o]);
-        f.gathering = toBool(t[15 + o]);
-        f.ordered = toBool(t[16 + o]);
-        f.beamTarget = toInt(t[17 + o]);
+        f.alive = toBool(t[11]);
+        f.missileCooldown = toInt(t[12]);
+        f.beamCarry = toInt(t[13]);
+        f.heading = toReal(t[14]);
+        f.gathering = toBool(t[15]);
+        f.ordered = toBool(t[16]);
+        f.beamTarget = toInt(t[17]);
         b.fleets.push_back(f);
     }
     int nm = count(r, "missiles");
@@ -217,9 +214,6 @@ SaveData readAll(const std::string& text) {
         m.lost = toBool(t[6]);
         m.travelled = toReal(t[7]);
         m.shooterId = toInt(t[8]);
-        // 版 10 のステルス旗艦を狙うミサイルは捨てる（ミサイルは分隊だけを撃つ）
-        if (version == 10 && m.targetFleetId >= 0 && m.targetFleetId < nf && isFlagship(b.fleets[static_cast<size_t>(m.targetFleetId)].index))
-            continue;
         b.missiles.push_back(m);
     }
     if (r.current() != "END") Reader::fail("終端の END がありません");
@@ -234,7 +228,7 @@ SaveData readAll(const std::string& text) {
 }  // namespace
 
 std::string serializeSave(const SaveData& d) {
-    std::string s = "TDOS-SAVE 13\n";
+    std::string s = "TDOS-SAVE 14\n";
     Line(s, "setup.playersChoice").i(d.setup.playersChoice).end();
     Line(s, "setup.allyAi").i(d.setup.allyAi).end();
     Line(s, "setup.enemyAi").i(d.setup.enemyAi).end();
@@ -246,6 +240,7 @@ std::string serializeSave(const SaveData& d) {
     const BattleSnapshot& b = d.battle;
     Line(s, "config.playersPerTeam").i(b.config.playersPerTeam).end();
     Line(s, "config.missileIntervalTicks").i(b.config.missileIntervalTicks).end();
+    Line(s, "config.mapSize").r(b.config.mapWidth).r(b.config.mapHeight).end();
     Line(s, "config.allocation0").a(b.config.allocation[0]).end();
     Line(s, "config.allocation1").a(b.config.allocation[1]).end();
     Line(s, "tickCount").i(b.tickCount).end();

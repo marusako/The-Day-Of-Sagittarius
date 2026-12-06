@@ -20,6 +20,8 @@ Camera makeCam(Vec2 center, double zoom, int w = 800, int h = 600) {
     c.zoom = zoom;
     c.viewW = w;
     c.viewH = h;
+    c.mapW = testMapW(1);  // このファイルの盤面は makeConfig の広さ
+    c.mapH = testMapH(1);
     return c;
 }
 
@@ -77,7 +79,7 @@ TEST(view_screenToWorld_exact_values) {
 
 TEST(view_world_screen_roundtrip) {
     const double zooms[] = {0.25, 0.5, 1.0, 3.0};
-    const Vec2 pts[] = {{0.0, 0.0}, {mapWidthFor(1), mapHeightFor(1)}, {1234.5, 3210.25}, {-50.0, 4100.0}};
+    const Vec2 pts[] = {{0.0, 0.0}, {testMapW(1), testMapH(1)}, {1234.5, 3210.25}, {-50.0, 4100.0}};
     for (double z : zooms) {
         Camera c = makeCam(Vec2{777.0, 1500.0}, z, 1024, 768);
         for (Vec2 p : pts) {
@@ -101,14 +103,14 @@ TEST(view_centerCamera_inside_map) {
 }
 
 TEST(view_centerCamera_clamps_to_map) {
-    Camera c = makeCam(Vec2{mapWidthFor(1) / 2.0, mapHeightFor(1) / 2.0}, 0.5);
+    Camera c = makeCam(Vec2{testMapW(1) / 2.0, testMapH(1) / 2.0}, 0.5);
     // 画面がマップ内に収まる範囲（zoom 0.5: x [800, W-800]、y [600, H-600]）へクランプ
-    const double xh = mapWidthFor(1) - 800.0, yh = mapHeightFor(1) - 600.0;
-    centerCamera(c, Vec2{-10.0, mapHeightFor(1) + 1000.0});
+    const double xh = testMapW(1) - 800.0, yh = testMapH(1) - 600.0;
+    centerCamera(c, Vec2{-10.0, testMapH(1) + 1000.0});
     CHECK(nearV(c.center, Vec2{800.0, yh}));
-    centerCamera(c, Vec2{mapWidthFor(1) + 1000.0, -1.0});
+    centerCamera(c, Vec2{testMapW(1) + 1000.0, -1.0});
     CHECK(nearV(c.center, Vec2{xh, 600.0}));
-    centerCamera(c, Vec2{mapWidthFor(1), mapHeightFor(1)});
+    centerCamera(c, Vec2{testMapW(1), testMapH(1)});
     CHECK(nearV(c.center, Vec2{xh, yh}));
     centerCamera(c, Vec2{0.0, 0.0});
     CHECK(nearV(c.center, Vec2{800.0, 600.0}));
@@ -141,20 +143,20 @@ TEST(view_panCamera_clamps_to_map) {
     Camera c = makeCam(Vec2{100.0, 100.0}, 0.5);
     panCamera(c, -1000.0, -1000.0);
     CHECK(nearV(c.center, Vec2{800.0, 600.0}));  // zoom 0.5 の下限
-    Camera d = makeCam(Vec2{mapWidthFor(1) - 900.0, mapHeightFor(1) - 700.0}, 0.5);
+    Camera d = makeCam(Vec2{testMapW(1) - 900.0, testMapH(1) - 700.0}, 0.5);
     panCamera(d, 5000.0, 5000.0);
-    CHECK(nearV(d.center, Vec2{mapWidthFor(1) - 800.0, mapHeightFor(1) - 600.0}));  // 上限
+    CHECK(nearV(d.center, Vec2{testMapW(1) - 800.0, testMapH(1) - 600.0}));  // 上限
     panCamera(d, 0.0, 0.0);
-    CHECK(nearV(d.center, Vec2{mapWidthFor(1) - 800.0, mapHeightFor(1) - 600.0}));
+    CHECK(nearV(d.center, Vec2{testMapW(1) - 800.0, testMapH(1) - 600.0}));
 }
 
 // ---- 艦隊の選択 ----
-// 1 対 1 の初期配置: 味方 id 0 = (mapWidthFor(1)/2, allyBaseYFor(1))、敵 id 1 = (mapWidthFor(1)/2, enemyBaseYFor(1))。倍率 1.0 なら、
+// 1 対 1 の初期配置: 味方 id 0 = (testMapW(1)/2, testAllyBaseY(1))、敵 id 1 = (testMapW(1)/2, testEnemyBaseY(1))。倍率 1.0 なら、
 // center を味方の位置に置くと id 0 は画面 (400,300)。
 
 TEST(view_pickFleet_radius_boundary_inclusive) {
     Battle b(fastConfig());
-    Camera c = makeCam(Vec2{mapWidthFor(1) / 2.0, allyBaseYFor(1)}, 1.0);
+    Camera c = makeCam(Vec2{testMapW(1) / 2.0, testAllyBaseY(1)}, 1.0);
     CHECK_EQ(pickFleet(b, 0, c, Vec2{400.0, 300.0}), 0);
     CHECK_EQ(pickFleet(b, 0, c, Vec2{416.0, 300.0}), 0);   // ちょうど 16px（以下）
     CHECK_EQ(pickFleet(b, 0, c, Vec2{400.0, 284.0}), 0);
@@ -165,7 +167,7 @@ TEST(view_pickFleet_radius_boundary_inclusive) {
 
 TEST(view_pickFleet_custom_radius) {
     Battle b(fastConfig());
-    Camera c = makeCam(Vec2{mapWidthFor(1) / 2.0, allyBaseYFor(1)}, 1.0);
+    Camera c = makeCam(Vec2{testMapW(1) / 2.0, testAllyBaseY(1)}, 1.0);
     CHECK_EQ(pickFleet(b, 0, c, Vec2{405.0, 300.0}, 5.0), 0);
     CHECK_EQ(pickFleet(b, 0, c, Vec2{405.5, 300.0}, 5.0), -1);
     CHECK_EQ(pickFleet(b, 0, c, Vec2{450.0, 300.0}, 50.0), 0);
@@ -174,7 +176,7 @@ TEST(view_pickFleet_custom_radius) {
 
 TEST(view_pickFleet_radius_is_in_pixels_not_world) {
     Battle b(fastConfig());
-    Camera c = makeCam(Vec2{mapWidthFor(1) / 2.0, allyBaseYFor(1)}, 0.5);
+    Camera c = makeCam(Vec2{testMapW(1) / 2.0, testAllyBaseY(1)}, 0.5);
     CHECK_EQ(pickFleet(b, 0, c, Vec2{416.0, 300.0}), 0);  // 世界では 32 離れているが画面では 16px
     CHECK_EQ(pickFleet(b, 0, c, Vec2{417.0, 300.0}), -1);
 }
@@ -182,9 +184,9 @@ TEST(view_pickFleet_radius_is_in_pixels_not_world) {
 TEST(view_pickFleet_chooses_nearest) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));  // id 2
-    CHECK(moveTo(b, 0, Vec2{mapWidthFor(1) / 2.0, allyBaseYFor(1)}));
-    CHECK(moveTo(b, 2, Vec2{mapWidthFor(1) / 2.0 + 30.0, allyBaseYFor(1)}));
-    Camera c = makeCam(Vec2{mapWidthFor(1) / 2.0, allyBaseYFor(1)}, 1.0);
+    CHECK(moveTo(b, 0, Vec2{testMapW(1) / 2.0, testAllyBaseY(1)}));
+    CHECK(moveTo(b, 2, Vec2{testMapW(1) / 2.0 + 30.0, testAllyBaseY(1)}));
+    Camera c = makeCam(Vec2{testMapW(1) / 2.0, testAllyBaseY(1)}, 1.0);
     CHECK_EQ(pickFleet(b, 0, c, Vec2{402.0, 300.0}), 0);   // 0 まで 2、2 まで 28（圏外）
     CHECK_EQ(pickFleet(b, 0, c, Vec2{415.5, 300.0}), 2);   // 0 まで 15.5、2 まで 14.5（両方圏内）
     CHECK_EQ(pickFleet(b, 0, c, Vec2{428.0, 300.0}), 2);   // 0 は圏外、2 は 2px
@@ -193,21 +195,21 @@ TEST(view_pickFleet_chooses_nearest) {
 TEST(view_pickFleet_ignores_hidden_enemy_and_other_team) {
     Battle b(fastConfig());
     // 敵は遠くて見えない。敵の位置（画面 (400,300)）をクリックしても選べない。
-    Camera c = makeCam(Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1)}, 1.0);
+    Camera c = makeCam(Vec2{testMapW(1) / 2.0, testEnemyBaseY(1)}, 1.0);
     CHECK(!b.isVisible(0, 1));
     CHECK_EQ(pickFleet(b, 0, c, Vec2{400.0, 300.0}), -1);
     // 敵側から敵の艦隊は選べる
     CHECK_EQ(pickFleet(b, 1, c, Vec2{400.0, 300.0}), 1);
     // 味方の位置を敵 team で選んでも選べない
-    Camera m = makeCam(Vec2{mapWidthFor(1) / 2.0, allyBaseYFor(1)}, 1.0);
+    Camera m = makeCam(Vec2{testMapW(1) / 2.0, testAllyBaseY(1)}, 1.0);
     CHECK_EQ(pickFleet(b, 1, m, Vec2{400.0, 300.0}), -1);
 }
 
 TEST(view_pickFleet_ignores_visible_enemy_for_own_team) {
     Battle b(fastConfig());
-    CHECK(moveTo(b, 0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 300.0}));
+    CHECK(moveTo(b, 0, Vec2{testMapW(1) / 2.0, testEnemyBaseY(1) + 300.0}));
     CHECK(b.isVisible(0, 1));  // 敵は見えているが、味方としては選べない
-    Camera c = makeCam(Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1)}, 1.0);
+    Camera c = makeCam(Vec2{testMapW(1) / 2.0, testEnemyBaseY(1)}, 1.0);
     CHECK_EQ(pickFleet(b, 0, c, Vec2{400.0, 300.0}), -1);
     CHECK_EQ(pickFleet(b, 1, c, Vec2{400.0, 300.0}), 1);
 }
@@ -225,16 +227,16 @@ TEST(view_pickFleet_ignores_dead_fleet) {
 
 TEST(view_minimap_exact_values) {
     CHECK(nearV(worldToMinimap(Vec2{0.0, 0.0}, 100, 200), Vec2{0.0, 0.0}));
-    CHECK(nearV(worldToMinimap(Vec2{mapWidthFor(1), mapHeightFor(1)}, 100, 200), Vec2{100.0, 200.0}));
-    CHECK(nearV(worldToMinimap(Vec2{mapWidthFor(1) / 2.0, mapHeightFor(1) / 2.0}, 100, 200), Vec2{50.0, 100.0}));
-    CHECK(nearV(worldToMinimap(Vec2{mapWidthFor(1) / 4.0, mapHeightFor(1) * 0.75}, 100, 200), Vec2{25.0, 150.0}));  // 上が y=0
+    CHECK(nearV(worldToMinimap(Vec2{testMapW(1), testMapH(1)}, 100, 200), Vec2{100.0, 200.0}));
+    CHECK(nearV(worldToMinimap(Vec2{testMapW(1) / 2.0, testMapH(1) / 2.0}, 100, 200), Vec2{50.0, 100.0}));
+    CHECK(nearV(worldToMinimap(Vec2{testMapW(1) / 4.0, testMapH(1) * 0.75}, 100, 200), Vec2{25.0, 150.0}));  // 上が y=0
     CHECK(nearV(minimapToWorld(Vec2{0.0, 0.0}, 100, 200), Vec2{0.0, 0.0}));
-    CHECK(nearV(minimapToWorld(Vec2{100.0, 200.0}, 100, 200), Vec2{mapWidthFor(1), mapHeightFor(1)}));
-    CHECK(nearV(minimapToWorld(Vec2{25.0, 150.0}, 100, 200), Vec2{mapWidthFor(1) / 4.0, mapHeightFor(1) * 0.75}));
+    CHECK(nearV(minimapToWorld(Vec2{100.0, 200.0}, 100, 200), Vec2{testMapW(1), testMapH(1)}));
+    CHECK(nearV(minimapToWorld(Vec2{25.0, 150.0}, 100, 200), Vec2{testMapW(1) / 4.0, testMapH(1) * 0.75}));
 }
 
 TEST(view_minimap_roundtrip) {
-    const Vec2 pts[] = {{0.0, 0.0}, {mapWidthFor(1), mapHeightFor(1)}, {1234.5, 3210.25}, {1.0, 3999.0}};
+    const Vec2 pts[] = {{0.0, 0.0}, {testMapW(1), testMapH(1)}, {1234.5, 3210.25}, {1.0, 3999.0}};
     for (Vec2 p : pts) {
         CHECK(nearV(minimapToWorld(worldToMinimap(p, 120, 300), 120, 300), p, 1e-7));
     }
@@ -245,8 +247,8 @@ TEST(view_minimap_roundtrip) {
 }
 
 TEST(view_minimapToWorld_clamps_outside_values) {
-    CHECK(nearV(minimapToWorld(Vec2{-5.0, 300.0}, 100, 200), Vec2{0.0, mapHeightFor(1)}));
-    CHECK(nearV(minimapToWorld(Vec2{150.0, -1.0}, 100, 200), Vec2{mapWidthFor(1), 0.0}));
+    CHECK(nearV(minimapToWorld(Vec2{-5.0, 300.0}, 100, 200), Vec2{0.0, testMapH(1)}));
+    CHECK(nearV(minimapToWorld(Vec2{150.0, -1.0}, 100, 200), Vec2{testMapW(1), 0.0}));
 }
 
 // ---- TORPID ----
@@ -761,7 +763,7 @@ TEST(zoom_anchor_world_point_stays_under_cursor) {
             double newZoom = std::min(8, std::max(2, 4 + s)) * kZoomStep;  // 開始は 4 段目（段は 2〜8）
             // ズーム後に anchor を動かさないために必要な center
             Vec2 need{before.x - (a.x - 400.0) / newZoom, before.y - (a.y - 300.0) / newZoom};
-            Vec2 expected{clampAxis(need.x, 400.0 / newZoom, mapWidthFor(1)), clampAxis(need.y, 300.0 / newZoom, mapHeightFor(1))};
+            Vec2 expected{clampAxis(need.x, 400.0 / newZoom, testMapW(1)), clampAxis(need.y, 300.0 / newZoom, testMapH(1))};
             zoomCamera(c, s, a);
             CHECK(near(c.zoom, newZoom, 1e-12));
             CHECK(nearV(c.center, expected, 1e-6));
@@ -786,7 +788,7 @@ TEST(zoom_anchor_stays_when_zoom_is_clamped_partway) {
 }
 
 TEST(zoom_anchor_at_screen_center_keeps_center) {
-    const Vec2 mid{mapWidthFor(1) / 2.0, mapHeightFor(1) / 2.0};
+    const Vec2 mid{testMapW(1) / 2.0, testMapH(1) / 2.0};
     Camera c = makeCam(mid, kDefaultZoom);
     zoomCamera(c, 2, Vec2{400.0, 300.0});
     CHECK(nearV(c.center, mid, 1e-6));
@@ -812,15 +814,15 @@ TEST(zoom_center_is_clamped_to_visible_range) {
                 Camera c = makeCam(st, kDefaultZoom);
                 zoomCamera(c, static_cast<int>(sd), a);
                 double hx = 400.0 / c.zoom, hy = 300.0 / c.zoom;
-                if (hx <= mapWidthFor(1) - hx) {
-                    CHECK(c.center.x >= hx - 1e-9 && c.center.x <= mapWidthFor(1) - hx + 1e-9);
+                if (hx <= testMapW(1) - hx) {
+                    CHECK(c.center.x >= hx - 1e-9 && c.center.x <= testMapW(1) - hx + 1e-9);
                 } else {
-                    CHECK(near(c.center.x, mapWidthFor(1) / 2.0, 1e-9));
+                    CHECK(near(c.center.x, testMapW(1) / 2.0, 1e-9));
                 }
-                if (hy <= mapHeightFor(1) - hy) {
-                    CHECK(c.center.y >= hy - 1e-9 && c.center.y <= mapHeightFor(1) - hy + 1e-9);
+                if (hy <= testMapH(1) - hy) {
+                    CHECK(c.center.y >= hy - 1e-9 && c.center.y <= testMapH(1) - hy + 1e-9);
                 } else {
-                    CHECK(near(c.center.y, mapHeightFor(1) / 2.0, 1e-9));
+                    CHECK(near(c.center.y, testMapH(1) / 2.0, 1e-9));
                 }
             }
 }
@@ -832,11 +834,11 @@ TEST(zoom_in_at_corner_stops_at_lower_and_upper_bounds) {
     CHECK(near(e.zoom, z1, 1e-12));
     CHECK(near(e.center.x, 400.0 / z1, 1e-6));
     CHECK(near(e.center.y, 300.0 / z1, 1e-6));
-    Camera f = makeCam(Vec2{mapWidthFor(1) - 400.0 / z0, mapHeightFor(1) - 300.0 / z0}, z0);
+    Camera f = makeCam(Vec2{testMapW(1) - 400.0 / z0, testMapH(1) - 300.0 / z0}, z0);
     zoomCamera(f, 2, Vec2{800.0, 600.0});
     CHECK(near(f.zoom, z1, 1e-12));
-    CHECK(near(f.center.x, mapWidthFor(1) - 400.0 / z1, 1e-6));
-    CHECK(near(f.center.y, mapHeightFor(1) - 300.0 / z1, 1e-6));
+    CHECK(near(f.center.x, testMapW(1) - 400.0 / z1, 1e-6));
+    CHECK(near(f.center.y, testMapH(1) - 300.0 / z1, 1e-6));
 }
 
 TEST(zoom_keeps_view_size) {
@@ -1050,7 +1052,7 @@ bool cornersInsideMap(const Camera& c) {
     const Vec2 pts[] = {{0.0, 0.0}, {w, 0.0}, {0.0, h}, {w, h}};
     for (Vec2 p : pts) {
         Vec2 q = screenToWorld(c, p);
-        if (q.x < -1e-6 || q.x > mapWidthFor(1) + 1e-6 || q.y < -1e-6 || q.y > mapHeightFor(1) + 1e-6) return false;
+        if (q.x < -1e-6 || q.x > testMapW(1) + 1e-6 || q.y < -1e-6 || q.y > testMapH(1) + 1e-6) return false;
     }
     return true;
 }
@@ -1058,7 +1060,7 @@ bool cornersInsideMap(const Camera& c) {
 
 TEST(camera_clamp_corners_stay_inside_map_when_view_fits_both_axes) {
     // zoom 0.5・800x600: 画面は 1600x1200 ワールドで、幅 2000・高さ 4000 のマップに収まる。
-    const Vec2 targets[] = {{-500.0, -500.0}, {0.0, 0.0}, {5000.0, 9000.0}, {mapWidthFor(1), mapHeightFor(1)}, {1000.0, 2000.0}};
+    const Vec2 targets[] = {{-500.0, -500.0}, {0.0, 0.0}, {5000.0, 9000.0}, {testMapW(1), testMapH(1)}, {1000.0, 2000.0}};
     for (Vec2 t : targets) {
         Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.5);
         centerCamera(c, t);
@@ -1074,37 +1076,37 @@ TEST(camera_clamp_corners_stay_inside_map_when_view_fits_both_axes) {
         // zoom 0.5 〜 1.0 は x 方向（800/zoom <= 1600 <= 2000）に収まる
         centerCamera(c, Vec2{0.0, 0.0});
         CHECK(cornersInsideMap(c));
-        centerCamera(c, Vec2{mapWidthFor(1), mapHeightFor(1)});
+        centerCamera(c, Vec2{testMapW(1), testMapH(1)});
         CHECK(cornersInsideMap(c));
     }
 }
 
 TEST(camera_clamp_axis_that_does_not_fit_is_fixed_to_map_center) {
     // zoom 0.15: 画面幅 800/0.15 ≈ 5333 > 5000 なので x は中央固定。y は 600/0.15 = 4000 < 10000 で動ける。
-    Camera c = makeCam(Vec2{mapWidthFor(1) / 2.0, mapHeightFor(1) / 2.0}, 0.15);
+    Camera c = makeCam(Vec2{testMapW(1) / 2.0, testMapH(1) / 2.0}, 0.15);
     centerCamera(c, Vec2{50.0, 100.0});
-    CHECK(near(c.center.x, mapWidthFor(1) / 2.0, 1e-9));
+    CHECK(near(c.center.x, testMapW(1) / 2.0, 1e-9));
     CHECK(near(c.center.y, 300.0 / 0.15, 1e-6));  // 下限 2000
     panCamera(c, 5000.0, 100000.0);
-    CHECK(near(c.center.x, mapWidthFor(1) / 2.0, 1e-9));
-    CHECK(near(c.center.y, mapHeightFor(1) - 300.0 / 0.15, 1e-6));  // 上限
+    CHECK(near(c.center.x, testMapW(1) / 2.0, 1e-9));
+    CHECK(near(c.center.y, testMapH(1) - 300.0 / 0.15, 1e-6));  // 上限
     // 縦も収まらない（zoom 0.05: 画面 16000x12000）なら両軸とも中央固定
     Camera d = makeCam(Vec2{10.0, 10.0}, 0.05);
     centerCamera(d, Vec2{0.0, 0.0});
-    CHECK(near(d.center.x, mapWidthFor(1) / 2.0, 1e-9));
-    CHECK(near(d.center.y, mapHeightFor(1) / 2.0, 1e-9));
+    CHECK(near(d.center.x, testMapW(1) / 2.0, 1e-9));
+    CHECK(near(d.center.y, testMapH(1) / 2.0, 1e-9));
     panCamera(d, 300.0, -300.0);
-    CHECK(near(d.center.x, mapWidthFor(1) / 2.0, 1e-9));
-    CHECK(near(d.center.y, mapHeightFor(1) / 2.0, 1e-9));
+    CHECK(near(d.center.x, testMapW(1) / 2.0, 1e-9));
+    CHECK(near(d.center.y, testMapH(1) / 2.0, 1e-9));
 }
 
 TEST(camera_clamp_boundary_zoom_where_view_exactly_equals_map_width) {
-    // viewW/zoom == mapWidthFor(1)（800/zoom = 幅）: 下限 = 上限 = 幅/2 で成立し、x は中央に固定。
-    Camera c = makeCam(Vec2{0.0, 0.0}, 800.0 / mapWidthFor(1));
+    // viewW/zoom == testMapW(1)（800/zoom = 幅）: 下限 = 上限 = 幅/2 で成立し、x は中央に固定。
+    Camera c = makeCam(Vec2{0.0, 0.0}, 800.0 / testMapW(1));
     centerCamera(c, Vec2{0.0, 2000.0});
-    CHECK(near(c.center.x, mapWidthFor(1) / 2.0, 1e-6));
-    centerCamera(c, Vec2{mapWidthFor(1), 2000.0});
-    CHECK(near(c.center.x, mapWidthFor(1) / 2.0, 1e-6));
+    CHECK(near(c.center.x, testMapW(1) / 2.0, 1e-6));
+    centerCamera(c, Vec2{testMapW(1), 2000.0});
+    CHECK(near(c.center.x, testMapW(1) / 2.0, 1e-6));
 }
 
 TEST(camera_clamp_zoom_out_never_exposes_outside_of_map_on_fitting_axes) {
@@ -1113,12 +1115,12 @@ TEST(camera_clamp_zoom_out_never_exposes_outside_of_map_on_fitting_axes) {
     for (int i = 0; i < 9; ++i) {
         zoomCamera(c, -1, Vec2{0.0, 0.0});
         double hy = 300.0 / c.zoom;
-        if (hy <= mapHeightFor(1) - hy) CHECK(c.center.y >= hy - 1e-9);
+        if (hy <= testMapH(1) - hy) CHECK(c.center.y >= hy - 1e-9);
         double hx = 400.0 / c.zoom;
-        if (hx <= mapWidthFor(1) - hx) CHECK(c.center.x >= hx - 1e-9);
+        if (hx <= testMapW(1) - hx) CHECK(c.center.x >= hx - 1e-9);
     }
     CHECK(near(c.zoom, kZoomMin, 1e-12));
-    CHECK(near(c.center.x, mapWidthFor(1) / 2.0, 1e-9));
+    CHECK(near(c.center.x, testMapW(1) / 2.0, 1e-9));
     CHECK(near(c.center.y, 300.0 / kZoomMin, 1e-6));  // 高さは収まるので下限（上端）
 }
 
@@ -1128,7 +1130,7 @@ TEST(camera_clamp_follows_other_view_size) {
     centerCamera(c, Vec2{0.0, 0.0});
     CHECK(nearV(c.center, Vec2{320.0, 240.0}));
     centerCamera(c, Vec2{9999.0, 9999.0});
-    CHECK(nearV(c.center, Vec2{mapWidthFor(1) - 320.0, mapHeightFor(1) - 240.0}));
+    CHECK(nearV(c.center, Vec2{testMapW(1) - 320.0, testMapH(1) - 240.0}));
 }
 
 // ---- 段階 16: newestSquadronId ----

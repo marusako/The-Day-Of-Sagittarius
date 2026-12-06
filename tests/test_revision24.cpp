@@ -399,7 +399,7 @@ Battle zoneScene(double off, int enemySpeed) {
 }  // namespace
 
 TEST(rev24_safe_zone_is_flagship_sight_radius_and_depends_on_speed) {
-    for (int speed : {0, 4}) {
+    for (int speed : {0, kMaxSpeed}) {
         Battle probe = zoneScene(200.0, speed);
         const double r = probe.searchRadiusOf(1);
         CHECK(near(r, speed == 0 ? 400.0 : 300.0));
@@ -423,14 +423,14 @@ TEST(rev24_safe_zone_is_flagship_sight_radius_and_depends_on_speed) {
 }
 
 TEST(rev24_safe_zone_spends_ammo_when_firing_inside) {
-    Battle b = zoneScene(200.0, 4);
+    Battle b = zoneScene(200.0, kMaxSpeed);
     const size_t m0 = b.missiles().size();
     CHECK(b.fireMissile(0, 2));
     CHECK_EQ(b.missiles().size(), m0 + 1);
 }
 
 TEST(rev24_safe_zone_removes_missile_when_squad_enters_sight) {
-    Battle b = zoneScene(600.0, 4);
+    Battle b = zoneScene(600.0, kMaxSpeed);
     CHECK(b.fireMissile(0, 2));
     for (int i = 0; i < 3; ++i) b.tick();
     CHECK_EQ(aliveMissiles(b), 1);

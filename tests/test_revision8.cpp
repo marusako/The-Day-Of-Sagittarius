@@ -48,7 +48,7 @@ void runEscapeScene(Battle& b) {
     CHECK(b.setSpeed(0, 0));
     CHECK(b.isVisible(0, kSq));
     CHECK(b.fireMissile(0, kSq));
-    CHECK(b.setSpeed(0, 4));
+    CHECK(b.setSpeed(0, kMaxSpeed));
     CHECK(!b.isVisible(0, kSq));
     for (int i = 0; i < maxTicksForMissile() && aliveMissiles(b) > 0; ++i) b.tick();
 }
@@ -63,13 +63,13 @@ TEST(rev8_constants) {
     CHECK(near(kLaserRange, 900.0));  // 段階 44: 直径 9 マス（半径 900）
     CHECK(near(kMissileRange, 900.0));
     CHECK(near(kLaserRange, kMissileRange));
-    CHECK(near(mapWidthFor(1), 5000.0));
-    CHECK(near(mapHeightFor(1), 10000.0));
-    CHECK(near(enemyBaseYFor(1), 1000.0));
-    CHECK(near(allyBaseYFor(1), 9000.0));
-    CHECK(near(searchRadiusFor(4), 300.0));
+    CHECK(near(mapWidthFor(1), 3600.0));
+    CHECK(near(mapHeightFor(1), 7200.0));
+    CHECK(near(enemyBaseYFor(1), 720.0));
+    CHECK(near(allyBaseYFor(1), 6480.0));
+    CHECK(near(searchRadiusFor(kMaxSpeed), 300.0));
     CHECK(near(searchRadiusFor(0), 400.0));
-    CHECK(near(kSearchSlowBonusPerLevel, 1.0 / 12.0));
+    CHECK(near(kSearchSlowBonusPerLevel, 1.0 / 18.0));
     CHECK(kMissileLostTurnRate > 0.0);
     CHECK(near(kMissileMaxTravel, 910.0));
     CHECK(kMissileMaxTravel > kMissileRange);
@@ -256,7 +256,7 @@ TEST(rev8_lost_missile_turns_at_most_turn_rate_per_tick) {
     placeBelowEnemy(b, 400.0);
     CHECK(b.setSpeed(0, 0));
     CHECK(b.fireMissile(0, kSq));
-    CHECK(b.setSpeed(0, 4));                                              // 視界 300: 目標（距離 400）は視界外
+    CHECK(b.setSpeed(0, kMaxSpeed));                                              // 視界 300: 目標（距離 400）は視界外
     CHECK(b.warpFleet(kSq, Vec2{F(b, 0).pos.x + 1000.0, F(b, 0).pos.y}));  // 真横へ離れる（大きく曲がる必要）
     b.tick();
     CHECK(aliveMissiles(b) == 1);
@@ -287,7 +287,7 @@ TEST(rev8_target_far_away_after_losing_sight_missile_expires) {
     placeBelowEnemy(b, 400.0);
     CHECK(b.setSpeed(0, 0));
     CHECK(b.fireMissile(0, kSq));
-    CHECK(b.setSpeed(0, 4));
+    CHECK(b.setSpeed(0, kMaxSpeed));
     // 目標を飛距離の上限（1810）より遠くへ移す。地図の広い側（横）へ 2400 離す。
     Vec2 me = F(b, 0).pos;
     double dx = me.x < mapWidthFor(1) / 2.0 ? 2400.0 : -2400.0;
@@ -365,7 +365,7 @@ TEST(rev8_save_first_line_is_version_5_and_missile_fields_roundtrip) {
     s.missiles[0].lost = true;
     s.missiles[0].travelled = 1.0 / 3.0 * 100.0;
     std::string t = serializeSave(saveOf(s));
-    CHECK(t.rfind("TDOS-SAVE 13\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 14\n", 0) == 0);
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));

@@ -19,7 +19,7 @@ BattleConfig cfgWith(const WeaponTuning& t) {
 }
 
 double expectedFleetRadius(const WeaponTuning& t, int level) {
-    return t.fleetSearchMin + (t.fleetSearchMax - t.fleetSearchMin) * (4 - level) / 4.0;
+    return t.fleetSearchMin + (t.fleetSearchMax - t.fleetSearchMin) * (kMaxSpeed - level) / static_cast<double>(kMaxSpeed);
 }
 
 // 味方旗艦 0 を (2500, 3000)、敵旗艦 1 を d 南に置いて、見えるかを返す。
@@ -44,8 +44,8 @@ bool squadSees(const WeaponTuning& t, double d) {
 
 TEST(rev17_fleet_radius_default_matches_old_formula) {
     WeaponTuning t = defaultWeaponTuning();
-    for (int level = 0; level <= 4; ++level) {
-        double r = searchRadiusFor(level);  // 300, 325, ... 400 のまま
+    for (int level = 0; level <= kMaxSpeed; ++level) {
+        double r = searchRadiusFor(level);  // 速度 6 で 300、速度 0 で 400
         CHECK(std::fabs(r - expectedFleetRadius(t, level)) < 1e-9);
         CHECK(fleetSees(t, level, r - 5.0));
         CHECK(!fleetSees(t, level, r + 5.0));
@@ -55,8 +55,8 @@ TEST(rev17_fleet_radius_default_matches_old_formula) {
 TEST(rev17_fleet_radius_interpolates_min_max_by_speed) {
     WeaponTuning t = defaultWeaponTuning();
     t.fleetSearchMin = 200;
-    t.fleetSearchMax = 600;  // 速度 0..4 → 600, 500, 400, 300, 200
-    for (int level = 0; level <= 4; ++level) {
+    t.fleetSearchMax = 600;  // 速度 0..6 → 600 から 200 まで等間隔
+    for (int level = 0; level <= kMaxSpeed; ++level) {
         double r = expectedFleetRadius(t, level);
         CHECK(fleetSees(t, level, r - 5.0));
         CHECK(!fleetSees(t, level, r + 5.0));
@@ -67,7 +67,7 @@ TEST(rev17_fleet_radius_min_equals_max_is_constant) {
     WeaponTuning t = defaultWeaponTuning();
     t.fleetSearchMin = 500;
     t.fleetSearchMax = 500;
-    for (int level = 0; level <= 4; ++level) {
+    for (int level = 0; level <= kMaxSpeed; ++level) {
         CHECK(fleetSees(t, level, 495.0));
         CHECK(!fleetSees(t, level, 505.0));
     }
@@ -106,7 +106,7 @@ TEST(rev17_searchRadiusOf_matches_tune_and_speed) {
     t.squadSearchRadius = 450;
     Battle b(cfgWith(t));
     CHECK(b.splitSquadron(0, 1));  // id 2
-    for (int level = 0; level <= 4; ++level) {
+    for (int level = 0; level <= kMaxSpeed; ++level) {
         CHECK(b.setSpeed(0, level));
         CHECK(!b.setSpeed(2, level));  // 分隊の速度は変えられない
         CHECK(std::fabs(b.searchRadiusOf(0) - expectedFleetRadius(t, level)) < 1e-9);
@@ -117,7 +117,7 @@ TEST(rev17_searchRadiusOf_matches_tune_and_speed) {
 
 TEST(rev17_searchRadiusOf_default_and_invalid_ids) {
     Battle b(cfgWith(defaultWeaponTuning()));
-    for (int level = 0; level <= 4; ++level) {
+    for (int level = 0; level <= kMaxSpeed; ++level) {
         CHECK(b.setSpeed(0, level));
         CHECK(std::fabs(b.searchRadiusOf(0) - searchRadiusFor(level)) < 1e-9);
     }

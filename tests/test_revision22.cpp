@@ -14,12 +14,12 @@ using namespace simtest;
 namespace {
 const double kEps22 = 1e-6;
 
-// 両者とも速度の配分 100（{速度, 防御, 攻撃} の順。レベル n で 1 tick に n 進む）。攻撃・防御は 0。
+// 両者とも速度の配分 100（{速度, 防御, 攻撃} の順。レベル n で 1 tick に n × kSpeedScale 進む）。攻撃・防御は 0。
 BattleConfig moverConfig(int n = 1) {
     return makeConfig(n, StatusAllocation{100, 0, 0}, StatusAllocation{100, 0, 0});
 }
 
-Vec2 center() { return Vec2{mapWidthFor(1) / 2.0, mapHeightFor(1) / 2.0}; }
+Vec2 center() { return Vec2{testMapW(1) / 2.0, testMapH(1) / 2.0}; }
 
 // 1v1 で、旗艦 id 0（味方）を中心 p、id 1（敵）を右へ gap 離して置く。tick は回さない。
 void place(Battle& b, double gap) {
@@ -42,7 +42,7 @@ void setFastTowardSlow(Battle& b, int fast, int slow, int fastLevel, int slowLev
 TEST(rev22_faster_enemy_stops_at_the_edge_and_slower_ally_stays) {
     Battle b(moverConfig());
     double r = R(b);
-    place(b, r + 2.0);                          // 速い側が 1 tick で 3 進むと円の中に入る
+    place(b, r + 2.0 * kSpeedScale);                          // 速い側が 1 tick で 3 進むと円の中に入る
     setFastTowardSlow(b, 1, 0, 3, 1);
     Vec2 a0 = F(b, 0).pos;
     b.tick();
@@ -60,7 +60,7 @@ TEST(rev22_faster_enemy_stops_at_the_edge_and_slower_ally_stays) {
 TEST(rev22_faster_ally_stops_at_the_edge_and_slower_enemy_stays) {
     Battle b(moverConfig());
     double r = R(b);
-    place(b, r + 2.0);
+    place(b, r + 2.0 * kSpeedScale);
     setFastTowardSlow(b, 0, 1, 3, 1);
     Vec2 e0 = F(b, 1).pos;
     b.tick();
@@ -83,7 +83,7 @@ TEST(rev22_slower_fleet_keeps_its_own_progress_while_faster_stops_at_the_edge) {
 
     Battle b(moverConfig());
     double r = R(b);
-    place(b, r + 1.0);
+    place(b, r + 1.0 * kSpeedScale);
     CHECK(b.setSpeed(0, 1));
     CHECK(b.setSpeed(1, 3));
     CHECK(b.setDestination(0, Vec2{p.x - 1000.0, p.y}));
@@ -96,7 +96,7 @@ TEST(rev22_slower_fleet_keeps_its_own_progress_while_faster_stops_at_the_edge) {
 TEST(rev22_equal_speed_both_return_to_positions_before_the_tick) {
     Battle b(moverConfig());
     double r = R(b);
-    place(b, r + 2.0);
+    place(b, r + 2.0 * kSpeedScale);
     CHECK(b.setSpeed(0, 2));
     CHECK(b.setSpeed(1, 2));
     Vec2 a0 = F(b, 0).pos, e0 = F(b, 1).pos;
@@ -117,7 +117,7 @@ TEST(rev22_equal_speed_stops_even_if_only_one_moves) {
     // 同速でも片方だけが動いて円に入るなら、両方が移動前の位置に戻る（動いた側も止まる）。
     Battle b(moverConfig());
     double r = R(b);
-    place(b, r + 2.0);
+    place(b, r + 2.0 * kSpeedScale);
     CHECK(b.setSpeed(0, 3));
     CHECK(b.setSpeed(1, 3));
     Vec2 a0 = F(b, 0).pos, e0 = F(b, 1).pos;
@@ -149,7 +149,7 @@ TEST(rev22_circle_radius_does_not_change_the_contact_distance) {
     WeaponTuning t = b.tune();
     t.fleetCircleRadius = 150;
     b.setTune(t);
-    place(b, 42.0);
+    place(b, 2.0 * kFleetRadius + 2.0 * kSpeedScale);
     setFastTowardSlow(b, 1, 0, 4, 2);
     Vec2 a0 = F(b, 0).pos;
     b.tick();
@@ -162,7 +162,7 @@ TEST(rev22_main_fleets_of_different_players_on_the_same_team_follow_the_same_rul
     double r = R(b);
     Vec2 p = center();
     CHECK(b.warpFleet(0, p));
-    CHECK(b.warpFleet(1, Vec2{p.x + r + 2.0, p.y}));
+    CHECK(b.warpFleet(1, Vec2{p.x + r + 2.0 * kSpeedScale, p.y}));
     CHECK_EQ(F(b, 0).team, F(b, 1).team);
     CHECK(F(b, 0).player != F(b, 1).player);
     CHECK(b.setSpeed(0, 1));
@@ -188,7 +188,7 @@ TEST(rev22_enemy_main_fleet_is_not_pushed_by_a_squadron_rule_but_stops_at_other_
     Battle b(moverConfig());
     CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2（自分の円の中なので動かされない）
     double r = R(b);
-    place(b, r + 2.0);
+    place(b, r + 2.0 * kSpeedScale);
     CHECK(b.setSpeed(0, 1));
     CHECK(b.setSpeed(1, 3));
     Vec2 a0 = F(b, 0).pos;

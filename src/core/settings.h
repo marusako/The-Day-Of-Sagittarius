@@ -16,6 +16,8 @@ enum class Action {
     Speed2,
     Speed3,
     Speed4,
+    Speed5,
+    Speed6,
     SquadronLaunch,
     SquadronDetach,
     SwitchMain,
@@ -24,7 +26,7 @@ enum class Action {
     SquadronGather,
     Cannon
 };
-constexpr int kActionCount = 16;
+constexpr int kActionCount = 18;
 
 // 設定画面に出す日本語名（UTF-8）。
 const char* actionLabel(Action a);

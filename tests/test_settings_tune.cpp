@@ -56,9 +56,9 @@ TEST(tune_default_values) {
 
 TEST(tune_serialize_default_lines_and_format_unchanged) {
     std::string s = serializeSettings(defaultSettings());
-    CHECK(s.rfind("format=8\n", 0) == 0);
-    CHECK(has(s, "tune.laserRange=1200"));
-    CHECK(has(s, "tune.missileRange=400"));
+    CHECK(s.rfind("format=9\n", 0) == 0);
+    CHECK(has(s, "tune.laserRange=1000"));
+    CHECK(has(s, "tune.missileRange=300"));
     CHECK(has(s, "tune.laserMultiplier=10"));
     CHECK(s.find("tune.laserPercent") == std::string::npos);  // 旧項目は書かない
     CHECK(s.find("tune.laserDamage") == std::string::npos);  // 旧項目は書かない
@@ -66,10 +66,10 @@ TEST(tune_serialize_default_lines_and_format_unchanged) {
     CHECK(s.find("tune.laserInterval") == std::string::npos);  // 旧項目は書かない
     CHECK(s.find("tune.missileDamage=") == std::string::npos);
     CHECK(has(s, "tune.missileSpeed=150"));
-    CHECK(has(s, "tune.fleetCircleRadius=200"));
-    CHECK(has(s, "tune.fleetSearchMin=300"));
+    CHECK(has(s, "tune.fleetCircleRadius=100"));
+    CHECK(has(s, "tune.fleetSearchMin=200"));
     CHECK(has(s, "tune.fleetSearchMax=400"));
-    CHECK(has(s, "tune.squadSearchRadius=200"));
+    CHECK(has(s, "tune.squadSearchRadius=100"));
     CHECK(!has(s, "tune.searchPercent=100"));
     CHECK(!has(s, "tune.speedPercent=100"));
     CHECK(has(s, "tune.lockSquadMax=2"));
@@ -196,10 +196,10 @@ TEST(tune_parse_search_max_raised_to_min) {
     Settings a = parseSettings("tune.fleetSearchMin=800\ntune.fleetSearchMax=200\n");
     CHECK_EQ(a.tune.fleetSearchMin, 800);
     CHECK_EQ(a.tune.fleetSearchMax, 800);
-    // 最大だけが既定の最小（300）より小さい。
+    // 最大だけが既定の最小（200）より小さい。
     Settings b = parseSettings("tune.fleetSearchMax=150\n");
-    CHECK_EQ(b.tune.fleetSearchMin, 300);
-    CHECK_EQ(b.tune.fleetSearchMax, 300);
+    CHECK_EQ(b.tune.fleetSearchMin, 200);
+    CHECK_EQ(b.tune.fleetSearchMax, 200);
     // 最大 = 最小は許す。
     Settings c = parseSettings("tune.fleetSearchMin=500\ntune.fleetSearchMax=500\n");
     CHECK_EQ(c.tune.fleetSearchMax, 500);
@@ -229,7 +229,7 @@ TEST(tune_does_not_disturb_other_settings) {
     CHECK_EQ(r.titleFilter.blur, 12);
     CHECK_EQ(r.missileInterval, 50);
     CHECK_EQ(r.tune.lockSquadMax, 2);
-    CHECK_EQ(r.tune.laserRange, 1200);
+    CHECK_EQ(r.tune.laserRange, 1000);
 
     Settings s = defaultSettings();
     s.tune.lockSquadMax = 4;

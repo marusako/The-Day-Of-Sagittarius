@@ -25,26 +25,10 @@ TEST(rev45_enemy_does_not_see_the_player_from_far_away) {
     CHECK(!b.isVisible(1, 0));
 }
 
-TEST(rev45_old_save_with_cheat_lines_is_readable_and_written_without_them) {
+TEST(rev45_save_has_no_cheat_lines) {
     SaveData d;
     d.battle = Battle(BattleConfig{}).snapshot();
     const std::string now = serializeSave(d);
-    CHECK(now.compare(0, 13, "TDOS-SAVE 13\n") == 0);
     CHECK(now.find("nagatoMode") == std::string::npos);
     CHECK(now.find("enemyCheat") == std::string::npos);
-    // 版 12 は setup.nagatoMode と config.enemyCheat の行がある
-    std::string old = "TDOS-SAVE 12\n";
-    size_t pos = 13;
-    while (pos < now.size()) {
-        const size_t eol = now.find('\n', pos);
-        const std::string line = now.substr(pos, eol - pos);
-        old += line + "\n";
-        if (line.compare(0, 20, "setup.playersChoice ") == 0) old += "setup.nagatoMode 1\n";
-        if (line.compare(0, 21, "config.playersPerTeam") == 0) old += "config.enemyCheat 1\n";
-        pos = eol + 1;
-    }
-    SaveData back;
-    CHECK(parseSave(old, back, nullptr));
-    CHECK_EQ(back.battle.fleets.size(), d.battle.fleets.size());
-    CHECK(serializeSave(back) == now);
 }

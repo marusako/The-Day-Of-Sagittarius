@@ -32,7 +32,7 @@ struct Layout {
     RECT changeButton;
     int speedLabelY;     // 「SPEED」の文字の上端（クライアント座標）
     int speedLabelX;     // 同じく左端
-    RECT speedButton[5];
+    RECT speedButton[7];
     RECT wayLabel;       // 十字パッドの上の小見出し「WAY」の矩形
     RECT wayButton[4];   // 0 上 1 下 2 左 3 右
     RECT minimap;

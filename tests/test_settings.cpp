@@ -35,29 +35,30 @@ std::string repeat(const std::string& s, int n) {
 }  // namespace
 
 TEST(settings_action_count_and_order) {
-    CHECK_EQ(kActionCount, 16);
+    CHECK_EQ(kActionCount, 18);
     CHECK_EQ(I(Action::PanUp), 0);
     CHECK_EQ(I(Action::PanDown), 1);
     CHECK_EQ(I(Action::PanLeft), 2);
     CHECK_EQ(I(Action::PanRight), 3);
     CHECK_EQ(I(Action::Speed0), 4);
-    CHECK_EQ(I(Action::Speed4), 8);
     CHECK_EQ(I(Action::Speed1), 5);
     CHECK_EQ(I(Action::Speed2), 6);
     CHECK_EQ(I(Action::Speed3), 7);
     CHECK_EQ(I(Action::Speed4), 8);
-    CHECK_EQ(I(Action::SquadronLaunch), 9);
-    CHECK_EQ(I(Action::SquadronDetach), 10);
-    CHECK_EQ(I(Action::SwitchMain), 11);
-    CHECK_EQ(I(Action::LockMain), 12);
-    CHECK_EQ(I(Action::Torpid), 13);
-    CHECK_EQ(I(Action::SquadronGather), 14);
-    CHECK_EQ(I(Action::Cannon), 15);
+    CHECK_EQ(I(Action::Speed5), 9);
+    CHECK_EQ(I(Action::Speed6), 10);
+    CHECK_EQ(I(Action::SquadronLaunch), 11);
+    CHECK_EQ(I(Action::SquadronDetach), 12);
+    CHECK_EQ(I(Action::SwitchMain), 13);
+    CHECK_EQ(I(Action::LockMain), 14);
+    CHECK_EQ(I(Action::Torpid), 15);
+    CHECK_EQ(I(Action::SquadronGather), 16);
+    CHECK_EQ(I(Action::Cannon), 17);
 }
 
 TEST(settings_action_labels) {
     const char* expect[kActionCount] = {"視点 上", "視点 下", "視点 左", "視点 右", "速度 0",
-                                        "速度 1", "速度 2", "速度 3", "速度 4", "分隊発進",
+                                        "速度 1", "速度 2", "速度 3", "速度 4", "速度 5", "速度 6", "分隊発進",
                                         "分隊切り離し", "艦隊/分隊 切替", "視点を操作中の艦隊に固定",
                                         "TORPID", "", "レーザー切替"};
     for (int i = 0; i < kActionCount; ++i) {
@@ -255,19 +256,19 @@ TEST(clampFleetName_trim_then_cut) {
 
 TEST(serialize_contains_expected_lines) {
     std::string t = serializeSettings(defaultSettings());
-    CHECK(t.find("format=8\n") != std::string::npos);
-    CHECK(t.rfind("format=8\n", 0) == 0);                // 先頭行
+    CHECK(t.find("format=9\n") != std::string::npos);
+    CHECK(t.rfind("format=9\n", 0) == 0);                // 先頭行
     CHECK(t.find("format=3\n") == std::string::npos);
     CHECK(t.find("format=2\n") == std::string::npos);
     CHECK(t.find("key.0=87\n") != std::string::npos);    // PanUp 'W'
-    CHECK(t.find("key.9=70\n") != std::string::npos);    // SquadronLaunch 'F'
-    CHECK(t.find("key.11=9\n") != std::string::npos);    // SwitchMain Tab
-    CHECK(t.find("key.14=71\n") != std::string::npos);   // SquadronGather G
-    CHECK(t.find("key.15=81\n") != std::string::npos);   // Cannon Q
+    CHECK(t.find("key.11=70\n") != std::string::npos);   // SquadronLaunch 'F'
+    CHECK(t.find("key.13=9\n") != std::string::npos);    // SwitchMain Tab
+    CHECK(t.find("key.16=71\n") != std::string::npos);   // SquadronGather G
+    CHECK(t.find("key.17=81\n") != std::string::npos);   // Cannon Q
     CHECK(t.find("combat.missileInterval=100\n") != std::string::npos);
-    CHECK(t.find("key.10=82\n") != std::string::npos);   // SquadronDetach 'R'
-    CHECK(t.find("key.12=67\n") != std::string::npos);   // LockMain 'C'
-    CHECK(t.find("key.13=69\n") != std::string::npos);   // Torpid 'E'
+    CHECK(t.find("key.12=82\n") != std::string::npos);   // SquadronDetach 'R'
+    CHECK(t.find("key.14=67\n") != std::string::npos);   // LockMain 'C'
+    CHECK(t.find("key.15=69\n") != std::string::npos);   // Torpid 'E'
     CHECK(t.find("volume.master=10\n") != std::string::npos);
     CHECK(t.find("volume.bgm=7\n") != std::string::npos);
     CHECK(t.find("volume.se=8\n") != std::string::npos);
@@ -412,13 +413,13 @@ TEST(parse_no_trailing_newline) {
 
 // ---- format=5 と旧形式 ----
 
-TEST(parse_format4_accepts_index_14_and_15) {
-    Settings r = parseSettings("format=5\nkey.14=90\nkey.15=91\n");
-    CHECK_EQ(r.keys[14], 90);
-    CHECK_EQ(r.keys[15], 91);
+TEST(parse_old_format_shifts_the_last_two_indices_past_the_new_speed_actions) {
+    Settings r = parseSettings("format=5\nkey.14=90\nkey.15=91\n");  // 古い 14・15 は、今の 16・17（速度 5・6 が間に入った）
+    CHECK_EQ(r.keys[16], 90);
+    CHECK_EQ(r.keys[17], 91);
     CHECK(keysUnique(r));
     Settings d = defaultSettings();
-    for (int i = 0; i < 14; ++i) CHECK_EQ(r.keys[i], d.keys[i]);
+    for (int i = 0; i < 16; ++i) CHECK_EQ(r.keys[i], d.keys[i]);
 }
 
 TEST(parse_format3_reads_new_default_layout_back) {
@@ -455,7 +456,7 @@ TEST(parse_format1_ignores_key_lines_and_gives_new_default_keys) {
 TEST(parse_format_other_values_are_legacy) {
     CHECK(sameKeys(parseSettings("format=3\nkey.0=90\n"), defaultSettings()));
     CHECK(sameKeys(parseSettings("format=4\nkey.0=90\n"), defaultSettings()));
-    CHECK(sameKeys(parseSettings("format=9\nkey.0=90\n"), defaultSettings()));
+    CHECK(sameKeys(parseSettings("format=10\nkey.0=90\n"), defaultSettings()));
     CHECK(sameKeys(parseSettings("format=0\nkey.0=90\n"), defaultSettings()));
     CHECK(sameKeys(parseSettings("format=abc\nkey.0=90\n"), defaultSettings()));
     CHECK(sameKeys(parseSettings("format=\nkey.0=90\n"), defaultSettings()));

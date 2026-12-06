@@ -16,7 +16,7 @@ double distance(Vec2 a, Vec2 b) { return std::hypot(a.x - b.x, a.y - b.y); }
 }  // namespace
 
 double fleetSpeed(int speedLevel, int speedStat) {
-    return clampSpeed(speedLevel) * (10.0 + speedStat * 0.2);
+    return clampSpeed(speedLevel) * (10.0 + speedStat * 0.2) * kSpeedScale;
 }
 
 int laserPerSecond(int attack, int defense, int multiplier) {
@@ -52,18 +52,18 @@ void applySquadSpeed(Fleet& f, int squadSpeed) {
 }  // namespace
 
 double searchRadiusFor(int speedLevel) {
-    int level = std::max(0, std::min(4, speedLevel));
-    return kSearchRadius * (1.0 + kSearchSlowBonusPerLevel * (4 - level));
+    int level = std::max(0, std::min(kMaxSpeed, speedLevel));
+    return kSearchRadius * (1.0 + kSearchSlowBonusPerLevel * (kMaxSpeed - level));
 }
 
 double Battle::searchRadiusOf(int fleetId) const {
     if (fleetId < 0 || fleetId >= static_cast<int>(fleets_.size())) return 0.0;
     const Fleet& f = fleets_[static_cast<size_t>(fleetId)];
     if (f.index >= 2) return config_.tune.squadSearchRadius;
-    const int level = std::max(0, std::min(4, f.speedLevel));
+    const int level = std::max(0, std::min(kMaxSpeed, f.speedLevel));
     const double lo = config_.tune.fleetSearchMin;
     const double hi = config_.tune.fleetSearchMax;
-    return lo + (hi - lo) * (4 - level) / 4.0;
+    return lo + (hi - lo) * (kMaxSpeed - level) / static_cast<double>(kMaxSpeed);
 }
 
 void Battle::setTune(const WeaponTuning& t) { config_.tune = t; }

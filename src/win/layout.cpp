@@ -95,10 +95,10 @@ Layout computeLayout(int vpW, int vpH, int commandInnerW) {
     lay.speedLabelX = cl;
     lay.speedLabelY = cy;
     cy += kSpeedLabelH;
-    // SPEED: 5 つを間を空けて横に並べる。
-    const int sw = std::max(8, (cr - cl - 4 * kSpeedGap) / 5);
-    const int sl = cl + std::max(0, (cr - cl - 5 * sw - 4 * kSpeedGap) / 2);
-    for (int i = 0; i < 5; ++i) {
+    // SPEED: 7 つを間を空けて横に並べる。
+    const int sw = std::max(8, (cr - cl - 6 * kSpeedGap) / 7);
+    const int sl = cl + std::max(0, (cr - cl - 7 * sw - 6 * kSpeedGap) / 2);
+    for (int i = 0; i < 7; ++i) {
         const int x = sl + i * (sw + kSpeedGap);
         lay.speedButton[i] = makeRect(x, cy, x + sw, cy + kSpeedH);
     }

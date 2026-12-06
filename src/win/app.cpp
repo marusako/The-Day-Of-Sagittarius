@@ -550,7 +550,7 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
         return true;
     }
     // 分隊の操作中も、これらは親の艦隊に作用する
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < 7; ++i) {
         if (inRect(lay.speedButton[i], x, y)) {
             setSpeed(app, i);
             return false;
@@ -579,7 +579,7 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
 
 // 設定の割り当てに無いキーのための固定の別名（テンキー）。
 bool fallbackAction(WPARAM key, Action& out) {
-    if (key >= VK_NUMPAD0 && key <= VK_NUMPAD4) {
+    if (key >= VK_NUMPAD0 && key <= VK_NUMPAD6) {
         out = static_cast<Action>(static_cast<int>(Action::Speed0) + static_cast<int>(key - VK_NUMPAD0));
         return true;
     }
@@ -625,6 +625,8 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
         case Action::Speed2: setSpeed(app, 2); break;
         case Action::Speed3: setSpeed(app, 3); break;
         case Action::Speed4: setSpeed(app, 4); break;
+        case Action::Speed5: setSpeed(app, 5); break;
+        case Action::Speed6: setSpeed(app, 6); break;
         case Action::Torpid: torpid(app); break;
         case Action::Cannon: cannon(app); break;
         case Action::SquadronGather:

@@ -14,12 +14,12 @@ constexpr double kPi = 3.14159265358979323846;
 
 constexpr int kUnitsPerLevel = 5;  // Lv が 1 上がるごとに増える艦隊の数
 constexpr int kBaseUnits = 5;      // 旗艦を含む合計 = これ + kUnitsPerLevel × Lv（10・15・20）
-constexpr int kFlagshipSpeed = 2;
+constexpr int kFlagshipSpeed = 3;  // 最高速（6）の半分
 constexpr double kArriveRadius = 2.0 * kGridStep;  // 旗艦が中継点・本拠に着いたとみなす距離
 
 // ⑩ 初動のお椀形（旗艦の前方の半楕円）。値は仮
 constexpr double kBowlHalfWidthRatio = 0.45;  // 左右の広がり（マップ幅に対する割合）
-constexpr double kBowlDepth = 2500.0;         // 中央のいちばん深い持ち場
+constexpr double kBowlDepth = 1750.0;         // 中央のいちばん深い持ち場
 constexpr double kBowlMinDepthRatio = 0.35;   // 持ち場の奥行きの下限（お椀の縁に対する割合）
 constexpr double kBowlAdvanceRatio = 0.6;     // お椀が前へ進む速さ（分隊の速さに対する割合）
 constexpr int kLiveSwitchTicks = 2 * kTicksPerSec;  // 追従する分隊を替えるまでの最短の間隔（2 秒）
@@ -28,8 +28,8 @@ constexpr double kPatrolArriveRadius = kGridStep;  // ③ 巡回の点に着い�
 constexpr int kAttackDivisor = 3;  // ① 分隊の 1/3（切り捨て）が攻撃用、残りは陣形用
 
 constexpr double kAttackViewRatio = 0.7;  // ② 敵旗艦を囲む距離（分隊の視界半径に対する割合）
-constexpr double kWaitAhead = 600.0;      // ② 敵旗艦が不明なときに待つ、自旗艦の前方の距離
-constexpr double kWaitSpacing = 200.0;    // ② 待つときの横の間隔
+constexpr double kWaitAhead = 420.0;      // ② 敵旗艦が不明なときに待つ、自旗艦の前方の距離
+constexpr double kWaitSpacing = 140.0;    // ② 待つときの横の間隔
 
 constexpr double kPatrolShift = 0.3;             // ③ 格子の中心からずらす量（マスの幅・高さに対する割合）
 
@@ -38,15 +38,15 @@ constexpr double kDetourSpreadRatio = 0.15; // ④ 下限に足す量の幅（�
 constexpr double kDetourAlong = 0.5;        // ④ 中継点の前後位置（開始位置から敵の本拠までの割合）
 constexpr int kDetourDeadlineTicks = 10 * kTicksPerSec;  // ④ これより後に判断を始めたら（ロードなど）遠回りしない
 
-constexpr double kSuspectMergeRadius = 300.0;          // ⑥ これより近い地点は 1 つにまとめる
-constexpr double kSuspectArriveRadius = 200.0;         // ⑥ 味方の分隊がここまで来て
-constexpr double kSuspectClearRadius = 400.0;          // ⑥ この中に見える敵がいなければ忘れる
+constexpr double kSuspectMergeRadius = 210.0;          // ⑥ これより近い地点は 1 つにまとめる
+constexpr double kSuspectArriveRadius = 140.0;         // ⑥ 味方の分隊がここまで来て
+constexpr double kSuspectClearRadius = 280.0;          // ⑥ この中に見える敵がいなければ忘れる
 constexpr int kSuspectTicks = 60 * kTicksPerSec;       // ⑥ 忘れるまでの時間
 constexpr int kMaxSuspects = 3;                        // ⑥ 覚える地点の数（古いものから捨てる）
-constexpr double kSuspectFlagshipClearance = 300.0;    // ⑥ 旗艦の行き先をこれより近づけない
+constexpr double kSuspectFlagshipClearance = 210.0;    // ⑥ 旗艦の行き先をこれより近づけない
 
 constexpr double kWatchViewRatio = 0.85;           // ⑦ 見張りの距離（分隊の視界半径に対する割合）
-constexpr double kSightingArriveRadius = 150.0;    // ⑦ 最後に見た位置まで来ていなければ忘れる
+constexpr double kSightingArriveRadius = 105.0;    // ⑦ 最後に見た位置まで来ていなければ忘れる
 constexpr int kSightingTicks = 90 * kTicksPerSec;  // ⑦ 忘れるまでの時間
 constexpr size_t kWatchersPerFlagship = 2;         // ⑦ 3v3・5v5 で敵旗艦 1 隻へ向かわせる分隊の数（チーム全体）
 

@@ -11,8 +11,8 @@ using namespace simtest;
 
 TEST(tuning_constants) {
     CHECK_EQ(kTicksPerSec, 30);
-    CHECK(near(mapWidthFor(1), 5000.0));
-    CHECK(near(mapHeightFor(1), 10000.0));
+    CHECK(near(mapWidthFor(1), 3600.0));
+    CHECK(near(mapHeightFor(1), 7200.0));
     CHECK(near(kSearchRadius, 300.0));
     CHECK(near(kMissileRange, 900.0));
     CHECK(near(kMissileSpeed, 200.0));
@@ -21,9 +21,9 @@ TEST(tuning_constants) {
 TEST(fleetSpeed_values) {
     CHECK(near(fleetSpeed(0, 0), 0.0));
     CHECK(near(fleetSpeed(0, 100), 0.0));
-    CHECK(near(fleetSpeed(4, 34), 4 * (10.0 + 34 * 0.2)));
-    CHECK(near(fleetSpeed(1, 0), 10.0));
-    CHECK(near(fleetSpeed(2, 50), 2 * 20.0));
+    CHECK(near(fleetSpeed(4, 34), 4 * (10.0 + 34 * 0.2) * kSpeedScale));
+    CHECK(near(fleetSpeed(1, 0), 10.0 * kSpeedScale));
+    CHECK(near(fleetSpeed(2, 50), 2 * 20.0 * kSpeedScale));
 }
 
 TEST(fleetSpeed_proportional_to_level_and_monotone_in_stat) {
@@ -34,7 +34,7 @@ TEST(fleetSpeed_proportional_to_level_and_monotone_in_stat) {
 }
 
 TEST(fleetSpeed_level_is_clamped) {
-    CHECK(near(fleetSpeed(9, 34), fleetSpeed(4, 34)));
+    CHECK(near(fleetSpeed(9, 34), fleetSpeed(kMaxSpeed, 34)));
     CHECK(near(fleetSpeed(-3, 34), 0.0));
 }
 
@@ -115,7 +115,7 @@ TEST(battle_initial_layout_1v1) {
     CHECK(near(e.pos.y, enemyBaseYFor(1)));
     for (const Fleet& f : b.fleets()) {
         CHECK_EQ(f.ships, 15000);
-        CHECK_EQ(f.speedLevel, 4);
+        CHECK_EQ(f.speedLevel, kMaxSpeed);
         CHECK(!f.hasDest);
         CHECK(f.alive);
     }
@@ -207,14 +207,14 @@ TEST(no_destination_means_no_movement) {
 }
 
 TEST(setDestination_stores_and_moves_by_fleetSpeed) {
-    Battle b(BattleConfig{});  // speed 34, level 4
+    Battle b(BattleConfig{});  // speed 34, 最高速
     const double cx = mapWidthFor(1) / 2.0;
     CHECK(b.setDestination(0, Vec2{cx + 300.0, allyBaseYFor(1) - 400.0}));  // 距離 500、方向 (0.6, -0.8)
     CHECK(F(b, 0).hasDest);
     CHECK(near(F(b, 0).dest.x, cx + 300.0));
     CHECK(near(F(b, 0).dest.y, allyBaseYFor(1) - 400.0));
     b.tick();
-    double step = fleetSpeed(4, 34) / kTicksPerSec;
+    double step = fleetSpeed(kMaxSpeed, 34) / kTicksPerSec;
     CHECK(near(F(b, 0).pos.x, cx + 0.6 * step));
     CHECK(near(F(b, 0).pos.y, allyBaseYFor(1) - 0.8 * step));
     CHECK(F(b, 0).hasDest);
@@ -263,19 +263,21 @@ TEST(arrival_lands_exactly_on_dest_and_clears_hasDest) {
 
 TEST(arrival_not_reached_when_farther_than_one_step) {
     Battle b(BattleConfig{});
-    CHECK(b.setDestination(0, Vec2{mapWidthFor(1) / 2.0, allyBaseYFor(1) - 2.5}));  // 2.5 先 > 2.24
+    const double step = fleetSpeed(kMaxSpeed, 34) / kTicksPerSec;  // 1 tick の移動量（約 1.55）
+    const double far = 1.6 * step;                                  // 1 歩より少し先
+    CHECK(b.setDestination(0, Vec2{mapWidthFor(1) / 2.0, allyBaseYFor(1) - far}));
     b.tick();
     CHECK(F(b, 0).hasDest);
-    CHECK(near(F(b, 0).pos.y, allyBaseYFor(1) - 2.24));
-    b.tick();  // 残り 0.26 -> 着地
+    CHECK(near(F(b, 0).pos.y, allyBaseYFor(1) - step));
+    b.tick();  // 残りの 0.6 歩 -> 着地
     CHECK(!F(b, 0).hasDest);
-    CHECK(near(F(b, 0).pos.y, allyBaseYFor(1) - 2.5));
+    CHECK(near(F(b, 0).pos.y, allyBaseYFor(1) - far));
 }
 
 TEST(setSpeed_clamps_and_stores) {
     Battle b(BattleConfig{});
     CHECK(b.setSpeed(0, 9));
-    CHECK_EQ(F(b, 0).speedLevel, 4);
+    CHECK_EQ(F(b, 0).speedLevel, kMaxSpeed);
     CHECK(b.setSpeed(0, 2));
     CHECK_EQ(F(b, 0).speedLevel, 2);
     CHECK(b.setSpeed(0, -5));
@@ -297,11 +299,11 @@ TEST(speed_level_changes_step_and_zero_stops) {
 
 TEST(speed_stat_comes_from_each_teams_allocation) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 50, 50}));
-    b.setDestination(0, Vec2{mapWidthFor(1) / 2.0, 4800.0});
-    b.setDestination(1, Vec2{mapWidthFor(1) / 2.0, 1200.0});
+    b.setDestination(0, Vec2{testMapW(1) / 2.0, 4800.0});
+    b.setDestination(1, Vec2{testMapW(1) / 2.0, 1200.0});
     b.tick();
-    CHECK(near(allyBaseYFor(1) - F(b, 0).pos.y, fleetSpeed(4, 100) / kTicksPerSec));
-    CHECK(near(F(b, 1).pos.y - enemyBaseYFor(1), fleetSpeed(4, 0) / kTicksPerSec));
+    CHECK(near(testAllyBaseY(1) - F(b, 0).pos.y, fleetSpeed(kMaxSpeed, 100) / kTicksPerSec));
+    CHECK(near(F(b, 1).pos.y - testEnemyBaseY(1), fleetSpeed(kMaxSpeed, 0) / kTicksPerSec));
 }
 
 // ---- 段階 14: warpFleet ----
@@ -309,7 +311,7 @@ TEST(speed_stat_comes_from_each_teams_allocation) {
 namespace {
 // 味方の分隊 id を敵の近くへ動かして撃破する。撃破できたら true。
 bool warpTestKill(Battle& b, int id) {
-    if (!b.warpFleet(id, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 300.0})) return false;
+    if (!b.warpFleet(id, Vec2{testMapW(1) / 2.0, testEnemyBaseY(1) + 300.0})) return false;
     for (int i = 0; i < 40 && F(b, id).alive; ++i) {
         b.fireMissile(1, id);
         runSeconds(b, 3.0);
@@ -338,18 +340,18 @@ TEST(warpFleet_works_for_enemy_fleet_too) {
 
 TEST(warpFleet_clamps_to_map) {
     Battle b(fastConfig());
-    CHECK(b.warpFleet(0, Vec2{-50.0, mapHeightFor(1) + 1000.0}));
+    CHECK(b.warpFleet(0, Vec2{-50.0, testMapH(1) + 1000.0}));
     CHECK(near(F(b, 0).pos.x, 0.0));
-    CHECK(near(F(b, 0).pos.y, mapHeightFor(1)));
-    CHECK(b.warpFleet(0, Vec2{mapWidthFor(1) + 1000.0, -1.0}));
-    CHECK(near(F(b, 0).pos.x, mapWidthFor(1)));
+    CHECK(near(F(b, 0).pos.y, testMapH(1)));
+    CHECK(b.warpFleet(0, Vec2{testMapW(1) + 1000.0, -1.0}));
+    CHECK(near(F(b, 0).pos.x, testMapW(1)));
     CHECK(near(F(b, 0).pos.y, 0.0));
-    CHECK(near(F(b, 0).dest.x, mapWidthFor(1)));
+    CHECK(near(F(b, 0).dest.x, testMapW(1)));
     CHECK(near(F(b, 0).dest.y, 0.0));
     // ちょうど端はそのまま
-    CHECK(b.warpFleet(0, Vec2{mapWidthFor(1), mapHeightFor(1)}));
-    CHECK(near(F(b, 0).pos.x, mapWidthFor(1)));
-    CHECK(near(F(b, 0).pos.y, mapHeightFor(1)));
+    CHECK(b.warpFleet(0, Vec2{testMapW(1), testMapH(1)}));
+    CHECK(near(F(b, 0).pos.x, testMapW(1)));
+    CHECK(near(F(b, 0).pos.y, testMapH(1)));
     CHECK(b.warpFleet(0, Vec2{0.0, 0.0}));
     CHECK(near(F(b, 0).pos.x, 0.0));
     CHECK(near(F(b, 0).pos.y, 0.0));
@@ -403,9 +405,9 @@ TEST(warpFleet_dead_fleet_returns_false_and_changes_nothing) {
 TEST(warpFleet_makes_enemy_visible_by_distance) {
     Battle b(fastConfig());
     CHECK(!b.isVisible(0, 1));
-    CHECK(b.warpFleet(0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 200.0}));  // 敵から 200
+    CHECK(b.warpFleet(0, Vec2{testMapW(1) / 2.0, testEnemyBaseY(1) + 200.0}));  // 敵から 200
     CHECK(b.isVisible(0, 1));
-    CHECK(b.warpFleet(0, Vec2{mapWidthFor(1) / 2.0, allyBaseYFor(1) - 600.0}));
+    CHECK(b.warpFleet(0, Vec2{testMapW(1) / 2.0, testAllyBaseY(1) - 600.0}));
     CHECK(!b.isVisible(0, 1));
 }
 

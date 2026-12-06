@@ -32,7 +32,7 @@ BattleConfig threeVsThree() {
 
 TEST(nagato_pickPlayerFleet_only_that_player) {
     Battle b(threeVsThree());  // team 0: id 0,1,2 が player 1,2,3（x=500,1000,1500）
-    Camera cam = makeCam(Vec2{mapWidthFor(1) / 2.0, allyBaseYFor(1)}, 0.5);
+    Camera cam = makeCam(Vec2{testMapW(1) / 2.0, testAllyBaseY(1)}, 0.5);
     Vec2 p2 = worldToScreen(cam, F(b, 1).pos);
     CHECK_EQ(pickPlayerFleet(b, 0, 2, cam, p2), 1);
     CHECK_EQ(pickPlayerFleet(b, 0, 1, cam, p2), -1);  // 別 player の艦隊は対象外
@@ -44,7 +44,7 @@ TEST(nagato_pickPlayerFleet_only_that_player) {
 
 TEST(nagato_pickPlayerFleet_radius) {
     Battle b(threeVsThree());
-    Camera cam = makeCam(Vec2{mapWidthFor(1) / 2.0, allyBaseYFor(1)}, 0.5);
+    Camera cam = makeCam(Vec2{testMapW(1) / 2.0, testAllyBaseY(1)}, 0.5);
     Vec2 p = worldToScreen(cam, F(b, 1).pos);
     CHECK_EQ(pickPlayerFleet(b, 0, 2, cam, Vec2{p.x + 10.0, p.y}), 1);
     CHECK_EQ(pickPlayerFleet(b, 0, 2, cam, Vec2{p.x + 30.0, p.y}), -1);
@@ -134,7 +134,7 @@ TEST(nagato_orderAllSpeed_sets_all_alive_fleets_of_player_only) {
     CHECK_EQ(orderAllSpeed(b, 0, 2, 1), 1);  // 分隊の速度は固定なので、効くのは艦隊 1 つだけ
     CHECK_EQ(F(b, 1).speedLevel, 1);
     for (int id : {6, 7}) CHECK_EQ(F(b, id).speedLevel, 0);
-    for (int id : {0, 2, 3, 4, 5}) CHECK_EQ(F(b, id).speedLevel, 4);
+    for (int id : {0, 2, 3, 4, 5}) CHECK_EQ(F(b, id).speedLevel, kMaxSpeed);
 }
 
 TEST(nagato_orderAllTorpid_counts_fleets_that_fired) {

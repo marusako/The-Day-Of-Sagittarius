@@ -396,17 +396,17 @@ TEST(rev23_gathering_squad_step_uses_squadSpeed) {
     CHECK(near(dist(F(b, sq).pos, Vec2{2500.0, 2500.0}), squadStepWithSpeed(10), kEps23));
 }
 
-TEST(rev23_top_fleet_speed_stays_4) {
-    CHECK_EQ(kMaxSpeed, 4);
+TEST(rev23_top_fleet_speed_is_max) {
+    CHECK_EQ(kMaxSpeed, 6);
     Battle b = neutralBattle();
-    CHECK_EQ(F(b, 0).speedLevel, 4);
-    b.setSpeed(0, 5);  // 戻り値は問わない。4 を超えないことだけを確かめる
-    CHECK(F(b, 0).speedLevel <= 4);
+    CHECK_EQ(F(b, 0).speedLevel, kMaxSpeed);
+    b.setSpeed(0, 7);  // 戻り値は問わない。最高速を超えないことだけを確かめる
+    CHECK(F(b, 0).speedLevel <= kMaxSpeed);
     b.setSpeed(0, 10);
-    CHECK(F(b, 0).speedLevel <= 4);
-    CHECK(b.setSpeed(0, 4));
-    CHECK_EQ(F(b, 0).speedLevel, 4);
-    CHECK(near(flagStepAtLevel(4), fleetSpeed(4, 100) / kTicksPerSec, kEps23));
+    CHECK(F(b, 0).speedLevel <= kMaxSpeed);
+    CHECK(b.setSpeed(0, kMaxSpeed));
+    CHECK_EQ(F(b, 0).speedLevel, kMaxSpeed);
+    CHECK(near(flagStepAtLevel(kMaxSpeed), fleetSpeed(kMaxSpeed, 100) / kTicksPerSec, kEps23));
 }
 
 namespace {
@@ -440,13 +440,13 @@ TEST(rev23_save_rejects_squad_speedLevel_above_10_or_negative) {
     }
 }
 
-TEST(rev23_save_main_fleet_speedLevel_still_limited_to_4) {
-    for (int lv = 0; lv <= 4; ++lv) {
+TEST(rev23_save_main_fleet_speedLevel_is_limited_to_max) {
+    for (int lv = 0; lv <= kMaxSpeed; ++lv) {
         BattleSnapshot s = snapWithSquad();
         s.fleets[0].speedLevel = lv;
         CHECK(restores(s));
     }
-    for (int lv : {5, 9, 11, -1}) {
+    for (int lv : {kMaxSpeed + 1, 9, 11, -1}) {
         BattleSnapshot s = snapWithSquad();
         s.fleets[0].speedLevel = lv;
         CHECK(!restores(s));

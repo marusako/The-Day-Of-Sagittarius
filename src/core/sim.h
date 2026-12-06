@@ -64,6 +64,10 @@ struct BattleConfig {
     StatusAllocation allocation[2] = {{34, 33, 33}, {34, 33, 33}};
     int missileIntervalTicks = kDefaultMissileIntervalTicks;  // 0 以下は間隔なし
     WeaponTuning tune;  // 武装・視界・速度の調整値（既定値なら従来と同じ挙動）
+    // マップの大きさ。0 なら編成の人数から決める（mapWidthFor・mapHeightFor）。テストが決まった広さの盤面を使うための指定で、
+    // ゲームでは使わない。セーブには入る。
+    double mapWidth = 0.0;
+    double mapHeight = 0.0;
 };
 
 // 1 秒あたりの移動距離。
@@ -144,10 +148,10 @@ public:
     int winner() const { return winner_; }
 
     // マップ寸法と両軍の本拠 y（config の playersPerTeam から決まる）。
-    double mapW() const { return mapWidthFor(config_.playersPerTeam); }
-    double mapH() const { return mapHeightFor(config_.playersPerTeam); }
-    double enemyBaseY() const { return enemyBaseYFor(config_.playersPerTeam); }
-    double allyBaseY() const { return allyBaseYFor(config_.playersPerTeam); }
+    double mapW() const { return config_.mapWidth > 0.0 ? config_.mapWidth : mapWidthFor(config_.playersPerTeam); }
+    double mapH() const { return config_.mapHeight > 0.0 ? config_.mapHeight : mapHeightFor(config_.playersPerTeam); }
+    double enemyBaseY() const { return mapH() * kEnemyBaseRatio; }
+    double allyBaseY() const { return mapH() * kAllyBaseRatio; }
 
 private:
     bool validId(int id) const { return id >= 0 && id < static_cast<int>(fleets_.size()); }

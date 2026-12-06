@@ -247,7 +247,7 @@ TEST(rev26_attack_squads_head_to_visible_enemy_flagship) {
     Battle b(toBattleConfig(sc));
     AiRunner r(sc);
     decideTimes(b, r, 3);
-    Vec2 p{3900.0, 4300.0};
+    Vec2 p{2700.0, 3100.0};
     CHECK(b.warpFleet(0, p));
     std::vector<int> s = squadIds(b, 1, 1);
     CHECK(!s.empty());
@@ -264,7 +264,7 @@ TEST(rev26_formation_squad_also_watches_enemy_flagship_and_goes_to_last_seen) {
     Battle b(toBattleConfig(sc));
     AiRunner r(sc);
     decideTimes(b, r, 3);
-    Vec2 p{3900.0, 4300.0};
+    Vec2 p{2700.0, 3100.0};
     CHECK(b.warpFleet(0, p));
     std::vector<int> s = squadIds(b, 1, 1);
     CHECK(!s.empty());
@@ -286,7 +286,7 @@ TEST(rev26_flagship_closes_to_laser_range_of_known_enemy_flagship) {
     Battle b(toBattleConfig(sc));
     AiRunner r(sc);
     decideTimes(b, r, 3);
-    Vec2 p{3900.0, 4300.0};
+    Vec2 p{2700.0, 3100.0};
     CHECK(b.warpFleet(0, p));
     std::vector<int> s = squadIds(b, 1, 1);
     CHECK(!s.empty());
@@ -427,7 +427,7 @@ TEST(rev26_allied_cpu_also_watches_where_a_friend_was_destroyed) {
 TEST(rev26_cpu_flagship_fires_laser_at_visible_flagship_in_range) {
     SetupConfig sc = setupOf(0, 0, 0);
     Battle b(toBattleConfig(sc));
-    CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
+    CHECK(b.warpFleet(0, Vec2{F(b, 1).pos.x, F(b, 1).pos.y + 250.0}));  // 敵旗艦の 250 南
     AiRunner r(sc);
     r.update(b);
     CHECK_EQ(F(b, 1).beamTarget, 0);

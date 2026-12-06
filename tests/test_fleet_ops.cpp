@@ -9,7 +9,7 @@ using namespace simtest;
 
 namespace {
 // 1 対 1。味方の艦隊 0 を敵（id 1, 位置 (1000,400)）の真下 gap の位置へ動かす。
-void approach(Battle& b, double gap) { CHECK(moveTo(b, 0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + gap})); }
+void approach(Battle& b, double gap) { CHECK(moveTo(b, 0, Vec2{testMapW(1) / 2.0, testEnemyBaseY(1) + gap})); }
 
 // 損害が大きい設定（双方 attack 100 / defense 0 の対称）。
 BattleConfig bloodyConfig() {
@@ -43,30 +43,29 @@ TEST(isVisible_search_radius_boundary_inclusive) {
 // ---- 索敵半径は速度で変わる（遅いほど広い）----
 
 TEST(searchRadiusFor_by_speed_level) {
-    CHECK(near(searchRadiusFor(4), 300.0));
-    CHECK(near(searchRadiusFor(3), 325.0));
-    CHECK(near(searchRadiusFor(2), 350.0));
-    CHECK(near(searchRadiusFor(1), 375.0));
+    CHECK(near(searchRadiusFor(kMaxSpeed), 300.0));
     CHECK(near(searchRadiusFor(0), 400.0));
-    CHECK(near(searchRadiusFor(4), kSearchRadius));
-    CHECK(near(kSearchSlowBonusPerLevel, 1.0 / 12.0));
+    CHECK(near(searchRadiusFor(kMaxSpeed), kSearchRadius));
+    CHECK(near(kSearchSlowBonusPerLevel, 1.0 / 18.0));
+    for (int level = 0; level < kMaxSpeed; ++level) CHECK(searchRadiusFor(level) > searchRadiusFor(level + 1));  // 遅いほど広い
+    CHECK(near(searchRadiusFor(3), 350.0));  // 中間（速度 0 と 6 の真ん中）
 }
 
-TEST(searchRadiusFor_clamps_level_to_0_to_4) {
+TEST(searchRadiusFor_clamps_level_to_0_to_max) {
     CHECK(near(searchRadiusFor(9), 300.0));
-    CHECK(near(searchRadiusFor(5), 300.0));
+    CHECK(near(searchRadiusFor(kMaxSpeed + 1), 300.0));
     CHECK(near(searchRadiusFor(-1), 400.0));
     CHECK(near(searchRadiusFor(-100), 400.0));
 }
 
-TEST(isVisible_speed0_sees_400_but_speed4_does_not) {
+TEST(isVisible_speed0_sees_400_but_top_speed_does_not) {
     Battle b(fastConfig());
     approach(b, 400.0);
-    CHECK_EQ(F(b, 0).speedLevel, 4);
-    CHECK(!b.isVisible(0, 1));  // 速度 4 は半径 300
+    CHECK_EQ(F(b, 0).speedLevel, kMaxSpeed);
+    CHECK(!b.isVisible(0, 1));  // 最高速は半径 300
     CHECK(b.setSpeed(0, 0));
     CHECK(b.isVisible(0, 1));   // 速度 0 は半径 400（境界は含む）
-    CHECK(b.setSpeed(0, 4));
+    CHECK(b.setSpeed(0, kMaxSpeed));
     CHECK(!b.isVisible(0, 1));  // 速度を戻せば見えなくなる
 }
 
@@ -82,10 +81,10 @@ TEST(isVisible_speed0_boundary_400_inclusive_401_hidden) {
 }
 
 TEST(isVisible_boundary_for_each_speed_level) {
-    for (int level = 0; level <= 4; ++level) {
+    for (int level = 0; level <= kMaxSpeed; ++level) {
         double r = searchRadiusFor(level);
         Battle in(fastConfig());
-        approach(in, r);
+        approach(in, r - 1e-6);  // 境界の浮動小数点の誤差を避ける
         CHECK(in.setSpeed(0, level));
         CHECK(in.isVisible(0, 1));
         Battle out(fastConfig());
@@ -140,13 +139,13 @@ TEST(isVisible_seen_by_any_fleet_of_the_team) {
     CHECK(b.splitSquadron(0, 1));  // id 2
     CHECK(moveTo(b, 2, Vec2{2500.0, 1300.0}));
     CHECK(b.isVisible(0, 1));  // 親は遠いままでも、分隊が見ていれば見える
-    CHECK(near(F(b, 0).pos.y, allyBaseYFor(1)));
+    CHECK(near(F(b, 0).pos.y, testAllyBaseY(1)));
 }
 
 TEST(nearestVisibleEnemy_picks_closest_visible_in_range) {
     Battle b(fastConfig(3));  // 味方 id 0..2、敵 id 3..5（x=500,1000,1500、y=400）
-    CHECK(b.warpFleet(4, Vec2{mapWidthFor(3) / 2.0 - 500.0, enemyBaseYFor(3)}));  // 敵 p2 を敵 p1 の 500 西へ
-    CHECK(moveTo(b, 1, Vec2{mapWidthFor(3) / 2.0 - 280.0, enemyBaseYFor(3) + 20.0}));
+    CHECK(b.warpFleet(4, Vec2{testMapW(3) / 2.0 - 500.0, testEnemyBaseY(3)}));  // 敵 p2 を敵 p1 の 500 西へ
+    CHECK(moveTo(b, 1, Vec2{testMapW(3) / 2.0 - 280.0, testEnemyBaseY(3) + 20.0}));
     // 敵 p2=id 4(500,400) まで約 221、敵 p1=id 3(1000,400) まで約 281、どちらも視界内
     CHECK(b.isVisible(0, 3));
     CHECK(b.isVisible(0, 4));

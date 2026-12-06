@@ -740,7 +740,7 @@ void drawCommand(HDC dc, const App& app, const Layout& lay) {
 
     int current = -1;
     if (parentId >= 0) current = app.battle.fleets()[static_cast<size_t>(parentId)].speedLevel;
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < 7; ++i) {
         drawSpeedKey(dc, lay.speedButton[i], std::to_wstring(i), i == current, f);
     }
 

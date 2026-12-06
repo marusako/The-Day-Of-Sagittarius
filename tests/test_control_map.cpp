@@ -38,21 +38,21 @@ SaveData mk(const BattleSnapshot& snap) {
 // ---- 1. マップ ----
 
 TEST(map_constants) {
-    CHECK(near(mapWidthFor(1), 5000.0));
-    CHECK(near(mapHeightFor(1), 10000.0));
+    CHECK(near(mapWidthFor(1), 3600.0));
+    CHECK(near(mapHeightFor(1), 7200.0));
     CHECK(near(mapHeightFor(1), mapWidthFor(1) * 2.0));
     CHECK(near(enemyBaseYFor(1), mapHeightFor(1) * 0.1));
     CHECK(near(allyBaseYFor(1), mapHeightFor(1) * 0.9));
-    CHECK(near(enemyBaseYFor(1), 1000.0));
-    CHECK(near(allyBaseYFor(1), 9000.0));
+    CHECK(near(enemyBaseYFor(1), 720.0));
+    CHECK(near(allyBaseYFor(1), 6480.0));
 }
 
 TEST(map_initial_y_follows_base_constants) {
     for (int n : {1, 3, 5}) {
         Battle b(makeConfig(n, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
         for (const Fleet& f : b.fleets()) {
-            CHECK(near(f.pos.y, f.team == 0 ? allyBaseYFor(n) : enemyBaseYFor(n)));
-            CHECK(f.pos.x >= 0.0 && f.pos.x <= mapWidthFor(n));
+            CHECK(near(f.pos.y, f.team == 0 ? testAllyBaseY(n) : testEnemyBaseY(n)));
+            CHECK(f.pos.x >= 0.0 && f.pos.x <= testMapW(n));
         }
     }
 }
@@ -199,7 +199,7 @@ TEST(save4_first_line_and_ordered_roundtrip) {
     CHECK(s.fleets[6].ordered);
     CHECK(!s.fleets[0].ordered);
     std::string t = serializeSave(mk(s));
-    CHECK(t.rfind("TDOS-SAVE 13\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 14\n", 0) == 0);
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));

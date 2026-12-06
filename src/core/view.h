@@ -12,8 +12,8 @@ struct Camera {
     double zoom;
     int viewW;
     int viewH;
-    double mapW = 5000.0;
-    double mapH = 10000.0;
+    double mapW = mapWidthFor(1);   // 対戦の開始時に Battle の大きさへ合わせる（win の startBattle）
+    double mapH = mapHeightFor(1);
 };
 
 Vec2 worldToScreen(const Camera& cam, Vec2 w);

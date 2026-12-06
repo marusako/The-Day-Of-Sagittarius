@@ -8,15 +8,19 @@ namespace tdos {
 constexpr int kTicksPerSec = 30;
 // マップの寸法は 1 チームの人数（1・3・5）で 3 段階。それ以外は 1v1 と同じ。
 constexpr double mapWidthFor(int playersPerTeam) {
-    return playersPerTeam == 3 ? 8000.0 : playersPerTeam == 5 ? 12000.0 : 5000.0;
+    return playersPerTeam == 3 ? 5600.0 : playersPerTeam == 5 ? 8400.0 : 3600.0;  // 28・42・18 マス（1 マス = kGridStep）
 }
 constexpr double mapHeightFor(int playersPerTeam) {
-    return playersPerTeam == 3 ? 14000.0 : playersPerTeam == 5 ? 18000.0 : 10000.0;
+    return playersPerTeam == 3 ? 10000.0 : playersPerTeam == 5 ? 12800.0 : 7200.0;  // 50・64・36 マス
 }
-constexpr double enemyBaseYFor(int playersPerTeam) { return mapHeightFor(playersPerTeam) * 0.1; }  // 敵の本拠（初期位置）の y
-constexpr double allyBaseYFor(int playersPerTeam) { return mapHeightFor(playersPerTeam) * 0.9; }   // 味方の本拠（初期位置）の y
+constexpr double kEnemyBaseRatio = 0.1;  // 敵の本拠（初期位置）の y の、マップの高さに対する割合
+constexpr double kAllyBaseRatio = 0.9;   // 味方の本拠の y の割合
+constexpr double enemyBaseYFor(int playersPerTeam) { return mapHeightFor(playersPerTeam) * kEnemyBaseRatio; }
+constexpr double allyBaseYFor(int playersPerTeam) { return mapHeightFor(playersPerTeam) * kAllyBaseRatio; }
 constexpr double kSearchRadius = 300.0;
-constexpr double kSearchSlowBonusPerLevel = 1.0 / 12.0;
+constexpr double kSearchSlowBonusPerLevel = 1.0 / 18.0;  // 速度が 1 下がるごとに広がる割合（速度 0 で 1/3 増し）
+// 旗艦の 1 レベルの速さにかける係数。速度配分 30・レベル 6 で約 44/秒（0.22 マス/秒）。マップ・距離の縮尺（原作のマス）に合わせた値
+constexpr double kSpeedScale = 0.46;
 constexpr double kMissileRange = 900.0;  // ミサイルの射程（半径。直径 9 マス）。分隊だけを撃つ
 constexpr double kMissileSpeed = 200.0;
 constexpr int kMapViewWidth = 518;  // MAP の描画幅（px）。win の computeLayout(800, 600) の lay.map の幅と同じ
@@ -61,12 +65,14 @@ inline WeaponTuning defaultWeaponTuning() { return WeaponTuning{}; }
 // ゲーム（設定の初期値・開発機能の無い版）が使う既定値。開発版で調整した値。WeaponTuning{} はエンジンとテストの基準値。
 inline WeaponTuning gameDefaultTuning() {
     WeaponTuning t;
-    t.laserRange = 1200;
-    t.missileRange = 400;
+    t.laserRange = 1000;  // 直径 10 マス
+    t.missileRange = 300;  // 直径 3 マス
     t.missileSpeed = 150;
-    t.squadSearchRadius = 200;
+    t.fleetSearchMin = 200;  // 直径 2 マス（速度 6）
+    t.fleetSearchMax = 400;  // 直径 4 マス（速度 0）
+    t.squadSearchRadius = 100;  // 直径 1 マス
     t.lockSquadMax = 2;
-    t.fleetCircleRadius = 200;  // 直径 2 マス
+    t.fleetCircleRadius = 100;  // 直径 1 マス
     return t;
 }
 

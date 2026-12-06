@@ -116,7 +116,7 @@ TEST(ai_zero_missile_squadron_does_not_hang_and_keeps_acting) {
     CHECK(aliveFleets(b, 1, 1) >= 1);
     bool anyDest = false;
     for (const Fleet& f : b.fleets())
-        if (f.team == 1 && f.index >= 2) anyDest = anyDest || f.hasDest || !near(f.pos.y, enemyBaseYFor(1));
+        if (f.team == 1 && f.index >= 2) anyDest = anyDest || f.hasDest || !near(f.pos.y, testEnemyBaseY(1));
     CHECK(anyDest);
 }
 

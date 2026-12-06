@@ -95,7 +95,7 @@ void killFleet28(Battle& b, int id) {
 
 TEST(rev28_zoom_constants) {
     CHECK_EQ(static_cast<int>(kMapViewWidth), 518);
-    CHECK(near(kZoomMin, 518.0 / 5000.0, 1e-12));
+    CHECK(near(kZoomMin, 518.0 / mapWidthFor(1), 1e-12));
     CHECK(near(kZoomStep, kZoomMin / 2.0, 1e-12));
     CHECK(near(kZoomMax, 4.0 * kZoomMin, 1e-12));
     CHECK(near(kDefaultZoom, 2.0 * kZoomMin, 1e-12));

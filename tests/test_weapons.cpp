@@ -27,8 +27,8 @@ BattleConfig cfg() { return makeConfig(1, StatusAllocation{0, 0, 100}, StatusAll
 Battle farDuel(double d) {
     Battle b(cfg());
     CHECK(b.splitSquadron(0, 1));
-    CHECK(b.warpFleet(2, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 300.0}));
-    CHECK(b.warpFleet(0, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + d}));
+    CHECK(b.warpFleet(2, Vec2{testMapW(1) / 2.0, testEnemyBaseY(1) + 300.0}));
+    CHECK(b.warpFleet(0, Vec2{testMapW(1) / 2.0, testEnemyBaseY(1) + d}));
     return b;
 }
 

@@ -169,6 +169,8 @@ const char* actionLabel(Action a) {
         case Action::Speed2: return "速度 2";
         case Action::Speed3: return "速度 3";
         case Action::Speed4: return "速度 4";
+        case Action::Speed5: return "速度 5";
+        case Action::Speed6: return "速度 6";
         case Action::SquadronLaunch: return "分隊発進";
         case Action::SquadronDetach: return "分隊切り離し";
         case Action::SwitchMain: return "艦隊/分隊 切替";
@@ -198,8 +200,8 @@ int effectiveFilterStrength(int item, int master) {
 
 Settings defaultSettings() {
     Settings s;
-    const int k[kActionCount] = {0x57, 0x53, 0x41, 0x44, 0x31, 0x32, 0x33, 0x34,
-                                 0x35, 0x46, 0x52, 0x09, 0x43, 0x45, 0x47, 0x51};
+    const int k[kActionCount] = {0x57, 0x53, 0x41, 0x44, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36,
+                                 0x37, 0x46, 0x52, 0x09, 0x43, 0x45, 0x47, 0x51};
     for (int i = 0; i < kActionCount; ++i) s.keys[i] = k[i];
     s.masterVolume = 10;
     s.bgmVolume = 7;
@@ -293,7 +295,7 @@ std::string formatSoundLines(const SoundTune (&sound)[kSoundKinds]) {
 }
 
 std::string serializeSettings(const Settings& s) {
-    std::string t = "format=8\n";
+    std::string t = "format=9\n";
     for (int i = 0; i < kActionCount; ++i)
         t += "key." + std::to_string(i) + "=" + std::to_string(s.keys[i]) + "\n";
     t += "volume.master=" + std::to_string(s.masterVolume) + "\n";
@@ -340,12 +342,16 @@ Settings parseSettings(const std::string& text) {
         std::string value = line.substr(eq + 1);
         int v = 0;
         if (name == "format") {
-            if (parseInt(value, v)) format5 = v >= 5 && v <= 8, format = v;
+            if (parseInt(value, v)) format5 = v >= 5 && v <= 9, format = v;
         } else if (name.compare(0, 4, "key.") == 0) {
             int idx = 0;
             std::string num = name.substr(4);
             if (num.empty() || num[0] == '-' || num[0] == '+') continue;
             if (!parseInt(num, idx) || idx < 0 || idx >= kActionCount) continue;
+            if (format <= 8) {  // 版 8 までは速度 5・6 の操作がなく、番号 9 以降は 2 つ後ろへずれる
+                if (idx >= kActionCount - 2) continue;
+                if (idx >= static_cast<int>(Action::Speed5)) idx += 2;
+            }
             if (!parseInt(value, v) || v < 1 || v > 255) continue;
             fileKeys.keys[idx] = v;
         } else if (name == "volume.master") {
