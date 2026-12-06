@@ -23,12 +23,14 @@ constexpr int kDlgMargin = 10;     // ダイアログのクライアント領域
 constexpr int kDlgContentW = 480;  // 部品を置く幅
 constexpr int kDlgClientW = kDlgContentW + kDlgMargin * 2;
 constexpr int kTabH = 32;          // 上部のタブ（OFFLINE / ONLINE）の高さ
-// 下の部品の縦のずらし量。編成の下の 1 行分（36）は、開発版は「開発モード」の行が入り、通常版は行がない分だけ詰める。
-// さらに CPU の選択を 1 つにした分（38）を詰める。
+// 出撃準備の枠の中は、編成（26）の下に、開発版は「開発モード」の行（62）、そのさらに下に CPU の行（通常版は 62）が入る。
+// kCpuRowY: CPU の行の位置（枠の上端から）。kDevRowH: 枠の高さと、その下の部品の縦のずらし量（枠を縮めた分）。
 #ifdef TDOS_DEV_FEATURES
-constexpr int kDevRowH = -38;
+constexpr int kCpuRowY = 100;
+constexpr int kDevRowH = -44;
 #else
-constexpr int kDevRowH = -74;
+constexpr int kCpuRowY = 62;
+constexpr int kDevRowH = -80;
 #endif
 constexpr int kDlgClientH = 448 + kTabH + kDevRowH;
 constexpr int kStartY = 372 + kDevRowH;       // 「出撃」ボタンの上端（部品の原点から）
@@ -150,17 +152,17 @@ void createSetupControls(HWND dlg, App& app) {
 #endif
 
     setCpuLevel(app.setup, app.setup.enemyAi);  // 古いセーブで食い違っていても、敵味方を同じにそろえる
-    createChild(dlg, L"STATIC", L"CPU", SS_LEFT, ox + 20, oy + 104 + kDevRowH, 65, 20, 0, f);
+    createChild(dlg, L"STATIC", L"CPU", SS_LEFT, ox + 20, oy + kCpuRowY + 4, 65, 20, 0, f);
     {
         HWND c = createChild(dlg, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP | WS_GROUP,
-                             ox + 90, oy + 100 + kDevRowH, 200, 120, kIdCpuAi, f);
+                             ox + 90, oy + kCpuRowY, 200, 120, kIdCpuAi, f);
         if (c) {
             for (int a = 0; a < kAiCount; ++a) {
                 SendMessageW(c, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(widen(aiName(a)).c_str()));
             }
             SendMessageW(c, CB_SETCURSEL, static_cast<WPARAM>(std::max(0, std::min(kAiCount - 1, app.setup.enemyAi))), 0);
         }
-        createChild(dlg, L"STATIC", L"敵と味方で同じレベル", SS_LEFT, ox + 300, oy + 104 + kDevRowH, 170, 20, 0, f);
+        createChild(dlg, L"STATIC", L"敵と味方で同じレベル", SS_LEFT, ox + 300, oy + kCpuRowY + 4, 170, 20, 0, f);
     }
 
     const wchar_t* names[3] = {L"速度", L"防御", L"攻撃"};
