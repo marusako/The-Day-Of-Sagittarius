@@ -115,8 +115,8 @@ void makeStatusFonts(HWND hwnd, App& app) {
                 return static_cast<int>(size.cx);
             };
             // 完成図の高さは文字 18px 相当。幅が足りなければ、行の文字が数字や右の列にぶつからない最大まで下げる
-            const bool fits = width(L"OFFENSIVE POWER") <= W * (0.56 - 0.051) &&
-                              width(L"DEFENSIVE POWER") <= W * (0.89 - 0.387) &&
+            const bool fits = width(L"OFFENSIVE") + width(L"000") / 2 <= W * (0.379 - 0.051) &&
+                              width(L"DEFENSIVE") <= W * (0.82 - 0.504) &&
                               width(L"SHIPS LEFT") <= W * (0.35 - 0.051) &&
                               width(L"SPEED") <= W * (0.25 - 0.051);
             SelectObject(dc, old);
