@@ -99,14 +99,14 @@ HFONT makeHeavyFont(int height) {
                        CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
 }
 
-// STATUS の文字の大きさを、いちばん長い行（DEFENSIVE POWER の行と SHIPS LEFT の行）が枠の幅にちょうど入る最大にする。
-// 「STATUS」の見出しは中身より一回り（4px）大きい。決めた高さから枠の高さ statusH も決める。
+// STATUS の文字の大きさを、完成図（横 5 : 縦 2）の配置で文字がぶつからない最大にする。
+// 見出し「STATUS」は中身より一回り（3px）大きい。枠の高さ statusH は幅の 2/5。
 void makeStatusFonts(HWND hwnd, App& app) {
-    const int usable = (kGameScreenWidth * 34 / 100) * 90 / 100;  // 右列の幅の 0.9（左右の余白を除く）
-    const int gap = 10;                                            // ラベルと値の間の最小の空き
-    int chosen = 12;
+    const int W = kGameScreenWidth * 34 / 100;  // 右列の幅
+    const int gap = 6;
+    int chosen = 10;
     if (HDC dc = GetDC(hwnd)) {
-        for (int h = 32; h >= 12; --h) {
+        for (int h = 20; h >= 10; --h) {
             HFONT f = makeHeavyFont(h);
             HGDIOBJ old = SelectObject(dc, f);
             auto width = [&](const wchar_t* s) {
@@ -114,11 +114,12 @@ void makeStatusFonts(HWND hwnd, App& app) {
                 GetTextExtentPoint32W(dc, s, lstrlenW(s), &size);
                 return static_cast<int>(size.cx);
             };
-            const int need = std::max(width(L"DEFENSIVE POWER") + gap + width(L"100"),
-                                      width(L"SHIPS LEFT") + gap + width(L"15000 / 15000"));
+            const bool fits = width(L"OFFENSIVE POWER") <= W * 0.4155 - gap &&                       // 左の列（OFFENSIVE の値の手前まで）
+                              width(L"DEFENSIVE POWER") + gap + width(L"40") <= W * (0.95 - 0.478) &&  // 右の列
+                              width(L"SHIPS LEFT") + gap + width(L"15000") <= W * 0.534 - W * 0.0605;  // 1 行目
             SelectObject(dc, old);
             DeleteObject(f);
-            if (need <= usable) {
+            if (fits) {
                 chosen = h;
                 break;
             }
@@ -126,11 +127,10 @@ void makeStatusFonts(HWND hwnd, App& app) {
         ReleaseDC(hwnd, dc);
     }
     app.statusTextH = chosen;
-    app.statusFontH = chosen + 4;
+    app.statusFontH = chosen + 3;
     app.statusTextFont = makeHeavyFont(app.statusTextH);
     app.statusFont = makeHeavyFont(app.statusFontH);
-    // 帯 22 + 見出し + 4 行（行の高さは文字 + 2）+ 下の余白 6
-    app.statusH = 22 + (app.statusFontH + 4) + 4 * (app.statusTextH + 2) + 6;
+    app.statusH = (W * 2 + 2) / 5;  // 完成図は横 5 : 縦 2
 }
 
 void syncCamera(App& app) {

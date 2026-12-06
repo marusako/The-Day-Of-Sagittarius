@@ -101,9 +101,9 @@ struct App {
     HFONT headerFont = nullptr;    // COMMAND の見出し
     HFONT statusTextFont = nullptr;  // STATUS の中のラベルと値（panelFont より小さい）
     HFONT statusFont = nullptr;    // STATUS の中の見出し（panelFont より一回り大きい）
-    int statusTextH = 18;          // STATUS の中身の文字の高さ（枠の幅にちょうど入る最大。フォントを作るときに測る）
-    int statusFontH = 22;          // 「STATUS」の見出しの高さ（中身より一回り大きい）
-    int statusH = 156;             // STATUS の枠の高さ（上の 2 つから決める）
+    int statusTextH = 12;          // STATUS の中身の文字の高さ（完成図の配置でぶつからない最大。フォントを作るときに測る）
+    int statusFontH = 15;          // 「STATUS」の見出しの高さ（中身より一回り大きい）
+    int statusH = 109;             // STATUS の枠の高さ（幅の 2/5。完成図の比）
     int commandInnerW = kDefaultCommandInnerW;  // COMMAND の中身の幅（panelFont と headerFont を作ったときに測る）
 
     // ウィンドウ方式。settings.fullscreen が望むモード、displaySwitched は解像度を実際に切り替えている間 true。
