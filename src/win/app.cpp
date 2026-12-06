@@ -106,7 +106,7 @@ void makeStatusFonts(HWND hwnd, App& app) {
     const int W = kGameScreenWidth * 34 / 100;  // 右列の幅
     int chosen = 10;
     if (HDC dc = GetDC(hwnd)) {
-        for (int h = 20; h >= 10; --h) {
+        for (int h = 18; h >= 10; --h) {
             HFONT f = makeHeavyFont(h);
             HGDIOBJ old = SelectObject(dc, f);
             auto width = [&](const wchar_t* s) {
@@ -114,10 +114,11 @@ void makeStatusFonts(HWND hwnd, App& app) {
                 GetTextExtentPoint32W(dc, s, lstrlenW(s), &size);
                 return static_cast<int>(size.cx);
             };
-            // 赤い枠（幅 0.247W）に、いちばん長い文字が収まる最大の大きさ。余りは文字の間で埋める。
-            const bool fits = width(L"OFFENSIVE POWER") <= W * (0.3025 - 0.0556) &&
-                              width(L"DEFENSIVE POWER") <= W * (0.747 - 0.500) &&
-                              width(L"SHIPS LEFT") <= W * (0.3025 - 0.0556);
+            // 完成図の高さは文字 18px 相当。幅が足りなければ、行の文字が数字や右の列にぶつからない最大まで下げる
+            const bool fits = width(L"OFFENSIVE POWER") <= W * (0.56 - 0.051) &&
+                              width(L"DEFENSIVE POWER") <= W * (0.89 - 0.387) &&
+                              width(L"SHIPS LEFT") <= W * (0.35 - 0.051) &&
+                              width(L"SPEED") <= W * (0.25 - 0.051);
             SelectObject(dc, old);
             DeleteObject(f);
             if (fits) {
@@ -127,8 +128,8 @@ void makeStatusFonts(HWND hwnd, App& app) {
         }
         ReleaseDC(hwnd, dc);
     }
-    app.statusTextH = chosen * 2;  // 実機確認で「倍」の指定。枠からはみ出ても左揃えで置く
-    app.statusFontH = chosen * 2 + 3;
+    app.statusTextH = chosen;
+    app.statusFontH = chosen + 3;
     app.statusTextFont = makeHeavyFont(app.statusTextH);
     app.statusFont = makeHeavyFont(app.statusFontH);
     app.statusH = (W * 2 + 2) / 5;  // 完成図は横 5 : 縦 2

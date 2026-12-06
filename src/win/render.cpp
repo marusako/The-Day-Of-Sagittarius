@@ -667,7 +667,7 @@ void drawMapFrame(HDC dc, const App& app, const Layout& lay) {
     drawTitleBar(dc, lay.mapFrame, L"MAP", app.panelFont);
 }
 
-// 配置は、ユーザーが作った方眼の完成図（横 5 : 縦 2。810x327）の比率で置く。x は枠の幅、y は枠の高さに対する割合。
+// 配置は、ユーザーが作った方眼の完成図（横 5 : 縦 2。1568x612）の比率で置く。x は枠の幅、y は枠の高さに対する割合。
 // 窓の飾り（帯・右の四角）は他のパネルと同じ。帯の左に軍隊名・右寄りに艦隊名、黄色の STATUS、SHIPS LEFT の行、
 // SPEED と DEFENSIVE POWER（少し上）、OFFENSIVE POWER の行。
 void drawStatus(HDC dc, const App& app, const Layout& lay) {
@@ -697,26 +697,28 @@ void drawStatus(HDC dc, const App& app, const Layout& lay) {
         RECT box = {x0, barCenterY - 9, x1, barCenterY + 9};
         DrawTextW(dc, str.c_str(), static_cast<int>(str.size()), &box, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     };
-    putBar(army, r.left + 9, X(0.50));
-    putBar(widen(displayFleetName(f, app.settings.fleetName)), army.empty() ? r.left + 9 : X(0.52), r.right - 34);
+    putBar(army, X(0.051), X(0.50));
+    putBar(widen(displayFleetName(f, app.settings.fleetName)), army.empty() ? X(0.051) : X(0.515), r.right - 34);
 
-    // 完成図（810x327）の枠。黄色 = STATUS、赤 = 文字、青 = 数字。行の中心は 0.505 / 0.688 / 0.872。
+    // 完成図（1568x612）の比率。STATUS は黄色、行の中心は 0.49 / 0.67 / 0.85。文字は左揃え、数字は図の位置。
     SelectObject(dc, app.statusFont);
     SetTextColor(dc, kStatusYellow);
-    put(L"STATUS", X(0.0556), X(0.3025), 0.2905, app.statusFontH + 2, DT_LEFT);
+    put(L"STATUS", X(0.051), r.right - 4, 0.299, app.statusFontH + 2, DT_LEFT);
 
     SelectObject(dc, app.statusTextFont);
     SetTextColor(dc, kWhite);
     const StatusAllocation& a = app.config.allocation[f.team];
     const int rowH = app.statusTextH + 2;
-    put(L"SHIPS LEFT", X(0.0556), X(0.3025), 0.505, rowH, DT_LEFT);
-    put(std::to_wstring(f.ships) + L" / " + std::to_wstring(kFleetShips), X(0.500), X(0.870), 0.505, rowH, DT_CENTER);
-    put(L"SPEED", X(0.0556), X(0.3025), 0.688, rowH, DT_LEFT);
-    put(std::to_wstring(a.speed), X(0.352), X(0.426), 0.688, rowH, DT_CENTER);
-    put(L"DEFENSIVE POWER", X(0.500), X(0.747), 0.688, rowH, DT_LEFT);
-    put(std::to_wstring(a.defense), X(0.796), X(0.870), 0.688, rowH, DT_CENTER);
-    put(L"OFFENSIVE POWER", X(0.0556), X(0.3025), 0.872, rowH, DT_LEFT);
-    put(std::to_wstring(a.attack), X(0.352), X(0.426), 0.872, rowH, DT_CENTER);
+    put(L"SHIPS LEFT", X(0.051), X(0.35), 0.49, rowH, DT_LEFT);
+    put(std::to_wstring(f.ships), X(0.40), X(0.647), 0.49, rowH, DT_RIGHT);
+    put(L"/", X(0.690), X(0.770), 0.49, rowH, DT_CENTER);
+    put(std::to_wstring(kFleetShips), X(0.80), X(0.953), 0.49, rowH, DT_RIGHT);
+    put(L"SPEED", X(0.051), X(0.25), 0.67, rowH, DT_LEFT);
+    put(std::to_wstring(a.speed), X(0.252), X(0.38), 0.67, rowH, DT_LEFT);
+    put(L"DEFENSIVE POWER", X(0.387), X(0.89), 0.67, rowH, DT_LEFT);
+    put(std::to_wstring(a.defense), X(0.89), X(0.957), 0.67, rowH, DT_RIGHT);
+    put(L"OFFENSIVE POWER", X(0.051), X(0.56), 0.85, rowH, DT_LEFT);
+    put(std::to_wstring(a.attack), X(0.564), X(0.70), 0.85, rowH, DT_LEFT);
 }
 
 void drawCondition(HDC dc, const App& app, const Layout& lay) {
