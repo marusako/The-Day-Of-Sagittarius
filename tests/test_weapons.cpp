@@ -96,23 +96,21 @@ TEST(autoFireFor_empty_lists_fire_nothing) {
 
 TEST(autoFireFor_laser_only) {
     Battle b = squads();
-    int m0 = F(b, 0).missiles;
+    const size_t m0 = b.missiles().size();
     autoFireFor(b, Ids{0}, Ids{}, simtest::L(1));
     CHECK_EQ(F(b, 0).beamTarget, 1);
     CHECK_EQ(aliveMissiles(b), 0);
-    CHECK_EQ(F(b, 0).missiles, m0);
+    CHECK_EQ(b.missiles().size(), m0);
     CHECK_EQ(F(b, 2).beamTarget, -1);  // 入れていない艦隊は撃たない
 }
 
 TEST(autoFireFor_missile_only) {
     Battle b = squads();
-    int m0 = F(b, 0).missiles;
+    const size_t m0 = b.missiles().size();
     autoFireFor(b, Ids{}, Ids{0, 2}, simtest::L(1));
     CHECK(noBeams(b));
     CHECK_EQ(aliveMissiles(b), 1);  // 分隊は撃てない
-    CHECK_EQ(F(b, 0).missiles, m0 - 1);
-    CHECK_EQ(F(b, 2).missiles, 0);
-    CHECK_EQ(F(b, 3).missiles, 0);
+    CHECK_EQ(b.missiles().size(), m0 + 1);
 }
 
 TEST(autoFireFor_both_lists_fire_both_weapons) {
@@ -122,8 +120,6 @@ TEST(autoFireFor_both_lists_fire_both_weapons) {
     CHECK_EQ(aliveMissiles(b), 1);
     CHECK_EQ(F(b, 2).beamTarget, -1);
     CHECK_EQ(F(b, 3).beamTarget, -1);
-    CHECK_EQ(F(b, 3).missiles, 0);
-    CHECK_EQ(F(b, 2).missiles, 0);
 }
 
 namespace {
@@ -167,20 +163,20 @@ TEST(autoFireFor_respects_missile_cooldown_but_laser_has_none) {
     autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));
     CHECK_EQ(F(b, 0).beamTarget, 1);
     CHECK_EQ(aliveMissiles(b), 1);
-    int m0 = F(b, 0).missiles;
+    const size_t m0 = b.missiles().size();
     autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));
     autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));
     CHECK_EQ(F(b, 0).beamTarget, 1);
     CHECK_EQ(aliveMissiles(b), 1);
-    CHECK_EQ(F(b, 0).missiles, m0);
+    CHECK_EQ(b.missiles().size(), m0);
     for (int i = 0; i < 8; ++i) b.tick();
     autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));  // レーザーに間隔は無い。ミサイルはまだ間隔の中
     CHECK_EQ(F(b, 0).beamTarget, 1);
     CHECK_EQ(aliveMissiles(b), 1);
-    CHECK_EQ(F(b, 0).missiles, m0);
+    CHECK_EQ(b.missiles().size(), m0);
     for (int i = 0; i < 60; ++i) b.tick();
     autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));
-    CHECK_EQ(F(b, 0).missiles, m0 - 1);
+    CHECK_EQ(b.missiles().size(), m0 + 1);
 }
 
 TEST(autoFireFor_ignores_dead_and_invalid_ids) {

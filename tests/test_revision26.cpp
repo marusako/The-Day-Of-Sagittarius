@@ -100,7 +100,7 @@ bool sameState(const Battle& a, const Battle& b) {
         const Fleet &x = a.fleets()[i], &y = b.fleets()[i];
         if (x.alive != y.alive || x.ships != y.ships || x.pos.x != y.pos.x || x.pos.y != y.pos.y ||
             x.hasDest != y.hasDest || x.dest.x != y.dest.x || x.dest.y != y.dest.y ||
-            x.speedLevel != y.speedLevel || x.missiles != y.missiles || x.beamTarget != y.beamTarget)
+            x.speedLevel != y.speedLevel || x.beamTarget != y.beamTarget)
             return false;
     }
     return true;

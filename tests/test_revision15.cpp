@@ -102,14 +102,14 @@ TEST(rev15_missile_range_boundary_900_at_squad) {
         CHECK(b.warpFleet(2, Vec2{2500.0, 1500.0}));
         CHECK(b.warpFleet(0, Vec2{2500.0, 1300.0 + d}));
         CHECK(b.isVisible(0, 3));
-        int m0 = F(b, 0).missiles;
+        const size_t m0 = b.missiles().size();
         if (d <= 900.0) {
             CHECK(b.fireMissile(0, 3));
-            CHECK_EQ(F(b, 0).missiles, m0 - 1);
+            CHECK_EQ(b.missiles().size(), m0 + 1);
             CHECK_EQ(aliveMissiles(b), 1);
         } else {
             CHECK(!b.fireMissile(0, 3));
-            CHECK_EQ(F(b, 0).missiles, m0);
+            CHECK_EQ(b.missiles().size(), m0);
             CHECK_EQ(aliveMissiles(b), 0);
         }
     }
@@ -137,18 +137,18 @@ TEST(rev15_fireCannon_succeeds_at_flagship_even_with_squadrons_around) {
 
 TEST(rev15_fireMissile_fails_at_flagship_and_changes_nothing) {
     Battle b = squadScene();
-    int m0 = F(b, 0).missiles;
+    const size_t m0 = b.missiles().size();
     CHECK(!b.fireMissile(0, 1));
-    CHECK_EQ(F(b, 0).missiles, m0);
+    CHECK_EQ(b.missiles().size(), m0);
     CHECK_EQ(b.missiles().size(), 0u);
     CHECK_EQ(F(b, 0).missileCooldown, 0);
 }
 
 TEST(rev15_fireMissile_succeeds_at_squadron) {
     Battle b = squadScene();
-    int m0 = F(b, 0).missiles;
+    const size_t m0 = b.missiles().size();
     CHECK(b.fireMissile(0, 2));
-    CHECK_EQ(F(b, 0).missiles, m0 - 1);
+    CHECK_EQ(b.missiles().size(), m0 + 1);
     CHECK_EQ(b.missiles().size(), 1u);
     CHECK_EQ(b.missiles().back().targetFleetId, 2);
     CHECK(b.missiles().back().alive);
@@ -355,11 +355,11 @@ TEST(rev15_view_missile_never_targets_flagship_when_only_flagship_is_visible) {
     Battle b(cfg());
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     CHECK(b.isVisible(0, 1));
-    int m0 = F(b, 0).missiles;
+    const size_t m0 = b.missiles().size();
     autoFireFor(b, Ids{}, Ids{0}, Ids{1});
     autoFireFor(b, Ids{}, Ids{0}, Ids{});
     CHECK_EQ(aliveMissiles(b), 0);
-    CHECK_EQ(F(b, 0).missiles, m0);
+    CHECK_EQ(b.missiles().size(), m0);
 }
 
 TEST(rev15_view_laser_ignores_squad_in_lock_and_nearest_squad) {
@@ -453,11 +453,11 @@ TEST(rev15_view_orderTorpidAt_uses_locks_squads_only) {
 TEST(rev15_view_orderTorpidAt_fails_when_only_flagship_is_visible) {
     Battle b(cfg());
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
-    int m0 = F(b, 0).missiles;
+    const size_t m0 = b.missiles().size();
     CHECK(!orderTorpidAt(b, 0, Ids{1}));
     CHECK(!orderTorpidAt(b, 0, Ids{}));
     CHECK_EQ(aliveMissiles(b), 0);
-    CHECK_EQ(F(b, 0).missiles, m0);
+    CHECK_EQ(b.missiles().size(), m0);
 }
 
 TEST(rev15_view_orderTorpid_without_lock_targets_nearest_squad_not_flagship) {
@@ -479,11 +479,11 @@ void cpuStep(Battle& b) { AiRunner(SetupConfig{}).update(b); }
 TEST(rev15_ai_fires_laser_at_flagship_but_no_missile) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
-    int m1 = F(b, 1).missiles;
+    const size_t m1 = b.missiles().size();
     cpuStep(b);
     CHECK_EQ(F(b, 1).beamTarget, 0);   // レーザーは旗艦へ
     CHECK_EQ(aliveMissiles(b), 0);     // ミサイルは分隊にしか撃たない
-    CHECK_EQ(F(b, 1).missiles, m1);
+    CHECK_EQ(b.missiles().size(), m1);
 }
 
 TEST(rev15_ai_fires_missile_at_visible_squad_only_and_laser_at_flagship) {
@@ -515,10 +515,10 @@ TEST(rev15_ai_laser_does_not_fire_at_squad_when_flagship_is_not_visible) {
 TEST(rev15_runAutoFire_does_not_shoot_flagship_with_missiles) {
     Battle b(cfg());
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
-    int m0 = F(b, 0).missiles;
+    const size_t m0 = b.missiles().size();
     runAutoFire(b, 0, 1);
     CHECK_EQ(aliveMissiles(b), 0);
-    CHECK_EQ(F(b, 0).missiles, m0);
+    CHECK_EQ(b.missiles().size(), m0);
     Battle c = squadScene();
     runAutoFire(c, 0, 1);
     CHECK_EQ(aliveMissiles(c), 1);

@@ -131,10 +131,8 @@ TEST(fireMissile_follows_speed_dependent_visibility) {
     int sq = squadInPlaceOf(b, 1);  // 段階 41: ミサイルの目標は分隊
     approach(b, 400.0);  // 射程内、速度 4 の視界 300 の外
     CHECK(!b.fireMissile(0, sq));
-    CHECK_EQ(F(b, 0).missiles, 20);
     CHECK(b.setSpeed(0, 0));
     CHECK(b.fireMissile(0, sq));
-    CHECK_EQ(F(b, 0).missiles, 19);
 }
 
 TEST(isVisible_seen_by_any_fleet_of_the_team) {
@@ -176,7 +174,6 @@ TEST(fireMissile_success_consumes_ammo_and_adds_missile) {
     approach(b, 200.0);
     CHECK(b.missiles().empty());
     CHECK(b.fireMissile(0, sq));
-    CHECK_EQ(F(b, 0).missiles, 19);
     CHECK_EQ(b.missiles().size(), 1u);
     const Missile& m = b.missiles()[0];
     CHECK_EQ(m.team, 0);
@@ -187,11 +184,9 @@ TEST(fireMissile_success_consumes_ammo_and_adds_missile) {
 TEST(fireMissile_fails_when_enemy_not_visible_and_changes_nothing) {
     Battle b(fastConfig());
     CHECK(!b.fireMissile(0, 1));
-    CHECK_EQ(F(b, 0).missiles, 20);
     CHECK(b.missiles().empty());
     approach(b, 301.0);  // 射程内だが見えない
     CHECK(!b.fireMissile(0, 1));
-    CHECK_EQ(F(b, 0).missiles, 20);
     CHECK(b.missiles().empty());
 }
 
@@ -205,7 +200,6 @@ TEST(fireMissile_out_of_range_even_if_visible) {
     CHECK(b.isVisible(0, 3));
     size_t before = b.missiles().size();
     CHECK(!b.fireMissile(0, 3));
-    CHECK_EQ(F(b, 0).missiles, 20);  // 500 隻の分隊は 0 発なので親は 20 のまま
     CHECK_EQ(b.missiles().size(), before);
     CHECK(b.warpFleet(0, Vec2{2500.0, 2200.0}));  // ちょうど 900 は撃てる
     CHECK(b.fireMissile(0, 3));
@@ -230,22 +224,7 @@ TEST(fireMissile_rejects_friendly_self_and_unknown_ids) {
     CHECK(!b.fireMissile(0, -1));
     CHECK(!b.fireMissile(99, 1));
     CHECK(!b.fireMissile(-1, 1));
-    CHECK_EQ(F(b, 0).missiles, 20);
     CHECK(b.missiles().empty());
-}
-
-TEST(fireMissile_runs_out_of_ammo) {
-    Battle b(fastConfig());
-    int sq = squadInPlaceOf(b, 1);
-    approach(b, 200.0);
-    int fired = F(b, 0).missiles;
-    CHECK_EQ(fired, 20);
-    for (int i = 0; i < fired; ++i) CHECK(b.fireMissile(0, sq));
-    CHECK_EQ(F(b, 0).missiles, 0);
-    CHECK_EQ(b.missiles().size(), 20u);
-    CHECK(!b.fireMissile(0, sq));
-    CHECK_EQ(F(b, 0).missiles, 0);
-    CHECK_EQ(b.missiles().size(), 20u);
 }
 
 TEST(enemy_team_can_fire_too) {
@@ -253,7 +232,6 @@ TEST(enemy_team_can_fire_too) {
     int sq = squadInPlaceOf(b, 0);  // 味方分隊（旗艦のもとの位置）
     CHECK(b.warpFleet(sq, Vec2{2500.0, 1200.0}));
     CHECK(b.fireMissile(1, sq));
-    CHECK_EQ(F(b, 1).missiles, 19);
     CHECK_EQ(b.missiles()[0].team, 1);
     CHECK_EQ(b.missiles()[0].targetFleetId, sq);
 }
@@ -312,7 +290,6 @@ TEST(split_by_2_success) {
     CHECK(b.splitSquadron(0, 2));
     CHECK_EQ(b.fleets().size(), 4u);
     CHECK_EQ(F(b, 0).ships, 15000);  // 親は減らない
-    CHECK_EQ(F(b, 0).missiles, 20);
     for (int i = 2; i <= 3; ++i) {
         const Fleet& s = b.fleets()[static_cast<size_t>(i)];
         CHECK_EQ(s.id, i);
@@ -320,7 +297,6 @@ TEST(split_by_2_success) {
         CHECK_EQ(s.player, 1);
         CHECK_EQ(s.index, i);  // 既存最大 index 1 の次から 2, 3
         CHECK_EQ(s.ships, 1);
-        CHECK_EQ(s.missiles, 0);
         CHECK_EQ(s.speedLevel, 0);  // 発艦直後の分隊は 0
         CHECK(!s.hasDest);
         CHECK(s.alive);
@@ -344,9 +320,7 @@ TEST(split_enemy_team_and_other_player_numbering) {
     CHECK_EQ(s.player, 2);
     CHECK_EQ(s.index, 2);
     CHECK_EQ(s.ships, 1);
-    CHECK_EQ(s.missiles, 0);
     CHECK_EQ(F(b, 4).ships, 15000);
-    CHECK_EQ(F(b, 4).missiles, 20);
 }
 
 TEST(split_rejects_bad_sizes_and_changes_nothing) {
@@ -358,7 +332,6 @@ TEST(split_rejects_bad_sizes_and_changes_nothing) {
     CHECK(!b.splitSquadron(99, 1));
     CHECK_EQ(b.fleets().size(), 2u);
     CHECK_EQ(F(b, 0).ships, 15000);
-    CHECK_EQ(F(b, 0).missiles, 20);
 }
 
 TEST(split_does_not_depend_on_parent_ship_count) {
@@ -366,18 +339,6 @@ TEST(split_does_not_depend_on_parent_ship_count) {
     CHECK(b.splitSquadron(0, 1));
     CHECK(!b.splitSquadron(2, 2));  // 分隊（index >= 2）からは発艦できない
     CHECK_EQ(aliveFleets(b, 0, 1), 2);
-}
-
-TEST(split_does_not_take_missiles_from_parent) {
-    Battle b(fastConfig());
-    int sq = squadInPlaceOf(b, 1);
-    approach(b, 200.0);
-    for (int i = 0; i < 19; ++i) CHECK(b.fireMissile(0, sq));  // 親の弾 1 発
-    CHECK_EQ(F(b, 0).missiles, 1);
-    CHECK(b.splitSquadron(0, 1));
-    CHECK_EQ(F(b, b.fleets().back().id).missiles, 0);
-    CHECK_EQ(F(b, 0).missiles, 1);
-    CHECK_EQ(F(b, 0).ships, 15000);
 }
 
 TEST(split_fleet_cap_is_20_alive_fleets_per_player) {

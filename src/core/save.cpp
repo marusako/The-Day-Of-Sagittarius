@@ -145,8 +145,9 @@ SaveData readAll(const std::string& text) {
         r.current() == "TDOS-SAVE 4" || r.current() == "TDOS-SAVE 5" || r.current() == "TDOS-SAVE 6" ||
         r.current() == "TDOS-SAVE 7" || r.current() == "TDOS-SAVE 8" || r.current() == "TDOS-SAVE 9")
         Reader::fail("旧形式のセーブデータです（この版では読めません）");
-    const bool v10 = r.current() == "TDOS-SAVE 10";  // fleet 行の末尾に、廃止したステルスの値がある
-    if (!v10 && r.current() != "TDOS-SAVE 11") Reader::fail("セーブデータではないか、版数が違います");
+    // 版 10 は fleet 行に弾数と、末尾に廃止したステルスの値がある。版 11 は弾数だけ。版 12 は弾数もない（TORPID は弾数なし）。
+    const int version = r.current() == "TDOS-SAVE 10" ? 10 : r.current() == "TDOS-SAVE 11" ? 11 : 12;
+    if (version == 12 && r.current() != "TDOS-SAVE 12") Reader::fail("セーブデータではないか、版数が違います");
     r.advance();
 
     SaveData d;
@@ -179,7 +180,8 @@ SaveData readAll(const std::string& text) {
     int nf = count(r, "fleets");
     b.fleets.reserve(static_cast<size_t>(nf));
     for (int i = 0; i < nf; ++i) {
-        auto t = r.line("fleet", v10 ? 20 : 19);
+        auto t = r.line("fleet", version == 10 ? 20 : version == 11 ? 19 : 18);
+        const size_t o = version <= 11 ? 1 : 0;  // 弾数の列があれば、その分あとの列がずれる
         Fleet f{};
         f.id = toInt(t[0]);
         f.team = toInt(t[1]);
@@ -190,14 +192,13 @@ SaveData readAll(const std::string& text) {
         f.dest = Vec2{toReal(t[7]), toReal(t[8])};
         f.hasDest = toBool(t[9]);
         f.speedLevel = toInt(t[10]);
-        f.missiles = toInt(t[11]);
-        f.alive = toBool(t[12]);
-        f.missileCooldown = toInt(t[13]);
-        f.beamCarry = toInt(t[14]);
-        f.heading = toReal(t[15]);
-        f.gathering = toBool(t[16]);
-        f.ordered = toBool(t[17]);
-        f.beamTarget = toInt(t[18]);
+        f.alive = toBool(t[11 + o]);
+        f.missileCooldown = toInt(t[12 + o]);
+        f.beamCarry = toInt(t[13 + o]);
+        f.heading = toReal(t[14 + o]);
+        f.gathering = toBool(t[15 + o]);
+        f.ordered = toBool(t[16 + o]);
+        f.beamTarget = toInt(t[17 + o]);
         b.fleets.push_back(f);
     }
     int nm = count(r, "missiles");
@@ -214,7 +215,7 @@ SaveData readAll(const std::string& text) {
         m.travelled = toReal(t[7]);
         m.shooterId = toInt(t[8]);
         // 版 10 のステルス旗艦を狙うミサイルは捨てる（ミサイルは分隊だけを撃つ）
-        if (v10 && m.targetFleetId >= 0 && m.targetFleetId < nf && isFlagship(b.fleets[static_cast<size_t>(m.targetFleetId)].index))
+        if (version == 10 && m.targetFleetId >= 0 && m.targetFleetId < nf && isFlagship(b.fleets[static_cast<size_t>(m.targetFleetId)].index))
             continue;
         b.missiles.push_back(m);
     }
@@ -230,7 +231,7 @@ SaveData readAll(const std::string& text) {
 }  // namespace
 
 std::string serializeSave(const SaveData& d) {
-    std::string s = "TDOS-SAVE 11\n";
+    std::string s = "TDOS-SAVE 12\n";
     Line(s, "setup.playersChoice").i(d.setup.playersChoice).end();
     Line(s, "setup.nagatoMode").i(d.setup.nagatoMode ? 1 : 0).end();
     Line(s, "setup.allyAi").i(d.setup.allyAi).end();
@@ -253,7 +254,7 @@ std::string serializeSave(const SaveData& d) {
         Line(s, "fleet")
             .i(f.id).i(f.team).i(f.player).i(f.index).i(f.ships)
             .r(f.pos.x).r(f.pos.y).r(f.dest.x).r(f.dest.y)
-            .i(f.hasDest ? 1 : 0).i(f.speedLevel).i(f.missiles).i(f.alive ? 1 : 0)
+            .i(f.hasDest ? 1 : 0).i(f.speedLevel).i(f.alive ? 1 : 0)
             .i(f.missileCooldown).i(f.beamCarry).r(f.heading).i(f.gathering ? 1 : 0).i(f.ordered ? 1 : 0).i(f.beamTarget)
             .end();
     }

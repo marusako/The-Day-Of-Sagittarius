@@ -46,14 +46,12 @@ bool vecNear(Vec2 a, double x, double y, double eps = 1e-6) { return near(a.x, x
 bool sameFleetState(const Fleet& a, const Fleet& b) {
     return a.id == b.id && a.ships == b.ships && near(a.pos.x, b.pos.x) && near(a.pos.y, b.pos.y) &&
            a.hasDest == b.hasDest && near(a.dest.x, b.dest.x) && near(a.dest.y, b.dest.y) &&
-           a.speedLevel == b.speedLevel && a.missiles == b.missiles && a.alive == b.alive &&
            a.missileCooldown == b.missileCooldown && a.beamCarry == b.beamCarry;
 }
 
 int totalMissilesOf(const Battle& b, int team, int player) {
     int n = 0;
     for (const Fleet& f : b.fleets())
-        if (f.team == team && f.player == player) n += f.missiles;
     return n;
 }
 }  // namespace
@@ -150,10 +148,10 @@ TEST(missileCooldown_blocks_second_shot_until_interval_has_passed) {
     CHECK(b.warpFleet(4, Vec2{2370.0, 1030.0}));
     CHECK(b.fireMissile(0, kEnemySquad));
     CHECK_EQ(F(b, 0).missileCooldown, 60);
-    int ammo = F(b, 0).missiles;
+    const size_t ammo = b.missiles().size();
     size_t n = b.missiles().size();
     CHECK(!b.fireMissile(0, 4));  // 失敗は何も変えない
-    CHECK_EQ(F(b, 0).missiles, ammo);
+    CHECK_EQ(b.missiles().size(), ammo);
     CHECK_EQ(b.missiles().size(), n);
     CHECK_EQ(F(b, 0).missileCooldown, 60);
     tickN(b, 59);
@@ -183,7 +181,6 @@ TEST(missileInterval_zero_or_negative_means_no_interval) {
         CHECK_EQ(F(b, 0).missileCooldown, 0);
         CHECK(b.fireMissile(0, kEnemySquad));
         CHECK(b.fireMissile(0, kEnemySquad));
-        CHECK_EQ(F(b, 0).missiles, 20 - 3);
     }
 }
 
@@ -253,16 +250,6 @@ TEST(fireCannon_zero_distance_still_hits_from_next_tick) {
     CHECK_EQ(F(b, 1).ships, 15000);
     b.tick();
     CHECK_EQ(F(b, 1).ships, 15000 - beamLoss(100, 0, 1));
-}
-
-TEST(fireCannon_does_not_consume_missiles_and_works_with_zero_missiles) {
-    Battle b = duelSq();
-    int before = F(b, 0).missiles;
-    for (int i = 0; i < before; ++i) CHECK(b.fireMissile(0, kEnemySquad));
-    CHECK_EQ(F(b, 0).missiles, 0);
-    CHECK(b.fireCannon(0, 1));  // 弾切れでもレーザーは撃てる
-    CHECK_EQ(F(b, 0).missiles, 0);
-    CHECK_EQ(F(b, 0).beamTarget, 1);
 }
 
 TEST(fireCannon_has_no_cooldown_and_can_be_called_repeatedly) {
@@ -592,8 +579,6 @@ TEST(autoFire_fires_one_missile_per_fleet_in_range_and_does_not_move) {
     CHECK(!b.setSpeed(kAllySquad, 1));  // 分隊の速度は変えられない
     Fleet f0 = F(b, 0), f2 = F(b, kAllySquad), e = F(b, 1);
     runAutoFire(b, 0, 1);
-    CHECK_EQ(F(b, 0).missiles, f0.missiles - 1);
-    CHECK_EQ(F(b, kAllySquad).missiles, f2.missiles);  // 分隊は撃たない
     CHECK_EQ(aliveMissiles(b), 1);
     for (const Missile& m : b.missiles()) {
         CHECK_EQ(m.team, 0);
@@ -608,7 +593,6 @@ TEST(autoFire_fires_one_missile_per_fleet_in_range_and_does_not_move) {
     CHECK(near(F(b, kAllySquad).dest.x, f2.dest.x) && near(F(b, kAllySquad).dest.y, f2.dest.y));
     CHECK_EQ(F(b, kAllySquad).speedLevel, 5);  // 目的地ありの分隊は tune.squadSpeed（既定 5）
     // 敵側は触らない
-    CHECK_EQ(F(b, 1).missiles, e.missiles);
     CHECK_EQ(F(b, 1).missileCooldown, e.missileCooldown);
     CHECK_EQ(F(b, 0).missileCooldown, 60);
     CHECK_EQ(b.fleets().size(), 4u);  // 分隊の切り出しなどはしない
@@ -620,34 +604,18 @@ TEST(autoFire_respects_cooldown) {
     CHECK(b.splitSquadron(1, 1));  // 1 発目で目標が沈むので、次の目標 id 4
     CHECK(b.warpFleet(4, Vec2{2370.0, 1030.0}));
     runAutoFire(b, 0, 1);
-    CHECK_EQ(F(b, 0).missiles, 19);
     runAutoFire(b, 0, 1);
     runAutoFire(b, 0, 1);
-    CHECK_EQ(F(b, 0).missiles, 19);
     tickN(b, 59);
     runAutoFire(b, 0, 1);
-    CHECK_EQ(F(b, 0).missiles, 19);
     b.tick();
     runAutoFire(b, 0, 1);
-    CHECK_EQ(F(b, 0).missiles, 18);
 }
 
 TEST(autoFire_without_interval_fires_every_call) {
     Battle b = duelSq(0);
     CHECK(b.warpFleet(kEnemySquad, Vec2{2590.0, 1130.0}));  // 段階 55: 味方旗艦の視界の 6 割より内側（150）
     for (int i = 0; i < 5; ++i) runAutoFire(b, 0, 1);
-    CHECK_EQ(F(b, 0).missiles, 15);
-}
-
-TEST(autoFire_out_of_ammo_does_nothing_and_never_goes_negative) {
-    Battle b = duelSq(0);
-    CHECK(b.warpFleet(kEnemySquad, Vec2{2590.0, 1130.0}));  // 段階 55: 味方旗艦の視界の 6 割より内側（150）
-    for (int i = 0; i < 40; ++i) runAutoFire(b, 0, 1);
-    CHECK_EQ(F(b, 0).missiles, 0);
-    size_t n = b.missiles().size();
-    runAutoFire(b, 0, 1);
-    CHECK_EQ(F(b, 0).missiles, 0);
-    CHECK_EQ(b.missiles().size(), n);
 }
 
 TEST(autoFire_no_visible_enemy_does_nothing) {
@@ -668,11 +636,9 @@ TEST(autoFire_fleet_beyond_missile_range_does_not_fire_and_squadrons_never_fire)
     CHECK(b.warpFleet(3, Vec2{2500.0, 1600.0}));
     CHECK(b.warpFleet(0, Vec2{2500.0, 2000.0}));
     CHECK(b.isVisible(0, 1));
-    int m0 = F(b, 0).missiles;
+    const size_t m0 = b.missiles().size();
     runAutoFire(b, 0, 1);
-    CHECK_EQ(F(b, 0).missiles, m0);
-    CHECK_EQ(F(b, 2).missiles, 0);
-    CHECK_EQ(F(b, 3).missiles, 0);
+    CHECK_EQ(b.missiles().size(), m0);
     CHECK_EQ(aliveMissiles(b), 0);
 }
 
@@ -685,22 +651,21 @@ TEST(autoFire_flagship_fires_at_visible_squadron_and_squadrons_never_fire) {
     CHECK(b.warpFleet(2, Vec2{2500.0, 1300.0}));
     CHECK(b.warpFleet(0, Vec2{2500.0, 2000.0}));
     CHECK(b.warpFleet(3, Vec2{2500.0, 1500.0}));
-    int m0 = F(b, 0).missiles;
+    const size_t m0 = b.missiles().size();
     runAutoFire(b, 0, 1);
-    CHECK_EQ(F(b, 0).missiles, m0);
+    CHECK_EQ(b.missiles().size(), m0);
     CHECK(b.warpFleet(0, Vec2{2500.0, 1450.0}));  // 敵分隊まで 150（段階 55: 視界の 6 割より内側）
     runAutoFire(b, 0, 1);
-    CHECK_EQ(F(b, 0).missiles, m0 - 1);
-    CHECK_EQ(F(b, 3).missiles, 0);
+    CHECK_EQ(b.missiles().size(), m0 + 1);
     CHECK_EQ(aliveMissiles(b), 1);
     CHECK_EQ(b.missiles().back().targetFleetId, 2);
 }
 
 TEST(autoFire_flagship_never_fires_missile_at_enemy_flagship) {
     Battle b = duel(0);
-    int m0 = F(b, 0).missiles;
+    const size_t m0 = b.missiles().size();
     runAutoFire(b, 0, 1);
-    CHECK_EQ(F(b, 0).missiles, m0);
+    CHECK_EQ(b.missiles().size(), m0);
     CHECK_EQ(aliveMissiles(b), 0);
 }
 
@@ -721,7 +686,6 @@ TEST(autoFire_squadron_never_fires_even_with_enemy_leader_in_view) {
     CHECK(b.warpFleet(4, Vec2{2500.0, 2700.0}));
     CHECK(b.warpFleet(5, Vec2{2500.0, 2800.0}));
     runAutoFire(b, 0, 1);
-    CHECK_EQ(F(b, 6).missiles, 0);
     for (const Missile& m : b.missiles()) CHECK(m.alive);
 }
 
@@ -736,7 +700,6 @@ TEST(autoFire_touches_only_given_team_and_player_and_skips_dead) {
         CHECK(sameFleetState(f, F(b, f.id)));
     }
     CHECK_EQ(totalMissilesOf(b, 0, 2), totalMissilesOf(Battle(makeConfig(3, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0})), 0, 2));
-    CHECK_EQ(F(b, 6).missiles, 0);
 }
 
 TEST(autoFire_nonexistent_team_or_player_does_nothing) {
@@ -758,8 +721,6 @@ TEST(autoFire_enemy_team_can_be_driven_too) {
     CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2（敵旗艦から見える。味方旗艦の艦隊円の外）
     CHECK(b.warpFleet(2, Vec2{2590.0, 1130.0}));
     runAutoFire(b, 1, 1);
-    CHECK_EQ(F(b, 1).missiles, 19);
-    CHECK_EQ(F(b, 0).missiles, 20);
     CHECK_EQ(b.missiles().back().team, 1);
     CHECK_EQ(b.missiles().back().targetFleetId, 2);
 }

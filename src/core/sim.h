@@ -21,7 +21,6 @@ struct Fleet {
     Vec2 dest;
     bool hasDest;
     int speedLevel;
-    int missiles;
     bool alive;
     int missileCooldown;  // 次にミサイルを撃てるまでの tick 数
     double heading;       // 向き（ラジアン）。(cos, sin) が画面座標の向き（y は下向き正）
@@ -72,10 +71,7 @@ struct BattleConfig {
 double fleetSpeed(int speedLevel, int speedStat);
 // レーザーの毎秒の火力（HP/秒）= attack × multiplier × max(0, 200 − max(0, defense)) / 200（整数、切り捨て）。attack は撃つ側の攻撃配分、defense は相手の防御配分。
 int laserPerSecond(int attack, int defense, int multiplier);
-int initialMissiles(int ships);
-// 満艦隊の所持数を指定する版（0 以下なら 0）。
-int initialMissiles(int ships, int missilesPerFullFleet);
-// 速度レベル（0..4 に丸める）ごとの索敵半径。遅いほど広い。
+// // 速度レベル（0..4 に丸める）ごとの索敵半径。遅いほど広い。
 double searchRadiusFor(int speedLevel);
 
 // セーブ・ロード用の、戦闘の全状態の写し。
@@ -127,7 +123,7 @@ public:
     // この中の分隊を狙うミサイルは迎撃されて消える。
     bool inOwnFleetCircle(int fleetId) const;
     bool fireMissile(int fleetId, int targetFleetId);
-    // targets のうち撃てる敵分隊へ、順に 1 発ずつ（弾が尽きるまで、重複は 1 回）同時に撃つ。クールダウンは全体で 1 回。戻り値は発射数。
+    // targets のうち撃てる敵分隊へ、順に 1 発ずつ（重複は 1 回）同時に撃つ。クールダウンは全体で 1 回。戻り値は発射数。
     int fireMissileVolley(int fleetId, const std::vector<int>& targets);
     // 見えている射程内（tune().laserRange）の敵へレーザーを向け、線をつなぐだけ（ダメージは次の tick から）。以後は条件が続く限り毎 tick、毎秒火力（laserPerSecond。tune().laserMultiplier）の 1 tick 分が当たる。ミサイルの弾数は使わない。
     bool fireCannon(int fleetId, int targetFleetId);
@@ -140,7 +136,6 @@ public:
     // 生きている艦隊を pos（マップ内にクランプ）へ瞬間移動し、移動中の命令も取り消す。
     bool warpFleet(int fleetId, Vec2 pos);
     // 「敵のズル」の切り替え。
-    // false にすると敵（team 1）の各艦隊のミサイルを kMissilesPerFullFleet までに切り詰める。true は弾数を変えない。
     void setEnemyCheat(bool on);
 
     BattleSnapshot snapshot() const;

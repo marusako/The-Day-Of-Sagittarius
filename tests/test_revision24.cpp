@@ -424,9 +424,9 @@ TEST(rev24_safe_zone_is_flagship_sight_radius_and_depends_on_speed) {
 
 TEST(rev24_safe_zone_spends_ammo_when_firing_inside) {
     Battle b = zoneScene(200.0, 4);
-    int m0 = F(b, 0).missiles;
+    const size_t m0 = b.missiles().size();
     CHECK(b.fireMissile(0, 2));
-    CHECK_EQ(F(b, 0).missiles, m0 - 1);
+    CHECK_EQ(b.missiles().size(), m0 + 1);
 }
 
 TEST(rev24_safe_zone_removes_missile_when_squad_enters_sight) {

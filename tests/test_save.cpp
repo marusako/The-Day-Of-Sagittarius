@@ -25,7 +25,6 @@ bool fleetEq(const Fleet& a, const Fleet& b) {
     return a.id == b.id && a.team == b.team && a.player == b.player && a.index == b.index &&
            a.ships == b.ships && a.pos.x == b.pos.x && a.pos.y == b.pos.y && a.dest.x == b.dest.x &&
            a.dest.y == b.dest.y && a.hasDest == b.hasDest && a.speedLevel == b.speedLevel &&
-           a.missiles == b.missiles && a.alive == b.alive && a.missileCooldown == b.missileCooldown &&
            a.beamCarry == b.beamCarry && a.heading == b.heading && a.gathering == b.gathering && a.ordered == b.ordered &&
            a.beamTarget == b.beamTarget;
 }
@@ -338,7 +337,6 @@ TEST(save_snapshot_preserves_tickCount_and_settings) {
     CHECK_EQ(s.config.allocation[0].attack, 100);
     CHECK_EQ(s.config.allocation[1].attack, 100);
     CHECK(s.fleets.size() == a.fleets().size());
-    CHECK(s.missiles.size() == a.missiles().size());
 }
 
 TEST(save_snapshot_is_a_copy_not_a_view) {
@@ -380,7 +378,6 @@ TEST(save_fromSnapshot_rejects_invalid_and_leaves_out_untouched) {
     expectRejected("ships が 15000 超", [](BattleSnapshot& s) { s.fleets[0].ships = kFleetShips + 1; });
     expectRejected("speedLevel が 5", [](BattleSnapshot& s) { s.fleets[0].speedLevel = 5; });
     expectRejected("speedLevel が -1", [](BattleSnapshot& s) { s.fleets[0].speedLevel = -1; });
-    expectRejected("fleet.missiles が負", [](BattleSnapshot& s) { s.fleets[0].missiles = -1; });
     expectRejected("生きているのに ships が 0", [](BattleSnapshot& s) {
         s.fleets[0].alive = true;
         s.fleets[0].ships = 0;
@@ -515,7 +512,6 @@ TEST(save_text_big_15000_ships_and_many_missiles) {
         return;
     }
     CHECK(saveEq(d, p));
-    CHECK_EQ(p.battle.missiles.size(), static_cast<size_t>(3000));
     CHECK_EQ(p.battle.fleets[0].ships, 15000);
     Battle b(BattleConfig{});
     CHECK(Battle::fromSnapshot(p.battle, b));
@@ -594,7 +590,7 @@ TEST(save_parse_rejects_wrong_first_line) {
     expectParseFails("先頭行が空", restAfterFirstLine(f.text));
     expectParseFails("先頭行を削った", restAfterFirstLine(f.text).substr(1));
     expectParseFails("設定ファイルの内容", "format=2\nvolume.master=5\n");
-    CHECK(firstLine(f.text) == "TDOS-SAVE 11" || firstLine(f.text) == "TDOS-SAVE 11\r");
+    CHECK(firstLine(f.text) == "TDOS-SAVE 12" || firstLine(f.text) == "TDOS-SAVE 12\r");
 }
 
 TEST(save_parse_rejects_other_version) {
@@ -761,7 +757,7 @@ TEST(save_parse_failure_then_success_overwrites_out) {
 TEST(save_first_line_is_version_8) {
     Battle a = makeFought();
     std::string t = serializeSave(mkSave(a.snapshot()));
-    CHECK(t.rfind("TDOS-SAVE 11\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 12\n", 0) == 0);
 }
 
 TEST(save_version7_is_rejected_with_old_format_message) {

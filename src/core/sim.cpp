@@ -23,13 +23,6 @@ int laserPerSecond(int attack, int defense, int multiplier) {
     return static_cast<int>(static_cast<long long>(attack) * multiplier * std::max(0, 200 - std::max(0, defense)) / 200);
 }
 
-int initialMissiles(int ships, int missilesPerFullFleet) {
-    if (ships < kMissileMinShips || missilesPerFullFleet <= 0) return 0;
-    return std::max(1, ships * missilesPerFullFleet / kFleetShips);
-}
-
-int initialMissiles(int ships) { return initialMissiles(ships, kMissilesPerFullFleet); }
-
 namespace {
 // 決定論的な疑似乱数（保存する状態を持たない）。分隊の出現位置を艦隊円の中に散らす。
 double hashUnit(unsigned a, unsigned b, unsigned c, unsigned salt) {
@@ -97,7 +90,6 @@ Battle::Battle(const BattleConfig& config) : config_(config) {
             f.dest = f.pos;
             f.hasDest = false;
             f.speedLevel = kMaxSpeed;
-            f.missiles = initialMissiles(kFleetShips, config_.tune.missilesPerFullFleet) * (team == 1 && config_.enemyCheat ? 2 : 1);
             f.alive = true;
             fleets_.push_back(f);
         }
@@ -106,12 +98,7 @@ Battle::Battle(const BattleConfig& config) : config_(config) {
 
 Vec2 Battle::clampToMap(Vec2 p) const { return Vec2{clampd(p.x, 0.0, mapW()), clampd(p.y, 0.0, mapH())}; }
 
-void Battle::setEnemyCheat(bool on) {
-    config_.enemyCheat = on;
-    if (on) return;
-    for (Fleet& f : fleets_)
-        if (f.team == 1) f.missiles = std::min(f.missiles, config_.tune.missilesPerFullFleet);
-}
+void Battle::setEnemyCheat(bool on) { config_.enemyCheat = on; }
 
 BattleSnapshot Battle::snapshot() const {
     BattleSnapshot s;
@@ -136,7 +123,7 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
         if (f.player < 1 || f.player > n || f.index < 1) return false;
         if (f.ships < 0 || f.ships > kFleetShips) return false;
         const int maxSpeed = f.index >= 2 ? kMaxSquadSpeed : kMaxSpeed;
-        if (f.speedLevel < kMinSpeed || f.speedLevel > maxSpeed || f.missiles < 0) return false;
+        if (f.speedLevel < kMinSpeed || f.speedLevel > maxSpeed) return false;
         if (f.alive && f.ships == 0) return false;
         if (f.missileCooldown < 0 || f.beamCarry < 0) return false;
         if (f.beamTarget < -1 || f.beamTarget >= count) return false;
@@ -452,7 +439,6 @@ void Battle::mergeGatherers() {
         // 分隊は艦隊円に入ると消える（隻数・ミサイルは主艦隊に足さない）
         f.alive = false;
         f.ships = 0;
-        f.missiles = 0;
         f.gathering = false;
         f.ordered = false;
     }
@@ -628,7 +614,7 @@ int Battle::nearestVisibleEnemy(int fleetId) const {
 bool Battle::canFireMissile(int fleetId) const {
     if (!aliveId(fleetId)) return false;
     const Fleet& me = fleets_[static_cast<size_t>(fleetId)];
-    return me.index < 2 && me.missiles > 0 && me.missileCooldown <= 0;
+    return me.index < 2 && me.missileCooldown <= 0;
 }
 
 bool Battle::isMissileTarget(const Fleet& me, int targetFleetId) const {
@@ -640,7 +626,6 @@ bool Battle::isMissileTarget(const Fleet& me, int targetFleetId) const {
 
 void Battle::launchMissile(Fleet& me, int targetFleetId) {
     const Fleet& t = fleets_[static_cast<size_t>(targetFleetId)];
-    --me.missiles;
     Missile nm{me.team, me.pos, targetFleetId, true};
     nm.shooterId = me.id;
     nm.heading = std::atan2(t.pos.y - me.pos.y, t.pos.x - me.pos.x);
@@ -661,7 +646,7 @@ int Battle::fireMissileVolley(int fleetId, const std::vector<int>& targets) {
     if (!canFireMissile(fleetId)) return 0;
     Fleet& me = fleets_[static_cast<size_t>(fleetId)];
     int fired = 0;
-    for (auto it = targets.begin(); it != targets.end() && me.missiles > 0; ++it) {
+    for (auto it = targets.begin(); it != targets.end(); ++it) {
         if (std::find(targets.begin(), it, *it) != it || !isMissileTarget(me, *it)) continue;  // 重複は 1 回だけ
         launchMissile(me, *it);
         ++fired;
@@ -732,7 +717,6 @@ bool Battle::splitSquadron(int fleetId, int count) {
         s.id = static_cast<int>(fleets_.size());
         s.index = maxIndex + 1 + i;
         s.ships = 1;
-        s.missiles = 0;
         s.hasDest = false;
         s.gathering = false;
         s.ordered = false;

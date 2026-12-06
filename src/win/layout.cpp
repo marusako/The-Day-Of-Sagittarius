@@ -45,7 +45,7 @@ Layout computeLayout(int vpW, int vpH, int commandInnerW) {
     lay.mapFrame = makeRect(0, 0, mapRight, vpH);
     lay.map = makeRect(5, 24, std::max(6, mapRight - 5), std::max(25, vpH - 5));
 
-    const int statusH = 148;
+    const int statusH = 108;
     const int condMinH = 60;
     const int commandPad = 6;       // COMMAND の枠の左右と中身の間
     const int minimapMargin = 8;    // LOCATION の枠の左右とミニマップの間

@@ -245,5 +245,4 @@ TEST(rev22_setMissileIntervalTicks_zero_means_no_interval) {
     CHECK_EQ(F(b, 0).missileCooldown, 0);
     CHECK(b.fireMissile(0, 2));
     CHECK(b.fireMissile(0, 2));
-    CHECK_EQ(F(b, 0).missiles, 20 - 3);
 }

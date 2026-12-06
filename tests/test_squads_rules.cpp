@@ -22,7 +22,6 @@ Battle cheatBattle() {
 TEST(rules28_defaults_and_constants) {
     CHECK_EQ(SetupConfig{}.playersChoice, 0);
     CHECK(near(kFleetCircleRadius, 100.0));
-    CHECK_EQ(kMissilesPerFullFleet, 20);
 }
 
 TEST(rules28_split_from_squadron_fails_and_changes_nothing) {
@@ -88,15 +87,6 @@ TEST(rules28_squadron_speed_6_while_gathering) {
     CHECK_EQ(F(b, 2).speedLevel, 6);
     b.tick();
     CHECK_EQ(F(b, 2).speedLevel, 6);
-}
-
-TEST(rules28_missiles_and_nagato) {
-    CHECK_EQ(initialMissiles(15000), 20);
-    CHECK_EQ(initialMissiles(999), 0);
-    CHECK_EQ(initialMissiles(0), 0);
-    Battle b = cheatBattle();
-    CHECK_EQ(F(b, 0).missiles, 20);
-    CHECK_EQ(F(b, 1).missiles, 40);
 }
 
 TEST(rules28_firepower) {

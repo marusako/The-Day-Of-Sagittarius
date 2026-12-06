@@ -65,7 +65,6 @@ TEST(rev16_default_tune_matches_old_behaviour) {
     CHECK_EQ(c.tune.laserMultiplier, 10);
     CHECK_EQ(c.tune.squadSpeed, 5);
     Battle b(c);
-    CHECK_EQ(F(b, 0).missiles, 20);
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     int before = F(b, 1).ships;
     CHECK(b.fireCannon(0, 1));
@@ -106,13 +105,13 @@ TEST(rev16_missile_range_tuned) {
         t.missileRange = range;
         for (double d : {static_cast<double>(range), range + 1.0}) {
             Battle b = missileScene(cfgWith(t), d);
-            int m0 = F(b, 0).missiles;
+            const size_t m0 = b.missiles().size();
             if (d <= range) {
                 CHECK(b.fireMissile(0, 3));
-                CHECK_EQ(F(b, 0).missiles, m0 - 1);
+                CHECK_EQ(b.missiles().size(), m0 + 1);
             } else {
                 CHECK(!b.fireMissile(0, 3));
-                CHECK_EQ(F(b, 0).missiles, m0);
+                CHECK_EQ(b.missiles().size(), m0);
             }
         }
     }
@@ -195,24 +194,6 @@ TEST(rev16_missile_speed_changes_flight_ticks) {
     // 距離 900: 速度 200 で約 135 tick。速度 2 倍で約半分、半分で約 2 倍（10% 以内）。
     CHECK(std::abs(ticks[1] * 2 - ticks[0]) <= ticks[0] / 10 + 2);
     CHECK(std::abs(ticks[2] - ticks[0] * 2) <= ticks[0] / 5 + 4);
-}
-
-TEST(rev16_missiles_per_full_fleet_tuned) {
-    for (int n : {0, 5, 50}) {
-        WeaponTuning t = defaultWeaponTuning();
-        t.missilesPerFullFleet = n;
-        Battle b(cfgWith(t));
-        CHECK_EQ(F(b, 0).missiles, n);
-        CHECK_EQ(F(b, 1).missiles, n);
-    }
-}
-
-TEST(rev16_zero_missiles_cannot_fire) {
-    WeaponTuning t = defaultWeaponTuning();
-    t.missilesPerFullFleet = 0;
-    Battle b = missileScene(cfgWith(t), 900.0);
-    CHECK(!b.fireMissile(0, 3));
-    CHECK_EQ(aliveMissiles(b), 0);
 }
 
 // ---- 安全圏の半径（段階 50 から自軍旗艦の視界半径）----

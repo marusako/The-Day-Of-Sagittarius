@@ -24,7 +24,7 @@ constexpr int kIdTuneExport = 491;
 constexpr int kIdFilterTrack0 = 500;  // 画面ごとに 16 個ずつ（500.. = タイトル、516.. = 戦闘）。0 番目が「全体」、1.. が各項目
 constexpr int kFilterScreens = 2;     // 0 = タイトル、1 = 戦闘
 constexpr int kFilterRows = 9;        // 全体 + 8 項目（戦闘はハイライトが無いので 8 行）
-constexpr int kTuneItems = 11;
+constexpr int kTuneItems = 10;
 constexpr int kPageCount = 4;  // フィルター(タイトル)・フィルター(戦闘)・武装・音
 constexpr int kSoundPage = 3;
 constexpr int kIdSoundKind = 420;
@@ -107,7 +107,6 @@ const TuneRow kTuneRows[kTuneItems] = {
     {L"レーザー射程（直径・マス）", &WeaponTuning::laserRange, 300, 2500, 4, TuneUnit::Cells},
     {L"TORPID射程（直径・マス）", &WeaponTuning::missileRange, 300, 2500, 4, TuneUnit::Cells},
     {L"TORPID速度", &WeaponTuning::missileSpeed, 50, 1000, 50},
-    {L"TORPID総弾数", &WeaponTuning::missilesPerFullFleet, 0, 100, 10},
     {L"艦隊円（直径・マス）", &WeaponTuning::fleetCircleRadius, 50, 400, 2, TuneUnit::Cells},
     {L"艦隊視界円 最小（直径・マス）", &WeaponTuning::fleetSearchMin, 100, 1000, 2, TuneUnit::Cells},
     {L"艦隊視界円 最大（直径・マス）", &WeaponTuning::fleetSearchMax, 100, 1000, 2, TuneUnit::Cells},

@@ -19,7 +19,6 @@ constexpr double kSearchRadius = 300.0;
 constexpr double kSearchSlowBonusPerLevel = 1.0 / 12.0;
 constexpr double kMissileRange = 900.0;  // ミサイルの射程（半径。直径 9 マス）。分隊だけを撃つ
 constexpr double kMissileSpeed = 200.0;
-constexpr int kMissilesPerFullFleet = 20;
 constexpr int kMapViewWidth = 518;  // MAP の描画幅（px）。win の computeLayout(800, 600) の lay.map の幅と同じ
 constexpr double kZoomMin = kMapViewWidth / mapWidthFor(1);  // 表示 ×0.5（1v1 の横が全部入る）
 constexpr double kZoomStep = kZoomMin / 2;                   // ホイール 1 ノッチ（表示の 0.25 ぶん）
@@ -30,7 +29,6 @@ constexpr double kLaserRange = 900.0;  // レーザーの射程（半径。直�
 constexpr int kDefaultLaserMultiplier = 10;  // レーザー火力の倍率（整数）。毎秒の火力 = 攻撃の配分値 × これ × (200 − 防御) / 200
 constexpr int kDefaultMissileIntervalTicks = 60;
 constexpr int kAiIntervalTicks = 10;
-constexpr int kMissileMinShips = 1000;  // これ未満の隻数の艦隊はミサイルを持たない
 constexpr double kGridStep = 200.0;           // グリッドの 1 マス（ワールド座標）。円の大きさはマス数で決める
 constexpr double kMissileLostTurnRate = 1.0;  // 視界を外れたミサイルが回れる角速度（rad/秒）。速度 2 は当たり、速度 4 で横へ動く目標は外れる（仮。tests の rev8_ の場面で調整）
 constexpr double kMissileMaxTravel = kMissileRange + 10.0;   // 誘導が弱まった（lost）ミサイルの最大飛距離（射程より少し長い）。超えたら消える（仮。実機で調整）
@@ -46,7 +44,6 @@ struct WeaponTuning {
     int laserRange = static_cast<int>(kLaserRange);
     int missileRange = static_cast<int>(kMissileRange);
     int missileSpeed = static_cast<int>(kMissileSpeed);
-    int missilesPerFullFleet = kMissilesPerFullFleet;
     int fleetCircleRadius = static_cast<int>(kFleetCircleRadius);
     int fleetSearchMin = static_cast<int>(kSearchRadius);  // 艦隊の視界円の半径（速度 4）
     int fleetSearchMax = 400;                              // 艦隊の視界円の半径（速度 0）

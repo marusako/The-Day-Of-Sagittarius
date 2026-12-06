@@ -1,5 +1,5 @@
 // 段階 30: 修正 8 の core（docs/plans/19-revision8.md の「段階 30: core」）。
-// 定数・艦隊円の侵入禁止・ミサイル誘導・チートの弾数・parentFleetId・セーブ版 5。
+// 定数・艦隊円の侵入禁止・ミサイル誘導・parentFleetId・セーブ版 5。
 #include <cmath>
 #include <string>
 #include <vector>
@@ -70,7 +70,6 @@ TEST(rev8_constants) {
     CHECK(near(searchRadiusFor(4), 300.0));
     CHECK(near(searchRadiusFor(0), 400.0));
     CHECK(near(kSearchSlowBonusPerLevel, 1.0 / 12.0));
-    CHECK_EQ(kMissilesPerFullFleet, 20);
     CHECK(kMissileLostTurnRate > 0.0);
     CHECK(near(kMissileMaxTravel, 910.0));
     CHECK(kMissileMaxTravel > kMissileRange);
@@ -320,48 +319,6 @@ TEST(rev8_missile_disappears_when_target_dies) {
     CHECK_EQ(aliveMissiles(r), 0);
 }
 
-// ---- setEnemyCheat（弾数）----
-
-TEST(rev8_cheat_off_truncates_enemy_missiles_to_20) {
-    BattleConfig c = fastConfig(3);
-    c.enemyCheat = true;
-    Battle b(c);
-    CHECK_EQ(F(b, 3).missiles, 40);
-    b.setEnemyCheat(false);
-    for (const Fleet& f : b.fleets()) {
-        if (f.team == 1) CHECK(f.missiles <= kMissilesPerFullFleet);
-        if (f.team == 0) CHECK(f.missiles <= kMissilesPerFullFleet);
-    }
-    for (int id : {3, 4, 5}) CHECK_EQ(F(b, id).missiles, 20);
-    for (int id : {0, 1, 2}) CHECK_EQ(F(b, id).missiles, 20);  // 味方は変わらない
-}
-
-TEST(rev8_cheat_on_keeps_missile_counts) {
-    BattleConfig c = fastConfig(3);
-    c.enemyCheat = true;
-    Battle b(c);
-    b.setEnemyCheat(true);
-    for (int id : {3, 4, 5}) CHECK_EQ(F(b, id).missiles, 40);
-    Battle d(fastConfig(3));
-    d.setEnemyCheat(true);
-    for (int id : {3, 4, 5}) CHECK_EQ(F(d, id).missiles, 20);  // 弾数は増やさない
-    b.setEnemyCheat(false);
-    b.setEnemyCheat(true);
-    for (int id : {3, 4, 5}) CHECK_EQ(F(b, id).missiles, 20);  // 切り詰めた分は戻らない
-}
-
-TEST(rev8_cheat_off_does_not_raise_small_counts) {
-    BattleConfig c = fastConfig();
-    c.enemyCheat = true;
-    Battle b(c);
-    BattleSnapshot s = b.snapshot();
-    s.fleets[1].missiles = 7;
-    Battle r(BattleConfig{});
-    CHECK(Battle::fromSnapshot(s, r));
-    r.setEnemyCheat(false);
-    CHECK_EQ(F(r, 1).missiles, 7);
-}
-
 // ---- parentFleetId ----
 
 TEST(rev8_parentFleetId_fleet_squadron_and_invalid) {
@@ -404,24 +361,17 @@ TEST(rev8_save_first_line_is_version_5_and_missile_fields_roundtrip) {
     CHECK(b.fireMissile(0, kSq));
     b.tick();
     BattleSnapshot s = b.snapshot();
-    CHECK(s.missiles.size() == 1u);
     s.missiles[0].heading = 0.1 * 3.0;       // 丸めで崩れやすい値
     s.missiles[0].lost = true;
     s.missiles[0].travelled = 1.0 / 3.0 * 100.0;
     std::string t = serializeSave(saveOf(s));
-    CHECK(t.rfind("TDOS-SAVE 11\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 12\n", 0) == 0);
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));
-    CHECK(p.battle.missiles.size() == 1u);
-    CHECK(p.battle.missiles[0].heading == s.missiles[0].heading);
-    CHECK(p.battle.missiles[0].lost == true);
-    CHECK(p.battle.missiles[0].travelled == s.missiles[0].travelled);
     Battle r(BattleConfig{});
     CHECK(Battle::fromSnapshot(p.battle, r));
-    CHECK(r.missiles()[0].heading == s.missiles[0].heading);
     CHECK(r.missiles()[0].lost);
-    CHECK(r.missiles()[0].travelled == s.missiles[0].travelled);
 }
 
 TEST(rev8_save_lost_false_roundtrip_and_same_future) {

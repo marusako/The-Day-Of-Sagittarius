@@ -14,7 +14,7 @@ bool sameTune(const WeaponTuning& a, const WeaponTuning& b) {
     return a.laserRange == b.laserRange && a.missileRange == b.missileRange && a.laserMultiplier == b.laserMultiplier &&
            a.squadSpeed == b.squadSpeed &&
            a.missileSpeed == b.missileSpeed &&
-           a.missilesPerFullFleet == b.missilesPerFullFleet && a.fleetCircleRadius == b.fleetCircleRadius &&
+           a.fleetCircleRadius == b.fleetCircleRadius &&
            a.fleetSearchMin == b.fleetSearchMin && a.fleetSearchMax == b.fleetSearchMax &&
            a.squadSearchRadius == b.squadSearchRadius && a.lockSquadMax == b.lockSquadMax;
 }
@@ -27,7 +27,6 @@ WeaponTuning distinct() {
     t.laserMultiplier = 75;
     t.squadSpeed = 8;
     t.missileSpeed = 300;
-    t.missilesPerFullFleet = 30;
     t.fleetCircleRadius = 150;
     t.fleetSearchMin = 250;
     t.fleetSearchMax = 700;
@@ -45,7 +44,6 @@ TEST(tune_default_values) {
     CHECK_EQ(t.laserMultiplier, 10);
     CHECK_EQ(t.squadSpeed, 5);
     CHECK_EQ(t.missileSpeed, 200);
-    CHECK_EQ(t.missilesPerFullFleet, 20);
     CHECK_EQ(t.fleetCircleRadius, 100);
     CHECK_EQ(t.fleetSearchMin, 300);
     CHECK_EQ(t.fleetSearchMax, 400);
@@ -68,7 +66,6 @@ TEST(tune_serialize_default_lines_and_format_unchanged) {
     CHECK(s.find("tune.laserInterval") == std::string::npos);  // 旧項目は書かない
     CHECK(s.find("tune.missileDamage=") == std::string::npos);
     CHECK(has(s, "tune.missileSpeed=150"));
-    CHECK(has(s, "tune.missilesPerFullFleet=20"));
     CHECK(has(s, "tune.fleetCircleRadius=200"));
     CHECK(has(s, "tune.fleetSearchMin=300"));
     CHECK(has(s, "tune.fleetSearchMax=400"));
@@ -91,7 +88,6 @@ TEST(tune_serialize_each_item_distinct) {
     CHECK(t.find("tune.laserInterval") == std::string::npos);
     CHECK(t.find("tune.missileDamage=") == std::string::npos);
     CHECK(has(t, "tune.missileSpeed=300"));
-    CHECK(has(t, "tune.missilesPerFullFleet=30"));
     CHECK(has(t, "tune.fleetCircleRadius=150"));
     CHECK(has(t, "tune.fleetSearchMin=250"));
     CHECK(has(t, "tune.fleetSearchMax=700"));
@@ -143,7 +139,6 @@ TEST(tune_parse_clamps_to_ranges) {
     CHECK_EQ(lo.tune.laserMultiplier, 1);
     CHECK_EQ(lo.tune.squadSpeed, 1);
     CHECK_EQ(lo.tune.missileSpeed, 50);
-    CHECK_EQ(lo.tune.missilesPerFullFleet, 0);
     CHECK_EQ(lo.tune.fleetCircleRadius, 50);
     CHECK_EQ(lo.tune.fleetSearchMin, 100);
     CHECK_EQ(lo.tune.fleetSearchMax, 100);
@@ -160,7 +155,6 @@ TEST(tune_parse_clamps_to_ranges) {
     CHECK_EQ(hi.tune.laserMultiplier, 100);
     CHECK_EQ(hi.tune.squadSpeed, 10);
     CHECK_EQ(hi.tune.missileSpeed, 1000);
-    CHECK_EQ(hi.tune.missilesPerFullFleet, 100);
     CHECK_EQ(hi.tune.fleetCircleRadius, 400);
     CHECK_EQ(hi.tune.fleetSearchMin, 1000);
     CHECK_EQ(hi.tune.fleetSearchMax, 1000);
@@ -178,7 +172,6 @@ TEST(tune_parse_range_edges_kept) {
     CHECK_EQ(r.tune.laserMultiplier, 1);
     CHECK_EQ(r.tune.squadSpeed, 10);
     CHECK_EQ(r.tune.missileSpeed, 50);
-    CHECK_EQ(r.tune.missilesPerFullFleet, 0);
     CHECK_EQ(r.tune.fleetCircleRadius, 400);
     CHECK_EQ(r.tune.fleetSearchMin, 100);
     CHECK_EQ(r.tune.fleetSearchMax, 1000);

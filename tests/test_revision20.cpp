@@ -95,23 +95,6 @@ TEST(rev20_setTune_replaces_tune_returned_by_tune) {
     CHECK_EQ(b.tune().laserRange, 900);
 }
 
-TEST(rev20_setTune_midbattle_keeps_fleets_ships_and_ammo) {
-    Battle b = laserScene(800.0);
-    for (int i = 0; i < 10; ++i) b.tick();
-    int tickBefore = b.tickCount();
-    int ships0 = F(b, 0).ships, ships1 = F(b, 1).ships, missiles0 = F(b, 0).missiles;
-    size_t n = b.fleets().size();
-    WeaponTuning t = defaultWeaponTuning();
-    t.missilesPerFullFleet = 60;  // 弾数は開始時に決まる。遡って変えない
-    t.fleetCircleRadius = 300;
-    b.setTune(t);
-    CHECK_EQ(b.tickCount(), tickBefore);
-    CHECK_EQ(F(b, 0).ships, ships0);
-    CHECK_EQ(F(b, 1).ships, ships1);
-    CHECK_EQ(F(b, 0).missiles, missiles0);
-    CHECK_EQ(b.fleets().size(), n);
-}
-
 // ---- 安全圏（段階 50 から自軍旗艦の視界半径）----
 
 TEST(rev20_setTune_flagship_sight_changes_inside_outside) {
@@ -198,9 +181,9 @@ TEST(rev20_setTune_missile_range_changes_firing) {
     WeaponTuning t = defaultWeaponTuning();
     t.missileRange = 1100;
     b.setTune(t);
-    int m0 = F(b, 0).missiles;
+    const size_t m0 = b.missiles().size();
     CHECK(b.fireMissile(0, 3));
-    CHECK_EQ(F(b, 0).missiles, m0 - 1);
+    CHECK_EQ(b.missiles().size(), m0 + 1);
 
     Battle c = missileScene(800.0);
     CHECK(c.isVisible(0, 3));
@@ -208,7 +191,7 @@ TEST(rev20_setTune_missile_range_changes_firing) {
     s.missileRange = 700;
     c.setTune(s);
     CHECK(!c.fireMissile(0, 3));  // 縮めたので 800 は射程外
-    CHECK_EQ(F(c, 0).missiles, m0);
+    CHECK_EQ(c.missiles().size(), m0);
     c.setTune(defaultWeaponTuning());
     CHECK(c.fireMissile(0, 3));
 }

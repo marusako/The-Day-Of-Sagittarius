@@ -128,7 +128,6 @@ const TuneItem kTuneItems[] = {
     {"laserRange", &WeaponTuning::laserRange, 300, 2500},
     {"missileRange", &WeaponTuning::missileRange, 300, 2500},
     {"missileSpeed", &WeaponTuning::missileSpeed, 50, 1000},
-    {"missilesPerFullFleet", &WeaponTuning::missilesPerFullFleet, 0, 100},
     {"fleetCircleRadius", &WeaponTuning::fleetCircleRadius, 50, 400},
     {"fleetSearchMin", &WeaponTuning::fleetSearchMin, 100, 1000},
     {"fleetSearchMax", &WeaponTuning::fleetSearchMax, 100, 1000},

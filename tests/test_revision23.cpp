@@ -64,7 +64,7 @@ double flagStepAtLevel(int level) {
 
 bool sameTune23(const WeaponTuning& a, const WeaponTuning& b) {
     return a.laserRange == b.laserRange && a.missileRange == b.missileRange && a.laserMultiplier == b.laserMultiplier &&
-           a.missileSpeed == b.missileSpeed && a.missilesPerFullFleet == b.missilesPerFullFleet &&
+           a.missileSpeed == b.missileSpeed &&
            a.fleetCircleRadius == b.fleetCircleRadius && a.fleetSearchMin == b.fleetSearchMin &&
            a.fleetSearchMax == b.fleetSearchMax && a.squadSearchRadius == b.squadSearchRadius &&
            a.lockSquadMax == b.lockSquadMax && a.squadSpeed == b.squadSpeed;
@@ -127,7 +127,6 @@ BattleConfig attackerConfig() {
 // 旗艦 id 0 の弾を n 発にして作り直す（snapshot 経由。config も引き継がれる）。
 Battle withMissiles(const Battle& b, int fleetId, int n) {
     BattleSnapshot s = b.snapshot();
-    s.fleets[static_cast<size_t>(fleetId)].missiles = n;
     Battle r(BattleConfig{});
     CHECK(Battle::fromSnapshot(s, r));
     return r;
@@ -551,74 +550,57 @@ TEST(rev23_missile_does_not_kill_before_it_arrives) {
 
 TEST(rev23_volley_fires_one_missile_per_valid_target_in_the_same_tick) {
     Battle b = volleyScene(attackerConfig());
-    int ammo = F(b, 0).missiles;
+    const size_t ammo = b.missiles().size();
     int tick = b.tickCount();
     CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{2, 3}), 2);
     CHECK_EQ(b.tickCount(), tick);                 // tick を進めず、その場で 2 発
     CHECK_EQ(aliveMissiles(b), 2);
-    CHECK_EQ(F(b, 0).missiles, ammo - 2);
+    CHECK_EQ(b.missiles().size(), ammo + 2);
     CHECK(eq(liveMissileTargets(b), std::vector<int>{2, 3}));  // 順番どおり
     for (const Missile& m : b.missiles()) CHECK_EQ(m.team, 0);
 }
 
 TEST(rev23_volley_with_one_target_is_one_missile) {
     Battle b = volleyScene(attackerConfig());
-    int ammo = F(b, 0).missiles;
+    const size_t ammo = b.missiles().size();
     CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{3}), 1);
-    CHECK_EQ(F(b, 0).missiles, ammo - 1);
+    CHECK_EQ(b.missiles().size(), ammo + 1);
     CHECK(eq(liveMissileTargets(b), std::vector<int>{3}));
-}
-
-TEST(rev23_volley_stops_when_ammo_runs_out_in_the_given_order) {
-    Battle base = volleyScene(attackerConfig());
-    Battle b = withMissiles(base, 0, 1);
-    CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{3, 2}), 1);
-    CHECK_EQ(F(b, 0).missiles, 0);
-    CHECK(eq(liveMissileTargets(b), std::vector<int>{3}));  // 先頭から順に。弾が尽きたらそこまで
-
-    Battle c = withMissiles(base, 0, 2);
-    CHECK_EQ(c.fireMissileVolley(0, std::vector<int>{2, 3, 5}), 2);  // 5 は射程外だが、そもそも弾が足りない
-    CHECK_EQ(F(c, 0).missiles, 0);
-    CHECK(eq(liveMissileTargets(c), std::vector<int>{2, 3}));
-
-    Battle d = withMissiles(base, 0, 0);
-    CHECK_EQ(d.fireMissileVolley(0, std::vector<int>{2}), 0);
-    CHECK_EQ(aliveMissiles(d), 0);
 }
 
 TEST(rev23_volley_excludes_invalid_targets_and_keeps_the_valid_ones) {
     Battle b = volleyScene(attackerConfig());
-    int ammo = F(b, 0).missiles;
+    const size_t ammo = b.missiles().size();
     // 敵の主艦隊 1・見えない C(4)・射程外の D(5)・味方分隊 6・自分 0・範囲外 99・-1 は除外。A(2), B(3) だけ撃つ。
     CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{1, 4, 5, 6, 0, 2, -1, 99, 3}), 2);
-    CHECK_EQ(F(b, 0).missiles, ammo - 2);
+    CHECK_EQ(b.missiles().size(), ammo + 2);
     CHECK(eq(liveMissileTargets(b), std::vector<int>{2, 3}));
 }
 
 TEST(rev23_volley_with_only_invalid_targets_fires_nothing) {
     Battle b = volleyScene(attackerConfig());
-    int ammo = F(b, 0).missiles;
+    const size_t ammo = b.missiles().size();
     CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{1}), 0);         // 敵の主艦隊
     CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{4}), 0);         // 見えない
     CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{5}), 0);         // 射程外
     CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{6}), 0);         // 味方の分隊
     CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{}), 0);          // 空
     CHECK_EQ(aliveMissiles(b), 0);
-    CHECK_EQ(F(b, 0).missiles, ammo);
+    CHECK_EQ(b.missiles().size(), ammo);
 }
 
 TEST(rev23_volley_respects_cooldown_and_sets_it_once_after_all_shots) {
     BattleConfig c = attackerConfig();
     c.missileIntervalTicks = 60;
     Battle b = volleyScene(c);
-    int ammo = F(b, 0).missiles;
+    const size_t ammo = b.missiles().size();
     CHECK_EQ(F(b, 0).missileCooldown, 0);
     CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{2, 3}), 2);
     CHECK_EQ(F(b, 0).missileCooldown, 60);   // 2 発撃っても 1 回分（120 ではない）
     CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{2, 3}), 0);   // クールダウン中
     CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{2}), 0);
     CHECK_EQ(aliveMissiles(b), 2);
-    CHECK_EQ(F(b, 0).missiles, ammo - 2);
+    CHECK_EQ(b.missiles().size(), ammo + 2);
     CHECK_EQ(F(b, 0).missileCooldown, 60);
     for (int i = 0; i < 10; ++i) b.tick();
     CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{2, 3}), 0);   // まだ
@@ -635,11 +617,11 @@ TEST(rev23_volley_cooldown_is_not_set_when_nothing_was_fired) {
 
 TEST(rev23_volley_without_interval_can_be_repeated_at_once) {
     Battle b = volleyScene(attackerConfig());  // 間隔 0
-    int ammo = F(b, 0).missiles;
+    const size_t ammo = b.missiles().size();
     CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{2, 3}), 2);
     CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{2, 3}), 2);
     CHECK_EQ(aliveMissiles(b), 4);
-    CHECK_EQ(F(b, 0).missiles, ammo - 4);
+    CHECK_EQ(b.missiles().size(), ammo + 4);
 }
 
 TEST(rev23_volley_missiles_destroy_each_locked_squad) {
@@ -655,9 +637,9 @@ TEST(rev23_volley_missiles_destroy_each_locked_squad) {
 
 TEST(rev23_orderTorpidAt_fires_at_every_valid_locked_squad) {
     Battle b = volleyScene(attackerConfig());
-    int ammo = F(b, 0).missiles;
+    const size_t ammo = b.missiles().size();
     CHECK(orderTorpidAt(b, 0, std::vector<int>{2, 3}));
-    CHECK_EQ(F(b, 0).missiles, ammo - 2);
+    CHECK_EQ(b.missiles().size(), ammo + 2);
     CHECK(eq(liveMissileTargets(b), std::vector<int>{2, 3}));
 }
 
@@ -676,14 +658,14 @@ TEST(rev23_orderTorpidAt_ignores_invalid_ones_in_the_lock_list) {
 
 TEST(rev23_orderTorpidAt_without_valid_lock_fires_one_at_the_nearest) {
     Battle b = volleyScene(attackerConfig());
-    int ammo = F(b, 0).missiles;
+    const size_t ammo = b.missiles().size();
     CHECK(orderTorpidAt(b, 0, std::vector<int>{}));
-    CHECK_EQ(F(b, 0).missiles, ammo - 1);
+    CHECK_EQ(b.missiles().size(), ammo + 1);
     CHECK(eq(liveMissileTargets(b), std::vector<int>{3}));  // 最寄り 1 発
 
     Battle c = volleyScene(attackerConfig());
     CHECK(orderTorpidAt(c, 0, std::vector<int>{1, 4, 5}));  // ロックはあるが有効な分隊が 1 つも無い
-    CHECK_EQ(F(c, 0).missiles, ammo - 1);
+    CHECK_EQ(c.missiles().size(), ammo + 1);
     CHECK(eq(liveMissileTargets(c), std::vector<int>{3}));
 }
 
@@ -775,7 +757,6 @@ TEST(rev23_formatTuneLines_has_every_item_as_tune_name_equals_value) {
     t.missileRange = 2000;
     t.laserMultiplier = 75;
     t.missileSpeed = 300;
-    t.missilesPerFullFleet = 30;
     t.fleetCircleRadius = 150;
     t.fleetSearchMin = 250;
     t.fleetSearchMax = 700;
@@ -787,7 +768,6 @@ TEST(rev23_formatTuneLines_has_every_item_as_tune_name_equals_value) {
     CHECK(hasLine(s, "tune.missileRange=2000"));
     CHECK(hasLine(s, "tune.laserMultiplier=75"));
     CHECK(hasLine(s, "tune.missileSpeed=300"));
-    CHECK(hasLine(s, "tune.missilesPerFullFleet=30"));
     CHECK(hasLine(s, "tune.fleetCircleRadius=150"));
     CHECK(hasLine(s, "tune.fleetSearchMin=250"));
     CHECK(hasLine(s, "tune.fleetSearchMax=700"));
@@ -795,7 +775,7 @@ TEST(rev23_formatTuneLines_has_every_item_as_tune_name_equals_value) {
     CHECK(hasLine(s, "tune.lockSquadMax=3"));
     CHECK(hasLine(s, "tune.squadSpeed=8"));
     CHECK(hasLine(s, "tune.missileInterval=25"));  // ミサイル間隔（10 分の 1 秒）
-    CHECK_EQ(countNonEmptyLines(s), 12);           // 武装 11 + 間隔 1。余計な行は無い
+    CHECK_EQ(countNonEmptyLines(s), 11);           // 武装 10 + 間隔 1。余計な行は無い
     CHECK(s.find("missileHitRadius") == std::string::npos);
     CHECK(s.find("missileDamageRatio") == std::string::npos);
 }

@@ -24,7 +24,6 @@ Battle duelEnemyNoMissiles() {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 0, 100}));
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     BattleSnapshot s = b.snapshot();
-    s.fleets[1].missiles = 0;
     Battle r(BattleConfig{});
     CHECK(Battle::fromSnapshot(s, r));
     return r;
@@ -85,7 +84,6 @@ TEST(ai_cannon_targets_nearest_visible_flagship_not_a_nearer_squadron) {
     CHECK(b.warpFleet(2, Vec2{4000.0, 3800.0}));   // 距離 200
     CHECK(b.warpFleet(6, Vec2{4000.0, 4040.0}));   // 距離 40（分隊。全体で最寄り）
     BattleSnapshot s = b.snapshot();
-    s.fleets[3].missiles = 0;
     Battle r(BattleConfig{});
     CHECK(Battle::fromSnapshot(s, r));
     cpuStep(r, 1);
@@ -97,11 +95,9 @@ TEST(ai_cannon_squadrons_do_not_fire) {
     CHECK(b.splitSquadron(1, 3));  // 敵（CPU）の分隊 id 2..（撃てない）
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     for (int id = 2; id < 5; ++id) {
-        CHECK_EQ(F(b, id).missiles, 0);
         CHECK(b.warpFleet(id, Vec2{2500.0, 1100.0}));  // 味方まで 150
     }
     BattleSnapshot s = b.snapshot();
-    s.fleets[1].missiles = 0;  // 旗艦の弾も 0 にして、ミサイルが出ないことを見る
     Battle r(BattleConfig{});
     CHECK(Battle::fromSnapshot(s, r));
     b = r;

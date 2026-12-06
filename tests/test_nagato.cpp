@@ -41,26 +41,6 @@ TEST(nagato_enemyCheat_default_false) {
     CHECK(!c.enemyCheat);
 }
 
-TEST(nagato_enemyCheat_enemy_flagship_starts_with_60_missiles) {
-    Battle b(cheatConfig(1, true));
-    CHECK_EQ(F(b, 0).missiles, 20);  // team 0 は従来どおり
-    CHECK_EQ(F(b, 1).missiles, 40);
-    CHECK_EQ(F(b, 1).missiles, initialMissiles(kFleetShips) * 2);
-}
-
-TEST(nagato_enemyCheat_5v5_all_enemy_fleets_double) {
-    Battle b(cheatConfig(5, true));
-    for (const Fleet& f : b.fleets()) CHECK_EQ(f.missiles, f.team == 1 ? 40 : 20);
-}
-
-TEST(nagato_enemyCheat_false_is_unchanged) {
-    Battle b(cheatConfig(1, false));
-    CHECK_EQ(F(b, 0).missiles, 20);
-    CHECK_EQ(F(b, 1).missiles, 20);
-    CHECK(!b.isVisible(1, 0));
-    CHECK(!b.isVisible(0, 1));
-}
-
 TEST(nagato_enemyCheat_team1_sees_all_team0_fleets) {
     Battle b(cheatConfig(3, true));  // 距離は遠く、従来なら見えない
     CHECK(b.splitSquadron(0, 2));
@@ -79,23 +59,6 @@ TEST(nagato_enemyCheat_team0_visibility_unchanged) {
     CHECK(d.isVisible(0, 1));
 }
 
-TEST(nagato_enemyCheat_does_not_extend_missile_range) {
-    Battle b(cheatConfig(1, true));  // 距離 3200
-    CHECK(!b.fireMissile(1, 0));
-    CHECK_EQ(aliveMissiles(b), 0);
-    CHECK_EQ(F(b, 1).missiles, 40);
-}
-
-TEST(nagato_enemyCheat_team0_split_missiles_same_as_without_cheat) {
-    Battle a(cheatConfig(1, true));
-    Battle c(cheatConfig(1, false));
-    CHECK(a.splitSquadron(0, 3));
-    CHECK(c.splitSquadron(0, 3));
-    CHECK_EQ(a.fleets().size(), c.fleets().size());
-    for (const Fleet& f : c.fleets())
-        if (f.team == 0) CHECK_EQ(F(a, f.id).missiles, f.missiles);
-}
-
 // ---- setup 連動 ----
 
 TEST(nagato_setup_toBattleConfig_links_enemyCheat_to_nagatoMode) {
@@ -105,16 +68,6 @@ TEST(nagato_setup_toBattleConfig_links_enemyCheat_to_nagatoMode) {
     s.nagatoMode = false;
     CHECK(!toBattleConfig(s).enemyCheat);
     CHECK(!toBattleConfig(SetupConfig{}).enemyCheat);
-}
-
-TEST(nagato_setup_nagato_battle_enemy_has_60_missiles) {
-    SetupConfig s;
-    s.nagatoMode = true;
-    s.playersChoice = 0;
-    Battle b(toBattleConfig(s));
-    CHECK_EQ(F(b, 0).missiles, 20);
-    CHECK_EQ(F(b, 1).missiles, 40);
-    CHECK(b.isVisible(1, 0));
 }
 
 // ---- pickPlayerFleet ----
@@ -230,19 +183,9 @@ TEST(nagato_orderAllTorpid_counts_fleets_that_fired) {
     Battle b(fastConfig());
     CHECK(squadInPlaceOf(b, 1) >= 2);  // 段階 41: ミサイルの目標は分隊。敵分隊を (2500,1000) に置く
     CHECK(moveTo(b, 0, Vec2{2500.0, 1250.0}));
-    CHECK(b.splitSquadron(0, 2));  // 味方分隊（弾 0 発）は旗艦と同じ位置
-    std::vector<int> before;
-    for (const Fleet& f : b.fleets()) before.push_back(f.missiles);
+    CHECK(b.splitSquadron(0, 2));  // 味方分隊は旗艦と同じ位置
     int n = orderAllTorpid(b, 0, 1);
-    int decreased = 0;
-    for (const Fleet& f : b.fleets()) {
-        int d = before[static_cast<size_t>(f.id)] - f.missiles;
-        if (f.team == 0 && d == 1) ++decreased;
-        if (f.team == 1) CHECK_EQ(d, 0);  // 敵は撃たない
-    }
     CHECK(n >= 1);
-    CHECK_EQ(n, decreased);
-    CHECK_EQ(F(b, 0).missiles, 19);  // 分隊は撃てない。旗艦が 1 発撃って 29
     CHECK_EQ(n, 1);
     CHECK(aliveMissiles(b) >= n);
 }

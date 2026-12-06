@@ -88,18 +88,23 @@ TEST(rev39_old_settings_do_not_override_changed_defaults) {
     CHECK_EQ(back.tune.fleetCircleRadius, 250);
 }
 
-TEST(rev39_save_is_version_11_and_reads_version_10) {
+TEST(rev39_save_is_version_12_and_reads_version_10) {
     SaveData d;
     d.battle = Battle(BattleConfig{}).snapshot();
     std::string text = serializeSave(d);
-    CHECK(text.compare(0, 13, "TDOS-SAVE 11\n") == 0);
-    // 版 10 は fleet 行の末尾に stealth がある
+    CHECK(text.compare(0, 13, "TDOS-SAVE 12\n") == 0);
+    // 版 10 は fleet 行に弾数（12 番目の値）があり、末尾に stealth がある
     std::string old = "TDOS-SAVE 10\n";
     size_t pos = 13;
     while (pos < text.size()) {
         const size_t eol = text.find('\n', pos);
         std::string line = text.substr(pos, eol - pos);
-        if (line.compare(0, 6, "fleet ") == 0) line += " 0";
+        if (line.compare(0, 6, "fleet ") == 0) {
+            size_t at = 0;
+            for (int k = 0; k < 12; ++k) at = line.find(' ', at) + 1;  // 行名のあとの 11 個の値を飛ばす
+            line.insert(at, "20 ");
+            line += " 0";
+        }
         old += line + "\n";
         pos = eol + 1;
     }

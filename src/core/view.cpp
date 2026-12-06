@@ -500,8 +500,7 @@ std::string statusLine(const Fleet& f) { return statusLine(f, fleetName(f)); }
 
 std::string statusLine(const Fleet& f, const std::string& displayName) {
     return fleetLabel(f.player, f.index) + " " + displayName + " / 残り " + std::to_string(f.ships) +
-           " 隻 / 速度 " + std::to_string(f.speedLevel) + " / ミサイル 誘導 / 残弾 " +
-           std::to_string(f.missiles);
+           " 隻 / 速度 " + std::to_string(f.speedLevel) + " / ミサイル 誘導";
 }
 
 std::string conditionRow(const Fleet& f) {

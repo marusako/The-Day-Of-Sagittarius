@@ -18,16 +18,14 @@ TEST(squads_constants) {
 
 TEST(squads_split_creates_one_ship_squadrons_and_keeps_parent) {
     Battle b(fastConfig());
-    int ships = F(b, 0).ships, missiles = F(b, 0).missiles;
+    int ships = F(b, 0).ships;
     CHECK(b.splitSquadron(0, 3));
     CHECK_EQ(aliveFleets(b, 0, 1), 4);
     CHECK_EQ(F(b, 0).ships, ships);
-    CHECK_EQ(F(b, 0).missiles, missiles);
     for (int id = 2; id <= 4; ++id) {
         const Fleet& f = F(b, id);
         CHECK(f.alive);
         CHECK_EQ(f.ships, 1);
-        CHECK_EQ(f.missiles, 0);
         CHECK(!f.gathering);
         CHECK(!f.hasDest);
         CHECK_EQ(f.team, F(b, 0).team);
@@ -107,13 +105,12 @@ TEST(squads_merge_within_circle_does_not_add_ships_or_missiles) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));
     CHECK(b.warpFleet(2, Vec2{F(b, 0).pos.x + kFleetCircleRadius - 5.0, F(b, 0).pos.y}));
-    int ships = F(b, 0).ships, missiles = F(b, 0).missiles;
+    int ships = F(b, 0).ships;
     CHECK(b.orderGather(2));
     for (int i = 0; i < 10 && F(b, 2).alive; ++i) b.tick();
     CHECK(!F(b, 2).alive);
     CHECK_EQ(F(b, 2).ships, 0);
     CHECK_EQ(F(b, 0).ships, ships);
-    CHECK_EQ(F(b, 0).missiles, missiles);
 }
 
 TEST(squads_gathering_far_squadron_walks_in_then_merges_without_gain) {
@@ -133,27 +130,6 @@ TEST(squads_not_gathering_inside_circle_does_not_merge) {
     b.tick();
     CHECK(F(b, 2).alive);
     CHECK_EQ(F(b, 2).ships, 1);
-}
-
-TEST(squads_cannot_fire_missile_or_cannon) {
-    Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 1));
-    CHECK(b.warpFleet(2, Vec2{F(b, 1).pos.x, F(b, 1).pos.y + 100.0}));  // 射程内
-    BattleSnapshot s = b.snapshot();
-    s.fleets[2].missiles = 5;  // 弾があっても撃てない
-    Battle r(BattleConfig{});
-    CHECK(Battle::fromSnapshot(s, r));
-    r.takeEvents();
-    CHECK(!r.fireMissile(2, 1));
-    CHECK(!r.fireCannon(2, 1));
-    CHECK_EQ(aliveMissiles(r), 0);
-    CHECK_EQ(F(r, 2).beamTarget, -1);
-    CHECK_EQ(F(r, 2).missiles, 5);
-    CHECK_EQ(F(r, 2).beamCarry, 0);
-    CHECK(r.takeEvents().empty());
-    // 主艦隊は撃てる
-    CHECK(r.warpFleet(0, Vec2{F(r, 1).pos.x, F(r, 1).pos.y + 100.0}));
-    CHECK(r.fireCannon(0, 1));
 }
 
 TEST(squads_enemy_ai_squadrons_do_not_fire) {

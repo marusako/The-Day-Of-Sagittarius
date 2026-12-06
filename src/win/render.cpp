@@ -596,17 +596,16 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     // 艦隊のラベル描画で選ばれたままのフォントが文字の太さを変えないよう、通常のフォントへ戻す
     SelectObject(dc, app.font);
 
-    // 左上の情報 3 行（SPEED・TORPID・LASER）
+    // 左上の情報 3 行（ズーム・経過・艦隊数）
     if (app.selected >= 0) {
         const Fleet& sel = app.battle.fleets()[static_cast<size_t>(app.selected)];
-        // 分隊の操作中は SPEED・TORPID・LASER を親の艦隊の値で出す
-        const int parentId = parentFleetId(app.battle, app.selected);
-        const Fleet& src = parentId >= 0 ? app.battle.fleets()[static_cast<size_t>(parentId)] : sel;
-        const std::wstring missile = std::to_wstring(src.missiles);
-        const std::wstring laser = weaponOn(app.laserOn, src.id) ? L"ON" : L"OFF";
-        text(dc, 8, 6, L"SPEED " + std::to_wstring(src.speedLevel), kWhite);
-        text(dc, 8, 24, L"TORPID " + missile, kWhite);
-        text(dc, 8, 42, L"LASER " + laser, kWhite);
+        int alive = 0;  // 艦隊 + 分隊
+        for (const Fleet& f : app.battle.fleets()) {
+            if (f.alive && f.team == sel.team && f.player == sel.player) ++alive;
+        }
+        text(dc, 8, 6, widen(zoomLabel(app.cam.zoom)), kWhite);
+        text(dc, 8, 24, L"経過 " + widen(elapsedText(app.battle.elapsedSeconds())), kWhite);
+        text(dc, 8, 42, std::to_wstring(alive) + L" / " + std::to_wstring(kMaxFleets), kWhite);
     }
     // チート・SCAN の表示は右上（左上の情報とぶつからない位置）
     if (app.lockMain) text(dc, all.right - 80, 6, L"視点固定", kYellow);
@@ -641,7 +640,7 @@ void drawMapFrame(HDC dc, const App& app, const Layout& lay) {
 }
 
 // 配置は原作の画面に合わせる。帯の左に軍隊名・中央より右に艦隊名、中は SHIPS LEFT／SPEED と DEFENSIVE POWER／
-// OFFENSIVE POWER の 3 行。その下の 2 行（拡大レベル・経過時間・艦隊と分隊の数）は原作にない追加。
+// OFFENSIVE POWER の 3 行。
 void drawStatus(HDC dc, const App& app, const Layout& lay) {
     const RECT& r = lay.status;
     drawPanelBackground(dc, r);
@@ -672,9 +671,6 @@ void drawStatus(HDC dc, const App& app, const Layout& lay) {
     SelectObject(dc, app.panelFont);
     SetTextColor(dc, kWhite);
     const StatusAllocation& a = app.config.allocation[f.team];
-    int alive = 0;  // 艦隊 + 分隊
-    for (const Fleet& u : app.battle.fleets())
-        if (u.alive && u.team == sel.team && u.player == sel.player) ++alive;
     const std::wstring full = std::to_wstring(kFleetShips);
     int y = r.top + 47;
     put(L"SHIPS LEFT", left, middle, y, DT_LEFT);
@@ -686,11 +682,6 @@ void drawStatus(HDC dc, const App& app, const Layout& lay) {
     put(L"DEFENSIVE POWER " + std::to_wstring(a.defense), left + 56, right, y, DT_RIGHT);
     y += 18;
     put(L"OFFENSIVE POWER  " + std::to_wstring(a.attack), left, right, y, DT_LEFT);
-    y += 20;
-    put(L"MAP ZOOM  " + widen(zoomLabel(app.cam.zoom)), left, middle + 20, y, DT_LEFT);
-    put(L"TIME  " + widen(elapsedText(app.battle.elapsedSeconds())), middle, right, y, DT_RIGHT);
-    y += 18;
-    put(L"FLEETS  " + std::to_wstring(alive) + L" / " + std::to_wstring(kMaxFleets), left, right, y, DT_LEFT);
 }
 
 // 敵の情報の 3 行（オレンジの矢印 ＋ 見出し ＋ 右寄せの値）。文字は呼び出し側で選んだものを使う。
