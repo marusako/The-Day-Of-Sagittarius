@@ -228,17 +228,18 @@ void drawSubLabel(HDC dc, int x, int y, int h, const wchar_t* label, HFONT font)
 // 右下の角を 45° に切り落とした赤いボタン。pressed なら暗く・枠を内側へ・文字を 1px ずらす。
 void drawAngledButton(HDC dc, const RECT& r, const wchar_t* label, bool pressed, HFONT font, bool lit = false,
                       bool enabled = true) {
-    const int cut = kButtonCut;
     const int l = r.left + (pressed ? 1 : 0);
     const int t = r.top + (pressed ? 1 : 0);
     const int rr = r.right - 1 - (pressed ? 1 : 0);
     const int b = r.bottom - 1 - (pressed ? 1 : 0);
-    POINT pts[5] = {{l, t}, {rr, t}, {rr, b - cut}, {rr - cut, b}, {l, b}};
+    const int slant = b - t;  // 上の辺を高さのぶん短くすると、右下の先端が 45° になる
+    POINT pts[4] = {{l, t}, {rr - slant, t}, {rr, b}, {l, b}};
     const COLORREF fill = !enabled ? RGB(70, 40, 40) : lit ? kBtnLitFill : kBtnFill;
     const COLORREF edge = !enabled ? RGB(70, 40, 40) : lit ? kBtnLitEdge : kBtnEdge;  // 無効は縁も面と同色で立体感を出さない
-    fillPoly(dc, pts, 5, pressed ? darker(fill) : fill, pressed ? darker(edge) : edge, 2);
+    fillPoly(dc, pts, 4, pressed ? darker(fill) : fill, pressed ? darker(edge) : edge, 2);
     SelectObject(dc, font);
     RECT tr = r;
+    tr.right -= slant / 2;  // 形の見た目の中央に文字を置く
     if (pressed) OffsetRect(&tr, 1, 1);
     textCentered(dc, tr, label, !enabled ? RGB(100, 100, 100) : lit ? RGB(60, 20, 0) : kWhite);
 }
