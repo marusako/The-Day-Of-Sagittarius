@@ -126,7 +126,7 @@ Vec2 gridPoint(const Battle& b, int slot, int total, int step) {
 // ④ 遠回りの向きと量を決める値。開戦時の設定と艦隊の id から作る。
 unsigned detourSeed(const SetupConfig& c, int flagId) {
     unsigned h = 2166136261u;
-    for (int v : {c.playersChoice, c.nagatoMode ? 1 : 0, c.allyAi, c.enemyAi, c.allocation.speed, c.allocation.defense,
+    for (int v : {c.playersChoice, c.allyAi, c.enemyAi, c.allocation.speed, c.allocation.defense,
                   c.allocation.attack, flagId}) {
         h ^= static_cast<unsigned>(v);
         h *= 16777619u;

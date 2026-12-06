@@ -62,7 +62,6 @@ struct LostMark {
 struct BattleConfig {
     int playersPerTeam = 1;
     StatusAllocation allocation[2] = {{34, 33, 33}, {34, 33, 33}};
-    bool enemyCheat = false;  // 長門モードの「敵のズル」
     int missileIntervalTicks = kDefaultMissileIntervalTicks;  // 0 以下は間隔なし
     WeaponTuning tune;  // 武装・視界・速度の調整値（既定値なら従来と同じ挙動）
 };
@@ -136,7 +135,6 @@ public:
     // 生きている艦隊を pos（マップ内にクランプ）へ瞬間移動し、移動中の命令も取り消す。
     bool warpFleet(int fleetId, Vec2 pos);
     // 「敵のズル」の切り替え。
-    void setEnemyCheat(bool on);
 
     BattleSnapshot snapshot() const;
     // 検証に通れば out を置き換えて true。通らなければ false で out は変えない。

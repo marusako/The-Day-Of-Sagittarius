@@ -98,7 +98,6 @@ Battle::Battle(const BattleConfig& config) : config_(config) {
 
 Vec2 Battle::clampToMap(Vec2 p) const { return Vec2{clampd(p.x, 0.0, mapW()), clampd(p.y, 0.0, mapH())}; }
 
-void Battle::setEnemyCheat(bool on) { config_.enemyCheat = on; }
 
 BattleSnapshot Battle::snapshot() const {
     BattleSnapshot s;
@@ -570,7 +569,6 @@ bool Battle::isVisible(int viewerTeam, int fleetId) const {
     if (!aliveId(fleetId)) return false;
     const Fleet& target = fleets_[static_cast<size_t>(fleetId)];
     if (target.team == viewerTeam) return true;
-    if (config_.enemyCheat && viewerTeam == 1 && target.team == 0) return true;
     if (isPointVisible(viewerTeam, target.pos)) return true;
     // scan: 敵の視界内にいる敵（自分自身を含む）も見える
     return scanCheat_ && viewerTeam == 0 && target.team == 1 && isPointVisible(1, target.pos);

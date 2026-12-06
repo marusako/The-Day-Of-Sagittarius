@@ -36,8 +36,7 @@ bool missileEq(const Missile& a, const Missile& b) {
 }
 
 bool configEq(const BattleConfig& a, const BattleConfig& b) {
-    if (a.playersPerTeam != b.playersPerTeam || a.enemyCheat != b.enemyCheat ||
-        a.missileIntervalTicks != b.missileIntervalTicks)
+    if (a.playersPerTeam != b.playersPerTeam || a.missileIntervalTicks != b.missileIntervalTicks)
         return false;
     for (int t = 0; t < 2; ++t) {
         if (a.allocation[t].speed != b.allocation[t].speed || a.allocation[t].defense != b.allocation[t].defense ||
@@ -71,7 +70,7 @@ bool battleEq(const Battle& a, const Battle& b) {
 }
 
 bool setupEq(const SetupConfig& a, const SetupConfig& b) {
-    return a.playersChoice == b.playersChoice && a.nagatoMode == b.nagatoMode && a.allyAi == b.allyAi &&
+    return a.playersChoice == b.playersChoice && a.allyAi == b.allyAi &&
            a.enemyAi == b.enemyAi && a.allocation.speed == b.allocation.speed &&
            a.allocation.defense == b.allocation.defense && a.allocation.attack == b.allocation.attack;
 }
@@ -86,7 +85,6 @@ bool saveEq(const SaveData& a, const SaveData& b) {
 SaveData mkSave(const BattleSnapshot& snap) {
     SaveData d;
     d.setup.playersChoice = 1;
-    d.setup.nagatoMode = true;
     d.setup.allyAi = 0;
     d.setup.enemyAi = 0;
     d.setup.allocation = StatusAllocation{20, 30, 50};
@@ -225,14 +223,6 @@ Battle makeWithBeam() {
     CHECK(F(b, 0).beamCarry > 0);  // 線が続いていて、端数が繰り越されている
     return b;
 }
-Battle makeCheat() {
-    BattleConfig c = fastConfig();
-    c.enemyCheat = true;
-    Battle b(c);
-    CHECK(b.setDestination(0, Vec2{1200.0, 2200.0}));
-    runSeconds(b, 3.0);
-    return b;
-}
 Battle make5v5() {
     Battle b(makeConfig(5, StatusAllocation{30, 30, 40}, StatusAllocation{50, 20, 30}));
     for (int i = 0; i < 5; ++i) CHECK(b.setDestination(i, Vec2{500.0 + 300.0 * i, 1700.0}));
@@ -310,17 +300,6 @@ TEST(save_snapshot_roundtrip_with_beam_and_cooldowns) {
     CHECK_EQ(s.fleets[0].missileCooldown, F(a, 0).missileCooldown);
     CHECK_EQ(s.fleets[0].beamCarry, F(a, 0).beamCarry);
     expectRoundTrip(a);
-}
-
-TEST(save_snapshot_roundtrip_cheat_on) {
-    Battle a = makeCheat();
-    BattleSnapshot s = a.snapshot();
-    CHECK(s.config.enemyCheat);
-    expectRoundTrip(a);
-    Battle b(BattleConfig{});
-    CHECK(Battle::fromSnapshot(s, b));
-    CHECK(b.isVisible(1, 0) == a.isVisible(1, 0));
-    CHECK(b.isVisible(0, 1) == a.isVisible(0, 1));
 }
 
 TEST(save_snapshot_roundtrip_5v5) {
@@ -449,7 +428,6 @@ TEST(save_text_roundtrip_exact_for_various_states) {
     Battle s2 = makeSquadrons();
     Battle s3 = makeWithDeadFleet();
     Battle s4 = makeFinished();
-    Battle s5 = makeCheat();
     Battle s6 = make5v5();
     Battle s7 = makeWithBeam();
     expectSaveRoundTrip(s0);
@@ -457,7 +435,6 @@ TEST(save_text_roundtrip_exact_for_various_states) {
     expectSaveRoundTrip(s2);
     expectSaveRoundTrip(s3);
     expectSaveRoundTrip(s4, 100);
-    expectSaveRoundTrip(s5);
     expectSaveRoundTrip(s6);
     expectSaveRoundTrip(s7);
 }
@@ -590,7 +567,7 @@ TEST(save_parse_rejects_wrong_first_line) {
     expectParseFails("先頭行が空", restAfterFirstLine(f.text));
     expectParseFails("先頭行を削った", restAfterFirstLine(f.text).substr(1));
     expectParseFails("設定ファイルの内容", "format=2\nvolume.master=5\n");
-    CHECK(firstLine(f.text) == "TDOS-SAVE 12" || firstLine(f.text) == "TDOS-SAVE 12\r");
+    CHECK(firstLine(f.text) == "TDOS-SAVE 13" || firstLine(f.text) == "TDOS-SAVE 13\r");
 }
 
 TEST(save_parse_rejects_other_version) {
@@ -730,7 +707,6 @@ TEST(save_extra_fields_roundtrip_each_value) {
             d.cameraLocked = locked != 0;
             d.selectedFleetId = sel;
             d.lastSquadronId = -1;
-            d.setup.nagatoMode = locked != 0;
             d.setup.playersChoice = locked ? 0 : 2;
             d.cameraCenter = Vec2{-0.5, 3999.9999999999995};
             SaveData p;
@@ -757,7 +733,7 @@ TEST(save_parse_failure_then_success_overwrites_out) {
 TEST(save_first_line_is_version_8) {
     Battle a = makeFought();
     std::string t = serializeSave(mkSave(a.snapshot()));
-    CHECK(t.rfind("TDOS-SAVE 12\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 13\n", 0) == 0);
 }
 
 TEST(save_version7_is_rejected_with_old_format_message) {

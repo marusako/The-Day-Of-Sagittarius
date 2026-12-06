@@ -17,7 +17,6 @@ bool eq(const StatusAllocation& a, int s, int d, int at) {
 TEST(setup_config_defaults) {
     SetupConfig c;
     CHECK_EQ(c.playersChoice, 0);
-    CHECK(!c.nagatoMode);
     CHECK_EQ(c.allyAi, 0);
     CHECK_EQ(c.enemyAi, 0);
     CHECK(eq(c.allocation, 30, 30, 40));
@@ -77,7 +76,6 @@ TEST(setup_toBattleConfig_valid_allocation_kept) {
 TEST(setup_toBattleConfig_enemy_side_fixed) {
     SetupConfig c;
     c.allocation = {0, 100, 0};
-    c.nagatoMode = true;
     c.allyAi = 3;
     c.enemyAi = 5;
     BattleConfig b = toBattleConfig(c);
@@ -101,10 +99,6 @@ TEST(setup_title) {
     CHECK_EQ(setupTitle(c), S("3v3"));
     c.playersChoice = 2;
     CHECK_EQ(setupTitle(c), S("5v5"));
-    c.nagatoMode = true;
-    CHECK_EQ(setupTitle(c), S("5v5 チート"));
-    c.playersChoice = 0;
-    CHECK_EQ(setupTitle(c), S("1v1 チート"));
 }
 
 TEST(setup_title_invalid_choice_matches_players) {

@@ -12,7 +12,6 @@ const char* aiName(int index);
 
 struct SetupConfig {
     int playersChoice = 0;  // 0:1v1 / 1:3v3 / 2:5v5
-    bool nagatoMode = false;
     int allyAi = 0;  // 0〜2（0 = Lv1）
     int enemyAi = 0;  // 同上
     StatusAllocation allocation = {30, 30, 40};

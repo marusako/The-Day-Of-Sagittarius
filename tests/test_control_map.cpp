@@ -23,7 +23,6 @@ bool anyOrdered(const Battle& b) {
 SaveData mk(const BattleSnapshot& snap) {
     SaveData d;
     d.setup.playersChoice = 1;
-    d.setup.nagatoMode = false;
     d.setup.allyAi = 0;
     d.setup.enemyAi = 0;
     d.setup.allocation = StatusAllocation{20, 30, 50};
@@ -200,7 +199,7 @@ TEST(save4_first_line_and_ordered_roundtrip) {
     CHECK(s.fleets[6].ordered);
     CHECK(!s.fleets[0].ordered);
     std::string t = serializeSave(mk(s));
-    CHECK(t.rfind("TDOS-SAVE 12\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 13\n", 0) == 0);
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));

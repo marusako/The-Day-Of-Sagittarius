@@ -38,7 +38,6 @@ TEST(rev21_devmode_reads_back_false) {
 TEST(rev21_devmode_does_not_change_battle_config) {
     SetupConfig a;
     a.playersChoice = 1;
-    a.nagatoMode = true;
     a.allocation = {20, 30, 50};
     SetupConfig b = a;
     a.devMode = false;
@@ -46,7 +45,6 @@ TEST(rev21_devmode_does_not_change_battle_config) {
     BattleConfig x = toBattleConfig(a);
     BattleConfig y = toBattleConfig(b);
     CHECK_EQ(x.playersPerTeam, y.playersPerTeam);
-    CHECK_EQ(x.enemyCheat, y.enemyCheat);
     CHECK_EQ(x.missileIntervalTicks, y.missileIntervalTicks);
     for (int i = 0; i < 2; ++i) {
         CHECK_EQ(x.allocation[i].speed, y.allocation[i].speed);

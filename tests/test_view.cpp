@@ -897,17 +897,6 @@ TEST(pickEnemy_excludes_invisible_enemy) {
     CHECK_EQ(pickEnemyFleet(b, 0, cam, p), -1);
 }
 
-TEST(pickEnemy_enemy_cheat_makes_player_visible_to_team1) {
-    BattleConfig c = fastConfig();
-    c.enemyCheat = true;
-    Battle b(c);
-    Camera cam = camOn(Vec2{mapWidthFor(1) / 2.0, allyBaseYFor(1)});
-    Vec2 p = worldToScreen(cam, F(b, 0).pos);
-    CHECK_EQ(pickEnemyFleet(b, 1, cam, p), 0);  // チートで常に見える
-    CHECK_EQ(pickEnemyFleet(b, 0, camOn(Vec2{1000.0, 400.0}), worldToScreen(camOn(Vec2{1000.0, 400.0}), F(b, 1).pos)),
-             -1);  // team 0 の視界は変わらない
-}
-
 TEST(pickEnemy_excludes_dead_enemy) {
     Battle b(killConfig());
     CHECK(b.splitSquadron(0, 2));  // 味方 id 2, 3
@@ -1258,8 +1247,9 @@ TEST(orderCannon_visible_but_beyond_range_gives_false) {
     Battle b(fastConfig());
     CHECK(b.warpFleet(0, Vec2{2500.0, 1400.0}));  // 距離 400: 見えない（300 超）
     CHECK(!orderCannon(b, 0, simtest::L(1)));
-    Battle c(fastConfig());
-    c.setEnemyCheat(true);  // 敵側が見える。距離 3200 は射程外
+    BattleConfig wide = fastConfig();
+    widenSight(wide, 4000);  // 敵側が見える。距離 3200 は射程外
+    Battle c(wide);
     CHECK(!orderCannon(c, 1, simtest::L(0)));
     CHECK(!orderCannon(c, 1, simtest::L(-1)));
     CHECK_EQ(F(c, 1).beamTarget, -1);

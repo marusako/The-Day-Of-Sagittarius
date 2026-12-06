@@ -47,8 +47,6 @@ constexpr int kIdStart = 301;
 constexpr int kIdLoad = 302;
 constexpr int kIdExit = 304;
 constexpr int kIdPlayers0 = 311;  // 311..313 が 1v1 / 3v3 / 5v5
-constexpr int kIdCheatOn = 314;
-constexpr int kIdCheatOff = 320;
 constexpr int kIdAllyAi = 315;
 constexpr int kIdEnemyAi = 316;
 constexpr int kIdResetAlloc = 325;  // 配分を初期値に戻す
@@ -78,6 +76,7 @@ struct App {
     int launchedSquadId = -1;    // F で発艦した直後の分隊（移動地点の指定のあと親へ戻す。なければ -1）
     bool lockMain = false;       // 視点を操作中の艦隊に固定
     bool paused = false;         // 一時停止中（offline の対戦のみ）
+    bool nagato = false;         // yuki + Enter でコマンドウィンドウを開いた対戦（Ctrl 一括命令が使える。対戦開始で戻る）
     bool cheatOpen = false;      // コマンド入力ウィンドウを表示中（進行を止める）
     bool dragMove = false;       // 左ボタンを押している間、移動先を更新し続ける
     bool dragOnMinimap = false;  // dragMove の基準がミニマップ（false ならマップ）

@@ -32,6 +32,13 @@ inline BattleConfig makeConfig(int n, StatusAllocation a0, StatusAllocation a1) 
 }
 
 // 味方（speed 100）が速く動ける標準設定。敵は防御も攻撃も 0。
+// 敵側からも味方が見えるように、視界円（旗艦・分隊とも）を半径 r にそろえる（長門モードの敵のズルは廃止した）。
+inline void widenSight(BattleConfig& c, int r) {
+    c.tune.fleetSearchMin = r;
+    c.tune.fleetSearchMax = r;
+    c.tune.squadSearchRadius = r;
+}
+
 inline BattleConfig fastConfig(int n = 1) {
     return makeConfig(n, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0});
 }

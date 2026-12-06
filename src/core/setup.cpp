@@ -20,14 +20,12 @@ BattleConfig toBattleConfig(const SetupConfig& c) {
     b.playersPerTeam = playersFromChoice(c.playersChoice);
     b.allocation[0] = isValidAllocation(c.allocation) ? c.allocation : StatusAllocation{34, 33, 33};
     b.allocation[1] = StatusAllocation{34, 33, 33};
-    b.enemyCheat = c.nagatoMode;
     return b;
 }
 
 std::string setupTitle(const SetupConfig& c) {
     int n = playersFromChoice(c.playersChoice);
     std::string t = std::to_string(n) + "v" + std::to_string(n);
-    if (c.nagatoMode) t += " チート";
     return t;
 }
 

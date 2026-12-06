@@ -23,10 +23,11 @@ constexpr int kDlgMargin = 10;     // ダイアログのクライアント領域
 constexpr int kDlgContentW = 480;  // 部品を置く幅
 constexpr int kDlgClientW = kDlgContentW + kDlgMargin * 2;
 constexpr int kTabH = 32;          // 上部のタブ（OFFLINE / ONLINE）の高さ
+// 編成の下の 1 行分（36）の高さ。開発版は「開発モード」の行がそこに入り、通常版は行がない分だけ下の部品を上へ詰める。
 #ifdef TDOS_DEV_FEATURES
-constexpr int kDevRowH = 36;  // 「開発モード」の行の分だけ下の部品をずらす
-#else
 constexpr int kDevRowH = 0;
+#else
+constexpr int kDevRowH = -36;
 #endif
 constexpr int kDlgClientH = 448 + kTabH + kDevRowH;
 constexpr int kStartY = 372 + kDevRowH;       // 「出撃」ボタンの上端（部品の原点から）
@@ -138,22 +139,12 @@ void createSetupControls(HWND dlg, App& app) {
                              kIdPlayers0 + i, f);
         if (r && i == app.setup.playersChoice) SendMessageW(r, BM_SETCHECK, BST_CHECKED, 0);
     }
-    createChild(dlg, L"STATIC", L"チート", SS_LEFT, ox + 20, oy + 66, 60, 20, 0, f);
-    const wchar_t* cheatLabels[2] = {L"ON", L"OFF"};
-    for (int i = 0; i < 2; ++i) {
-        DWORD style = BS_AUTORADIOBUTTON | WS_TABSTOP | (i == 0 ? WS_GROUP : 0);
-        HWND r = createChild(dlg, L"BUTTON", cheatLabels[i], style, ox + 90 + i * 80, oy + 62, 70, 24,
-                             i == 0 ? kIdCheatOn : kIdCheatOff, f);
-        if (r && (i == 0) == app.setup.nagatoMode) SendMessageW(r, BM_SETCHECK, BST_CHECKED, 0);
-    }
-    createChild(dlg, L"STATIC", L"敵のズルと隠しコマンド", SS_LEFT, ox + 250, oy + 66, 220, 20, 0, f);
-
 #ifdef TDOS_DEV_FEATURES
     {
-        HWND d = createChild(dlg, L"BUTTON", L"開発モード", BS_AUTOCHECKBOX | WS_TABSTOP, ox + 20, oy + 98, 130, 24,
+        HWND d = createChild(dlg, L"BUTTON", L"開発モード", BS_AUTOCHECKBOX | WS_TABSTOP, ox + 20, oy + 62, 130, 24,
                              kIdDevMode, f);
         if (d && app.setup.devMode) SendMessageW(d, BM_SETCHECK, BST_CHECKED, 0);
-        createChild(dlg, L"STATIC", L"動かすとすぐ反映（OFF は OK で反映）", SS_LEFT, ox + 250, oy + 102, 220, 20, 0, f);
+        createChild(dlg, L"STATIC", L"動かすとすぐ反映（OFF は OK で反映）", SS_LEFT, ox + 250, oy + 66, 220, 20, 0, f);
     }
 #endif
 
@@ -202,8 +193,6 @@ void handleSetupCommand(HWND dlg, App& app, int id, int code, HWND src) {
     } else if (id == kIdResetAlloc && code == BN_CLICKED) {
         app.setup.allocation = SetupConfig().allocation;  // 速度30・防御30・攻撃40
         refreshAllocation(dlg, app);
-    } else if ((id == kIdCheatOn || id == kIdCheatOff) && code == BN_CLICKED) {
-        app.setup.nagatoMode = (id == kIdCheatOn);
 #ifdef TDOS_DEV_FEATURES
     } else if (id == kIdDevMode && code == BN_CLICKED) {
         app.setup.devMode = SendMessageW(src, BM_GETCHECK, 0, 0) == BST_CHECKED;

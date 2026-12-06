@@ -39,7 +39,7 @@ TEST(rev44_save_12_has_no_ammo_column_and_11_is_still_readable) {
     SaveData d;
     d.battle = Battle(BattleConfig{}).snapshot();
     const std::string text = serializeSave(d);
-    CHECK(text.compare(0, 13, "TDOS-SAVE 12\n") == 0);
+    CHECK(text.compare(0, 13, "TDOS-SAVE 13\n") == 0);
     SaveData out;
     CHECK(parseSave(text, out, nullptr));
     // 版 11 は fleet 行の 13 番目の語に弾数がある
@@ -54,6 +54,8 @@ TEST(rev44_save_12_has_no_ammo_column_and_11_is_still_readable) {
             line.insert(at, "20 ");
         }
         old += line + "\n";
+        if (line.compare(0, 20, "setup.playersChoice ") == 0) old += "setup.nagatoMode 1\n";
+        if (line.compare(0, 21, "config.playersPerTeam") == 0) old += "config.enemyCheat 1\n";
         pos = eol + 1;
     }
     SaveData back;

@@ -63,9 +63,9 @@ TEST(ai_cannon_does_not_fire_when_enemy_not_visible_or_out_of_range) {
     Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));  // 距離 3200
     cpuStep(b);
     CHECK_EQ(F(b, 1).beamTarget, -1);
-    // 見えるが射程（900）の外: 距離 950。敵のチートで味方が見える
+    // 見えるが射程（900）の外: 距離 950。敵の視界を広げて味方が見える
     BattleConfig cc = makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0});
-    cc.enemyCheat = true;
+    widenSight(cc, 1200);
     Battle c(cc);
     CHECK(c.warpFleet(0, Vec2{2500.0, 1950.0}));
     CHECK(c.isVisible(1, 0));

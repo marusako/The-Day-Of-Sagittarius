@@ -11,14 +11,6 @@
 using namespace tdos;
 using namespace simtest;
 
-namespace {
-Battle cheatBattle() {
-    BattleConfig c = fastConfig();
-    c.enemyCheat = true;
-    return Battle(c);
-}
-}  // namespace
-
 TEST(rules28_defaults_and_constants) {
     CHECK_EQ(SetupConfig{}.playersChoice, 0);
     CHECK(near(kFleetCircleRadius, 100.0));

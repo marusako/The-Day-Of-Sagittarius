@@ -145,14 +145,17 @@ SaveData readAll(const std::string& text) {
         r.current() == "TDOS-SAVE 4" || r.current() == "TDOS-SAVE 5" || r.current() == "TDOS-SAVE 6" ||
         r.current() == "TDOS-SAVE 7" || r.current() == "TDOS-SAVE 8" || r.current() == "TDOS-SAVE 9")
         Reader::fail("旧形式のセーブデータです（この版では読めません）");
-    // 版 10 は fleet 行に弾数と、末尾に廃止したステルスの値がある。版 11 は弾数だけ。版 12 は弾数もない（TORPID は弾数なし）。
-    const int version = r.current() == "TDOS-SAVE 10" ? 10 : r.current() == "TDOS-SAVE 11" ? 11 : 12;
-    if (version == 12 && r.current() != "TDOS-SAVE 12") Reader::fail("セーブデータではないか、版数が違います");
+    // 版 10 は fleet 行に弾数と、末尾に廃止したステルスの値がある。版 11 は弾数だけ。版 12 は弾数もない。
+    // 版 13 は、廃止した長門モードと敵のズルの行（setup.nagatoMode・config.enemyCheat）もない。
+    int version = 0;
+    for (int v = 10; v <= 13; ++v)
+        if (r.current() == "TDOS-SAVE " + std::to_string(v)) version = v;
+    if (version == 0) Reader::fail("セーブデータではないか、版数が違います");
     r.advance();
 
     SaveData d;
     d.setup.playersChoice = toInt(r.line("setup.playersChoice", 1)[0]);
-    d.setup.nagatoMode = toBool(r.line("setup.nagatoMode", 1)[0]);
+    if (version <= 12) r.line("setup.nagatoMode", 1);  // 版 12 までの長門モード（廃止）は読み捨てる
     d.setup.allyAi = toInt(r.line("setup.allyAi", 1)[0]);
     d.setup.enemyAi = toInt(r.line("setup.enemyAi", 1)[0]);
     // Lv の数を超える古い値（以前の Lv4）は、いちばん上の Lv にする
@@ -170,7 +173,7 @@ SaveData readAll(const std::string& text) {
 
     BattleSnapshot& b = d.battle;
     b.config.playersPerTeam = toInt(r.line("config.playersPerTeam", 1)[0]);
-    b.config.enemyCheat = toBool(r.line("config.enemyCheat", 1)[0]);
+    if (version <= 12) r.line("config.enemyCheat", 1);  // 版 12 までの敵のズル（廃止）は読み捨てる
     b.config.missileIntervalTicks = toInt(r.line("config.missileIntervalTicks", 1)[0]);
     b.config.allocation[0] = toAlloc(r.line("config.allocation0", 3), 0);
     b.config.allocation[1] = toAlloc(r.line("config.allocation1", 3), 0);
@@ -231,9 +234,8 @@ SaveData readAll(const std::string& text) {
 }  // namespace
 
 std::string serializeSave(const SaveData& d) {
-    std::string s = "TDOS-SAVE 12\n";
+    std::string s = "TDOS-SAVE 13\n";
     Line(s, "setup.playersChoice").i(d.setup.playersChoice).end();
-    Line(s, "setup.nagatoMode").i(d.setup.nagatoMode ? 1 : 0).end();
     Line(s, "setup.allyAi").i(d.setup.allyAi).end();
     Line(s, "setup.enemyAi").i(d.setup.enemyAi).end();
     Line(s, "setup.allocation").a(d.setup.allocation).end();
@@ -243,7 +245,6 @@ std::string serializeSave(const SaveData& d) {
     Line(s, "cameraLocked").i(d.cameraLocked ? 1 : 0).end();
     const BattleSnapshot& b = d.battle;
     Line(s, "config.playersPerTeam").i(b.config.playersPerTeam).end();
-    Line(s, "config.enemyCheat").i(b.config.enemyCheat ? 1 : 0).end();
     Line(s, "config.missileIntervalTicks").i(b.config.missileIntervalTicks).end();
     Line(s, "config.allocation0").a(b.config.allocation[0]).end();
     Line(s, "config.allocation1").a(b.config.allocation[1]).end();

@@ -1,4 +1,4 @@
-// 段階 5: 長門モード。enemyCheat（sim.h）、view.h の追加関数、setup.h の連動を確かめる。
+// 段階 5: 長門モードの一括命令（view.h の追加関数）を確かめる。
 #include <vector>
 
 #include "core/setup.h"
@@ -21,54 +21,12 @@ Camera makeCam(Vec2 center, double zoom, int w = 800, int h = 600) {
     return c;
 }
 
-BattleConfig cheatConfig(int n, bool cheat) {
-    BattleConfig c = fastConfig(n);
-    c.enemyCheat = cheat;
-    return c;
-}
-
 BattleConfig threeVsThree() {
     BattleConfig c;
     c.playersPerTeam = 3;
     return c;
 }
 }  // namespace
-
-// ---- enemyCheat ----
-
-TEST(nagato_enemyCheat_default_false) {
-    BattleConfig c;
-    CHECK(!c.enemyCheat);
-}
-
-TEST(nagato_enemyCheat_team1_sees_all_team0_fleets) {
-    Battle b(cheatConfig(3, true));  // 距離は遠く、従来なら見えない
-    CHECK(b.splitSquadron(0, 2));
-    for (const Fleet& f : b.fleets())
-        if (f.team == 0 && f.alive) CHECK(b.isVisible(1, f.id));
-}
-
-TEST(nagato_enemyCheat_team0_visibility_unchanged) {
-    Battle b(cheatConfig(1, true));
-    CHECK(!b.isVisible(0, 1));  // 遠い敵は team 0 には見えない
-    Battle c(cheatConfig(1, false));
-    CHECK(moveTo(c, 0, Vec2{2500.0, 1250.0}));
-    Battle d(cheatConfig(1, true));
-    CHECK(moveTo(d, 0, Vec2{2500.0, 1250.0}));
-    CHECK_EQ(c.isVisible(0, 1), d.isVisible(0, 1));
-    CHECK(d.isVisible(0, 1));
-}
-
-// ---- setup 連動 ----
-
-TEST(nagato_setup_toBattleConfig_links_enemyCheat_to_nagatoMode) {
-    SetupConfig s;
-    s.nagatoMode = true;
-    CHECK(toBattleConfig(s).enemyCheat);
-    s.nagatoMode = false;
-    CHECK(!toBattleConfig(s).enemyCheat);
-    CHECK(!toBattleConfig(SetupConfig{}).enemyCheat);
-}
 
 // ---- pickPlayerFleet ----
 

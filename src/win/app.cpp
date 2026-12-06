@@ -216,9 +216,9 @@ void centerOnSelected(App& app) {
     centerCamera(app.cam, app.battle.fleets()[static_cast<size_t>(app.selected)].pos);
 }
 
-// チート ON で Ctrl を押しているときは、全艦隊への一括命令にする。
+// 長門モード（yuki + Enter を入れた対戦）で Ctrl を押しているときは、全艦隊への一括命令にする。
 bool nagatoCtrl(const App& app) {
-    return app.setup.nagatoMode && (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+    return app.nagato && (GetKeyState(VK_CONTROL) & 0x8000) != 0;
 }
 
 void setSpeed(App& app, int level) {
@@ -229,7 +229,7 @@ void setSpeed(App& app, int level) {
     }
 }
 
-// 武装の操作対象の艦隊 id。Ctrl（チート ON）で味方の全艦隊、そうでなければ操作中の艦隊（分隊なら親）。
+// 武装の操作対象の艦隊 id。Ctrl（長門モード）で味方の全艦隊、そうでなければ操作中の艦隊（分隊なら親）。
 std::vector<int> weaponTargetsOf(const App& app) {
     std::vector<int> ids;
     if (nagatoCtrl(app)) {
@@ -483,6 +483,7 @@ bool movedFromPress(const App& app, int x, int y) {
 // チートのコマンド入力ウィンドウを開き、入力されたコマンドを実行する。開いている間は進行が止まる。
 void openCheatWindow(HWND hwnd, App& app) {
     app.cheatOpen = true;
+    app.nagato = true;
     clearMouseState(app);
     if (GetCapture() == hwnd) ReleaseCapture();
     CheatCommand cmd = CheatCommand::Unknown;
@@ -497,10 +498,6 @@ void openCheatWindow(HWND hwnd, App& app) {
                 break;
             case CheatCommand::Warp:
                 if (app.selected >= 0) app.warpPending = true;
-                break;
-            case CheatCommand::Hack:
-                app.config.enemyCheat = false;  // 切り替えではなく、何度入力しても解除のまま
-                app.battle.setEnemyCheat(false);
                 break;
             case CheatCommand::Unknown:
                 break;
@@ -705,6 +702,7 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     app.lockIds.clear();
     app.effects.clear();
     app.scan = false;
+    app.nagato = false;
     app.battle.setScanCheat(false);
     app.cheatBuf.clear();
     if (app.mainMenu) EnableMenuItem(app.mainMenu, kMenuRestart, MF_BYCOMMAND | (next == Screen::Battle ? MF_ENABLED : MF_GRAYED));

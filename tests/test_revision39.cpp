@@ -92,7 +92,7 @@ TEST(rev39_save_is_version_12_and_reads_version_10) {
     SaveData d;
     d.battle = Battle(BattleConfig{}).snapshot();
     std::string text = serializeSave(d);
-    CHECK(text.compare(0, 13, "TDOS-SAVE 12\n") == 0);
+    CHECK(text.compare(0, 13, "TDOS-SAVE 13\n") == 0);
     // 版 10 は fleet 行に弾数（12 番目の値）があり、末尾に stealth がある
     std::string old = "TDOS-SAVE 10\n";
     size_t pos = 13;
@@ -106,6 +106,8 @@ TEST(rev39_save_is_version_12_and_reads_version_10) {
             line += " 0";
         }
         old += line + "\n";
+        if (line.compare(0, 20, "setup.playersChoice ") == 0) old += "setup.nagatoMode 1\n";
+        if (line.compare(0, 21, "config.playersPerTeam") == 0) old += "config.enemyCheat 1\n";
         pos = eol + 1;
     }
     SaveData back;

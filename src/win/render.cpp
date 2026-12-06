@@ -609,7 +609,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     }
     // チート・SCAN の表示は右上（左上の情報とぶつからない位置）
     if (app.lockMain) text(dc, all.right - 80, 6, L"視点固定", kYellow);
-    if (app.config.enemyCheat) text(dc, all.right - 80, 24, L"チート", kYellow);
+    if (app.nagato) text(dc, all.right - 80, 24, L"長門", kYellow);
     if (app.scan) text(dc, all.right - 80, 42, L"SCAN", kYellow);
     if (!app.notice.empty()) text(dc, 8, all.bottom - 26, app.notice, kYellow);
     if (app.warpPending) text(dc, 8, all.bottom - 46, L"ワープ先をクリックしてください（Esc で取消）", kYellow);

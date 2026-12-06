@@ -304,7 +304,7 @@ TEST(speed_stat_comes_from_each_teams_allocation) {
     CHECK(near(F(b, 1).pos.y - enemyBaseYFor(1), fleetSpeed(4, 0) / kTicksPerSec));
 }
 
-// ---- 段階 14: warpFleet / setEnemyCheat ----
+// ---- 段階 14: warpFleet ----
 
 namespace {
 // 味方の分隊 id を敵の近くへ動かして撃破する。撃破できたら true。
@@ -409,62 +409,3 @@ TEST(warpFleet_makes_enemy_visible_by_distance) {
     CHECK(!b.isVisible(0, 1));
 }
 
-TEST(setEnemyCheat_on_makes_team0_visible_to_enemy) {
-    Battle b(fastConfig());
-    CHECK(!b.snapshot().config.enemyCheat);
-    CHECK(!b.isVisible(1, 0));
-    b.setEnemyCheat(true);
-    CHECK(b.snapshot().config.enemyCheat);
-    CHECK(b.isVisible(1, 0));
-    CHECK(!b.isVisible(0, 1));  // 味方側の視界は変わらない
-}
-
-TEST(setEnemyCheat_off_restores_visibility) {
-    BattleConfig c = fastConfig();
-    c.enemyCheat = true;
-    Battle b(c);
-    CHECK(b.snapshot().config.enemyCheat);
-    CHECK(b.isVisible(1, 0));
-    b.setEnemyCheat(false);
-    CHECK(!b.snapshot().config.enemyCheat);
-    CHECK(!b.isVisible(1, 0));
-    b.setEnemyCheat(true);
-    CHECK(b.isVisible(1, 0));
-}
-
-TEST(setEnemyCheat_applies_to_squadrons_created_later) {
-    Battle b(makeConfig(3, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
-    b.setEnemyCheat(true);
-    CHECK(b.splitSquadron(0, 2));
-    for (const Fleet& f : b.fleets())
-        if (f.team == 0 && f.alive) CHECK(b.isVisible(1, f.id));
-}
-
-TEST(setEnemyCheat_snapshot_roundtrip) {
-    Battle a(fastConfig());
-    a.setEnemyCheat(true);
-    BattleSnapshot s = a.snapshot();
-    CHECK(s.config.enemyCheat);
-    Battle b(BattleConfig{});
-    CHECK(Battle::fromSnapshot(s, b));
-    CHECK(b.snapshot().config.enemyCheat);
-    CHECK(b.isVisible(1, 0));
-
-    a.setEnemyCheat(false);
-    BattleSnapshot t = a.snapshot();
-    CHECK(!t.config.enemyCheat);
-    Battle c(BattleConfig{});
-    CHECK(Battle::fromSnapshot(t, c));
-    CHECK(!c.snapshot().config.enemyCheat);
-    CHECK(!c.isVisible(1, 0));
-}
-
-TEST(setEnemyCheat_is_idempotent) {
-    Battle b(fastConfig());
-    b.setEnemyCheat(true);
-    b.setEnemyCheat(true);
-    CHECK(b.isVisible(1, 0));
-    b.setEnemyCheat(false);
-    b.setEnemyCheat(false);
-    CHECK(!b.isVisible(1, 0));
-}

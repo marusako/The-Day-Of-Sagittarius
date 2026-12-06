@@ -59,7 +59,6 @@ TEST(events_missile_fired_success) {
 
 TEST(events_missile_fired_by_enemy_has_team1_and_fleet_id) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
-    c.enemyCheat = true;
     Battle b(c);
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2（旗艦の艦隊円の外）
@@ -117,7 +116,7 @@ TEST(events_cannon_fire_failure_adds_nothing) {
 
 TEST(events_cannon_out_of_range_adds_nothing) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
-    c.enemyCheat = true;
+    widenSight(c, 1200);
     Battle b(c);
     CHECK(b.warpFleet(0, Vec2{2500.0, 1901.0}));  // 距離 901（射程 900 の外）
     CHECK(!b.fireCannon(1, 0));

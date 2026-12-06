@@ -11,8 +11,8 @@ bool isTrim(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
 }  // namespace
 
 bool CheatKeyBuffer::push(char c) {
-    static const std::string kWord = "yuki";
-    history_ += lower(c);
+    static const std::string kWord = "yuki\r";
+    history_ += (c == '\n') ? '\r' : lower(c);
     if (history_.size() > kWord.size()) history_.erase(0, history_.size() - kWord.size());
     if (history_ == kWord) {
         history_.clear();
@@ -30,7 +30,6 @@ CheatCommand parseCheatCommand(const std::string& text) {
     for (size_t i = b; i < e; ++i) t += lower(text[i]);
     if (t == "scan") return CheatCommand::Scan;
     if (t == "warp") return CheatCommand::Warp;
-    if (t == "hack") return CheatCommand::Hack;
     return CheatCommand::Unknown;
 }
 

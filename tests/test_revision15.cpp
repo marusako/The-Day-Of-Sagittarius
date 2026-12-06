@@ -284,7 +284,6 @@ TEST(rev15_intercept_only_affects_missiles_aimed_at_the_squad_in_the_circle) {
 
 TEST(rev15_enemy_missile_at_ally_squad_inside_ally_circle_is_removed) {
     BattleConfig c = cfg();
-    c.enemyCheat = true;  // 敵側から味方が見える
     const double r = Battle(c).searchRadiusOf(0);
     for (double off : {r, r + 1.0}) {
         Battle b(c);
@@ -292,6 +291,8 @@ TEST(rev15_enemy_missile_at_ally_squad_inside_ally_circle_is_removed) {
         Vec2 a = F(b, 0).pos;
         CHECK(b.warpFleet(2, Vec2{a.x, a.y + off}));
         CHECK(b.warpFleet(1, Vec2{a.x, a.y - r - 200.0}));
+        CHECK(b.splitSquadron(1, 1));  // 敵の分隊を味方分隊のすぐ横に置き、その視界で味方分隊を見る
+        CHECK(b.warpFleet(b.fleets().back().id, Vec2{a.x + 30.0, a.y + off}));
         CHECK(b.isVisible(1, 2));
         CHECK(b.fireMissile(1, 2));
         b.tick();

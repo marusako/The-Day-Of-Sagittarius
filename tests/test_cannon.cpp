@@ -278,7 +278,7 @@ TEST(fireCannon_is_independent_of_missile_cooldown) {
 
 TEST(fireCannon_range_boundary_900_inclusive) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{0, 0, 100});  // 撃つ敵も攻撃 100
-    c.enemyCheat = true;  // 敵側から味方が見える（距離に依らず）
+    widenSight(c, 1200);  // 敵側から味方が見える
     Battle b(c);
     CHECK(b.warpFleet(0, Vec2{2500.0, 1900.0}));  // 距離 900
     CHECK(b.fireCannon(1, 0));
@@ -434,7 +434,7 @@ TEST(beam_only_hits_its_target_not_fleets_near_the_line) {
 
 TEST(beam_is_cut_when_target_leaves_range) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{0, 0, 100});  // 撃つ敵も攻撃 100
-    c.enemyCheat = true;
+    widenSight(c, 1200);
     Battle b(c);
     CHECK(b.warpFleet(0, Vec2{2500.0, 1500.0}));  // 距離 500
     CHECK(b.fireCannon(1, 0));
@@ -533,7 +533,6 @@ TEST(stopCannon_is_harmless_without_a_beam_or_with_bad_ids) {
 
 TEST(stopCannon_cuts_only_the_given_fleets_beam) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
-    c.enemyCheat = true;
     Battle b(c);
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     CHECK(b.fireCannon(0, 1));
