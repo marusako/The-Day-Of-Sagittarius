@@ -214,7 +214,7 @@ void drawSectionHeader(HDC dc, const RECT& r, const wchar_t* label, HFONT font) 
     }
     SelectObject(dc, font);
     SetTextColor(dc, kHeadYellow);
-    RECT tr = {r.left + kHeaderTextLeft, r.top, r.right - kRightEdge, r.bottom};
+    RECT tr = {r.left + kHeaderTextLeft, r.top - 2, r.right - kRightEdge, r.bottom - 2};  // 文字は 2px 上げる
     DrawTextW(dc, label, -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
 }
 
@@ -234,12 +234,12 @@ void drawAngledButton(HDC dc, const RECT& r, const wchar_t* label, bool pressed,
     const int t = r.top + (pressed ? 1 : 0);
     const int rr = r.right - 1 - (pressed ? 1 : 0);
     const int b = r.bottom - 1 - (pressed ? 1 : 0);
-    // 右上を 45° で切り落とす。切り落とし : 残る縦の辺 = 2 : 1。左上の角は丸める。
+    // 右上を 45° で切り落とす。切り落とし : 残る縦の辺 = 2 : 1。左上の角は直角。
     const int cut = (b - t) * 2 / 3;
-    POINT pts[8] = {{l, t + 5}, {l + 1, t + 2}, {l + 2, t + 1}, {l + 5, t}, {rr - cut, t}, {rr, t + cut}, {rr, b}, {l, b}};
+    POINT pts[5] = {{l, t}, {rr - cut, t}, {rr, t + cut}, {rr, b}, {l, b}};
     const COLORREF fill = !enabled ? RGB(70, 40, 40) : lit ? kBtnLitFill : kBtnFill;
     const COLORREF edge = !enabled ? RGB(70, 40, 40) : lit ? kBtnLitEdge : kBtnEdge;  // 無効は縁も面と同色で立体感を出さない
-    fillPoly(dc, pts, 8, pressed ? darker(fill) : fill, pressed ? darker(edge) : edge, 2);
+    fillPoly(dc, pts, 5, pressed ? darker(fill) : fill, pressed ? darker(edge) : edge, 2);
     SelectObject(dc, font);
     RECT tr = r;
     if (pressed) OffsetRect(&tr, 1, 1);
