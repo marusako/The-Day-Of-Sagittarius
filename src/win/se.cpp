@@ -31,6 +31,7 @@ struct Voice {
 
 Voice g_voices[kVoiceCount];
 Voice g_beam;  // レーザーの繰り返し専用
+Voice g_awake;  // 無音を流し続ける専用
 int g_beamVolume = 0;
 SoundTune g_beamTune;
 
@@ -90,8 +91,16 @@ std::vector<unsigned char> wavFor(SoundId id, int volumePercent, const SoundTune
     return makeWavBytes(w.samples, w.sampleRate, volumePercent, w.channels);
 }
 
+// 出力機器が省電力から戻る間に短い音が欠けて大きさがばらつかないように、無音を流し続ける。
+void keepAwake() {
+    if (g_awake.prepared) return;
+    const std::vector<float> silence(static_cast<size_t>(kSampleRate) * kChannels, 0.0f);
+    start(g_awake, makeWavBytes(silence, kSampleRate, 100, kChannels), true);
+}
+
 // 空いている枠（なければ優先度の低い音の枠）で 1 回鳴らす。
 bool playOnce(SoundId id, int volumePercent, const SoundTune& tune) {
+    keepAwake();
     std::vector<VoiceState> states;
     for (const Voice& v : g_voices)
         states.push_back({v.prepared && !(v.header.dwFlags & WHDR_DONE), v.priority, v.order});
@@ -109,6 +118,7 @@ void previewSound(SoundId id, int volumePercent, const SoundTune& tune) { playOn
 
 void playBattleSounds(const std::vector<BattleEvent>& events, int volumePercent, const SoundTune (&tunes)[kSoundKinds]) {
     ++g_callCount;
+    if (volumePercent > 0) keepAwake();  // 戦闘中は最初の音の前から起こしておく
     if (events.empty() || volumePercent <= 0) return;
     SoundId best = SoundId::None;
     for (const BattleEvent& e : events) {
@@ -144,6 +154,7 @@ void close(Voice& v) {
 void stopSe() {
     for (Voice& v : g_voices) close(v);
     close(g_beam);
+    close(g_awake);
 }
 
 }  // namespace win
