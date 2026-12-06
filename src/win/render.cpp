@@ -500,7 +500,6 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         drawGrid(kGridLit);
         RestoreDC(dc, clipSaved);
     }
-    DeleteObject(sight);
 
     // マップの外枠
     Vec2 tl = worldToScreen(app.cam, Vec2{0.0, 0.0});
@@ -538,6 +537,33 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
             drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, false, app.battle.tune(), app.smallFont, app.font);
         }
     }
+    // レーザー（射手から目標へ引く線）。味方は黄色、敵は赤。敵の線は味方の視界の中を通る部分だけを描く
+    // （射手が見えていなくても、撃たれている向きは分かる）。重なる線は少しずらす。
+    HPEN beamYellow = CreatePen(PS_SOLID, 2, kYellow);
+    HPEN beamRed = CreatePen(PS_SOLID, 2, kRed);
+    HGDIOBJ oldBeamPen = SelectObject(dc, beamYellow);
+    const int fleetCount = static_cast<int>(app.battle.fleets().size());
+    std::vector<Segment> lines;
+    std::vector<int> teams;
+    for (const Fleet& f : app.battle.fleets()) {
+        if (!f.alive || f.beamTarget < 0 || f.beamTarget >= fleetCount) continue;
+        const Fleet& t = app.battle.fleets()[static_cast<size_t>(f.beamTarget)];
+        // レーザーは旗艦が敵の旗艦を撃つ線だけ（生きているもの同士）
+        if (!t.alive || t.team == f.team || !isFlagship(f.index) || !isFlagship(t.index)) continue;
+        lines.push_back(Segment{worldToScreen(app.cam, f.pos), worldToScreen(app.cam, t.pos)});
+        teams.push_back(f.team);
+    }
+    lines = spreadBeams(lines, 4.0);
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const int clipSaved = SaveDC(dc);
+        if (teams[i] != kHumanTeam) ExtSelectClipRgn(dc, sight, RGN_AND);  // sight は上でデバイス座標に直してある
+        SelectObject(dc, teams[i] == kHumanTeam ? beamYellow : beamRed);
+        MoveToEx(dc, roundi(lines[i].a.x), roundi(lines[i].a.y), nullptr);
+        LineTo(dc, roundi(lines[i].b.x), roundi(lines[i].b.y));
+        RestoreDC(dc, clipSaved);
+    }
+    DeleteObject(sight);
+    // TORPID はレーザーの線に隠れないよう、後から描く
     for (const Missile& ms : app.battle.missiles()) {
         if (!ms.alive) continue;
         // 敵のミサイルは味方の視界内にあるときだけ描く
@@ -553,24 +579,6 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         dot.bottom = y + 2;
         FillRect(dc, &dot, b);
         DeleteObject(b);
-    }
-
-    // レーザー（射手から目標へ引く線）。味方は黄色、敵は赤。敵の線は射手が味方の視界に入っているときだけ
-    HPEN beamYellow = CreatePen(PS_SOLID, 2, kYellow);
-    HPEN beamRed = CreatePen(PS_SOLID, 2, kRed);
-    HGDIOBJ oldBeamPen = SelectObject(dc, beamYellow);
-    const int fleetCount = static_cast<int>(app.battle.fleets().size());
-    for (const Fleet& f : app.battle.fleets()) {
-        if (!f.alive || f.beamTarget < 0 || f.beamTarget >= fleetCount) continue;
-        const Fleet& t = app.battle.fleets()[static_cast<size_t>(f.beamTarget)];
-        // レーザーは旗艦が敵の旗艦を撃つ線だけ（生きているもの同士）
-        if (!t.alive || t.team == f.team || !isFlagship(f.index) || !isFlagship(t.index)) continue;
-        if (f.team != 0 && !app.scan && !app.battle.isVisible(0, f.id)) continue;
-        SelectObject(dc, f.team == 0 ? beamYellow : beamRed);
-        const Vec2 a = worldToScreen(app.cam, f.pos);
-        const Vec2 b = worldToScreen(app.cam, t.pos);
-        MoveToEx(dc, roundi(a.x), roundi(a.y), nullptr);
-        LineTo(dc, roundi(b.x), roundi(b.y));
     }
     SelectObject(dc, oldBeamPen);
     drawDestroyEffects(dc, app);

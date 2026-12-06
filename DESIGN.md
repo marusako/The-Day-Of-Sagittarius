@@ -286,3 +286,4 @@ docs/plans/ 段階ごとのプラン
 ## 段階 94〜96（上の記述と食い違うところはこちらが正しい）
 - 段階 91〜93（TORPID への作り替え、分隊の HP）は取りやめ、ミサイルは段階 90 の動きに戻した（`docs/plans/52-revision41.md`）。画面の名前だけ「TORPID」（コード内の名前と保存する行の名前は missile のまま）。セーブは TDOS-SAVE 11。
 - STATUS 枠（ユーザーの原作の写真に合わせた配置）: 帯の左に軍隊名・中央より右に艦隊名、黄色の STATUS、SHIPS LEFT ○ / 15000、SPEED と DEFENSIVE POWER が横並び、OFFENSIVE POWER。下に追加の MAP ZOOM・TIME と FLEETS。MAP 左上は SPEED・TORPID（残弾数）・LASER。
+- 段階 98: 敵のレーザーは味方の視界の中の部分を描く。重なるレーザーは `spreadBeams` で 4px ずつずらす。

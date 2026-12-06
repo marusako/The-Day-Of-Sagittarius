@@ -124,6 +124,34 @@ int pickWeaponTarget(const Battle& b, int fleetId, const std::vector<int>& locke
 }
 }  // namespace
 
+std::vector<Segment> spreadBeams(const std::vector<Segment>& beams, double gap) {
+    std::vector<Segment> out = beams;
+    std::vector<int> lane(beams.size(), 0);  // 0, +1, -1, +2, -2 … の順に使う番号
+    for (size_t i = 0; i < beams.size(); ++i) {
+        const double dx = beams[i].b.x - beams[i].a.x, dy = beams[i].b.y - beams[i].a.y;
+        const double len = std::hypot(dx, dy);
+        if (len < 1e-9) continue;
+        // 向きの正負をそろえて、逆向きの線とも同じ側を基準にする
+        const double flip = dx < 0.0 || (dx == 0.0 && dy < 0.0) ? -1.0 : 1.0;
+        const double ux = dx / len * flip, uy = dy / len * flip;
+        std::vector<char> used(beams.size() + 1, 0);
+        for (size_t j = 0; j < i; ++j) {
+            auto along = [&](Vec2 p) { return (p.x - beams[i].a.x) * ux + (p.y - beams[i].a.y) * uy; };
+            auto side = [&](Vec2 p) { return (p.y - beams[i].a.y) * ux - (p.x - beams[i].a.x) * uy; };
+            const Segment& o = beams[j];
+            if (std::fabs(side(o.a)) >= gap || std::fabs(side(o.b)) >= gap) continue;  // 離れているか、交わるだけ
+            const double lo = std::max(std::min(along(o.a), along(o.b)), std::min(0.0, along(beams[i].b)));
+            const double hi = std::min(std::max(along(o.a), along(o.b)), std::max(0.0, along(beams[i].b)));
+            if (hi - lo > gap) used[static_cast<size_t>(lane[j])] = 1;
+        }
+        while (used[static_cast<size_t>(lane[i])]) ++lane[i];
+        const double shift = gap * ((lane[i] + 1) / 2) * (lane[i] % 2 ? 1.0 : -1.0);
+        out[i].a = Vec2{beams[i].a.x - uy * shift, beams[i].a.y + ux * shift};
+        out[i].b = Vec2{beams[i].b.x - uy * shift, beams[i].b.y + ux * shift};
+    }
+    return out;
+}
+
 int destroyEffectTicks(bool flagship) { return flagship ? 15 : 8; }
 
 DestroyPhase destroyEffectPhase(int age, bool flagship) {

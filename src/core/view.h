@@ -17,6 +17,13 @@ struct Camera {
 };
 
 Vec2 worldToScreen(const Camera& cam, Vec2 w);
+// 画面上の線分 1 本。
+struct Segment {
+    Vec2 a;
+    Vec2 b;
+};
+// ほぼ同じ線の上で重なるレーザーを、gap ずつ横へずらす（1 本目はそのまま、以降は交互に左右へ）。順と本数は変えない。
+std::vector<Segment> spreadBeams(const std::vector<Segment>& beams, double gap);
 Vec2 screenToWorld(const Camera& cam, Vec2 s);
 // center を「画面がマップ内に収まる範囲」にクランプして設定する（収まらない軸はマップ中央）。
 void centerCamera(Camera& cam, Vec2 target);
