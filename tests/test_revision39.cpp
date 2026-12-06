@@ -68,8 +68,8 @@ TEST(rev39_stopping_does_not_hide_and_missiles_ignore_flagships) {
 }
 
 TEST(rev39_new_defaults) {
-    CHECK_EQ(gameDefaultTuning().fleetCircleRadius, 150);
-    CHECK_EQ(defaultSettings().tune.fleetCircleRadius, 150);
+    CHECK_EQ(gameDefaultTuning().fleetCircleRadius, 200);
+    CHECK_EQ(defaultSettings().tune.fleetCircleRadius, 200);
     CHECK_EQ(defaultSettings().missileInterval, 150);
     CHECK_EQ(parseSettings("format=6\ncombat.missileInterval=999\n").missileInterval, 200);
 }
@@ -78,14 +78,14 @@ TEST(rev39_new_defaults) {
 TEST(rev39_old_settings_do_not_override_changed_defaults) {
     const Settings r = parseSettings("format=5\ncombat.missileInterval=100\ntune.fleetCircleRadius=100\ntune.laserRange=900\n");
     CHECK_EQ(r.missileInterval, 150);
-    CHECK_EQ(r.tune.fleetCircleRadius, 150);
+    CHECK_EQ(r.tune.fleetCircleRadius, 200);
     CHECK_EQ(r.tune.laserRange, 900);
     Settings s = defaultSettings();
     s.missileInterval = 80;
-    s.tune.fleetCircleRadius = 200;
+    s.tune.fleetCircleRadius = 250;
     const Settings back = parseSettings(serializeSettings(s));
     CHECK_EQ(back.missileInterval, 80);
-    CHECK_EQ(back.tune.fleetCircleRadius, 200);
+    CHECK_EQ(back.tune.fleetCircleRadius, 250);
 }
 
 TEST(rev39_save_is_version_11_and_reads_version_10) {

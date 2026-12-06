@@ -381,9 +381,9 @@ TEST(rev23_squad_speedLevel_is_squadSpeed_while_moving_or_gathering_and_0_when_s
         CHECK_EQ(F(b, sq).speedLevel, 0);  // 着いたら 0
         CHECK(b.warpFleet(sq, Vec2{2500.0, 2500.0}));
         CHECK(b.orderGather(sq));
-        CHECK_EQ(F(b, sq).speedLevel, k);  // 集合中も同じ
+        CHECK_EQ(F(b, sq).speedLevel, std::min(k + 1, 10));  // 集合中は 1 速い（段階 99）
         b.tick();
-        CHECK_EQ(F(b, sq).speedLevel, k);
+        CHECK_EQ(F(b, sq).speedLevel, std::min(k + 1, 10));
     }
 }
 
@@ -394,7 +394,7 @@ TEST(rev23_gathering_squad_step_uses_squadSpeed) {
     int sq = addSquadAt(b, 0, Vec2{2500.0, 2500.0});
     CHECK(b.orderGather(sq));
     b.tick();
-    CHECK(near(dist(F(b, sq).pos, Vec2{2500.0, 2500.0}), squadStepWithSpeed(9), kEps23));
+    CHECK(near(dist(F(b, sq).pos, Vec2{2500.0, 2500.0}), squadStepWithSpeed(10), kEps23));
 }
 
 TEST(rev23_top_fleet_speed_stays_4) {

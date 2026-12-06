@@ -58,7 +58,7 @@ TEST(tune_default_values) {
 
 TEST(tune_serialize_default_lines_and_format_unchanged) {
     std::string s = serializeSettings(defaultSettings());
-    CHECK(s.rfind("format=6\n", 0) == 0);
+    CHECK(s.rfind("format=7\n", 0) == 0);
     CHECK(has(s, "tune.laserRange=1200"));
     CHECK(has(s, "tune.missileRange=400"));
     CHECK(has(s, "tune.laserMultiplier=10"));
@@ -69,7 +69,7 @@ TEST(tune_serialize_default_lines_and_format_unchanged) {
     CHECK(s.find("tune.missileDamage=") == std::string::npos);
     CHECK(has(s, "tune.missileSpeed=150"));
     CHECK(has(s, "tune.missilesPerFullFleet=20"));
-    CHECK(has(s, "tune.fleetCircleRadius=150"));
+    CHECK(has(s, "tune.fleetCircleRadius=200"));
     CHECK(has(s, "tune.fleetSearchMin=300"));
     CHECK(has(s, "tune.fleetSearchMax=400"));
     CHECK(has(s, "tune.squadSearchRadius=200"));
@@ -109,7 +109,7 @@ TEST(tune_roundtrip_default_and_modified) {
 
 TEST(tune_parse_reads_lines) {
     Settings r = parseSettings(
-        "format=6\ntune.laserRange=1000\ntune.missileRange=2000\ntune.laserMultiplier=75\ntune.squadSpeed=8\n"
+        "format=7\ntune.laserRange=1000\ntune.missileRange=2000\ntune.laserMultiplier=75\ntune.squadSpeed=8\n"
         "tune.missileSpeed=300\ntune.missilesPerFullFleet=30\n"
         "tune.fleetCircleRadius=150\ntune.fleetSearchMin=250\ntune.fleetSearchMax=700\ntune.squadSearchRadius=450\ntune.lockSquadMax=3\n");
     CHECK(sameTune(r.tune, distinct()));

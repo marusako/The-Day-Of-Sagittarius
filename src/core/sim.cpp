@@ -51,9 +51,10 @@ Vec2 spawnInCircle(Vec2 center, double radius, int tick, int parentId, int squad
     return Vec2{center.x + r * std::cos(angle), center.y + r * std::sin(angle)};
 }
 
-// 分隊の速度は移動先あり・集合中なら squadSpeed、停止中は 0。
+// 分隊の速度は移動先ありなら squadSpeed、集合中はそれより 1 速く、停止中は 0。
 void applySquadSpeed(Fleet& f, int squadSpeed) {
-    if (f.index >= 2) f.speedLevel = (f.hasDest || f.gathering) ? squadSpeed : 0;
+    if (f.index >= 2)
+        f.speedLevel = f.gathering ? std::min(squadSpeed + 1, kMaxSquadSpeed) : f.hasDest ? squadSpeed : 0;
 }
 }  // namespace
 

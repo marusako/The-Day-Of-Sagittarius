@@ -11,7 +11,7 @@ TEST(game_default_tuning_values) {
     CHECK_EQ(t.missileRange, 400);      // 直径 4 マス
     CHECK_EQ(t.missileSpeed, 150);
     CHECK_EQ(t.missilesPerFullFleet, 20);
-    CHECK_EQ(t.fleetCircleRadius, 150);
+    CHECK_EQ(t.fleetCircleRadius, 200);
     CHECK_EQ(t.fleetSearchMin, 300);
     CHECK_EQ(t.fleetSearchMax, 400);
     CHECK_EQ(t.squadSearchRadius, 200);

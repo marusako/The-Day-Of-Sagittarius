@@ -294,7 +294,7 @@ std::string formatSoundLines(const SoundTune (&sound)[kSoundKinds]) {
 }
 
 std::string serializeSettings(const Settings& s) {
-    std::string t = "format=6\n";
+    std::string t = "format=7\n";
     for (int i = 0; i < kActionCount; ++i)
         t += "key." + std::to_string(i) + "=" + std::to_string(s.keys[i]) + "\n";
     t += "volume.master=" + std::to_string(s.masterVolume) + "\n";
@@ -322,7 +322,7 @@ Settings parseSettings(const std::string& text) {
     Settings r = defaultSettings();
     Settings fileKeys = defaultSettings();
     bool format5 = false;  // 5 以降はキーの割り当てを読む
-    bool stale = false;    // 版 6 より前の設定。そのあと既定値を変えた項目の行は読み捨てる
+    int format = 0;        // 版。既定値を変えた項目の行は、変える前の版のものを読み捨てる（版の行が無ければ読む）
     FilterFields newFields[2];  // [0] = タイトル、[1] = 戦闘
     FilterFields legacyFields;
     bool legacyEnabled[2] = {false, false};
@@ -341,7 +341,7 @@ Settings parseSettings(const std::string& text) {
         std::string value = line.substr(eq + 1);
         int v = 0;
         if (name == "format") {
-            if (parseInt(value, v)) format5 = v == 5 || v == 6, stale = v < 6;
+            if (parseInt(value, v)) format5 = v >= 5 && v <= 7, format = v;
         } else if (name.compare(0, 4, "key.") == 0) {
             int idx = 0;
             std::string num = name.substr(4);
@@ -359,7 +359,7 @@ Settings parseSettings(const std::string& text) {
             if (value == "0") r.fullscreen = false;
             if (value == "1") r.fullscreen = true;
         } else if (name == "combat.missileInterval") {
-            if (!stale && parseInt(value, v)) r.missileInterval = clampInt(v, kMinMissileInterval, kMaxMissileInterval);
+            if ((format == 0 || format >= 6) && parseInt(value, v)) r.missileInterval = clampInt(v, kMinMissileInterval, kMaxMissileInterval);
         } else if (name.compare(0, 13, "filter.title.") == 0) {
             readFilterField(newFields[0], name.substr(13), value);
         } else if (name.compare(0, 14, "filter.battle.") == 0) {
@@ -375,7 +375,7 @@ Settings parseSettings(const std::string& text) {
         } else if (name.compare(0, 5, "tune.") == 0) {
             std::string item = name.substr(5);
             for (const TuneItem& it : kTuneItems)
-                if (item == it.name && (!stale || item != "fleetCircleRadius") && parseInt(value, v)) r.tune.*it.field = clampInt(v, it.lo, it.hi);
+                if (item == it.name && (format == 0 || format >= 7 || item != "fleetCircleRadius") && parseInt(value, v)) r.tune.*it.field = clampInt(v, it.lo, it.hi);
         } else if (name.compare(0, 4, "snd.") == 0) {  // 前の版の se.*・sample.*・sound.*・synth.*・tone.* の行は読み捨てる
             for (int k = 0; k < kSoundKinds; ++k)
                 for (const SoundItem& it : kSoundItems)
