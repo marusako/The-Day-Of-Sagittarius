@@ -691,8 +691,14 @@ void drawStatus(HDC dc, const App& app, const Layout& lay) {
     SelectObject(dc, app.panelFont);
     SetTextColor(dc, kBarText);
     const std::wstring army = widen(app.settings.armyName);  // 未入力なら何も出ない
-    put(army, X(0.055), X(0.50), 0.085, 18, DT_LEFT);
-    put(widen(displayFleetName(f, app.settings.fleetName)), army.empty() ? X(0.055) : X(0.52), r.right - 34, 0.085, 18, DT_LEFT);
+    // 軍隊名・艦隊名は、ほかのパネルの帯の題字と同じ位置・フォント・色（帯は枠の上から 4〜22px）
+    const int barCenterY = r.top + 13;
+    auto putBar = [&](const std::wstring& str, int x0, int x1) {
+        RECT box = {x0, barCenterY - 9, x1, barCenterY + 9};
+        DrawTextW(dc, str.c_str(), static_cast<int>(str.size()), &box, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    };
+    putBar(army, r.left + 9, X(0.50));
+    putBar(widen(displayFleetName(f, app.settings.fleetName)), army.empty() ? r.left + 9 : X(0.52), r.right - 34);
 
     SelectObject(dc, app.statusFont);
     SetTextColor(dc, kStatusYellow);
