@@ -74,7 +74,6 @@ struct App {
     int launchedSquadId = -1;    // F で発艦した直後の分隊（移動地点の指定のあと親へ戻す。なければ -1）
     bool lockMain = false;       // 視点を操作中の艦隊に固定
     bool paused = false;         // 一時停止中（offline の対戦のみ）
-    bool nagato = false;         // yuki + Enter でコマンドウィンドウを開いた対戦（Ctrl 一括命令が使える。対戦開始で戻る）
     bool cheatOpen = false;      // モーダルのウィンドウ（コマンド入力・分隊設定）を表示中（進行を止める）
     int launchCount = 1;         // F（DEPLOY）で一度に発艦する分隊の数（分隊設定で選ぶ。対戦開始で 1 に戻る）
     bool wantSquadWindow = false;  // R・CHANGE が押された（ウィンドウを開く場所が hwnd を持つので、そこで開く）

@@ -77,11 +77,6 @@ int nextFleetId(const Battle& b, int team, int currentId);
 // nextFleetId と同じだが (team, player) の生きている艦隊だけを巡回する。いなければ -1。
 int nextPlayerFleetId(const Battle& b, int team, int player, int currentId);
 
-// 長門モードの一括命令。戻り値は成功した艦隊の数。
-int orderAllDestination(Battle& b, int team, int player, Vec2 dest);
-int orderAllSpeed(Battle& b, int team, int player, int level);
-int orderAllTorpid(Battle& b, int team, int player);
-
 // 画面の向き（上は y が負、左は x が負）。同じ軸の逆向きが同時なら 0、斜めは長さ 1。
 Vec2 panDirection(bool up, bool down, bool left, bool right);
 // 主艦隊（旗艦）と分艦隊の操作対象を切り替えた後の艦隊 id。

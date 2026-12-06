@@ -1,4 +1,4 @@
-// 段階 5: 長門モードの一括命令（view.h の追加関数）を確かめる。
+// 段階 5: 特定のプレイヤーの艦隊だけを選ぶ関数（pickPlayerFleet・nextPlayerFleetId）を確かめる。段階 115 で長門モードの一括命令は廃止。
 #include <vector>
 
 #include "core/setup.h"
@@ -90,66 +90,4 @@ TEST(nagato_nextPlayerFleetId_skips_dead) {
     CHECK_EQ(nextPlayerFleetId(b, 0, 1, 0), 3);
     CHECK_EQ(nextPlayerFleetId(b, 0, 1, 3), 0);
     CHECK_EQ(nextPlayerFleetId(b, 0, 1, 2), 0);  // current が死亡なら最初の 1 つ
-}
-
-// ---- orderAll* ----
-
-TEST(nagato_orderAllDestination_sets_all_alive_fleets_of_player_only) {
-    Battle b(threeVsThree());
-    CHECK(b.splitSquadron(1, 2));  // player 2 は id 1, 6, 7
-    Vec2 d{700.0, 2500.0};
-    CHECK_EQ(orderAllDestination(b, 0, 2, d), 3);
-    for (int id : {1, 6, 7}) {
-        CHECK(F(b, id).hasDest);
-        CHECK(near(F(b, id).dest.x, d.x));
-        CHECK(near(F(b, id).dest.y, d.y));
-    }
-    for (int id : {0, 2, 3, 4, 5}) CHECK(!F(b, id).hasDest);  // 他 player・他 team は無傷
-}
-
-TEST(nagato_orderAllDestination_does_not_count_dead) {
-    Battle b(makeConfig(1, StatusAllocation{50, 0, 50}, StatusAllocation{0, 0, 100}));
-    CHECK(b.splitSquadron(0, 2));
-    CHECK(moveTo(b, 2, Vec2{2500.0, 1300.0}));
-    for (int i = 0; i < 40 && F(b, 2).alive; ++i) {
-        b.fireMissile(1, 2);
-        runSeconds(b, 3.0);
-    }
-    CHECK(!F(b, 2).alive);
-    CHECK_EQ(orderAllDestination(b, 0, 1, Vec2{1300.0, 3200.0}), 2);
-    CHECK(F(b, 0).hasDest);
-    CHECK(F(b, 3).hasDest);
-}
-
-TEST(nagato_orderAll_returns_zero_for_nonexistent_player) {
-    Battle b(threeVsThree());
-    CHECK_EQ(orderAllDestination(b, 0, 9, Vec2{1.0, 1.0}), 0);
-    CHECK_EQ(orderAllSpeed(b, 0, 9, 1), 0);
-    CHECK_EQ(orderAllTorpid(b, 0, 9), 0);
-}
-
-TEST(nagato_orderAllSpeed_sets_all_alive_fleets_of_player_only) {
-    Battle b(threeVsThree());
-    CHECK(b.splitSquadron(1, 2));
-    CHECK_EQ(orderAllSpeed(b, 0, 2, 1), 1);  // 分隊の速度は固定なので、効くのは艦隊 1 つだけ
-    CHECK_EQ(F(b, 1).speedLevel, 1);
-    for (int id : {6, 7}) CHECK_EQ(F(b, id).speedLevel, 0);
-    for (int id : {0, 2, 3, 4, 5}) CHECK_EQ(F(b, id).speedLevel, kMaxSpeed);
-}
-
-TEST(nagato_orderAllTorpid_counts_fleets_that_fired) {
-    Battle b(fastConfig());
-    CHECK(squadInPlaceOf(b, 1) >= 2);  // 段階 41: ミサイルの目標は分隊。敵分隊を (2500,1000) に置く
-    CHECK(moveTo(b, 0, Vec2{2500.0, 1250.0}));
-    CHECK(b.splitSquadron(0, 2));  // 味方分隊は旗艦と同じ位置
-    int n = orderAllTorpid(b, 0, 1);
-    CHECK(n >= 1);
-    CHECK_EQ(n, 1);
-    CHECK(aliveMissiles(b) >= n);
-}
-
-TEST(nagato_orderAllTorpid_zero_when_no_enemy_visible) {
-    Battle b(fastConfig());  // 距離 3200
-    CHECK_EQ(orderAllTorpid(b, 0, 1), 0);
-    CHECK_EQ(aliveMissiles(b), 0);
 }

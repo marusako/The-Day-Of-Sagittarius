@@ -271,32 +271,10 @@ void centerOnSelected(App& app) {
     centerCamera(app.cam, app.battle.fleets()[static_cast<size_t>(app.selected)].pos);
 }
 
-// 長門モード（yuki + Enter を入れた対戦）で Shift を押しているときは、全艦隊への一括命令にする。
-// （Shift + 敵のクリックはロックオン、Shift + 味方のクリックは複数選択のまま。Shift + クリックでも地面なら一括の移動）
-bool nagatoShift(const App& app) {
-    return app.nagato && (GetKeyState(VK_SHIFT) & 0x8000) != 0;
-}
+void setSpeed(App& app, int level) { setSpeedFor(app.battle, fleetTargetsOf(app), level); }
 
-void setSpeed(App& app, int level) {
-    if (nagatoShift(app)) {
-        orderAllSpeed(app.battle, kHumanTeam, kHumanPlayer, level);
-    } else {
-        setSpeedFor(app.battle, fleetTargetsOf(app), level);
-    }
-}
-
-// 武装の操作対象の艦隊 id。Shift（長門モード）で味方の全艦隊、そうでなければ操作中の艦隊（分隊なら親）。
-std::vector<int> weaponTargetsOf(const App& app) {
-    std::vector<int> ids;
-    if (nagatoShift(app)) {
-        for (const Fleet& f : app.battle.fleets())
-            if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer && isFlagship(f.index)) ids.push_back(f.id);
-    } else {
-        // 操作中の艦隊は、味方 CPU の艦隊でも自分の艦隊として武装を操作できる（操作中は CPU が撃たない）
-        ids = fleetTargetsOf(app);
-    }
-    return ids;
-}
+// 武装の操作対象の艦隊 id。操作中の艦隊（分隊なら親）。味方 CPU の艦隊でも、操作中は自分の艦隊として操作できる（CPU は撃たない）。
+std::vector<int> weaponTargetsOf(const App& app) { return fleetTargetsOf(app); }
 
 // レーザーの ON/OFF を切り替える。全員 ON なら OFF に、そうでなければ ON に。
 void cannon(App& app) {
@@ -490,14 +468,8 @@ void releaseAfterOrder(App& app) {
     selectFleet(app, parentId);  // group・launchedSquadId も空になる
 }
 
-// 操作中の艦隊（主選択 + グループ。長門モードの Shift で全艦隊）の移動先を決める。
-void orderMove(App& app, Vec2 dest) {
-    if (nagatoShift(app)) {
-        orderAllDestination(app.battle, kHumanTeam, kHumanPlayer, dest);
-    } else {
-        orderMoveFor(app.battle, targetsOf(app), dest);
-    }
-}
+// 操作中の艦隊（主選択 + グループ）の移動先を決める。
+void orderMove(App& app, Vec2 dest) { orderMoveFor(app.battle, targetsOf(app), dest); }
 
 // 操作中の艦隊（主選択 + グループ）に、見えている敵 enemyId を追従させる。
 void orderFollow(App& app, int enemyId) { orderFollowFor(app.battle, targetsOf(app), enemyId); }
@@ -553,7 +525,6 @@ void shiftSelect(App& app, int id) {
 // チートのコマンド入力ウィンドウを開き、入力されたコマンドを実行する。開いている間は進行が止まる。
 void openCheatWindow(HWND hwnd, App& app) {
     app.cheatOpen = true;
-    app.nagato = true;
     clearMouseState(app);
     if (GetCapture() == hwnd) ReleaseCapture();
     CheatCommand cmd = CheatCommand::Unknown;
@@ -809,7 +780,6 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     app.lockIds.clear();
     app.effects.clear();
     app.scan = false;
-    app.nagato = false;
     app.battle.setScanCheat(false);
     app.cheatBuf.clear();
     if (app.mainMenu) EnableMenuItem(app.mainMenu, kMenuRestart, MF_BYCOMMAND | (next == Screen::Battle ? MF_ENABLED : MF_GRAYED));

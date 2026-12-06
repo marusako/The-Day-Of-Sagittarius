@@ -255,33 +255,6 @@ int nextPlayerFleetId(const Battle& b, int team, int player, int currentId) {
     return next == -1 ? first : next;
 }
 
-int orderAllDestination(Battle& b, int team, int player, Vec2 dest) {
-    int n = 0;
-    for (size_t i = 0; i < b.fleets().size(); ++i) {
-        const Fleet& f = b.fleets()[i];
-        if (f.alive && f.team == team && f.player == player && b.setDestination(f.id, dest)) ++n;
-    }
-    return n;
-}
-
-int orderAllSpeed(Battle& b, int team, int player, int level) {
-    int n = 0;
-    for (size_t i = 0; i < b.fleets().size(); ++i) {
-        const Fleet& f = b.fleets()[i];
-        if (f.alive && f.team == team && f.player == player && b.setSpeed(f.id, level)) ++n;
-    }
-    return n;
-}
-
-int orderAllTorpid(Battle& b, int team, int player) {
-    int n = 0;
-    for (size_t i = 0; i < b.fleets().size(); ++i) {
-        const Fleet& f = b.fleets()[i];
-        if (f.alive && f.team == team && f.player == player && orderTorpid(b, f.id)) ++n;
-    }
-    return n;
-}
-
 Vec2 panDirection(bool up, bool down, bool left, bool right) {
     double x = (right ? 1.0 : 0.0) - (left ? 1.0 : 0.0);
     double y = (down ? 1.0 : 0.0) - (up ? 1.0 : 0.0);
