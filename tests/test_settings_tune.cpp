@@ -56,7 +56,7 @@ TEST(tune_default_values) {
 
 TEST(tune_serialize_default_lines_and_format_unchanged) {
     std::string s = serializeSettings(defaultSettings());
-    CHECK(s.rfind("format=7\n", 0) == 0);
+    CHECK(s.rfind("format=8\n", 0) == 0);
     CHECK(has(s, "tune.laserRange=1200"));
     CHECK(has(s, "tune.missileRange=400"));
     CHECK(has(s, "tune.laserMultiplier=10"));
@@ -222,7 +222,7 @@ TEST(tune_serialize_search_max_raised_to_min) {
 
 TEST(tune_does_not_disturb_other_settings) {
     Settings r = parseSettings(
-        "format=6\nkey.0=90\nvolume.bgm=3\ntune.laserRange=abc\ntune.lockSquadMax=2\nfilter.title.blur=12\n"
+        "format=8\nkey.0=90\nvolume.bgm=3\ntune.laserRange=abc\ntune.lockSquadMax=2\nfilter.title.blur=12\n"
         "combat.missileInterval=50\n");
     CHECK_EQ(r.keys[0], 90);
     CHECK_EQ(r.bgmVolume, 3);

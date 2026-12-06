@@ -255,8 +255,8 @@ TEST(clampFleetName_trim_then_cut) {
 
 TEST(serialize_contains_expected_lines) {
     std::string t = serializeSettings(defaultSettings());
-    CHECK(t.find("format=7\n") != std::string::npos);
-    CHECK(t.rfind("format=7\n", 0) == 0);                // 先頭行
+    CHECK(t.find("format=8\n") != std::string::npos);
+    CHECK(t.rfind("format=8\n", 0) == 0);                // 先頭行
     CHECK(t.find("format=3\n") == std::string::npos);
     CHECK(t.find("format=2\n") == std::string::npos);
     CHECK(t.find("key.0=87\n") != std::string::npos);    // PanUp 'W'
@@ -264,7 +264,7 @@ TEST(serialize_contains_expected_lines) {
     CHECK(t.find("key.11=9\n") != std::string::npos);    // SwitchMain Tab
     CHECK(t.find("key.14=71\n") != std::string::npos);   // SquadronGather G
     CHECK(t.find("key.15=81\n") != std::string::npos);   // Cannon Q
-    CHECK(t.find("combat.missileInterval=150\n") != std::string::npos);
+    CHECK(t.find("combat.missileInterval=100\n") != std::string::npos);
     CHECK(t.find("key.10=82\n") != std::string::npos);   // SquadronDetach 'R'
     CHECK(t.find("key.12=67\n") != std::string::npos);   // LockMain 'C'
     CHECK(t.find("key.13=69\n") != std::string::npos);   // Torpid 'E'
@@ -455,7 +455,7 @@ TEST(parse_format1_ignores_key_lines_and_gives_new_default_keys) {
 TEST(parse_format_other_values_are_legacy) {
     CHECK(sameKeys(parseSettings("format=3\nkey.0=90\n"), defaultSettings()));
     CHECK(sameKeys(parseSettings("format=4\nkey.0=90\n"), defaultSettings()));
-    CHECK(sameKeys(parseSettings("format=8\nkey.0=90\n"), defaultSettings()));
+    CHECK(sameKeys(parseSettings("format=9\nkey.0=90\n"), defaultSettings()));
     CHECK(sameKeys(parseSettings("format=0\nkey.0=90\n"), defaultSettings()));
     CHECK(sameKeys(parseSettings("format=abc\nkey.0=90\n"), defaultSettings()));
     CHECK(sameKeys(parseSettings("format=\nkey.0=90\n"), defaultSettings()));
@@ -627,8 +627,8 @@ TEST(rebind_to_cannon_default_key_swaps_with_cannon) {
 }
 
 TEST(missileInterval_default_is_150) {
-    CHECK_EQ(defaultSettings().missileInterval, 150);
-    CHECK_EQ(parseSettings("").missileInterval, 150);
+    CHECK_EQ(defaultSettings().missileInterval, 100);
+    CHECK_EQ(parseSettings("").missileInterval, 100);
 }
 
 TEST(missileInterval_serialize_line_and_roundtrip) {
@@ -649,17 +649,18 @@ TEST(missileInterval_parse_clamps_0_to_200) {
 }
 
 TEST(missileInterval_parse_non_numeric_gives_default) {
-    CHECK_EQ(parseSettings("combat.missileInterval=abc\n").missileInterval, 150);
-    CHECK_EQ(parseSettings("combat.missileInterval=\n").missileInterval, 150);
-    CHECK_EQ(parseSettings("combat.missileInterval=3x\n").missileInterval, 150);
-    CHECK_EQ(parseSettings("volume.master=3\n").missileInterval, 150);
+    CHECK_EQ(parseSettings("combat.missileInterval=abc\n").missileInterval, 100);
+    CHECK_EQ(parseSettings("combat.missileInterval=\n").missileInterval, 100);
+    CHECK_EQ(parseSettings("combat.missileInterval=3x\n").missileInterval, 100);
+    CHECK_EQ(parseSettings("volume.master=3\n").missileInterval, 100);
 }
 
-// 版 6 より前の値は、新しい既定値を隠すので読まない。
+// 版 8 より前の値は、新しい既定値を隠すので読まない。
 TEST(missileInterval_read_only_from_current_format) {
-    CHECK_EQ(parseSettings("format=6\ncombat.missileInterval=50\n").missileInterval, 50);
+    CHECK_EQ(parseSettings("format=8\ncombat.missileInterval=50\n").missileInterval, 50);
+    CHECK_EQ(parseSettings("format=7\ncombat.missileInterval=50\n").missileInterval, 100);
     for (const char* f : {"format=5\n", "format=4\n", "format=1\n"})
-        CHECK_EQ(parseSettings(std::string(f) + "combat.missileInterval=50\n").missileInterval, 150);
+        CHECK_EQ(parseSettings(std::string(f) + "combat.missileInterval=50\n").missileInterval, 100);
 }
 
 // ---- 段階 20: format=5（SquadronGather=G、Cannon=Q）----

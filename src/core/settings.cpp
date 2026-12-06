@@ -10,7 +10,7 @@ const char* const kDefaultFleetName = "第1艦隊";
 constexpr size_t kMaxNameChars = 10;
 const char kWideSpace[] = "\xE3\x80\x80";  // U+3000
 
-constexpr int kDefaultMissileInterval = 150;
+constexpr int kDefaultMissileInterval = 100;
 constexpr int kMinMissileInterval = 0;
 constexpr int kMaxMissileInterval = 200;
 
@@ -293,7 +293,7 @@ std::string formatSoundLines(const SoundTune (&sound)[kSoundKinds]) {
 }
 
 std::string serializeSettings(const Settings& s) {
-    std::string t = "format=7\n";
+    std::string t = "format=8\n";
     for (int i = 0; i < kActionCount; ++i)
         t += "key." + std::to_string(i) + "=" + std::to_string(s.keys[i]) + "\n";
     t += "volume.master=" + std::to_string(s.masterVolume) + "\n";
@@ -340,7 +340,7 @@ Settings parseSettings(const std::string& text) {
         std::string value = line.substr(eq + 1);
         int v = 0;
         if (name == "format") {
-            if (parseInt(value, v)) format5 = v >= 5 && v <= 7, format = v;
+            if (parseInt(value, v)) format5 = v >= 5 && v <= 8, format = v;
         } else if (name.compare(0, 4, "key.") == 0) {
             int idx = 0;
             std::string num = name.substr(4);
@@ -358,7 +358,7 @@ Settings parseSettings(const std::string& text) {
             if (value == "0") r.fullscreen = false;
             if (value == "1") r.fullscreen = true;
         } else if (name == "combat.missileInterval") {
-            if ((format == 0 || format >= 6) && parseInt(value, v)) r.missileInterval = clampInt(v, kMinMissileInterval, kMaxMissileInterval);
+            if ((format == 0 || format >= 8) && parseInt(value, v)) r.missileInterval = clampInt(v, kMinMissileInterval, kMaxMissileInterval);
         } else if (name.compare(0, 13, "filter.title.") == 0) {
             readFilterField(newFields[0], name.substr(13), value);
         } else if (name.compare(0, 14, "filter.battle.") == 0) {

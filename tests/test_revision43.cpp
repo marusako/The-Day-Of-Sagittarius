@@ -40,9 +40,9 @@ TEST(rev43_gather_speed_never_exceeds_the_limit) {
 TEST(rev43_circle_default_is_two_cells_and_old_value_is_ignored) {
     CHECK_EQ(gameDefaultTuning().fleetCircleRadius, 200);
     CHECK_EQ(defaultSettings().tune.fleetCircleRadius, 200);
-    const Settings r = parseSettings("format=6\ntune.fleetCircleRadius=150\ncombat.missileInterval=80\n");
+    const Settings r = parseSettings("format=6\ntune.fleetCircleRadius=150\n");
     CHECK_EQ(r.tune.fleetCircleRadius, 200);
-    CHECK_EQ(r.missileInterval, 80);  // 版 6 の間隔はそのまま読む
+    CHECK_EQ(parseSettings("format=8\ncombat.missileInterval=80\n").missileInterval, 80);
     Settings s = defaultSettings();
     s.tune.fleetCircleRadius = 150;
     CHECK_EQ(parseSettings(serializeSettings(s)).tune.fleetCircleRadius, 150);

@@ -52,6 +52,7 @@ const wchar_t kGameDescription[] =
     L"\r\n"
     L"【移動と視点】\r\n"
     L"・艦隊や分隊を左クリックで選び、空いている場所を左クリックすると目的地を指定できます。\r\n"
+    L"・Shiftを押しながら味方の艦隊・分隊を左クリックすると、選択に加える・外すができます。選んだ全員に、移動地点（左クリック）と集合（G）を同時に指示できます。\r\n"
     L"・敵の艦隊・分隊を左クリックするとロックオン、もう一度左クリックすると解除します（艦隊1と、分隊は上限まで同時）。\r\n"
     L"・速度: 数字キー、SPEEDのボタン、Shift+マウスホイール（上で速く、下で遅く）で変えます。\r\n"
     L"・視点: WASD・矢印キー、WAYボタン（押している間）、右ドラッグで動かします。マウスホイールで拡大・縮小します。\r\n"
@@ -284,7 +285,7 @@ void buildDialog(HWND dlg, DlgState& st) {
     int tabStop = 110;  // ダイアログ単位
     SendMessageW(st.list, LB_SETTABSTOPS, 1, reinterpret_cast<LPARAM>(&tabStop));
     st.mouseNote = mk(dlg, st, 0, L"STATIC", L"マウス（変更不可）: 左クリック=選択・移動・ロックオン／解除、"
-                      L"右ドラッグ=視点移動、ホイール=拡大・縮小、Shift+ホイール=速度、CONDITION の右クリック=グループに追加／解除\n"
+                      L"右ドラッグ=視点移動、ホイール=拡大・縮小、Shift+ホイール=速度、CONDITION の右クリック・Shift+左クリック=グループに追加／解除\n"
                       L"固定キー: 矢印=視点移動、Esc=一時停止、X=分隊の移動線の表示切り替え（X を操作に割り当てると、その操作が優先）",
                       SS_LEFT, px + 8, py + ph - 40 - 62, pw - 16, 62, 0);
     mk(dlg, st, 0, L"BUTTON", L"変更", BS_PUSHBUTTON | WS_TABSTOP, px + 8, py + ph - 36, 100, 26, kIdChange);

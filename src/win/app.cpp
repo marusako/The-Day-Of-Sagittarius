@@ -465,7 +465,7 @@ int conditionFleetAt(const App& app, const Layout& lay, int x, int y) {
     return -1;
 }
 
-// CONDITION の行の右クリック: グループへの追加・解除。
+// グループへの追加・解除（CONDITION の行の右クリック、MAP 上の Shift + 左クリック）。
 void toggleGroup(App& app, int id) {
     if (id < 0 || id == app.selected) return;
     auto it = std::find(app.group.begin(), app.group.end(), id);
@@ -533,7 +533,11 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
         }
         int id = pickFleet(app.battle, kHumanTeam, app.cam, p);
         if (id >= 0) {
-            selectFleet(app, id);
+            // Shift + 左クリックは、選択に加える・外す（移動地点・集合の指示を同時に出せる）
+            if ((GetKeyState(VK_SHIFT) & 0x8000) != 0 && app.selected >= 0)
+                toggleGroup(app, id);
+            else
+                selectFleet(app, id);
             return false;
         }
         orderMove(app, screenToWorld(app.cam, p));
