@@ -382,7 +382,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
         const std::string label = mapFleetName(f, playerName);  // 設定の名前（自分の旗艦）か「味方／敵 第N艦隊」。第 1 艦隊は★
         SelectObject(dc, labelFont);
         // 文字の大きさは固定。位置はアイコンの真下の中央そろえ（名前、その下に隻数）
-        const int top = y + std::max(8, ir + 4);
+        const int top = y + std::max(18, roundi(ir * 2.0) + 4);  // 操作中の二重丸（半径 2×ir、下限 14）の外側
         SetTextColor(dc, enemy ? kLabelRed : kLabelAlly);
         RECT nameBox = {x - 100, top, x + 100, top + 16};
         const std::wstring wlabel = widen(label);
