@@ -9,6 +9,16 @@
 using namespace tdos;
 using namespace simtest;
 
+TEST(tuning_constants) {
+    CHECK_EQ(kTicksPerSec, 30);
+    CHECK(near(mapWidthFor(1), 5000.0));
+    CHECK(near(mapHeightFor(1), 10000.0));
+    CHECK(near(kSearchRadius, 300.0));
+    CHECK(near(kMissileRange, 900.0));
+    CHECK(near(kMissileSpeed, 200.0));
+    CHECK_EQ(kMissilesPerFullFleet, 20);
+}
+
 TEST(fleetSpeed_values) {
     CHECK(near(fleetSpeed(0, 0), 0.0));
     CHECK(near(fleetSpeed(0, 100), 0.0));
@@ -82,10 +92,27 @@ TEST(laserPerSecond_matches_independent_formula) {
             for (int m : {1, 3, 10, 77, 100}) CHECK_EQ(laserPerSecond(a, d, m), beamDps(a, d, m));
 }
 
+TEST(initialMissiles_values) {
+    CHECK_EQ(initialMissiles(15000), 20);
+    CHECK_EQ(initialMissiles(7500), 10);
+    CHECK_EQ(initialMissiles(1000), 1);
+    CHECK_EQ(initialMissiles(1500), 2);
+    CHECK_EQ(initialMissiles(500), 0);   // 1000 隻未満は 0 発
+    CHECK_EQ(initialMissiles(999), 0);
+    CHECK_EQ(initialMissiles(700), 0);
+    CHECK_EQ(initialMissiles(1), 0);
+    CHECK_EQ(initialMissiles(0), 0);
+    CHECK_EQ(initialMissiles(-10), 0);
+}
+
+TEST(missile_min_ships_constant) {
+    CHECK_EQ(kMissileMinShips, 1000);
+}
+
 TEST(battle_initial_layout_1v1) {
     Battle b(BattleConfig{});
     CHECK_EQ(b.fleets().size(), 2u);
-    CHECK(b.torpids().empty());
+    CHECK(b.missiles().empty());
     CHECK_EQ(b.tickCount(), 0);
     CHECK_EQ(b.elapsedSeconds(), 0);
     CHECK_EQ(b.winner(), -1);
@@ -106,6 +133,7 @@ TEST(battle_initial_layout_1v1) {
     CHECK(near(e.pos.y, enemyBaseYFor(1)));
     for (const Fleet& f : b.fleets()) {
         CHECK_EQ(f.ships, 15000);
+        CHECK_EQ(f.missiles, 20);
         CHECK_EQ(f.speedLevel, 4);
         CHECK(!f.hasDest);
         CHECK(f.alive);
@@ -302,7 +330,7 @@ namespace {
 bool warpTestKill(Battle& b, int id) {
     if (!b.warpFleet(id, Vec2{mapWidthFor(1) / 2.0, enemyBaseYFor(1) + 300.0})) return false;
     for (int i = 0; i < 40 && F(b, id).alive; ++i) {
-        b.fireCannon(1, id);
+        b.fireMissile(1, id);
         runSeconds(b, 3.0);
     }
     return !F(b, id).alive;
@@ -391,6 +419,40 @@ TEST(warpFleet_dead_fleet_returns_false_and_changes_nothing) {
     CHECK(near(F(b, 3).dest.y, before.dest.y));
 }
 
+TEST(warpFleet_does_not_touch_other_fleets_missiles_or_tick) {
+    Battle b(fastConfig());
+    CHECK(b.splitSquadron(0, 2));  // 味方 id 0, 2, 3 と敵 id 1
+    const int es = squadInPlaceOf(b, 1);  // 敵分隊（段階 41: ミサイルの目標は分隊）。味方旗艦の円の外
+    CHECK(es >= 4);
+    CHECK(moveTo(b, 0, Vec2{F(b, es).pos.x, F(b, es).pos.y + 300.0}));
+    CHECK(b.fireMissile(0, es));  // 飛行中のミサイルを作る
+    runSeconds(b, 0.2);
+    CHECK(aliveMissiles(b) >= 1);
+
+    std::vector<Fleet> fleets = b.fleets();
+    size_t missileCount = b.missiles().size();
+    int alive = aliveMissiles(b);
+    int tick = b.tickCount();
+
+    CHECK(b.warpFleet(2, Vec2{2000.0, 4800.0}));
+
+    CHECK_EQ(b.fleets().size(), fleets.size());
+    for (size_t i = 0; i < fleets.size(); ++i) {
+        const Fleet& now = b.fleets()[i];
+        if (static_cast<int>(i) == 2) continue;
+        CHECK(samePos(now, fleets[i]));
+        CHECK_EQ(now.ships, fleets[i].ships);
+        CHECK_EQ(now.missiles, fleets[i].missiles);
+        CHECK_EQ(now.alive, fleets[i].alive);
+        CHECK_EQ(now.hasDest, fleets[i].hasDest);
+    }
+    CHECK_EQ(b.fleets()[2].ships, fleets[2].ships);
+    CHECK_EQ(b.fleets()[2].missiles, fleets[2].missiles);
+    CHECK_EQ(b.missiles().size(), missileCount);
+    CHECK_EQ(aliveMissiles(b), alive);
+    CHECK_EQ(b.tickCount(), tick);
+}
+
 TEST(warpFleet_makes_enemy_visible_by_distance) {
     Battle b(fastConfig());
     CHECK(!b.isVisible(0, 1));
@@ -421,6 +483,16 @@ TEST(setEnemyCheat_off_restores_visibility) {
     CHECK(!b.isVisible(1, 0));
     b.setEnemyCheat(true);
     CHECK(b.isVisible(1, 0));
+}
+
+TEST(setEnemyCheat_does_not_change_initial_missiles) {
+    Battle b(fastConfig());
+    int m0 = F(b, 0).missiles;
+    int m1 = F(b, 1).missiles;
+    b.setEnemyCheat(true);
+    CHECK_EQ(F(b, 0).missiles, m0);
+    CHECK_EQ(F(b, 1).missiles, m1);
+    CHECK_EQ(F(b, 1).missiles, 20);
 }
 
 TEST(setEnemyCheat_applies_to_squadrons_created_later) {

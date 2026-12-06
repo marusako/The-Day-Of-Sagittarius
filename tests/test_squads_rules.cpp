@@ -19,6 +19,12 @@ Battle cheatBattle() {
 }
 }  // namespace
 
+TEST(rules28_defaults_and_constants) {
+    CHECK_EQ(SetupConfig{}.playersChoice, 0);
+    CHECK(near(kFleetCircleRadius, 100.0));
+    CHECK_EQ(kMissilesPerFullFleet, 20);
+}
+
 TEST(rules28_split_from_squadron_fails_and_changes_nothing) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 2));  // id 2, 3
@@ -84,11 +90,20 @@ TEST(rules28_squadron_speed_5_while_gathering) {
     CHECK_EQ(F(b, 2).speedLevel, 5);
 }
 
+TEST(rules28_missiles_and_nagato) {
+    CHECK_EQ(initialMissiles(15000), 20);
+    CHECK_EQ(initialMissiles(999), 0);
+    CHECK_EQ(initialMissiles(0), 0);
+    Battle b = cheatBattle();
+    CHECK_EQ(F(b, 0).missiles, 20);
+    CHECK_EQ(F(b, 1).missiles, 40);
+}
+
 TEST(rules28_firepower) {
     WeaponTuning t;
     CHECK_EQ(t.laserMultiplier, 10);  // レーザー火力の整数倍。既定 ×10
     CHECK_EQ(beamDps(40, 30), 340);  // レーザーの毎秒（配分込み）40 × 10 × (200 − 30) / 200
-    CHECK(near(kLaserRange, kTorpidRange));  // どちらも 900
+    CHECK(near(kLaserRange, kMissileRange));  // どちらも 900
 }
 
 TEST(rules28_merge_still_works_by_circle_radius) {

@@ -102,6 +102,16 @@ TEST(setSpeedFor_sets_speed_of_every_listed_fleet_only) {
     CHECK_EQ(F(b, 1).speedLevel, 4);  // 選んでいない艦隊
 }
 
+TEST(orderTorpidFor_fires_one_missile_from_each_listed_fleet) {
+    Battle b = duelWithSquads();
+    int m0 = F(b, 0).missiles, m2 = F(b, 2).missiles, m3 = F(b, 3).missiles;
+    orderTorpidFor(b, std::vector<int>{0, 2});
+    CHECK_EQ(F(b, 0).missiles, m0 - 1);
+    CHECK_EQ(F(b, 2).missiles, m2);  // 分隊は撃てない
+    CHECK_EQ(F(b, 3).missiles, m3);  // 選んでいない
+    CHECK_EQ(aliveMissiles(b), 1);
+}
+
 TEST(orderCannonFor_connects_one_beam_from_each_listed_fleet) {
     Battle b = duelWithSquads();
     orderCannonFor(b, std::vector<int>{0, 3}, simtest::L(1));

@@ -95,12 +95,12 @@ bool findQuietPoint(const Battle& b, int team, double margin, Vec2& out) {
 }
 
 bool sameState(const Battle& a, const Battle& b) {
-    if (a.fleets().size() != b.fleets().size() || a.torpids().size() != b.torpids().size()) return false;
+    if (a.fleets().size() != b.fleets().size() || a.missiles().size() != b.missiles().size()) return false;
     for (size_t i = 0; i < a.fleets().size(); ++i) {
         const Fleet &x = a.fleets()[i], &y = b.fleets()[i];
         if (x.alive != y.alive || x.ships != y.ships || x.pos.x != y.pos.x || x.pos.y != y.pos.y ||
             x.hasDest != y.hasDest || x.dest.x != y.dest.x || x.dest.y != y.dest.y ||
-            x.speedLevel != y.speedLevel || x.beamTarget != y.beamTarget)
+            x.speedLevel != y.speedLevel || x.missiles != y.missiles || x.beamTarget != y.beamTarget)
             return false;
     }
     return true;
@@ -110,6 +110,7 @@ bool sameState(const Battle& a, const Battle& b) {
 // 味方の分隊を count 個、敵旗艦の下 offset の位置に並べる。spotter が true なら敵の分隊を 1 つ近くに置いて見えるようにする。
 Battle missileScene(const SetupConfig& sc, int lockMax, int count, double offset, bool spotter, std::vector<int>& targets) {
     BattleConfig c = toBattleConfig(sc);
+    c.tune.lockSquadMax = lockMax;
     Battle b(c);
     CHECK(b.warpFleet(1, Vec2{2500.0, 3000.0}));
     targets.clear();
@@ -313,6 +314,55 @@ TEST(rev26_flagship_does_not_head_straight_to_enemy_base_at_start) {
 }
 
 // ---- ⑤ ミサイル ----
+
+TEST(rev26_missile_not_fired_at_squad_outside_flagship_view) {
+    SetupConfig sc = setupOf(0, 0, 0);
+    std::vector<int> t;
+    Battle b = missileScene(sc, 1, 1, 700.0, true, t);  // 射程 900 内で分隊からは見えるが、旗艦の視界（最大 400）の外
+    CHECK(b.isVisible(1, t[0]));
+    Battle probe = b;
+    CHECK(probe.fireMissile(1, t[0]));  // 撃とうと思えば撃てる
+    AiRunner r(sc);
+    r.update(b);
+    CHECK_EQ(aliveMissiles(b), 0);
+}
+
+TEST(rev26_missile_fired_at_squad_inside_flagship_view) {
+    SetupConfig sc = setupOf(0, 0, 0);
+    std::vector<int> t;
+    Battle b = missileScene(sc, 1, 1, 200.0, false, t);
+    AiRunner r(sc);
+    r.update(b);
+    CHECK_EQ(aliveMissiles(b), 1);
+    if (!b.missiles().empty()) CHECK_EQ(b.missiles().back().targetFleetId, t[0]);
+}
+
+TEST(rev26_missile_volley_is_limited_by_lockSquadMax) {
+    SetupConfig sc = setupOf(0, 0, 0);
+    for (int lock : {1, 3}) {
+        std::vector<int> t;
+        Battle b = missileScene(sc, lock, 5, 200.0, false, t);
+        AiRunner r(sc);
+        r.update(b);
+        CHECK_EQ(aliveMissiles(b), lock);
+    }
+}
+
+TEST(rev26_autofire_uses_own_flagship_view_only) {
+    // 味方旗艦 id 0 から 700 先の敵分隊。味方の分隊が見ていても撃たず、旗艦の視界に入れば撃つ。
+    Battle b(fastConfig());
+    CHECK(b.warpFleet(0, Vec2{2500.0, 3000.0}));
+    CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
+    CHECK(b.warpFleet(2, Vec2{2500.0, 3700.0}));
+    CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 3
+    CHECK(b.warpFleet(3, Vec2{2500.0, 3800.0}));
+    CHECK(b.isVisible(0, 2));
+    runAutoFire(b, 0, 1);
+    CHECK_EQ(aliveMissiles(b), 0);
+    CHECK(b.warpFleet(0, Vec2{2500.0, 3550.0}));
+    runAutoFire(b, 0, 1);
+    CHECK_EQ(aliveMissiles(b), 1);
+}
 
 // ---- ⑥ 撃破された位置の警戒 ----
 

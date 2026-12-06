@@ -67,9 +67,9 @@ Battle withDead(const Battle& b, int id) {
 
 TEST(rev15_constants) {
     CHECK(near(kLaserRange, 900.0));
-    CHECK(near(kTorpidRange, 900.0));
-    CHECK(near(kTorpidMaxTravel, 910.0));
-    CHECK(near(kTorpidMaxTravel, kTorpidRange + 10.0));
+    CHECK(near(kMissileRange, 900.0));
+    CHECK(near(kMissileMaxTravel, 910.0));
+    CHECK(near(kMissileMaxTravel, kMissileRange + 10.0));
     CHECK(near(kFleetCircleRadius, 100.0));
 }
 
@@ -93,7 +93,40 @@ TEST(rev15_laser_range_boundary_900) {
     }
 }
 
+TEST(rev15_missile_range_boundary_900_at_squad) {
+    for (double d : {900.0, 901.0}) {
+        Battle b(cfg());
+        CHECK(b.splitSquadron(0, 1));  // id 2（味方分隊。視界を作る）
+        CHECK(b.splitSquadron(1, 1));  // id 3（敵分隊）
+        CHECK(b.warpFleet(3, Vec2{2500.0, 1300.0}));
+        CHECK(b.warpFleet(2, Vec2{2500.0, 1500.0}));
+        CHECK(b.warpFleet(0, Vec2{2500.0, 1300.0 + d}));
+        CHECK(b.isVisible(0, 3));
+        int m0 = F(b, 0).missiles;
+        if (d <= 900.0) {
+            CHECK(b.fireMissile(0, 3));
+            CHECK_EQ(F(b, 0).missiles, m0 - 1);
+            CHECK_EQ(aliveMissiles(b), 1);
+        } else {
+            CHECK(!b.fireMissile(0, 3));
+            CHECK_EQ(F(b, 0).missiles, m0);
+            CHECK_EQ(aliveMissiles(b), 0);
+        }
+    }
+}
+
 // ---- 対象の種類の制限 ----
+
+TEST(rev15_fireCannon_fails_at_squadron_and_changes_nothing) {
+    Battle b = squadScene();
+    for (int sq : {2, 3, 4}) {
+        CHECK(!b.fireCannon(0, sq));
+        CHECK(noBeams(b));
+        CHECK_EQ(F(b, 0).beamCarry, 0);
+    }
+    for (const Fleet& f : b.fleets())
+        if (f.index >= 2) CHECK_EQ(f.ships, 1);  // 何も変わっていない
+}
 
 TEST(rev15_fireCannon_succeeds_at_flagship_even_with_squadrons_around) {
     Battle b = squadScene();
@@ -102,11 +135,255 @@ TEST(rev15_fireCannon_succeeds_at_flagship_even_with_squadrons_around) {
     CHECK_EQ(F(b, 0).beamCarry, 0);  // つないだだけ（ダメージは次の tick から）
 }
 
+TEST(rev15_fireMissile_fails_at_flagship_and_changes_nothing) {
+    Battle b = squadScene();
+    int m0 = F(b, 0).missiles;
+    CHECK(!b.fireMissile(0, 1));
+    CHECK_EQ(F(b, 0).missiles, m0);
+    CHECK_EQ(b.missiles().size(), 0u);
+    CHECK_EQ(F(b, 0).missileCooldown, 0);
+}
+
+TEST(rev15_fireMissile_succeeds_at_squadron) {
+    Battle b = squadScene();
+    int m0 = F(b, 0).missiles;
+    CHECK(b.fireMissile(0, 2));
+    CHECK_EQ(F(b, 0).missiles, m0 - 1);
+    CHECK_EQ(b.missiles().size(), 1u);
+    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+    CHECK(b.missiles().back().alive);
+}
+
 // ---- inOwnFleetCircle（段階 50 から半径は自軍旗艦の視界半径）----
 
-// ---- 迎撃（moveTorpids の先頭）----
+TEST(rev15_inOwnFleetCircle_enemy_squad_boundary_sight_inclusive) {
+    Battle b(cfg());
+    CHECK(b.splitSquadron(1, 1));  // id 2
+    Vec2 e = F(b, 1).pos;
+    const double r = b.searchRadiusOf(1);
+    CHECK(b.warpFleet(2, Vec2{e.x, e.y + r}));
+    CHECK(b.inOwnFleetCircle(2));
+    CHECK(b.warpFleet(2, Vec2{e.x + r, e.y}));
+    CHECK(b.inOwnFleetCircle(2));
+    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 50.0}));
+    CHECK(b.inOwnFleetCircle(2));
+    CHECK(b.warpFleet(2, Vec2{e.x, e.y + r + 1.0}));
+    CHECK(!b.inOwnFleetCircle(2));
+    CHECK(b.warpFleet(2, Vec2{e.x - r - 100.0, e.y}));
+    CHECK(!b.inOwnFleetCircle(2));
+}
+
+TEST(rev15_inOwnFleetCircle_ally_squad_uses_ally_flagship) {
+    Battle b(cfg());
+    CHECK(b.splitSquadron(0, 1));  // id 2
+    Vec2 a = F(b, 0).pos;
+    const double r = b.searchRadiusOf(0);
+    CHECK(b.warpFleet(2, Vec2{a.x, a.y - r}));
+    CHECK(b.inOwnFleetCircle(2));
+    CHECK(b.warpFleet(2, Vec2{a.x, a.y - r - 1.0}));
+    CHECK(!b.inOwnFleetCircle(2));
+    // 敵の旗艦の円の中でも、自分側ではないので false。
+    Vec2 e = F(b, 1).pos;
+    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 50.0}));
+    CHECK(!b.inOwnFleetCircle(2));
+}
+
+TEST(rev15_inOwnFleetCircle_false_for_invalid_ids_and_dead_parent) {
+    Battle b(cfg());
+    CHECK(!b.inOwnFleetCircle(-1));
+    CHECK(!b.inOwnFleetCircle(99));
+    CHECK(b.splitSquadron(1, 1));  // id 2
+    Vec2 e = F(b, 1).pos;
+    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 50.0}));
+    CHECK(b.inOwnFleetCircle(2));
+    Battle r = withDead(b, 1);  // 敵旗艦が死んでいる
+    CHECK(!r.inOwnFleetCircle(2));
+}
+
+// ---- 迎撃（moveMissiles の先頭）----
+
+TEST(rev15_missile_at_squad_inside_enemy_fleet_circle_is_removed_next_tick) {
+    for (double off : {100.0, 50.0}) {  // 境界も含む
+        Battle b(cfg());
+        CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
+        Vec2 e = F(b, 1).pos;
+        CHECK(b.warpFleet(0, Vec2{e.x, e.y + 250.0}));
+        CHECK(b.warpFleet(2, Vec2{e.x, e.y + off}));
+        CHECK(b.fireMissile(0, 2));
+        CHECK_EQ(aliveMissiles(b), 1);
+        b.tick();
+        CHECK_EQ(aliveMissiles(b), 0);
+        CHECK_EQ(F(b, 2).ships, 1);
+    }
+}
+
+TEST(rev15_missile_at_squad_outside_circle_keeps_flying_and_hits) {
+    Battle b(cfg());
+    CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
+    Vec2 e = F(b, 1).pos;
+    CHECK(b.warpFleet(0, Vec2{e.x, e.y + b.searchRadiusOf(1) + 150.0}));
+    CHECK(b.warpFleet(2, Vec2{e.x, e.y + b.searchRadiusOf(1) + 1.0}));
+    CHECK(b.fireMissile(0, 2));
+    b.tick();
+    CHECK_EQ(aliveMissiles(b), 1);
+    runSeconds(b, 3.0);
+    CHECK_EQ(aliveMissiles(b), 0);
+    CHECK(F(b, 2).ships < 1 || !F(b, 2).alive);  // 当たって沈んだ
+}
+
+TEST(rev15_intercept_happens_before_hit_check) {
+    // 発射位置を円内の分隊の 40 手前に置く。迎撃が無ければ数 tick で命中する距離。
+    Battle b(cfg());
+    CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
+    Vec2 e = F(b, 1).pos;
+    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 100.0}));
+    CHECK(b.warpFleet(0, Vec2{e.x, e.y + 140.0}));
+    CHECK(b.fireMissile(0, 2));
+    for (int i = 0; i < 15; ++i) b.tick();
+    CHECK_EQ(aliveMissiles(b), 0);
+    CHECK_EQ(F(b, 2).ships, 1);
+    CHECK(F(b, 2).alive);
+}
+
+TEST(rev15_missile_in_flight_is_removed_when_squad_enters_circle) {
+    Battle b(cfg());
+    CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
+    Vec2 e = F(b, 1).pos;
+    CHECK(b.warpFleet(0, Vec2{e.x, e.y + 750.0}));
+    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 600.0}));  // 視界の外
+    CHECK(b.fireMissile(0, 2));
+    for (int i = 0; i < 3; ++i) b.tick();
+    CHECK_EQ(aliveMissiles(b), 1);  // まだ飛んでいる
+    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 100.0}));  // 円に入る
+    CHECK(b.inOwnFleetCircle(2));
+    b.tick();
+    CHECK_EQ(aliveMissiles(b), 0);
+    CHECK_EQ(F(b, 2).ships, 1);
+}
+
+TEST(rev15_intercept_only_affects_missiles_aimed_at_the_squad_in_the_circle) {
+    Battle b(cfg());
+    CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2（円の中）
+    CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 3（円の外）
+    Vec2 e = F(b, 1).pos;
+    CHECK(b.warpFleet(0, Vec2{e.x, e.y + 300.0}));
+    CHECK(b.warpFleet(2, Vec2{e.x - 60.0, e.y + 60.0}));
+    CHECK(b.warpFleet(3, Vec2{e.x + 150.0, e.y + 300.0}));
+    CHECK(b.inOwnFleetCircle(2));
+    CHECK(!b.inOwnFleetCircle(3));
+    CHECK(b.fireMissile(0, 2));
+    CHECK(b.fireMissile(0, 3));
+    CHECK_EQ(aliveMissiles(b), 2);
+    b.tick();
+    CHECK_EQ(aliveMissiles(b), 1);
+    for (const Missile& m : b.missiles()) {
+        if (m.targetFleetId == 2) CHECK(!m.alive);
+        if (m.targetFleetId == 3) CHECK(m.alive);
+    }
+}
+
+TEST(rev15_enemy_missile_at_ally_squad_inside_ally_circle_is_removed) {
+    BattleConfig c = cfg();
+    c.enemyCheat = true;  // 敵側から味方が見える
+    const double r = Battle(c).searchRadiusOf(0);
+    for (double off : {r, r + 1.0}) {
+        Battle b(c);
+        CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2
+        Vec2 a = F(b, 0).pos;
+        CHECK(b.warpFleet(2, Vec2{a.x, a.y + off}));
+        CHECK(b.warpFleet(1, Vec2{a.x, a.y - r - 200.0}));
+        CHECK(b.isVisible(1, 2));
+        CHECK(b.fireMissile(1, 2));
+        b.tick();
+        CHECK_EQ(aliveMissiles(b), off <= r ? 0 : 1);
+    }
+}
 
 // ---- view: 複数ロックの選び方 ----
+
+TEST(rev15_view_missile_prefers_locked_squad_over_nearest) {
+    Battle b = squadScene();
+    autoFireFor(b, Ids{}, Ids{0}, Ids{3});
+    CHECK_EQ(aliveMissiles(b), 1);
+    CHECK_EQ(b.missiles().back().targetFleetId, 3);  // 最寄りは 2 だがロック済みの 3
+}
+
+TEST(rev15_view_missile_fires_at_every_locked_squad) {
+    // 段階 49: ロックした有効な分隊すべてへ 1 発ずつ（ロックの順）。
+    Battle b = squadScene();
+    autoFireFor(b, Ids{}, Ids{0}, Ids{3, 4});
+    CHECK_EQ(b.missiles().size(), 2u);
+    if (b.missiles().size() == 2u) {
+        CHECK_EQ(b.missiles()[0].targetFleetId, 3);
+        CHECK_EQ(b.missiles()[1].targetFleetId, 4);
+    }
+    Battle c = squadScene();
+    autoFireFor(c, Ids{}, Ids{0}, Ids{4, 3});
+    CHECK_EQ(c.missiles().size(), 2u);
+    if (c.missiles().size() == 2u) {
+        CHECK_EQ(c.missiles()[0].targetFleetId, 4);
+        CHECK_EQ(c.missiles()[1].targetFleetId, 3);
+    }
+}
+
+TEST(rev15_view_missile_empty_lock_uses_nearest_squad) {
+    Battle b = squadScene();
+    autoFireFor(b, Ids{}, Ids{0}, Ids{});
+    CHECK_EQ(b.missiles().back().targetFleetId, 2);  // 旗艦 (250) ではなく最寄りの分隊（約 112）
+}
+
+TEST(rev15_view_missile_ignores_flagship_in_lock_and_falls_back_to_squad) {
+    Battle b = squadScene();
+    autoFireFor(b, Ids{}, Ids{0}, Ids{1});
+    CHECK_EQ(aliveMissiles(b), 1);
+    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+}
+
+TEST(rev15_view_missile_lock_with_flagship_and_squad_picks_the_squad) {
+    Battle b = squadScene();
+    autoFireFor(b, Ids{}, Ids{0}, Ids{1, 3});
+    CHECK_EQ(b.missiles().back().targetFleetId, 3);
+}
+
+TEST(rev15_view_missile_invalid_lock_ids_fall_back) {
+    Battle b = squadScene();
+    autoFireFor(b, Ids{}, Ids{0}, Ids{-1, 99, 0});  // 無効・存在しない・味方自身
+    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+}
+
+TEST(rev15_view_missile_never_targets_flagship_when_only_flagship_is_visible) {
+    Battle b(cfg());
+    CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
+    CHECK(b.isVisible(0, 1));
+    int m0 = F(b, 0).missiles;
+    autoFireFor(b, Ids{}, Ids{0}, Ids{1});
+    autoFireFor(b, Ids{}, Ids{0}, Ids{});
+    CHECK_EQ(aliveMissiles(b), 0);
+    CHECK_EQ(F(b, 0).missiles, m0);
+}
+
+TEST(rev15_view_laser_ignores_squad_in_lock_and_nearest_squad) {
+    Battle b = squadScene();
+    autoFireFor(b, Ids{0}, Ids{}, Ids{2});
+    CHECK_EQ(F(b, 0).beamTarget, 1);  // 最寄りは分隊でも、レーザーは旗艦だけ
+    Battle c = squadScene();
+    autoFireFor(c, Ids{0}, Ids{}, Ids{});
+    CHECK_EQ(F(c, 0).beamTarget, 1);
+    CHECK_EQ(aliveMissiles(c), 0);
+}
+
+TEST(rev15_view_laser_never_fires_when_only_squadrons_are_visible) {
+    Battle b(cfg());
+    CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
+    CHECK(b.warpFleet(0, Vec2{2500.0, 5000.0}));  // 敵旗艦は見えない
+    CHECK(b.warpFleet(2, Vec2{2500.0, 4800.0}));
+    CHECK(b.isVisible(0, 2));
+    CHECK(!b.isVisible(0, 1));
+    autoFireFor(b, Ids{0}, Ids{}, Ids{2});
+    autoFireFor(b, Ids{0}, Ids{}, Ids{});
+    CHECK(noBeams(b));
+    CHECK_EQ(F(b, 0).beamCarry, 0);
+}
 
 TEST(rev15_view_laser_prefers_locked_flagship_over_nearest) {
     Battle b = flagScene();
@@ -132,11 +409,64 @@ TEST(rev15_view_laser_locked_but_out_of_range_falls_back_to_nearest_in_range) {
     CHECK_EQ(F(b, 0).beamTarget, 3);
 }
 
+TEST(rev15_view_orderCannon_uses_locks_flagships_only) {
+    Battle b = flagScene();
+    CHECK(orderCannon(b, 0, Ids{4, 5}));
+    CHECK_EQ(F(b, 0).beamTarget, 5);
+    Battle c = flagScene();
+    CHECK(orderCannon(c, 0, Ids{}));
+    CHECK_EQ(F(c, 0).beamTarget, 3);
+    Battle d = squadScene();
+    CHECK(orderCannon(d, 0, Ids{2}));  // 分隊のロックは無視して旗艦へ
+    CHECK_EQ(F(d, 0).beamTarget, 1);
+}
+
+TEST(rev15_view_orderCannon_fails_when_only_squadron_is_visible) {
+    Battle b(cfg());
+    CHECK(b.splitSquadron(1, 1));
+    CHECK(b.warpFleet(0, Vec2{2500.0, 5000.0}));
+    CHECK(b.warpFleet(2, Vec2{2500.0, 4800.0}));
+    CHECK(!orderCannon(b, 0, Ids{2}));
+    CHECK(!orderCannon(b, 0, Ids{}));
+    CHECK(noBeams(b));
+}
+
 TEST(rev15_view_orderCannonFor_passes_locks_to_each_fleet) {
     Battle b = flagScene();
     orderCannonFor(b, Ids{0, 1}, Ids{4});
     CHECK_EQ(F(b, 0).beamTarget, 4);
     CHECK_EQ(F(b, 1).beamTarget, 4);  // 味方 id 1 (4000,3500) からも 4 (4000,3600) が射程内
+}
+
+TEST(rev15_view_orderTorpidAt_uses_locks_squads_only) {
+    Battle b = squadScene();
+    CHECK(orderTorpidAt(b, 0, Ids{3, 4}));
+    CHECK_EQ(b.missiles().back().targetFleetId, 4);
+    Battle c = squadScene();
+    CHECK(orderTorpidAt(c, 0, Ids{}));
+    CHECK_EQ(c.missiles().back().targetFleetId, 2);
+    Battle d = squadScene();
+    CHECK(orderTorpidAt(d, 0, Ids{1}));  // 旗艦のロックは無視して最寄りの分隊へ
+    CHECK_EQ(d.missiles().back().targetFleetId, 2);
+}
+
+TEST(rev15_view_orderTorpidAt_fails_when_only_flagship_is_visible) {
+    Battle b(cfg());
+    CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
+    int m0 = F(b, 0).missiles;
+    CHECK(!orderTorpidAt(b, 0, Ids{1}));
+    CHECK(!orderTorpidAt(b, 0, Ids{}));
+    CHECK_EQ(aliveMissiles(b), 0);
+    CHECK_EQ(F(b, 0).missiles, m0);
+}
+
+TEST(rev15_view_orderTorpid_without_lock_targets_nearest_squad_not_flagship) {
+    Battle b = squadScene();
+    CHECK(orderTorpid(b, 0));
+    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+    Battle c(cfg());
+    CHECK(c.warpFleet(0, Vec2{2500.0, 1250.0}));
+    CHECK(!orderTorpid(c, 0));
 }
 
 // ---- AI ----
@@ -146,3 +476,51 @@ namespace {
 void cpuStep(Battle& b) { AiRunner(SetupConfig{}).update(b); }
 }  // namespace
 
+TEST(rev15_ai_fires_laser_at_flagship_but_no_missile) {
+    Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
+    CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
+    int m1 = F(b, 1).missiles;
+    cpuStep(b);
+    CHECK_EQ(F(b, 1).beamTarget, 0);   // レーザーは旗艦へ
+    CHECK_EQ(aliveMissiles(b), 0);     // ミサイルは分隊にしか撃たない
+    CHECK_EQ(F(b, 1).missiles, m1);
+}
+
+TEST(rev15_ai_fires_missile_at_visible_squad_only_and_laser_at_flagship) {
+    Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
+    CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2
+    CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
+    CHECK(b.warpFleet(2, Vec2{2600.0, 1100.0}));  // 味方旗艦から約 180（艦隊円の外）、敵旗艦から約 141
+    cpuStep(b);
+    CHECK_EQ(F(b, 1).beamTarget, 0);
+    CHECK_EQ(aliveMissiles(b), 1);
+    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+    for (const Missile& m : b.missiles())
+        if (m.team == 1) CHECK(m.targetFleetId != 0);
+}
+
+TEST(rev15_ai_laser_does_not_fire_at_squad_when_flagship_is_not_visible) {
+    Battle b(makeConfig(1, StatusAllocation{100, 0, 0}, StatusAllocation{0, 100, 0}));
+    CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2
+    CHECK(b.warpFleet(2, Vec2{2500.0, 1150.0}));  // 味方旗艦は遠く（初期位置）に残る
+    CHECK(!b.isVisible(1, 0));
+    CHECK(b.isVisible(1, 2));
+    cpuStep(b);
+    CHECK_EQ(F(b, 1).beamTarget, -1);
+    CHECK_EQ(F(b, 1).beamCarry, 0);
+    CHECK_EQ(aliveMissiles(b), 1);
+    CHECK_EQ(b.missiles().back().targetFleetId, 2);
+}
+
+TEST(rev15_runAutoFire_does_not_shoot_flagship_with_missiles) {
+    Battle b(cfg());
+    CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
+    int m0 = F(b, 0).missiles;
+    runAutoFire(b, 0, 1);
+    CHECK_EQ(aliveMissiles(b), 0);
+    CHECK_EQ(F(b, 0).missiles, m0);
+    Battle c = squadScene();
+    runAutoFire(c, 0, 1);
+    CHECK_EQ(aliveMissiles(c), 1);
+    CHECK(c.missiles().back().targetFleetId >= 2);
+}

@@ -58,11 +58,11 @@ struct Settings {
     std::string fleetName;  // UTF-8
     std::string armyName;   // UTF-8。空欄可（STATUS には艦隊名だけを出す）
     bool fullscreen;        // true ならフルスクリーンで起動
-    int missileInterval;    // TORPIDの攻撃間隔（10 分の 1 秒単位、0..200）
+    int missileInterval;    // ミサイルの攻撃間隔（10 分の 1 秒単位、0..200）
     FilterSet titleFilter;   // タイトル画面
     FilterSet battleFilter;  // 戦闘画面
     WeaponTuning tune;  // 武装・視界・速度の調整値（開発タブ）
-    SoundTune sound[kSoundKinds];  // 効果音の調整値（開発タブ）。順はTORPID・レーザー・分隊撃破・艦隊撃破
+    SoundTune sound[kSoundKinds];  // 効果音の調整値（開発タブ）。順はミサイル・レーザー・分隊撃破・艦隊撃破
 };
 
 Settings defaultSettings();

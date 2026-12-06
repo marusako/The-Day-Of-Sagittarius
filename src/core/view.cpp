@@ -95,26 +95,32 @@ Vec2 minimapToWorld(Vec2 m, int mmW, int mmH, Vec2 mapSize) {
 }
 
 namespace {
-// fleetId の艦隊から撃てる敵のうち、狙う順（ロックした相手 → 旗艦 → 分隊。同じ順位は最寄り）で最初の id。
-// squads=false は旗艦だけを対象にする（TORPID）。無ければ -1。
-int pickWeaponTarget(const Battle& b, int fleetId, const std::vector<int>& locked, bool squads, double range) {
+// shooter から見て撃てる目標のうち最寄りの id。squad=true は分隊（ミサイル）、false は旗艦（レーザー）。
+// locked が空でなければ、まずロック済みの中から選び、無ければ見える敵全体から選ぶ。無ければ -1。
+int pickWeaponTarget(const Battle& b, int fleetId, const std::vector<int>& locked, bool squad, double range) {
     const std::vector<Fleet>& fs = b.fleets();
     if (fleetId < 0 || fleetId >= static_cast<int>(fs.size()) || !fs[static_cast<size_t>(fleetId)].alive) return -1;
     const Fleet& me = fs[static_cast<size_t>(fleetId)];
-    int best = -1, bestRank = 0;
-    double bestDist = 0.0;
-    for (const Fleet& e : fs) {
-        if (!e.alive || e.team == me.team || (!squads && !isFlagship(e.index)) || !b.isVisible(me.team, e.id)) continue;
-        const double d = std::hypot(me.pos.x - e.pos.x, me.pos.y - e.pos.y);
-        if (d > range) continue;
-        const int rank = std::find(locked.begin(), locked.end(), e.id) != locked.end() ? 0 : isFlagship(e.index) ? 1 : 2;
-        if (best == -1 || rank < bestRank || (rank == bestRank && d < bestDist)) {
-            best = e.id;
-            bestRank = rank;
-            bestDist = d;
+    auto usable = [&](const Fleet& e) {
+        if (!e.alive || e.team == me.team || (e.index >= 2) != squad || !b.isVisible(me.team, e.id)) return false;
+        return std::hypot(me.pos.x - e.pos.x, me.pos.y - e.pos.y) <= range;
+    };
+    auto nearest = [&](const std::vector<int>* only) {
+        int best = -1;
+        double bestDist = 0.0;
+        for (const Fleet& e : fs) {
+            if (!usable(e)) continue;
+            if (only != nullptr && std::find(only->begin(), only->end(), e.id) == only->end()) continue;
+            double d = std::hypot(me.pos.x - e.pos.x, me.pos.y - e.pos.y);
+            if (best == -1 || d < bestDist) {
+                best = e.id;
+                bestDist = d;
+            }
         }
-    }
-    return best;
+        return best;
+    };
+    int t = locked.empty() ? -1 : nearest(&locked);
+    return t >= 0 ? t : nearest(nullptr);
 }
 }  // namespace
 
@@ -145,12 +151,15 @@ int pickEnemyFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos,
 }
 
 bool orderTorpidAt(Battle& b, int fleetId, const std::vector<int>& locked) {
-    const int t = pickWeaponTarget(b, fleetId, locked, false, b.tune().torpidRange);
-    return t >= 0 && b.fireTorpid(fleetId, t);
+    // ロックした分隊には全部に撃つ。撃てるロックが無ければ最寄りの分隊。
+    std::vector<int> targets = locked;
+    const int t = pickWeaponTarget(b, fleetId, locked, true, b.tune().missileRange);
+    if (t >= 0 && std::find(targets.begin(), targets.end(), t) == targets.end()) targets.push_back(t);
+    return b.fireMissileVolley(fleetId, targets) > 0;
 }
 
 bool orderCannon(Battle& b, int fleetId, const std::vector<int>& locked) {
-    int t = pickWeaponTarget(b, fleetId, locked, true, b.tune().laserRange);
+    int t = pickWeaponTarget(b, fleetId, locked, false, b.tune().laserRange);
     return t >= 0 && b.fireCannon(fleetId, t);
 }
 
@@ -273,10 +282,10 @@ void orderTorpidFor(Battle& b, const std::vector<int>& fleetIds) {
     for (int id : fleetIds) orderTorpid(b, id);
 }
 
-void autoFireFor(Battle& b, const std::vector<int>& laserFleetIds, const std::vector<int>& torpidFleetIds,
+void autoFireFor(Battle& b, const std::vector<int>& laserFleetIds, const std::vector<int>& missileFleetIds,
                  const std::vector<int>& locked) {
-    // レーザーは当てた瞬間にダメージが入り目標が沈みうるので、TORPID を先に撃つ
-    for (int id : torpidFleetIds) orderTorpidAt(b, id, locked);
+    // レーザーは当てた瞬間にダメージが入り目標が沈みうるので、ミサイルを先に撃つ
+    for (int id : missileFleetIds) orderTorpidAt(b, id, locked);
     for (int id : laserFleetIds) orderCannon(b, id, locked);
 }
 
@@ -462,8 +471,9 @@ std::string displayFleetName(const Fleet& f, const std::string& playerName) {
 std::string statusLine(const Fleet& f) { return statusLine(f, fleetName(f)); }
 
 std::string statusLine(const Fleet& f, const std::string& displayName) {
-    return fleetLabel(f.player, f.index) + " " + displayName + " / 残り " + std::to_string(f.ships)+
-           " 隻 / 速度 " + std::to_string(f.speedLevel);
+    return fleetLabel(f.player, f.index) + " " + displayName + " / 残り " + std::to_string(f.ships) +
+           " 隻 / 速度 " + std::to_string(f.speedLevel) + " / ミサイル 誘導 / 残弾 " +
+           std::to_string(f.missiles);
 }
 
 std::string conditionRow(const Fleet& f) {

@@ -73,27 +73,89 @@ TEST(rev20_setTune_replaces_tune_returned_by_tune) {
     WeaponTuning t = defaultWeaponTuning();
     t.laserMultiplier = 37;
     t.laserRange = 1200;
-    t.torpidRange = 1300;
-    t.torpidSpeed = 321;
+    t.missileRange = 1300;
+    t.missileSpeed = 321;
     t.fleetCircleRadius = 250;
     t.fleetSearchMin = 350;
     t.fleetSearchMax = 650;
     t.squadSearchRadius = 450;
+    t.lockSquadMax = 3;
     b.setTune(t);
     CHECK_EQ(b.tune().laserMultiplier, 37);
     CHECK_EQ(b.tune().laserRange, 1200);
-    CHECK_EQ(b.tune().torpidRange, 1300);
-    CHECK_EQ(b.tune().torpidSpeed, 321);
+    CHECK_EQ(b.tune().missileRange, 1300);
+    CHECK_EQ(b.tune().missileSpeed, 321);
     CHECK_EQ(b.tune().fleetCircleRadius, 250);
     CHECK_EQ(b.tune().fleetSearchMin, 350);
     CHECK_EQ(b.tune().fleetSearchMax, 650);
     CHECK_EQ(b.tune().squadSearchRadius, 450);
+    CHECK_EQ(b.tune().lockSquadMax, 3);
     b.setTune(defaultWeaponTuning());
     CHECK_EQ(b.tune().laserMultiplier, 10);
     CHECK_EQ(b.tune().laserRange, 900);
 }
 
+TEST(rev20_setTune_midbattle_keeps_fleets_ships_and_ammo) {
+    Battle b = laserScene(800.0);
+    for (int i = 0; i < 10; ++i) b.tick();
+    int tickBefore = b.tickCount();
+    int ships0 = F(b, 0).ships, ships1 = F(b, 1).ships, missiles0 = F(b, 0).missiles;
+    size_t n = b.fleets().size();
+    WeaponTuning t = defaultWeaponTuning();
+    t.missilesPerFullFleet = 60;  // 弾数は開始時に決まる。遡って変えない
+    t.fleetCircleRadius = 300;
+    b.setTune(t);
+    CHECK_EQ(b.tickCount(), tickBefore);
+    CHECK_EQ(F(b, 0).ships, ships0);
+    CHECK_EQ(F(b, 1).ships, ships1);
+    CHECK_EQ(F(b, 0).missiles, missiles0);
+    CHECK_EQ(b.fleets().size(), n);
+}
+
 // ---- 安全圏（段階 50 から自軍旗艦の視界半径）----
+
+TEST(rev20_setTune_flagship_sight_changes_inside_outside) {
+    Battle b = squadCircleScene(450.0);  // 敵分隊は敵旗艦から 450（既定の視界の外）
+    CHECK(!b.inOwnFleetCircle(3));
+    WeaponTuning big = defaultWeaponTuning();
+    big.fleetSearchMin = 500;
+    big.fleetSearchMax = 500;
+    b.setTune(big);
+    CHECK(b.inOwnFleetCircle(3));  // 視界を広げたので中
+    b.tick();
+    CHECK(b.inOwnFleetCircle(3));  // 次の tick でも新しい値のまま（分隊は動かない）
+    WeaponTuning small = defaultWeaponTuning();
+    small.fleetSearchMin = 200;
+    small.fleetSearchMax = 200;
+    b.setTune(small);
+    CHECK(!b.inOwnFleetCircle(3));
+    b.setTune(defaultWeaponTuning());
+    Battle c = squadCircleScene(250.0);  // 既定の視界の内側
+    CHECK(c.inOwnFleetCircle(3));
+    c.setTune(small);
+    CHECK(!c.inOwnFleetCircle(3));  // 狭めたので外
+}
+
+TEST(rev20_setTune_flagship_sight_enlarged_during_flight_intercepts_missile) {
+    // 視界の外の敵分隊（旗艦から 450）に撃ったミサイルが、飛行中に視界を広げると迎撃されて、分隊は無傷になる。
+    // 比較対象（setTune しない）では当たる。
+    Battle control = squadCircleScene(450.0);
+    CHECK(control.fireMissile(0, 3));
+    CHECK(ticksUntilMissileGone(control) > 0);
+    int hit = 15000 - F(control, 3).ships;
+    CHECK_EQ(hit, 15000);  // 当たれば 1 発で撃破（段階 49）
+
+    Battle b = squadCircleScene(450.0);
+    CHECK(b.fireMissile(0, 3));
+    for (int i = 0; i < 5; ++i) b.tick();
+    CHECK(aliveMissiles(b) == 1);
+    WeaponTuning big = defaultWeaponTuning();
+    big.fleetSearchMin = 500;
+    big.fleetSearchMax = 500;
+    b.setTune(big);
+    CHECK(ticksUntilMissileGone(b) > 0);
+    CHECK_EQ(F(b, 3).ships, 15000);  // 迎撃された
+}
 
 // ---- 射程 ----
 
@@ -128,6 +190,40 @@ TEST(rev20_setTune_laser_range_extended_allows_firing_beyond_default) {
     CHECK(b.fireCannon(0, 1));
     for (int i = 0; i < 30; ++i) b.tick();
     CHECK_EQ(15000 - F(b, 1).ships, 1000);
+}
+
+TEST(rev20_setTune_missile_range_changes_firing) {
+    Battle b = missileScene(1000.0);
+    CHECK(!b.fireMissile(0, 3));  // 既定の射程 900 の外
+    WeaponTuning t = defaultWeaponTuning();
+    t.missileRange = 1100;
+    b.setTune(t);
+    int m0 = F(b, 0).missiles;
+    CHECK(b.fireMissile(0, 3));
+    CHECK_EQ(F(b, 0).missiles, m0 - 1);
+
+    Battle c = missileScene(800.0);
+    CHECK(c.isVisible(0, 3));
+    WeaponTuning s = defaultWeaponTuning();
+    s.missileRange = 700;
+    c.setTune(s);
+    CHECK(!c.fireMissile(0, 3));  // 縮めたので 800 は射程外
+    CHECK_EQ(F(c, 0).missiles, m0);
+    c.setTune(defaultWeaponTuning());
+    CHECK(c.fireMissile(0, 3));
+}
+
+TEST(rev20_setTune_laser_range_and_missile_range_are_independent) {
+    Battle b = laserScene(800.0);
+    WeaponTuning t = defaultWeaponTuning();
+    t.missileRange = 300;  // レーザーの射程には効かない
+    b.setTune(t);
+    CHECK(b.fireCannon(0, 1));
+    Battle c = missileScene(800.0);
+    WeaponTuning u = defaultWeaponTuning();
+    u.laserRange = 300;  // ミサイルの射程には効かない
+    c.setTune(u);
+    CHECK(c.fireMissile(0, 3));
 }
 
 // ---- 視界円 ----
@@ -173,6 +269,34 @@ TEST(rev20_setTune_squad_search_radius_changes_visibility) {
 
 // ---- ミサイルの速さ・当たり判定 ----
 
+TEST(rev20_setTune_missile_speed_changes_flight_midway) {
+    Battle control = missileScene(900.0);
+    CHECK(control.fireMissile(0, 3));
+    int base = ticksUntilMissileGone(control);
+    CHECK(base > 60);
+
+    Battle fast = missileScene(900.0);
+    CHECK(fast.fireMissile(0, 3));
+    for (int i = 0; i < 20; ++i) fast.tick();
+    CHECK_EQ(aliveMissiles(fast), 1);
+    WeaponTuning t = defaultWeaponTuning();
+    t.missileSpeed = 400;
+    fast.setTune(t);
+    int rest = ticksUntilMissileGone(fast);
+    CHECK(rest > 0);
+    CHECK(20 + rest < base - 20);  // 残りを倍の速さで飛ぶので、ずっと早く着く
+
+    Battle slow = missileScene(900.0);
+    CHECK(slow.fireMissile(0, 3));
+    for (int i = 0; i < 20; ++i) slow.tick();
+    WeaponTuning u = defaultWeaponTuning();
+    u.missileSpeed = 100;
+    slow.setTune(u);
+    int rest2 = ticksUntilMissileGone(slow);
+    CHECK(rest2 > 0);
+    CHECK(20 + rest2 > base + 20);  // 半分の速さなので、ずっと遅れる
+}
+
 // ---- レーザー倍率 ----
 
 TEST(rev20_setTune_laser_multiplier_applies_from_next_tick) {
@@ -192,3 +316,18 @@ TEST(rev20_setTune_laser_multiplier_applies_from_next_tick) {
     CHECK_EQ(15000 - F(b, 1).ships, 1000 + 2000 + 100);
 }
 
+TEST(rev20_setTune_does_not_remove_live_missiles) {
+    Battle b = missileScene(900.0);
+    CHECK(b.fireMissile(0, 3));
+    for (int i = 0; i < 10; ++i) b.tick();
+    int alive = aliveMissiles(b);
+    CHECK_EQ(alive, 1);
+    WeaponTuning t = defaultWeaponTuning();
+    t.laserMultiplier = 50;
+    t.fleetSearchMin = 500;
+    t.fleetSearchMax = 500;
+    b.setTune(t);
+    CHECK_EQ(aliveMissiles(b), alive);
+    CHECK(ticksUntilMissileGone(b) > 0);  // 変えても飛び続けて、最後に当たる
+    CHECK(F(b, 3).ships < 1 || !F(b, 3).alive);
+}

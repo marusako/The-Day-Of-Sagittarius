@@ -39,7 +39,7 @@ void placeBelowEnemy(Battle& b, double gap) {
     CHECK(b.warpFleet(0, Vec2{F(b, kSq).pos.x, F(b, kSq).pos.y + gap}));
 }
 
-int maxTicksForMissile() { return static_cast<int>(kTorpidMaxTravel / (kTorpidSpeed / kTicksPerSec)) + 90; }
+int maxTicksForMissile() { return static_cast<int>(kMissileMaxTravel / (kMissileSpeed / kTicksPerSec)) + 90; }
 
 // 距離 400 から速度 0 の視界（半径 400）で撃ち、直後に速度 4（半径 300）へ戻して目標を視界外に出す。
 // 目標（敵分隊 id 2）は止まったまま。撃ち終わるまで tick を回す。分隊は速度を選べない（段階 28）。
@@ -47,7 +47,7 @@ void runEscapeScene(Battle& b) {
     placeBelowEnemy(b, 400.0);
     CHECK(b.setSpeed(0, 0));
     CHECK(b.isVisible(0, kSq));
-    CHECK(b.fireTorpid(0, kSq));
+    CHECK(b.fireMissile(0, kSq));
     CHECK(b.setSpeed(0, 4));
     CHECK(!b.isVisible(0, kSq));
     for (int i = 0; i < maxTicksForMissile() && aliveMissiles(b) > 0; ++i) b.tick();
@@ -55,6 +55,26 @@ void runEscapeScene(Battle& b) {
 }  // namespace
 
 // ---- 定数 ----
+
+TEST(rev8_constants) {
+    CHECK(near(kGridStep, 200.0));
+    CHECK(near(kFleetCircleRadius, 100.0));
+    CHECK(near(kFleetCircleRadius * 2.0, kGridStep));  // 直径 1 マス
+    CHECK(near(kLaserRange, 900.0));  // 段階 44: 直径 9 マス（半径 900）
+    CHECK(near(kMissileRange, 900.0));
+    CHECK(near(kLaserRange, kMissileRange));
+    CHECK(near(mapWidthFor(1), 5000.0));
+    CHECK(near(mapHeightFor(1), 10000.0));
+    CHECK(near(enemyBaseYFor(1), 1000.0));
+    CHECK(near(allyBaseYFor(1), 9000.0));
+    CHECK(near(searchRadiusFor(4), 300.0));
+    CHECK(near(searchRadiusFor(0), 400.0));
+    CHECK(near(kSearchSlowBonusPerLevel, 1.0 / 12.0));
+    CHECK_EQ(kMissilesPerFullFleet, 20);
+    CHECK(kMissileLostTurnRate > 0.0);
+    CHECK(near(kMissileMaxTravel, 910.0));
+    CHECK(kMissileMaxTravel > kMissileRange);
+}
 
 TEST(rev8_initial_positions_follow_new_map) {
     Battle b(fastConfig());
@@ -184,16 +204,162 @@ TEST(rev8_launched_squadrons_are_in_own_circle_and_outside_others) {
 
 // ---- ミサイル誘導 ----
 
+TEST(rev8_missile_tracks_and_hits_a_visible_stationary_target) {
+    Battle b(shooterConfig());
+    placeBelowEnemy(b, 250.0);
+    CHECK(b.isVisible(0, kSq));
+    CHECK(b.fireMissile(0, kSq));
+    int ships = F(b, kSq).ships;
+    for (int i = 0; i < 200 && aliveMissiles(b) > 0; ++i) {
+        b.tick();
+        for (const Missile& m : b.missiles())
+            if (m.alive) CHECK(!m.lost);
+    }
+    CHECK_EQ(aliveMissiles(b), 0);
+    CHECK(F(b, kSq).ships < ships);
+}
+
+TEST(rev8_missile_travelled_grows_by_speed_per_tick) {
+    Battle b(shooterConfig());
+    placeBelowEnemy(b, 250.0);
+    CHECK(b.fireMissile(0, kSq));
+    b.tick();
+    CHECK(aliveMissiles(b) == 1);
+    double step = kMissileSpeed / kTicksPerSec;
+    CHECK(near(b.missiles().back().travelled, step, 1e-6));
+    b.tick();
+    CHECK(near(b.missiles().back().travelled, 2 * step, 1e-6));
+}
+
+TEST(rev8_lost_is_set_when_target_leaves_view_and_stays_set) {
+    Battle b(shooterConfig());
+    placeBelowEnemy(b, 250.0);
+    CHECK(b.fireMissile(0, kSq));
+    b.tick();
+    CHECK(!b.missiles().back().lost);
+    CHECK(b.warpFleet(kSq, Vec2{F(b, kSq).pos.x, F(b, kSq).pos.y - 700.0}));  // 視界外へ
+    CHECK(!b.isVisible(0, kSq));
+    b.tick();
+    CHECK(aliveMissiles(b) == 1);
+    CHECK(b.missiles().back().lost);
+    // 視界へ戻っても lost のまま
+    CHECK(b.warpFleet(kSq, Vec2{F(b, 0).pos.x + 200.0, F(b, 0).pos.y - 100.0}));
+    CHECK(b.isVisible(0, kSq));
+    for (int i = 0; i < 3; ++i) {
+        b.tick();
+        for (const Missile& m : b.missiles())
+            if (m.alive) CHECK(m.lost);
+    }
+}
+
+TEST(rev8_lost_missile_turns_at_most_turn_rate_per_tick) {
+    Battle b(shooterConfig());
+    placeBelowEnemy(b, 400.0);
+    CHECK(b.setSpeed(0, 0));
+    CHECK(b.fireMissile(0, kSq));
+    CHECK(b.setSpeed(0, 4));                                              // 視界 300: 目標（距離 400）は視界外
+    CHECK(b.warpFleet(kSq, Vec2{F(b, 0).pos.x + 1000.0, F(b, 0).pos.y}));  // 真横へ離れる（大きく曲がる必要）
+    b.tick();
+    CHECK(aliveMissiles(b) == 1);
+    CHECK(b.missiles().back().lost);
+    double prev = b.missiles().back().heading;
+    const double limit = kMissileLostTurnRate / kTicksPerSec + 1e-9;
+    int checked = 0;
+    for (int i = 0; i < 40; ++i) {
+        b.tick();
+        if (aliveMissiles(b) == 0) break;
+        double h = b.missiles().back().heading;
+        CHECK(std::fabs(angleDiff(h, prev)) <= limit);
+        prev = h;
+        ++checked;
+    }
+    CHECK(checked >= 10);
+}
+
+TEST(rev8_stationary_target_is_hit_even_after_losing_sight) {
+    Battle b(shooterConfig());
+    runEscapeScene(b);
+    CHECK_EQ(aliveMissiles(b), 0);
+    CHECK(F(b, kSq).ships < 15000);
+}
+
+TEST(rev8_target_far_away_after_losing_sight_missile_expires) {
+    Battle b(shooterConfig());
+    placeBelowEnemy(b, 400.0);
+    CHECK(b.setSpeed(0, 0));
+    CHECK(b.fireMissile(0, kSq));
+    CHECK(b.setSpeed(0, 4));
+    // 目標を飛距離の上限（1810）より遠くへ移す。地図の広い側（横）へ 2400 離す。
+    Vec2 me = F(b, 0).pos;
+    double dx = me.x < mapWidthFor(1) / 2.0 ? 2400.0 : -2400.0;
+    CHECK(b.warpFleet(kSq, Vec2{me.x + dx, me.y}));
+    const double step = kMissileSpeed / kTicksPerSec;
+    int guard = maxTicksForMissile();
+    for (int i = 0; i < guard && aliveMissiles(b) > 0; ++i) {
+        b.tick();
+        for (const Missile& m : b.missiles())
+            if (m.alive) CHECK(m.travelled <= kMissileMaxTravel + step + kEps);
+    }
+    CHECK_EQ(aliveMissiles(b), 0);          // 飛距離の上限で消えた
+    CHECK_EQ(F(b, kSq).ships, 15000);        // 当たっていない
+    CHECK(F(b, kSq).alive);
+}
+
+TEST(rev8_missile_disappears_when_target_dies) {
+    Battle b(shooterConfig());
+    placeBelowEnemy(b, 250.0);
+    CHECK(b.fireMissile(0, kSq));
+    b.tick();
+    CHECK_EQ(aliveMissiles(b), 1);
+    BattleSnapshot s = b.snapshot();
+    s.fleets[kSq].alive = false;
+    s.fleets[kSq].ships = 0;
+    Battle r(BattleConfig{});
+    CHECK(Battle::fromSnapshot(s, r));
+    for (int i = 0; i < 3; ++i) r.tick();
+    CHECK_EQ(aliveMissiles(r), 0);
+}
+
 // ---- setEnemyCheat（弾数）----
+
+TEST(rev8_cheat_off_truncates_enemy_missiles_to_20) {
+    BattleConfig c = fastConfig(3);
+    c.enemyCheat = true;
+    Battle b(c);
+    CHECK_EQ(F(b, 3).missiles, 40);
+    b.setEnemyCheat(false);
+    for (const Fleet& f : b.fleets()) {
+        if (f.team == 1) CHECK(f.missiles <= kMissilesPerFullFleet);
+        if (f.team == 0) CHECK(f.missiles <= kMissilesPerFullFleet);
+    }
+    for (int id : {3, 4, 5}) CHECK_EQ(F(b, id).missiles, 20);
+    for (int id : {0, 1, 2}) CHECK_EQ(F(b, id).missiles, 20);  // 味方は変わらない
+}
+
+TEST(rev8_cheat_on_keeps_missile_counts) {
+    BattleConfig c = fastConfig(3);
+    c.enemyCheat = true;
+    Battle b(c);
+    b.setEnemyCheat(true);
+    for (int id : {3, 4, 5}) CHECK_EQ(F(b, id).missiles, 40);
+    Battle d(fastConfig(3));
+    d.setEnemyCheat(true);
+    for (int id : {3, 4, 5}) CHECK_EQ(F(d, id).missiles, 20);  // 弾数は増やさない
+    b.setEnemyCheat(false);
+    b.setEnemyCheat(true);
+    for (int id : {3, 4, 5}) CHECK_EQ(F(b, id).missiles, 20);  // 切り詰めた分は戻らない
+}
 
 TEST(rev8_cheat_off_does_not_raise_small_counts) {
     BattleConfig c = fastConfig();
     c.enemyCheat = true;
     Battle b(c);
     BattleSnapshot s = b.snapshot();
+    s.fleets[1].missiles = 7;
     Battle r(BattleConfig{});
     CHECK(Battle::fromSnapshot(s, r));
     r.setEnemyCheat(false);
+    CHECK_EQ(F(r, 1).missiles, 7);
 }
 
 // ---- parentFleetId ----
@@ -231,6 +397,52 @@ SaveData saveOf(const BattleSnapshot& s) {
     return d;
 }
 }  // namespace
+
+TEST(rev8_save_first_line_is_version_5_and_missile_fields_roundtrip) {
+    Battle b(shooterConfig());
+    placeBelowEnemy(b, 250.0);
+    CHECK(b.fireMissile(0, kSq));
+    b.tick();
+    BattleSnapshot s = b.snapshot();
+    CHECK(s.missiles.size() == 1u);
+    s.missiles[0].heading = 0.1 * 3.0;       // 丸めで崩れやすい値
+    s.missiles[0].lost = true;
+    s.missiles[0].travelled = 1.0 / 3.0 * 100.0;
+    std::string t = serializeSave(saveOf(s));
+    CHECK(t.rfind("TDOS-SAVE 11\n", 0) == 0);
+    SaveData p;
+    std::string err;
+    CHECK(parseSave(t, p, &err));
+    CHECK(p.battle.missiles.size() == 1u);
+    CHECK(p.battle.missiles[0].heading == s.missiles[0].heading);
+    CHECK(p.battle.missiles[0].lost == true);
+    CHECK(p.battle.missiles[0].travelled == s.missiles[0].travelled);
+    Battle r(BattleConfig{});
+    CHECK(Battle::fromSnapshot(p.battle, r));
+    CHECK(r.missiles()[0].heading == s.missiles[0].heading);
+    CHECK(r.missiles()[0].lost);
+    CHECK(r.missiles()[0].travelled == s.missiles[0].travelled);
+}
+
+TEST(rev8_save_lost_false_roundtrip_and_same_future) {
+    Battle a(shooterConfig());
+    placeBelowEnemy(a, 250.0);
+    CHECK(a.fireMissile(0, kSq));
+    for (int i = 0; i < 3; ++i) a.tick();
+    SaveData p;
+    std::string err;
+    CHECK(parseSave(serializeSave(saveOf(a.snapshot())), p, &err));
+    Battle c(BattleConfig{});
+    CHECK(Battle::fromSnapshot(p.battle, c));
+    CHECK(!c.missiles().back().lost);
+    CHECK(c.missiles().back().heading == a.missiles().back().heading);
+    for (int i = 0; i < 20; ++i) {
+        a.tick();
+        c.tick();
+    }
+    CHECK_EQ(F(a, kSq).ships, F(c, kSq).ships);
+    CHECK_EQ(a.missiles().size(), c.missiles().size());
+}
 
 TEST(rev8_save_version6_and_older_are_rejected) {
     Battle b(BattleConfig{});

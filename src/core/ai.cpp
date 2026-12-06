@@ -1,6 +1,5 @@
 // CPU の行動原理（docs/plans/37-revision26.md）。コメントの①〜⑨は原理の番号（⑧は docs/plans/39-revision28.md、⑨は docs/plans/40-revision29.md、扇形の索敵と見張りの数は docs/plans/43-revision32.md）。乱数は使わず、同じ状態からは同じ動きになる。
 #include "core/ai.h"
-#include "core/view.h"
 
 #include <algorithm>
 #include <cmath>
@@ -50,6 +49,7 @@ constexpr double kSightingArriveRadius = 150.0;    // ⑦ 最後に見た位置�
 constexpr int kSightingTicks = 90 * kTicksPerSec;  // ⑦ 忘れるまでの時間
 constexpr size_t kWatchersPerFlagship = 2;         // ⑦ 3v3・5v5 で敵旗艦 1 隻へ向かわせる分隊の数（チーム全体）
 
+constexpr double kInterceptViewRatio = 0.6;  // ⑤ 迎撃する距離（旗艦の視界半径に対する割合）
 
 constexpr int kLaserHitTicks = 10 * kTicksPerSec;  // ⑨ 撃たれた向きを忘れるまでの時間
 constexpr double kLaserScoutRatio = 0.6;           // ⑨ 分隊を送る距離（レーザー射程に対する割合）
@@ -74,11 +74,41 @@ int flagshipOf(const Battle& b, int team, int player) {
     return -1;
 }
 
-// TORPID: 射程内に見える敵の旗艦へ撃つ（CT は core が見る）。
-void fireTorpids(Battle& b, int id) { orderTorpid(b, id); }
+// ⑤ 旗艦の視界の 6 割より内側に入った敵分隊だけを、近い順にロック上限の数まで撃つ。
+void fireMissiles(Battle& b, int id) {
+    const Fleet& me = fleetOf(b, id);
+    const double reach = b.searchRadiusOf(id) * kInterceptViewRatio;
+    std::vector<std::pair<double, int>> found;
+    for (const Fleet& e : b.fleets()) {
+        if (!e.alive || e.team == me.team || isFlagship(e.index)) continue;
+        const double d = distance(me.pos, e.pos);
+        if (d <= reach && d <= b.tune().missileRange) found.emplace_back(d, e.id);
+    }
+    std::sort(found.begin(), found.end());
+    std::vector<int> targets;
+    for (const auto& t : found) {
+        if (static_cast<int>(targets.size()) >= b.tune().lockSquadMax) break;
+        targets.push_back(t.second);
+    }
+    if (!targets.empty()) b.fireMissileVolley(id, targets);
+}
 
-// レーザー: 射程内の旗艦、いなければ分隊へ撃つ。
-void fireLaser(Battle& b, int id) { orderCannon(b, id, std::vector<int>{}); }
+// レーザー: 射程内に見える最寄りの敵旗艦へ撃つ。
+void fireLaser(Battle& b, int id) {
+    const Fleet& me = fleetOf(b, id);
+    int target = -1;
+    double targetDist = 0.0;
+    for (const Fleet& e : b.fleets()) {
+        if (!e.alive || e.team == me.team || !isFlagship(e.index) || !b.isVisible(me.team, e.id)) continue;
+        const double d = distance(me.pos, e.pos);
+        if (d > b.tune().laserRange) continue;
+        if (target == -1 || d < targetDist) {
+            target = e.id;
+            targetDist = d;
+        }
+    }
+    if (target >= 0) b.fireCannon(id, target);
+}
 
 // ③ 格子の slot 番目（全 total 個）の、マスの中の step 番目の巡回点。
 Vec2 gridPoint(const Battle& b, int slot, int total, int step) {
@@ -112,6 +142,11 @@ int cpuUnitLimit(int level) { return kBaseUnits + kUnitsPerLevel * std::max(1, s
 int cpuOpeningTicks(const Battle& b, int team) {
     const double toMiddle = b.allyBaseY() - b.mapH() / 2.0;  // 両チームとも中央から同じ距離で始まる
     return static_cast<int>(toMiddle / fleetSpeed(kFlagshipSpeed, b.speedStat(team)) * kTicksPerSec);
+}
+
+void runAutoFire(Battle& b, int team, int player) {
+    const int id = flagshipOf(b, team, player);
+    if (id >= 0) fireMissiles(b, id);
 }
 
 AiRunner::AiRunner(const SetupConfig& config) : config_(config), players_(playersFromChoice(config.playersChoice)) {}
@@ -282,7 +317,7 @@ void AiRunner::act(Battle& b, int team, int player) {
     assignRoles(b, mem, squads, attackCount);
 
     if (!fleetOf(b, flagId).ordered) b.setSpeed(flagId, kFlagshipSpeed);
-    fireTorpids(b, flagId);
+    fireMissiles(b, flagId);
     fireLaser(b, flagId);
 
     const TeamMemory& know = teams_[team];

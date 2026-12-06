@@ -141,9 +141,12 @@ int count(Reader& r, const char* name) {
 
 SaveData readAll(const std::string& text) {
     Reader r(text);
-    for (int v = 1; v <= 11; ++v)
-        if (r.current() == "TDOS-SAVE " + std::to_string(v)) Reader::fail("旧形式のセーブデータです（この版では読めません）");
-    if (r.current() != "TDOS-SAVE 12") Reader::fail("セーブデータではないか、版数が違います");
+    if (r.current() == "TDOS-SAVE 1" || r.current() == "TDOS-SAVE 2" || r.current() == "TDOS-SAVE 3" ||
+        r.current() == "TDOS-SAVE 4" || r.current() == "TDOS-SAVE 5" || r.current() == "TDOS-SAVE 6" ||
+        r.current() == "TDOS-SAVE 7" || r.current() == "TDOS-SAVE 8" || r.current() == "TDOS-SAVE 9")
+        Reader::fail("旧形式のセーブデータです（この版では読めません）");
+    const bool v10 = r.current() == "TDOS-SAVE 10";  // fleet 行の末尾に、廃止したステルスの値がある
+    if (!v10 && r.current() != "TDOS-SAVE 11") Reader::fail("セーブデータではないか、版数が違います");
     r.advance();
 
     SaveData d;
@@ -176,7 +179,7 @@ SaveData readAll(const std::string& text) {
     int nf = count(r, "fleets");
     b.fleets.reserve(static_cast<size_t>(nf));
     for (int i = 0; i < nf; ++i) {
-        auto t = r.line("fleet", 19);
+        auto t = r.line("fleet", v10 ? 20 : 19);
         Fleet f{};
         f.id = toInt(t[0]);
         f.team = toInt(t[1]);
@@ -187,21 +190,21 @@ SaveData readAll(const std::string& text) {
         f.dest = Vec2{toReal(t[7]), toReal(t[8])};
         f.hasDest = toBool(t[9]);
         f.speedLevel = toInt(t[10]);
-        f.alive = toBool(t[11]);
-        f.torpidCooldown = toInt(t[12]);
-        f.beamCarry = toInt(t[13]);
-        f.heading = toReal(t[14]);
-        f.gathering = toBool(t[15]);
-        f.ordered = toBool(t[16]);
-        f.beamTarget = toInt(t[17]);
-        f.slowTicks = toInt(t[18]);
+        f.missiles = toInt(t[11]);
+        f.alive = toBool(t[12]);
+        f.missileCooldown = toInt(t[13]);
+        f.beamCarry = toInt(t[14]);
+        f.heading = toReal(t[15]);
+        f.gathering = toBool(t[16]);
+        f.ordered = toBool(t[17]);
+        f.beamTarget = toInt(t[18]);
         b.fleets.push_back(f);
     }
-    int nm = count(r, "torpids");
-    b.torpids.reserve(static_cast<size_t>(nm));
+    int nm = count(r, "missiles");
+    b.missiles.reserve(static_cast<size_t>(nm));
     for (int i = 0; i < nm; ++i) {
-        auto t = r.line("torpid", 9);
-        Torpid m{};
+        auto t = r.line("missile", 9);
+        Missile m{};
         m.team = toInt(t[0]);
         m.pos = Vec2{toReal(t[1]), toReal(t[2])};
         m.targetFleetId = toInt(t[3]);
@@ -210,7 +213,10 @@ SaveData readAll(const std::string& text) {
         m.lost = toBool(t[6]);
         m.travelled = toReal(t[7]);
         m.shooterId = toInt(t[8]);
-        b.torpids.push_back(m);
+        // 版 10 のステルス旗艦を狙うミサイルは捨てる（ミサイルは分隊だけを撃つ）
+        if (v10 && m.targetFleetId >= 0 && m.targetFleetId < nf && isFlagship(b.fleets[static_cast<size_t>(m.targetFleetId)].index))
+            continue;
+        b.missiles.push_back(m);
     }
     if (r.current() != "END") Reader::fail("終端の END がありません");
     r.advance();
@@ -224,7 +230,7 @@ SaveData readAll(const std::string& text) {
 }  // namespace
 
 std::string serializeSave(const SaveData& d) {
-    std::string s = "TDOS-SAVE 12\n";
+    std::string s = "TDOS-SAVE 11\n";
     Line(s, "setup.playersChoice").i(d.setup.playersChoice).end();
     Line(s, "setup.nagatoMode").i(d.setup.nagatoMode ? 1 : 0).end();
     Line(s, "setup.allyAi").i(d.setup.allyAi).end();
@@ -247,13 +253,13 @@ std::string serializeSave(const SaveData& d) {
         Line(s, "fleet")
             .i(f.id).i(f.team).i(f.player).i(f.index).i(f.ships)
             .r(f.pos.x).r(f.pos.y).r(f.dest.x).r(f.dest.y)
-            .i(f.hasDest ? 1 : 0).i(f.speedLevel).i(f.alive ? 1 : 0)
-            .i(f.torpidCooldown).i(f.beamCarry).r(f.heading).i(f.gathering ? 1 : 0).i(f.ordered ? 1 : 0).i(f.beamTarget).i(f.slowTicks)
+            .i(f.hasDest ? 1 : 0).i(f.speedLevel).i(f.missiles).i(f.alive ? 1 : 0)
+            .i(f.missileCooldown).i(f.beamCarry).r(f.heading).i(f.gathering ? 1 : 0).i(f.ordered ? 1 : 0).i(f.beamTarget)
             .end();
     }
-    Line(s, "torpids").i(static_cast<long long>(b.torpids.size())).end();
-    for (const Torpid& m : b.torpids)
-        Line(s, "torpid").i(m.team).r(m.pos.x).r(m.pos.y).i(m.targetFleetId).i(m.alive ? 1 : 0).r(m.heading).i(m.lost ? 1 : 0).r(m.travelled).i(m.shooterId).end();
+    Line(s, "missiles").i(static_cast<long long>(b.missiles.size())).end();
+    for (const Missile& m : b.missiles)
+        Line(s, "missile").i(m.team).r(m.pos.x).r(m.pos.y).i(m.targetFleetId).i(m.alive ? 1 : 0).r(m.heading).i(m.lost ? 1 : 0).r(m.travelled).i(m.shooterId).end();
     s += "END\n";
     return s;
 }

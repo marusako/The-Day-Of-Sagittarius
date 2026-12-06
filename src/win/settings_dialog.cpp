@@ -21,20 +21,17 @@ constexpr int kIdInterval = 432;
 #endif
 constexpr int kPageCount = 4;
 
-// 世界観、勝ち負け、用語、操作の順。EDIT 欄の改行は CR+LF。
+// 背景、勝ち負け、用語、操作の順。EDIT 欄の改行は CR+LF。
 const wchar_t kGameDescription[] =
-    L"【世界観】\r\n"
-    L"原作は、谷川流『涼宮ハルヒの暴走』に収録された短編「射手座の日」です。\r\n"
-    L"文化祭のあと、コンピュータ研究部（コンピ研）の部長たちが、SOS団に持っていかれたパソコンの返却を賭けて、自作の宇宙艦隊ゲーム「THE DAY OF SAGITTARIUS III」での勝負を申し込みます。\r\n"
-    L"SOS団は勝負を受けて立ちます。コンピ研は自分たちが有利になる隠しモードで不正をしますが、長門有希がそれを見破ってプログラムを書き換え、SOS団が勝ちました。\r\n"
-    L"本作は、この作中ゲームをもとにした非公式のファンメイド艦隊戦ゲームです。\r\n"
+    L"【背景】\r\n"
+    L"時は途方も無く先の未来。宇宙への進出が当たり前となった時代に起きたとある恒星間での領地争いを舞台としている。\r\n"
     L"\r\n"
     L"【勝ち負け】\r\n"
     L"チームの1人目の艦隊（★1-1）を撃破すれば勝ち、撃破されると負けです。\r\n"
     L"\r\n"
     L"【用語】\r\n"
     L"・艦隊: 自分の本体（旗艦）です。レーザーとTORPIDを撃てます。\r\n"
-    L"・分隊: 艦隊から出す小さな偵察部隊です。武器はなく、レーザーで撃たれると約1秒で沈みます。\r\n"
+    L"・分隊: 艦隊から出す小さな偵察部隊です。武器はありません。\r\n"
     L"・視界（索敵）: 艦隊と分隊のまわりの明るい範囲です。敵は味方の視界の中にいるときだけ見えます。艦隊は遅いほど視界が広くなります。\r\n"
     L"・速度: 0〜4の5段階です。0は停止です。\r\n"
     L"・能力配分: 出撃前に、速度・防御・攻撃へポイントを割り振ります。\r\n"
@@ -43,8 +40,9 @@ const wchar_t kGameDescription[] =
     L"・CPU Lv1〜3: Lvが高いほど、CPUが使う分隊が多くなります（艦隊と合わせて10・15・20）。\r\n"
     L"\r\n"
     L"【攻撃】\r\n"
-    L"・レーザー（Q）: 敵の艦隊と分隊を撃ちます。ONにすると射程内の見える敵を自動で撃ちます（最初はOFF）。ロックした相手、次に艦隊、次に分隊の順です。目標が視界から外れるとOFFに戻ります。\r\n"
-    L"・TORPID（E）: 敵の艦隊へ追いかける弾を撃ちます。ダメージはありませんが、当たると5秒間おそくなります（SLOWと表示）。弾数の制限はなく、撃つと次に撃てるまで時間がかかります。\r\n"
+    L"・レーザー（Q）: 敵の艦隊を撃ちます。ONにすると、射程内の見える敵艦隊を自動で撃ちます（最初はOFF）。当てている間、隻数が減り続けます。目標が視界から外れるとOFFに戻ります。\r\n"
+    L"・TORPID（E）: 敵の分隊を撃ち、当たると撃破します。ロックしている分隊へ飛びます（撃てるロックがなければ、最寄りの分隊）。撃つと、次に撃てるまで時間がかかります。\r\n"
+    L"・迎撃: 分隊が味方の艦隊の視界の中にいると、その分隊を狙うTORPIDは消えます。\r\n"
     L"\r\n"
     L"【分隊の操作】\r\n"
     L"・R: 分隊を1個切り離します。\r\n"
@@ -54,7 +52,7 @@ const wchar_t kGameDescription[] =
     L"\r\n"
     L"【移動と視点】\r\n"
     L"・艦隊や分隊を左クリックで選び、空いている場所を左クリックすると目的地を指定できます。\r\n"
-    L"・敵の艦隊・分隊を左クリックするとロックオン（1つだけ）、もう一度左クリックすると解除します。\r\n"
+    L"・敵の艦隊・分隊を左クリックするとロックオン、もう一度左クリックすると解除します（艦隊1と、分隊は上限まで同時）。\r\n"
     L"・速度: 数字キー、SPEEDのボタン、Shift+マウスホイール（上で速く、下で遅く）で変えます。\r\n"
     L"・視点: WASD・矢印キー、WAYボタン（押している間）、右ドラッグで動かします。マウスホイールで拡大・縮小します。\r\n"
     L"・敵の艦隊円の中にも入れます。ただし艦隊や分隊の本体どうしは重なりません。\r\n"
@@ -75,7 +73,7 @@ struct DlgState : TabbedDialog {
     HWND armyEdit = nullptr;
     HWND nameEdit = nullptr;
 #ifndef TDOS_DEV_FEATURES
-    HWND intervalTrack = nullptr;  // TORPID の間隔（開発版は「開発」ウィンドウの武装タブにある）
+    HWND intervalTrack = nullptr;  // ミサイルの攻撃間隔（開発版は「開発」ウィンドウの武装タブにある）
     HWND intervalLabel = nullptr;
 #endif
     HWND mouseNote = nullptr;  // キー配置ページの灰色の説明行
@@ -319,7 +317,7 @@ void buildDialog(HWND dlg, DlgState& st) {
     SendMessageW(st.armyEdit, EM_LIMITTEXT, 20, 0);
     SendMessageW(st.nameEdit, EM_LIMITTEXT, 20, 0);
 #ifndef TDOS_DEV_FEATURES
-    mk(dlg, st, 2, L"STATIC", L"TORPIDの間隔", SS_LEFT, px + 10, py + 80, 130, 20, 0);
+    mk(dlg, st, 2, L"STATIC", L"TORPIDの攻撃間隔", SS_LEFT, px + 10, py + 80, 130, 20, 0);
     st.intervalTrack = mk(dlg, st, 2, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, px + 145, py + 72,
                           pw - 145 - 80, 32, kIdInterval);
     SendMessageW(st.intervalTrack, TBM_SETRANGE, TRUE, MAKELONG(0, 40));

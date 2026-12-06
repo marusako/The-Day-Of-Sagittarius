@@ -80,7 +80,7 @@ bool start(Voice& v, std::vector<unsigned char> bytes, bool loop = false) {
 
 // 調整前の合成音は、初めて使うときに作る。
 const WavData& soundSample(SoundId id) {
-    static const WavData sounds[kSoundKinds] = {synthSound(SoundId::TorpidFired), synthSound(SoundId::CannonFired),
+    static const WavData sounds[kSoundKinds] = {synthSound(SoundId::MissileFired), synthSound(SoundId::CannonFired),
                                                 synthSound(SoundId::Destroyed), synthSound(SoundId::FleetDestroyed)};
     return sounds[id == SoundId::None ? 0 : static_cast<int>(id) - 1];
 }

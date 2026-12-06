@@ -72,7 +72,7 @@ inline Battle withShips(const Battle& b, int id, int ships) {
 
 inline int aliveMissiles(const Battle& b) {
     int n = 0;
-    for (const Torpid& m : b.torpids())
+    for (const Missile& m : b.missiles())
         if (m.alive) ++n;
     return n;
 }

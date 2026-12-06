@@ -81,7 +81,7 @@ struct App {
     bool cheatOpen = false;      // コマンド入力ウィンドウを表示中（進行を止める）
     bool dragMove = false;       // 左ボタンを押している間、移動先を更新し続ける
     bool dragOnMinimap = false;  // dragMove の基準がミニマップ（false ならマップ）
-    int pressedButton = -1;      // 押している間くぼむボタン（0 LASER 1 TORPID 2 DEPLOY 3 DETACH、-1 はなし）
+    int pressedButton = -1;      // 押している間くぼむボタン（0 LASER 1 MISSILE 2 DEPLOY 3 DETACH、-1 はなし）
     Vec2 grabWorld = {0.0, 0.0};  // 右ドラッグでつかんだ点のワールド座標
     bool panPress = false;       // MAP で右ボタンを押している
     bool panning = false;        // そのまま動かして、MAP をつかんで視点を動かしている
@@ -89,7 +89,7 @@ struct App {
     int wayHeld = -1;            // 押している WAY ボタン（0 上 1 下 2 左 3 右、-1 はなし）。押している間、視点を動かす
     double lastPanMs = 0.0;      // 前回の視点移動の処理の時刻
     bool showSquadLines = true;  // 自分の分隊の移動線を出す（X で切り替え）
-    std::vector<int> lockIds;    // ロックオン中の敵の id（艦隊か分隊の 1 つ。左クリックで切り替え。空は未選択）
+    std::vector<int> lockIds;    // ロックオン中の敵艦隊・分隊の id（左クリックで追加・解除。旗艦と分隊が混ざる。空は未選択）
     std::vector<char> laserOn;    // 艦隊 id ごとのレーザー攻撃 ON（範囲外の id は OFF。戦闘開始・ロードで全 OFF）
     bool scan = false;           // チート scan: 敵と敵の視界円を常に表示
     bool warpPending = false;    // チート warp: 次のマップ上のクリックで選択中の艦隊を移す
@@ -154,7 +154,7 @@ bool showSettingsDialog(HWND owner, Settings& settings, int initialTab = 0);
 #ifdef TDOS_DEV_FEATURES
 // --- dev_dialog.cpp ---
 // 「開発」ウィンドウ（フィルター・武装の調整）。OK で settings の該当項目へ書き込んでファイルへ保存する。OK で true。
-// live は武装タブ（TORPID間隔を含む）の調整のたびに呼ぶ（開発モードの対戦へ即反映する用。間隔は 10 分の 1 秒単位）。
+// live は武装タブ（ミサイル間隔を含む）の調整のたびに呼ぶ（開発モードの対戦へ即反映する用。間隔は 10 分の 1 秒単位）。
 // キャンセル時は開く前の値で呼んで戻す。
 bool showDevDialog(HWND owner, Settings& settings,
                    std::function<void(const WeaponTuning&, int missileIntervalTenths)> live);

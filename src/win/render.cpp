@@ -325,9 +325,9 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     HGDIOBJ oldPen = SelectObject(dc, solid);
     HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
     if (!enemy && showRange) {
-        // 射程円（TORPID とレーザー。分隊は武装なし。色は索敵円と同じ 1 色）
+        // 射程円（ミサイルとレーザー。分隊は武装なし。色は索敵円と同じ 1 色）
         if (f.index < 2) {
-            circle(dc, x, y, roundi(tune.torpidRange * cam.zoom));
+            circle(dc, x, y, roundi(tune.missileRange * cam.zoom));
             circle(dc, x, y, roundi(tune.laserRange * cam.zoom));
         }
         // 艦隊円（主艦隊のみ。分隊が出現し、集合で合体する範囲）
@@ -342,8 +342,6 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     }
     SelectObject(dc, oldPen);
     DeleteObject(solid);
-
-    if (f.slowTicks > 0) text(dc, x + ir + 3, y + ir, L"SLOW", kYellow);  // TORPID の効果中
 
     const bool squad = f.index >= 2;
     const bool chosen = selected || grouped;  // 操作対象（主選択とグループ）
@@ -539,9 +537,9 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
             drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, false, app.battle.tune(), app.smallFont, app.font);
         }
     }
-    for (const Torpid& ms : app.battle.torpids()) {
+    for (const Missile& ms : app.battle.missiles()) {
         if (!ms.alive) continue;
-        // 敵の TORPIDは味方の視界内にあるときだけ描く
+        // 敵のミサイルは味方の視界内にあるときだけ描く
         if (ms.team != kHumanTeam && !app.scan && !app.battle.isPointVisible(kHumanTeam, ms.pos)) continue;
         Vec2 s = worldToScreen(app.cam, ms.pos);
         int x = roundi(s.x);
@@ -564,8 +562,8 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive || f.beamTarget < 0 || f.beamTarget >= fleetCount) continue;
         const Fleet& t = app.battle.fleets()[static_cast<size_t>(f.beamTarget)];
-        // レーザーは旗艦が敵の艦隊・分隊を撃つ線だけ（生きているもの同士）
-        if (!t.alive || t.team == f.team || !isFlagship(f.index)) continue;
+        // レーザーは旗艦が敵の旗艦を撃つ線だけ（生きているもの同士）
+        if (!t.alive || t.team == f.team || !isFlagship(f.index) || !isFlagship(t.index)) continue;
         if (f.team != 0 && !app.scan && !app.battle.isVisible(0, f.id)) continue;
         SelectObject(dc, f.team == 0 ? beamYellow : beamRed);
         const Vec2 a = worldToScreen(app.cam, f.pos);
@@ -589,18 +587,17 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     // 艦隊のラベル描画で選ばれたままのフォントが文字の太さを変えないよう、通常のフォントへ戻す
     SelectObject(dc, app.font);
 
-    // 左上の情報 3 行（SPEED・LASER・TORPID）
+    // 左上の情報 3 行（SPEED・TORPID・LASER）
     if (app.selected >= 0) {
         const Fleet& sel = app.battle.fleets()[static_cast<size_t>(app.selected)];
-        // 分隊の操作中は親の艦隊の値を出す
+        // 分隊の操作中は SPEED・TORPID・LASER を親の艦隊の値で出す
         const int parentId = parentFleetId(app.battle, app.selected);
         const Fleet& src = parentId >= 0 ? app.battle.fleets()[static_cast<size_t>(parentId)] : sel;
-        const int wait = (src.torpidCooldown + kTicksPerSec - 1) / kTicksPerSec;  // 撃てるまでの秒（切り上げ）
-        const std::wstring torpid = wait > 0 ? std::to_wstring(wait) : L"OK";
+        const std::wstring missile = std::to_wstring(src.missiles);
         const std::wstring laser = weaponOn(app.laserOn, src.id) ? L"ON" : L"OFF";
         text(dc, 8, 6, L"SPEED " + std::to_wstring(src.speedLevel), kWhite);
-        text(dc, 8, 24, L"LASER " + laser, kWhite);
-        text(dc, 8, 42, L"TORPID " + torpid, kWhite);
+        text(dc, 8, 24, L"TORPID " + missile, kWhite);
+        text(dc, 8, 42, L"LASER " + laser, kWhite);
     }
     // チート・SCAN の表示は右上（左上の情報とぶつからない位置）
     if (app.lockMain) text(dc, all.right - 80, 6, L"視点固定", kYellow);
@@ -765,9 +762,9 @@ void drawCommand(HDC dc, const App& app, const Layout& lay) {
     const int parentId = parentFleetId(app.battle, app.selected);
     const bool laserLit = parentId >= 0 && weaponOn(app.laserOn, parentId);
     drawAngledButton(dc, lay.laserButton, L"LASER", app.pressedButton == 0, f, laserLit);
-    const bool torpidReady =
-        parentId < 0 || app.battle.fleets()[static_cast<size_t>(parentId)].torpidCooldown <= 0;
-    drawAngledButton(dc, lay.torpidButton, L"TORPID", app.pressedButton == 1, f, false, torpidReady);
+    const bool missileReady =
+        parentId < 0 || app.battle.fleets()[static_cast<size_t>(parentId)].missileCooldown <= 0;
+    drawAngledButton(dc, lay.torpidButton, L"TORPID", app.pressedButton == 1, f, false, missileReady);
     drawSectionHeader(dc, lay.scoutHeader, L"SCOUT", app.headerFont);
     drawAngledButton(dc, lay.deployButton, L"DEPLOY", app.pressedButton == 2, f);
     drawAngledButton(dc, lay.changeButton, L"DETACH", app.pressedButton == 3, f);

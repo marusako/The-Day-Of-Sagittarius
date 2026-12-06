@@ -126,12 +126,14 @@ struct TuneItem {
 const TuneItem kTuneItems[] = {
     {"laserMultiplier", &WeaponTuning::laserMultiplier, 1, 100},
     {"laserRange", &WeaponTuning::laserRange, 300, 2500},
-    {"torpidRange", &WeaponTuning::torpidRange, 300, 2500},
-    {"torpidSpeed", &WeaponTuning::torpidSpeed, 50, 1000},
+    {"missileRange", &WeaponTuning::missileRange, 300, 2500},
+    {"missileSpeed", &WeaponTuning::missileSpeed, 50, 1000},
+    {"missilesPerFullFleet", &WeaponTuning::missilesPerFullFleet, 0, 100},
     {"fleetCircleRadius", &WeaponTuning::fleetCircleRadius, 50, 400},
     {"fleetSearchMin", &WeaponTuning::fleetSearchMin, 100, 1000},
     {"fleetSearchMax", &WeaponTuning::fleetSearchMax, 100, 1000},
     {"squadSearchRadius", &WeaponTuning::squadSearchRadius, 100, 1000},
+    {"lockSquadMax", &WeaponTuning::lockSquadMax, 0, 5},
     {"squadSpeed", &WeaponTuning::squadSpeed, 1, kMaxSquadSpeed},
 };
 

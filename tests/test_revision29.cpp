@@ -34,7 +34,7 @@ Battle interceptScene(int team, int speed, double ratio, int& target) {
     CHECK(b.warpFleet(target, Vec2{me.x, team == 1 ? me.y + d : me.y - d}));
     CHECK(b.isVisible(team, target));
     Battle probe = b;
-    CHECK(probe.fireTorpid(team, target));  // 撃とうと思えば撃てる
+    CHECK(probe.fireMissile(team, target));  // 撃とうと思えば撃てる
     return b;
 }
 
@@ -147,6 +147,29 @@ TEST(rev29_zoom_has_seven_levels_up_to_2) {
 }
 
 // =============================== 5-1. 迎撃は視界の 6 割より内側 ===============================
+
+TEST(rev29_cpu_missile_only_inside_six_tenths_of_flagship_view) {
+    for (double ratio : {0.65, 0.8, 0.95, 0.5, 0.55}) {
+        int target = -1;
+        Battle b = interceptScene(1, 2, ratio, target);
+        AiRunner r{SetupConfig{}};
+        r.update(b);
+        CHECK_EQ(aliveMissiles(b), ratio < 0.6 ? 1 : 0);
+        if (ratio < 0.6 && !b.missiles().empty()) CHECK_EQ(b.missiles().back().targetFleetId, target);
+    }
+}
+
+// 人間側の自動ミサイルも同じ判断。基準は旗艦のいまの視界（速度で変わる）。
+TEST(rev29_autofire_uses_six_tenths_of_current_view) {
+    for (int speed : {0, 4}) {
+        for (double ratio : {0.65, 0.9, 0.55}) {
+            int target = -1;
+            Battle b = interceptScene(0, speed, ratio, target);
+            runAutoFire(b, 0, 1);
+            CHECK_EQ(aliveMissiles(b), ratio < 0.6 ? 1 : 0);
+        }
+    }
+}
 
 // =============================== 5-3. 撃たれた向き（原理 ⑨） ===============================
 

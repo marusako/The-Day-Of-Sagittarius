@@ -260,13 +260,13 @@ void cannon(App& app) {
         }
 }
 
-// TORPID ボタンが無効（操作対象、分隊なら親の艦隊のTORPIDが間隔待ち）か。
-bool torpidButtonDisabled(const App& app) {
+// MISSILE ボタンが無効（操作対象、分隊なら親の艦隊のミサイルが間隔待ち）か。
+bool missileButtonDisabled(const App& app) {
     const int parentId = parentFleetId(app.battle, app.selected);
-    return parentId >= 0 && app.battle.fleets()[static_cast<size_t>(parentId)].torpidCooldown > 0;
+    return parentId >= 0 && app.battle.fleets()[static_cast<size_t>(parentId)].missileCooldown > 0;
 }
 
-// 押すたびに、ロックした敵艦隊（なければ最寄りの見える敵艦隊）へ 1 発撃つ（CT は core が見る）。
+// 押すたびに、ロック中の撃てる分隊すべてへ 1 発ずつ（なければ最寄りの視界内の敵分隊へ 1 発）撃つ（間隔は core が見る）。
 void torpid(App& app) {
     const std::vector<int> ids = weaponTargetsOf(app);
     if (ids.empty()) return;
@@ -282,6 +282,21 @@ void autoFireHuman(App& app) {
         if (weaponOn(app.laserOn, f.id)) lasers.push_back(f.id);
     }
     if (lasers.empty()) return;
+    // ロックした旗艦が見えているときは、ロック外へ向いているレーザーを止めてロック側へつなぎ替える
+    bool lockedFlagship = false;
+    for (int id : app.lockIds) {
+        const std::vector<Fleet>& fs = app.battle.fleets();
+        if (id >= 0 && id < static_cast<int>(fs.size()) && fs[static_cast<size_t>(id)].alive &&
+            isFlagship(fs[static_cast<size_t>(id)].index))
+            lockedFlagship = true;
+    }
+    if (lockedFlagship) {
+        for (int id : lasers) {
+            const int cur = app.battle.fleets()[static_cast<size_t>(id)].beamTarget;
+            if (cur != -1 && std::find(app.lockIds.begin(), app.lockIds.end(), cur) == app.lockIds.end())
+                app.battle.stopCannon(id);
+        }
+    }
     autoFireFor(app.battle, lasers, {}, app.lockIds);
 }
 
@@ -300,7 +315,7 @@ WeaponTuning activeTune(const App& app) {
 #endif
 }
 
-// 対戦中なら、保存した調整値・TORPID間隔を開発モードに関係なく戦闘へ反映する。
+// 対戦中なら、保存した調整値・ミサイル間隔を開発モードに関係なく戦闘へ反映する。
 void applyBattleSettings(App& app) {
     if (app.screen != Screen::Battle) return;
     app.config.tune = activeTune(app);
@@ -309,18 +324,56 @@ void applyBattleSettings(App& app) {
     app.battle.setMissileIntervalTicks(app.config.missileIntervalTicks);
 }
 
-// ロックが死亡・不可視になったら外す。
+// ロックできる敵分隊の数の上限。
+int lockSquadLimit(const App& app) { return activeTune(app).lockSquadMax; }
+
+// id が艦隊（旗艦）か。範囲外は false。
+bool isFlagshipId(const App& app, int id) {
+    const std::vector<Fleet>& fs = app.battle.fleets();
+    return id >= 0 && id < static_cast<int>(fs.size()) && isFlagship(fs[static_cast<size_t>(id)].index);
+}
+
+// 分隊ロックが上限を超えていたら、古いものから外す。
+void trimSquadLocks(App& app) {
+    const int limit = lockSquadLimit(app);
+    for (;;) {
+        int squads = 0;
+        auto oldest = app.lockIds.end();
+        for (auto it = app.lockIds.begin(); it != app.lockIds.end(); ++it) {
+            if (isFlagshipId(app, *it)) continue;
+            ++squads;
+            if (oldest == app.lockIds.end()) oldest = it;
+        }
+        if (squads <= limit) return;
+        app.lockIds.erase(oldest);
+    }
+}
+
+// ロックが死亡・不可視になったら外す。分隊ロックが上限を超えていたら古いものから外す。
 void fixTarget(App& app) {
     app.lockIds.erase(std::remove_if(app.lockIds.begin(), app.lockIds.end(),
                                      [&](int id) { return !app.battle.isVisible(kHumanTeam, id); }),  // 死亡・範囲外の id も不可視として扱われる
                       app.lockIds.end());
+    trimSquadLocks(app);
 }
 
-// 敵のロックオンの切り替え。ロックは艦隊・分隊を合わせて 1 つ。同じ相手なら解除する。
+// 敵のロックオンの切り替え。旗艦（艦隊ロック）は常に 1 つまで、分隊は上限まで。すでに入っていれば解除する。
 void toggleLock(App& app, int enemyId) {
-    const bool same = app.lockIds == std::vector<int>{enemyId};
-    app.lockIds.clear();
-    if (!same) app.lockIds.push_back(enemyId);
+    auto it = std::find(app.lockIds.begin(), app.lockIds.end(), enemyId);
+    if (it != app.lockIds.end()) {
+        app.lockIds.erase(it);
+        return;
+    }
+    if (isFlagshipId(app, enemyId)) {
+        app.lockIds.erase(std::remove_if(app.lockIds.begin(), app.lockIds.end(),
+                                         [&](int id) { return isFlagshipId(app, id); }),
+                          app.lockIds.end());  // 別の旗艦をロックしていたら入れ替える
+        app.lockIds.push_back(enemyId);
+        return;
+    }
+    if (lockSquadLimit(app) <= 0) return;
+    app.lockIds.push_back(enemyId);
+    trimSquadLocks(app);
 }
 
 // 選択中の艦隊の親から分隊を 1 個切り離す。操作対象は変えない。
@@ -507,7 +560,7 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
         return false;
     }
     if (inRect(lay.torpidButton, x, y)) {
-        if (!torpidButtonDisabled(app)) torpid(app);
+        if (!missileButtonDisabled(app)) torpid(app);
         return false;
     }
     if (inRect(lay.deployButton, x, y)) {
@@ -1020,12 +1073,12 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 const Layout lay = battleLayout(*app);
                 const int px = GET_X_LPARAM(lp);
                 const int py = GET_Y_LPARAM(lp);
-                int pressed = -1;  // 押し込み表示の対象（LASER / TORPID / DEPLOY / DETACH）
+                int pressed = -1;  // 押し込み表示の対象（LASER / MISSILE / DEPLOY / DETACH）
                 if (!app->paused && !app->warpPending) {
                     const RECT* bs[4] = {&lay.laserButton, &lay.torpidButton, &lay.deployButton, &lay.changeButton};
                     for (int i = 0; i < 4; ++i)
                         if (inRect(*bs[i], px, py)) pressed = i;
-                    if (pressed == 1 && torpidButtonDisabled(*app)) pressed = -1;  // 無効のボタンはくぼまない
+                    if (pressed == 1 && missileButtonDisabled(*app)) pressed = -1;  // 無効のボタンはくぼまない
                 }
                 bool drag = onLeftClick(*app, lay, px, py);
                 if (pressed >= 0 && (GetKeyState(VK_LBUTTON) & 0x8000) != 0) {
