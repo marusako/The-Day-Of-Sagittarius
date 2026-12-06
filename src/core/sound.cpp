@@ -92,7 +92,12 @@ SoundTune clampSoundTune(const SoundTune& t) {
 
 SoundTune defaultSoundTune(SoundId s) {
     SoundTune t;
-    if (s == SoundId::CannonFired) t.wavelength = 90;  // 少し高め（開発画面で調整した値）
+    // 開発画面で調整した値
+    if (s == SoundId::MissileFired) t.volume = 50;
+    if (s == SoundId::CannonFired) {
+        t.wavelength = 90;
+        t.volume = 60;
+    }
     return t;
 }
 
