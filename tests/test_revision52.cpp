@@ -41,7 +41,7 @@ TEST(rev52_quarter_lines_sit_on_cell_lines) {
 }
 
 TEST(rev52_zoom_x1_keeps_about_100px_per_cell) {
-    CHECK(near(kDefaultZoom * kGridStep, 100.7, 0.1));  // マップの幅が変わっても ×1 の大きさは変わらない
+    CHECK(near(kDefaultZoom * kGridStep, 50.4, 0.1));  // マップの幅が変わっても ×1 の大きさは変わらない（段階 111 で 1 マス約 50px）
 }
 
 TEST(rev52_base_positions_follow_the_height) {

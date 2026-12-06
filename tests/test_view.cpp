@@ -69,7 +69,7 @@ TEST(view_worldToScreen_exact_values) {
     CHECK(nearV(worldToScreen(d, Vec2{10.0, -5.0}), Vec2{340.0, 230.0}));
 }
 
-TEST(view_default_zoom_is_display_x1) { CHECK(near(kDefaultZoom, 1.75 * 2.0 * 518.0 / kZoomReferenceWidth, 1e-12)); }
+TEST(view_default_zoom_is_display_x1) { CHECK(near(kDefaultZoom, 0.875 * 2.0 * 518.0 / kZoomReferenceWidth, 1e-12)); }
 
 TEST(view_screenToWorld_exact_values) {
     Camera c = makeCam(Vec2{1000.0, 2000.0}, 0.5);

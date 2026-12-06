@@ -27,9 +27,9 @@ constexpr double kSpeedScale = 0.46;
 constexpr double kMissileRange = 900.0;  // ミサイルの射程（半径。直径 9 マス）。分隊だけを撃つ
 constexpr double kMissileSpeed = 200.0;
 constexpr int kMapViewWidth = 518;  // MAP の描画幅（px）。win の computeLayout(800, 600) の lay.map の幅と同じ
-// 拡大（1 ワールド単位あたりの px）。表示の ×1.0 は、段階 106 までの ×1.0（1v1 の横幅の 2 倍の拡大）の 1.75 倍（段階 107）。
+// 拡大（1 ワールド単位あたりの px）。表示の ×1.0 は、段階 106 までの ×1.0（1v1 の横幅の 2 倍の拡大）の 0.875 倍（段階 111。段階 107 で 1.75 倍にし、段階 111 でその半分にした）。
 constexpr double kZoomReferenceWidth = 3600.0;  // 拡大の基準の幅（段階 109 までの 1v1 の幅。マップの幅が変わっても ×1 の大きさを変えない）
-constexpr double kDefaultZoom = 1.75 * 2.0 * kMapViewWidth / kZoomReferenceWidth;  // 表示 ×1.0（1 マス ≈ 100px）
+constexpr double kDefaultZoom = 0.875 * 2.0 * kMapViewWidth / kZoomReferenceWidth;  // 表示 ×1.0（1 マス ≈ 50px。段階 111 で、直前の ×0.5 を新しい ×1 にした）
 constexpr double kZoomStep = kDefaultZoom / 2;  // ホイール 1 ノッチ（表示の 0.5 ぶん）。段は ×0.5・×1・×1.5・×2.0 の 4 つ（段階 108）
 constexpr double kZoomMin = kZoomStep;          // 表示 ×0.5
 constexpr double kZoomMax = 4 * kZoomStep;      // 表示 ×2.0

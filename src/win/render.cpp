@@ -503,7 +503,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     // 縦横 4 等分の太い線（ミニマップと同じ区切り。細かい 1 マスの線と見分ける）
     {
         const QuarterLines q = quarterLines(Vec2{app.cam.mapW, app.cam.mapH});
-        HPEN thick = CreatePen(PS_SOLID, 3, kGridQuarter);
+        HPEN thick = CreatePen(PS_SOLID, 2, kGridQuarter);
         HGDIOBJ oldThick = SelectObject(dc, thick);
         for (int i = 0; i < 3; ++i) {
             Vec2 a = worldToScreen(app.cam, Vec2{q.x[i], 0.0});

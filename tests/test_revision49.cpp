@@ -11,10 +11,10 @@
 using namespace tdos;
 using namespace simtest;
 
-TEST(rev49_default_zoom_is_1_75_times_the_old_x1) {
+TEST(rev49_default_zoom_is_0_875_times_the_old_x1) {
     const double oldX1 = 2.0 * kMapViewWidth / 3600.0;  // 段階 106 までの ×1.0（当時の 1v1 の幅 3600 を基準）
-    CHECK(near(kDefaultZoom, 1.75 * oldX1, 1e-12));
-    CHECK(near(kDefaultZoom * 200.0, 100.7, 0.1));  // 1 マス（200）が約 100px
+    CHECK(near(kDefaultZoom, 0.875 * oldX1, 1e-12));  // 段階 111: 段階 108 までの ×0.5 が新しい ×1
+    CHECK(near(kDefaultZoom * 200.0, 50.4, 0.1));  // 1 マス（200）が約 50px
 }
 
 TEST(rev49_zoom_range_is_x0_5_to_x2_in_steps_of_0_5) {
