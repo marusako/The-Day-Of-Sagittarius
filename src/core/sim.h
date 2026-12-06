@@ -116,7 +116,7 @@ public:
     // 生きている艦隊の「指示中」フラグを変える。無効な id は無視。
     void setOrdered(int fleetId, bool on);
     bool isVisible(int viewerTeam, int fleetId) const;
-    // 視界円の半径。旗艦は tune の最小〜最大を速度レベルで直線補間、分隊は squadSearchRadius 固定。無効 id は 0。
+    // 視界円の半径。旗艦は fleetSearchRadius、分隊は squadSearchRadius（どちらも速度に関係なく固定）。無効 id は 0。
     double searchRadiusOf(int fleetId) const;
     // p が team の生きているいずれかの艦隊の視界円（searchRadiusOf）に入るか。チートによる視界は含まない。
     bool isPointVisible(int team, Vec2 p) const;
