@@ -29,6 +29,8 @@ struct Fleet {
     int beamTarget = -1;  // レーザーを当て続けている敵艦隊の id（-1 なら撃っていない）
     int beamCarry = 0;    // レーザーの毎 tick 火力の端数の繰り越し（0 以上 kTicksPerSec 未満）
     double pace = 1.0;     // 移動の速さの割合（CPU の分隊が使う。セーブしない）
+    int followTarget = -1;  // 追いかけている敵艦隊の id（-1 なら追従なし）。見えている間、dest が目標の位置についていく
+    Vec2 followLastSeen{0.0, 0.0};  // 追従の目標を最後に見た位置（見失ったらここへ行って止まる）
 };
 
 struct Missile {
@@ -136,6 +138,9 @@ public:
     void stopCannon(int fleetId);
     // 生きた自分側の分隊 fleetId を、生きている主艦隊へ集合させる（艦隊円に入ると消える）。条件を満たさなければ false。
     bool orderGather(int fleetId);
+    // 見えている敵艦隊 targetId を追いかける（移動地点が敵の位置についていく）。自分の team・死亡・見えていない相手は false。
+    // 目標が撃破される・見えなくなると追従をやめて、最後に見えた位置まで行って止まる。移動・集合・ワープの指示で解除される。
+    bool orderFollow(int fleetId, int targetId);
     // 親の隻数は減らさず、1 隻（HP1）・攻撃なしの分隊を count 個、親の艦隊円の中に出す。
     bool splitSquadron(int fleetId, int count);
     // 生きている艦隊を pos（マップ内にクランプ）へ瞬間移動し、移動中の命令も取り消す。

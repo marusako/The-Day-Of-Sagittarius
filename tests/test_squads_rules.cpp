@@ -16,22 +16,21 @@ TEST(rules28_defaults_and_constants) {
     CHECK(near(kFleetCircleRadius, 100.0));
 }
 
-TEST(rules28_split_from_squadron_fails_and_changes_nothing) {
+TEST(rules28_split_from_squadron_works_since_109) {  // 段階 109: 分隊からも分隊を出せる
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 2));  // id 2, 3
-    size_t n = b.fleets().size();
-    CHECK(!b.splitSquadron(2, 1));
-    CHECK(!b.splitSquadron(3, 5));
-    CHECK_EQ(b.fleets().size(), n);
-    CHECK_EQ(aliveFleets(b, 0, 1), 3);
-    CHECK(splitFailureReason(b, 2, 1).find("分隊からは発艦できません") != std::string::npos);
+    CHECK(b.splitSquadron(2, 1));  // id 4
+    CHECK(b.splitSquadron(3, 2));  // id 5, 6
+    CHECK_EQ(aliveFleets(b, 0, 1), 6);
+    CHECK(splitFailureReason(b, 2, 1).empty());
     CHECK(splitFailureReason(b, 0, 1).empty());
 }
 
-TEST(rules28_failure_reason_for_squadron_even_with_bad_count) {
+TEST(rules28_failure_reason_for_squadron_with_bad_count) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));
-    CHECK(!splitFailureReason(b, 2, 1).empty());
+    CHECK(!splitFailureReason(b, 2, 0).empty());  // 数が 1 未満
+    CHECK(!b.splitSquadron(2, 0));
 }
 
 TEST(rules28_squadron_speed_zero_when_launched) {

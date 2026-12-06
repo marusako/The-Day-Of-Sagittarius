@@ -666,26 +666,24 @@ void drawStatus(HDC dc, const App& app, const Layout& lay) {
 
     SelectObject(dc, app.statusFont);
     SetTextColor(dc, kYellow);
-    put(L"STATUS", X(0.05), r.right - 10, r.top + 22, 30, DT_LEFT);
+    put(L"STATUS", X(0.05), r.right - 10, r.top + 22, app.statusFontH + 2, DT_LEFT);
 
     SelectObject(dc, app.statusTextFont);
     SetTextColor(dc, kWhite);
     const StatusAllocation& a = app.config.allocation[f.team];
-    const int rowH = 24;
-    int y = r.top + 56;
-    put(L"SHIPS LEFT", X(0.05), X(0.45), y, rowH, DT_LEFT);
-    put(std::to_wstring(f.ships), X(0.45), X(0.70), y, rowH, DT_RIGHT);
-    put(L"/", X(0.70), X(0.78), y, rowH, DT_CENTER);
-    put(std::to_wstring(kFleetShips), X(0.78), X(0.95), y, rowH, DT_RIGHT);
+    const int rowH = app.statusTextH + 2;
+    int y = r.top + 22 + app.statusFontH + 4;
+    put(L"SHIPS LEFT", X(0.05), X(0.95), y, rowH, DT_LEFT);
+    put(std::to_wstring(f.ships) + L" / " + std::to_wstring(kFleetShips), X(0.05), X(0.95), y, rowH, DT_RIGHT);
     y += rowH;
-    put(L"SPEED", X(0.05), X(0.70), y, rowH, DT_LEFT);
-    put(std::to_wstring(a.speed), X(0.70), X(0.95), y, rowH, DT_RIGHT);
+    put(L"SPEED", X(0.05), X(0.95), y, rowH, DT_LEFT);
+    put(std::to_wstring(a.speed), X(0.05), X(0.95), y, rowH, DT_RIGHT);
     y += rowH;
-    put(L"DEFENSIVE POWER", X(0.05), X(0.70), y, rowH, DT_LEFT);
-    put(std::to_wstring(a.defense), X(0.70), X(0.95), y, rowH, DT_RIGHT);
+    put(L"DEFENSIVE POWER", X(0.05), X(0.95), y, rowH, DT_LEFT);
+    put(std::to_wstring(a.defense), X(0.05), X(0.95), y, rowH, DT_RIGHT);
     y += rowH;
-    put(L"OFFENSIVE POWER", X(0.05), X(0.70), y, rowH, DT_LEFT);
-    put(std::to_wstring(a.attack), X(0.70), X(0.95), y, rowH, DT_RIGHT);
+    put(L"OFFENSIVE POWER", X(0.05), X(0.95), y, rowH, DT_LEFT);
+    put(std::to_wstring(a.attack), X(0.05), X(0.95), y, rowH, DT_RIGHT);
 }
 
 void drawCondition(HDC dc, const App& app, const Layout& lay) {

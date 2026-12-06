@@ -26,7 +26,8 @@ bool fleetEq(const Fleet& a, const Fleet& b) {
            a.ships == b.ships && a.pos.x == b.pos.x && a.pos.y == b.pos.y && a.dest.x == b.dest.x &&
            a.dest.y == b.dest.y && a.hasDest == b.hasDest && a.speedLevel == b.speedLevel &&
            a.beamCarry == b.beamCarry && a.heading == b.heading && a.gathering == b.gathering && a.ordered == b.ordered &&
-           a.beamTarget == b.beamTarget;
+           a.beamTarget == b.beamTarget && a.followTarget == b.followTarget && a.followLastSeen.x == b.followLastSeen.x &&
+           a.followLastSeen.y == b.followLastSeen.y;
 }
 
 bool missileEq(const Missile& a, const Missile& b) {
@@ -568,7 +569,7 @@ TEST(save_parse_rejects_wrong_first_line) {
     expectParseFails("先頭行が空", restAfterFirstLine(f.text));
     expectParseFails("先頭行を削った", restAfterFirstLine(f.text).substr(1));
     expectParseFails("設定ファイルの内容", "format=2\nvolume.master=5\n");
-    CHECK(firstLine(f.text) == "TDOS-SAVE 15" || firstLine(f.text) == "TDOS-SAVE 15\r");
+    CHECK(firstLine(f.text) == "TDOS-SAVE 16" || firstLine(f.text) == "TDOS-SAVE 16\r");
 }
 
 TEST(save_parse_rejects_other_version) {
@@ -734,7 +735,7 @@ TEST(save_parse_failure_then_success_overwrites_out) {
 TEST(save_first_line_is_version_8) {
     Battle a = makeFought();
     std::string t = serializeSave(mkSave(a.snapshot()));
-    CHECK(t.rfind("TDOS-SAVE 15\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 16\n", 0) == 0);
 }
 
 TEST(save_version7_is_rejected_with_old_format_message) {

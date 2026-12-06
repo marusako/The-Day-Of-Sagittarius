@@ -67,7 +67,9 @@ HMENU createMainMenu() {
 App* appOf(HWND hwnd) { return reinterpret_cast<App*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA)); }
 
 // 戦闘画面の矩形（COMMAND の幅は測った値）。
-Layout battleLayout(const App& app) { return computeLayout(kGameScreenWidth, kGameScreenHeight, app.commandInnerW); }
+Layout battleLayout(const App& app) {
+    return computeLayout(kGameScreenWidth, kGameScreenHeight, app.commandInnerW, app.statusH);
+}
 
 // COMMAND の中身の幅。題字・見出し・ボタンの、それぞれ最長の文字が入る幅のうちいちばん大きいもの。
 int measureCommandInnerW(HWND hwnd, HFONT font, HFONT headerFont) {
@@ -90,6 +92,45 @@ int measureCommandInnerW(HWND hwnd, HFONT font, HFONT headerFont) {
     SelectObject(dc, old);
     ReleaseDC(hwnd, dc);
     return std::max({header, button, title, headerart::kWidth});
+}
+
+HFONT makeHeavyFont(int height) {
+    return CreateFontW(height, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                       CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
+}
+
+// STATUS の文字の大きさを、いちばん長い行（DEFENSIVE POWER の行と SHIPS LEFT の行）が枠の幅にちょうど入る最大にする。
+// 「STATUS」の見出しは中身より一回り（4px）大きい。決めた高さから枠の高さ statusH も決める。
+void makeStatusFonts(HWND hwnd, App& app) {
+    const int usable = (kGameScreenWidth * 34 / 100) * 90 / 100;  // 右列の幅の 0.9（左右の余白を除く）
+    const int gap = 10;                                            // ラベルと値の間の最小の空き
+    int chosen = 12;
+    if (HDC dc = GetDC(hwnd)) {
+        for (int h = 32; h >= 12; --h) {
+            HFONT f = makeHeavyFont(h);
+            HGDIOBJ old = SelectObject(dc, f);
+            auto width = [&](const wchar_t* s) {
+                SIZE size = {};
+                GetTextExtentPoint32W(dc, s, lstrlenW(s), &size);
+                return static_cast<int>(size.cx);
+            };
+            const int need = std::max(width(L"DEFENSIVE POWER") + gap + width(L"100"),
+                                      width(L"SHIPS LEFT") + gap + width(L"15000 / 15000"));
+            SelectObject(dc, old);
+            DeleteObject(f);
+            if (need <= usable) {
+                chosen = h;
+                break;
+            }
+        }
+        ReleaseDC(hwnd, dc);
+    }
+    app.statusTextH = chosen;
+    app.statusFontH = chosen + 4;
+    app.statusTextFont = makeHeavyFont(app.statusTextH);
+    app.statusFont = makeHeavyFont(app.statusFontH);
+    // 帯 22 + 見出し + 4 行（行の高さは文字 + 2）+ 下の余白 6
+    app.statusH = 22 + (app.statusFontH + 4) + 4 * (app.statusTextH + 2) + 6;
 }
 
 void syncCamera(App& app) {
@@ -398,7 +439,7 @@ void toggleLock(App& app, int enemyId) {
 
 // 選択中の艦隊の親から分隊を 1 個切り離す。操作対象は変えない。
 void squadronDetach(App& app) {
-    const int parentId = parentFleetId(app.battle, app.selected);  // 分隊の操作中は親の艦隊から切り離す
+    const int parentId = app.selected;  // 分隊の操作中は、その分隊から切り離す（段階 109）
     if (parentId < 0) return;
     std::string why = splitFailureReason(app.battle, parentId, 1);
     if (!why.empty()) {
@@ -410,7 +451,7 @@ void squadronDetach(App& app) {
 
 // 選択中の艦隊から分隊を 1 個出し、操作対象をその分隊へ移す。発艦直後の分隊として覚える。
 void squadronLaunch(App& app) {
-    const int parentId = parentFleetId(app.battle, app.selected);  // 分隊の操作中は親の艦隊から発艦する
+    const int parentId = app.selected;  // 分隊の操作中は、その分隊から発艦する（段階 109）
     if (parentId < 0) return;
     const Fleet parent = app.battle.fleets()[static_cast<size_t>(parentId)];
     std::string why = splitFailureReason(app.battle, parentId, 1);
@@ -444,6 +485,15 @@ void orderMove(App& app, Vec2 dest) {
         orderAllDestination(app.battle, kHumanTeam, kHumanPlayer, dest);
     } else {
         orderMoveFor(app.battle, targetsOf(app), dest);
+    }
+}
+
+// 操作中の艦隊（グループ全員。長門モードの Ctrl は味方全員）に、見えている敵 enemyId を追従させる。
+void orderFollow(App& app, int enemyId) {
+    if (nagatoCtrl(app)) {
+        orderAllFollow(app.battle, kHumanTeam, kHumanPlayer, enemyId);
+    } else {
+        orderFollowFor(app.battle, targetsOf(app), enemyId);
     }
 }
 
@@ -543,7 +593,12 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
         Vec2 p = mapPoint(lay, x, y);
         const int enemy = pickEnemyFleet(app.battle, kHumanTeam, app.cam, p);
         if (enemy >= 0) {
-            toggleLock(app, enemy);  // 敵の上の左クリックはロックオンの切り替え（移動命令にはしない）
+            if ((GetKeyState(VK_SHIFT) & 0x8000) != 0) {
+                toggleLock(app, enemy);  // Shift + 敵の上の左クリックはロックオンの切り替え（移動命令にはしない）
+            } else {
+                orderFollow(app, enemy);  // 敵の上の左クリックは追従（移動地点を敵にするのと同じ感覚）
+                returnFromLaunched(app);
+            }
             return false;
         }
         int id = pickFleet(app.battle, kHumanTeam, app.cam, p);
@@ -997,12 +1052,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             a->panelFont = CreateFontW(13, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                        DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
-            a->statusTextFont = CreateFontW(18, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-                                       DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
-            a->statusFont = CreateFontW(27, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-                                       DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
+            makeStatusFonts(hwnd, *a);
             a->headerFont = CreateFontW(-22, 8, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                         DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");

@@ -35,7 +35,7 @@ constexpr int kCommandMinH = kCommandTitleH + 3 * (kHeaderHeight + kGroupGap) + 
 
 }  // namespace
 
-Layout computeLayout(int vpW, int vpH, int commandInnerW) {
+Layout computeLayout(int vpW, int vpH, int commandInnerW, int statusH) {
     Layout lay;
     // 右列は 画面幅の 34%（小さすぎる場合の下限、マップが残る上限あり）。
     int panelW = std::min(std::max(vpW * 34 / 100, 180), std::max(0, vpW - 100));
@@ -45,7 +45,6 @@ Layout computeLayout(int vpW, int vpH, int commandInnerW) {
     lay.mapFrame = makeRect(0, 0, mapRight, vpH);
     lay.map = makeRect(5, 24, std::max(6, mapRight - 5), std::max(25, vpH - 5));
 
-    const int statusH = 156;  // 段階 108: STATUS の文字を 1.5 倍にして 4 行にした
     const int condMinH = 60;
     const int commandPad = 6;       // COMMAND の枠の左右と中身の間
     const int minimapMargin = 8;    // LOCATION の枠の左右とミニマップの間

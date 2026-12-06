@@ -55,7 +55,7 @@ TEST(rev48_game_defaults_follow_the_tuned_values) {
     CHECK_EQ(t.fleetCircleRadius, 100);
     CHECK_EQ(t.fleetSearchMin, 200);
     CHECK_EQ(t.fleetSearchMax, 200);  // 段階 108: 速度で変えない（最小 = 最大）
-    CHECK_EQ(t.squadSearchRadius, 100);
+    CHECK_EQ(t.squadSearchRadius, 150);  // 段階 109: 直径 1.5 マス
     CHECK_EQ(t.lockSquadMax, 2);
     CHECK_EQ(t.squadSpeed, 5);
 }
@@ -80,7 +80,7 @@ TEST(rev48_save_14_and_older_saves_are_rejected) {
     SaveData d;
     d.battle = Battle(BattleConfig{}).snapshot();
     std::string text = serializeSave(d);
-    CHECK(text.compare(0, 13, "TDOS-SAVE 15\n") == 0);
+    CHECK(text.compare(0, 13, "TDOS-SAVE 16\n") == 0);
     SaveData back;
     CHECK(parseSave(text, back, nullptr));
     for (int v : {10, 11, 12, 13}) {

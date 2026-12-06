@@ -74,7 +74,7 @@ inline WeaponTuning gameDefaultTuning() {
     t.missileSpeed = 150;
     t.fleetSearchMin = 200;  // 直径 2 マス。速度で変えない（最小 = 最大）
     t.fleetSearchMax = 200;
-    t.squadSearchRadius = 100;  // 直径 1 マス
+    t.squadSearchRadius = 150;  // 直径 1.5 マス
     t.lockSquadMax = 2;
     t.fleetCircleRadius = 100;  // 直径 1 マス
     return t;

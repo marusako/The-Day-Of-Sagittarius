@@ -69,7 +69,7 @@ TEST(tune_serialize_default_lines_and_format_unchanged) {
     CHECK(has(s, "tune.fleetCircleRadius=100"));
     CHECK(has(s, "tune.fleetSearchMin=200"));
     CHECK(has(s, "tune.fleetSearchMax=200"));
-    CHECK(has(s, "tune.squadSearchRadius=100"));
+    CHECK(has(s, "tune.squadSearchRadius=150"));
     CHECK(!has(s, "tune.searchPercent=100"));
     CHECK(!has(s, "tune.speedPercent=100"));
     CHECK(has(s, "tune.lockSquadMax=2"));

@@ -336,8 +336,8 @@ TEST(split_rejects_bad_sizes_and_changes_nothing) {
 TEST(split_does_not_depend_on_parent_ship_count) {
     Battle b(BattleConfig{});
     CHECK(b.splitSquadron(0, 1));
-    CHECK(!b.splitSquadron(2, 2));  // 分隊（index >= 2）からは発艦できない
-    CHECK_EQ(aliveFleets(b, 0, 1), 2);
+    CHECK(b.splitSquadron(2, 2));  // 段階 109: 分隊からも発艦できる
+    CHECK_EQ(aliveFleets(b, 0, 1), 4);
 }
 
 TEST(split_fleet_cap_is_20_alive_fleets_per_player) {

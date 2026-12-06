@@ -72,6 +72,7 @@ int nextPlayerFleetId(const Battle& b, int team, int player, int currentId);
 
 // 長門モードの一括命令。戻り値は成功した艦隊の数。
 int orderAllDestination(Battle& b, int team, int player, Vec2 dest);
+int orderAllFollow(Battle& b, int team, int player, int targetId);
 int orderAllSpeed(Battle& b, int team, int player, int level);
 int orderAllTorpid(Battle& b, int team, int player);
 
@@ -84,6 +85,8 @@ void followFleet(Camera& cam, const Battle& b, int fleetId);
 
 // 複数の艦隊への一括命令（それぞれ単体版を各艦隊へ適用する）。
 void orderMoveFor(Battle& b, const std::vector<int>& fleetIds, Vec2 dest);
+// fleetIds の艦隊に、見えている敵艦隊 targetId を追従させる（orderMoveFor と同じ形。成功した艦隊だけ指示済みにする）。
+void orderFollowFor(Battle& b, const std::vector<int>& fleetIds, int targetId);
 void setSpeedFor(Battle& b, const std::vector<int>& fleetIds, int level);
 void orderTorpidFor(Battle& b, const std::vector<int>& fleetIds);
 // 攻撃 ON の艦隊に撃たせる（毎 tick 呼ぶ）。ロック済みが撃てなければ種類が合う最寄りの見える敵。撃てない艦隊は何もしない。

@@ -126,6 +126,8 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
         if (f.alive && f.ships == 0) return false;
         if (f.missileCooldown < 0 || f.beamCarry < 0) return false;
         if (f.beamTarget < -1 || f.beamTarget >= count) return false;
+        if (f.followTarget < -1 || f.followTarget >= count) return false;
+        if (!std::isfinite(f.followLastSeen.x) || !std::isfinite(f.followLastSeen.y)) return false;
         if (!std::isfinite(f.pos.x) || !std::isfinite(f.pos.y) || !std::isfinite(f.dest.x) ||
             !std::isfinite(f.dest.y))
             return false;
@@ -167,7 +169,7 @@ void Battle::tick() {
     moveMissiles();
     processBeams();
     for (Fleet& f : fleets_)
-        if (f.ordered && !f.hasDest && !f.gathering) f.ordered = false;  // 指示が済んだら CPU に戻る
+        if (f.ordered && !f.hasDest && !f.gathering && f.followTarget < 0) f.ordered = false;  // 指示が済んだら CPU に戻る
     updateLostMarks();
     judge();
 }
@@ -295,6 +297,20 @@ Vec2 Battle::steerSquad(const Fleet& f, Vec2 goal) const {
 }
 
 void Battle::moveFleets() {
+    // 追従: 目標が見えている間は移動地点が目標の位置についていく。撃破・視界外になったら最後に見た位置へ向かって、追従は終わり
+    for (Fleet& f : fleets_) {
+        if (!f.alive || f.followTarget < 0) continue;
+        if (aliveId(f.followTarget) && fleets_[static_cast<size_t>(f.followTarget)].team != f.team &&
+            isVisible(f.team, f.followTarget)) {
+            f.followLastSeen = fleets_[static_cast<size_t>(f.followTarget)].pos;
+            f.dest = clampToMap(f.followLastSeen);
+        } else {
+            f.followTarget = -1;
+            f.dest = clampToMap(f.followLastSeen);
+        }
+        f.hasDest = true;
+        f.gathering = false;
+    }
     for (Fleet& f : fleets_) {
         if (!f.alive || !f.gathering) continue;
         const Fleet* main = nullptr;
@@ -549,6 +565,22 @@ bool Battle::setDestination(int fleetId, Vec2 dest) {
     f.dest = clampToMap(dest);
     f.hasDest = true;
     f.gathering = false;
+    f.followTarget = -1;
+    applySquadSpeed(f, config_.tune.squadSpeed);
+    return true;
+}
+
+bool Battle::orderFollow(int fleetId, int targetId) {
+    if (!aliveId(fleetId) || !aliveId(targetId)) return false;
+    Fleet& f = fleets_[static_cast<size_t>(fleetId)];
+    const Fleet& t = fleets_[static_cast<size_t>(targetId)];
+    if (t.team == f.team || !isVisible(f.team, targetId)) return false;
+    f.pace = 1.0;
+    f.followTarget = targetId;
+    f.followLastSeen = t.pos;
+    f.dest = clampToMap(t.pos);
+    f.hasDest = true;
+    f.gathering = false;
     applySquadSpeed(f, config_.tune.squadSpeed);
     return true;
 }
@@ -676,6 +708,7 @@ bool Battle::warpFleet(int fleetId, Vec2 pos) {
     f.pos = clampToMap(pos);
     f.dest = f.pos;
     f.hasDest = false;
+    f.followTarget = -1;
     return true;
 }
 
@@ -693,14 +726,14 @@ bool Battle::orderGather(int fleetId) {
         if (m.alive && m.team == f.team && m.player == f.player && m.index == 1) mainAlive = true;
     if (!mainAlive) return false;
     f.gathering = true;
+    f.followTarget = -1;
     applySquadSpeed(f, config_.tune.squadSpeed);
     return true;
 }
 
 bool Battle::splitSquadron(int fleetId, int count) {
     if (!aliveId(fleetId) || count < 1) return false;
-    const Fleet parent = fleets_[static_cast<size_t>(fleetId)];
-    if (parent.index >= 2) return false;  // 分隊からは発艦できない
+    const Fleet parent = fleets_[static_cast<size_t>(fleetId)];  // 艦隊でも分隊でも親になれる（段階 109）
 
     int aliveCount = 0;
     int maxIndex = 0;
@@ -722,6 +755,8 @@ bool Battle::splitSquadron(int fleetId, int count) {
         s.speedLevel = 0;
         s.beamTarget = -1;
         s.beamCarry = 0;
+        s.followTarget = -1;
+        s.pace = 1.0;
         for (int trial = 0; trial < 32; ++trial) {  // 他人の旗艦に重ならない最初の点（なければ最後の候補）
             s.pos = spawnInCircle(parent.pos, config_.tune.fleetCircleRadius, tickCount_, parent.id, s.index, trial);
             bool clear = true;

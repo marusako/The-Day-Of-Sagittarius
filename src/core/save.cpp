@@ -141,10 +141,10 @@ int count(Reader& r, const char* name) {
 
 SaveData readAll(const std::string& text) {
     Reader r(text);
-    // 版 15 で艦隊の速度を 0〜4 にしたので（版 14 でマップの大きさと速度の段階を変えている）、それ以前のセーブ（位置・速度が合わない）は読まない。
-    if (r.current().compare(0, 10, "TDOS-SAVE ") == 0 && r.current() != "TDOS-SAVE 15")
+    // 版 16 で追従の目標を足したので（版 15 で艦隊の速度を 0〜4 にし、版 14 でマップの大きさと速度の段階を変えている）、それ以前のセーブ（位置・速度が合わない）は読まない。
+    if (r.current().compare(0, 10, "TDOS-SAVE ") == 0 && r.current() != "TDOS-SAVE 16")
         Reader::fail("旧形式のセーブデータです（この版では読めません）");
-    if (r.current() != "TDOS-SAVE 15") Reader::fail("セーブデータではないか、版数が違います");
+    if (r.current() != "TDOS-SAVE 16") Reader::fail("セーブデータではないか、版数が違います");
     r.advance();
 
     SaveData d;
@@ -181,7 +181,7 @@ SaveData readAll(const std::string& text) {
     int nf = count(r, "fleets");
     b.fleets.reserve(static_cast<size_t>(nf));
     for (int i = 0; i < nf; ++i) {
-        auto t = r.line("fleet", 18);
+        auto t = r.line("fleet", 21);
         Fleet f{};
         f.id = toInt(t[0]);
         f.team = toInt(t[1]);
@@ -199,6 +199,8 @@ SaveData readAll(const std::string& text) {
         f.gathering = toBool(t[15]);
         f.ordered = toBool(t[16]);
         f.beamTarget = toInt(t[17]);
+        f.followTarget = toInt(t[18]);
+        f.followLastSeen = Vec2{toReal(t[19]), toReal(t[20])};
         b.fleets.push_back(f);
     }
     int nm = count(r, "missiles");
@@ -228,7 +230,7 @@ SaveData readAll(const std::string& text) {
 }  // namespace
 
 std::string serializeSave(const SaveData& d) {
-    std::string s = "TDOS-SAVE 15\n";
+    std::string s = "TDOS-SAVE 16\n";
     Line(s, "setup.playersChoice").i(d.setup.playersChoice).end();
     Line(s, "setup.allyAi").i(d.setup.allyAi).end();
     Line(s, "setup.enemyAi").i(d.setup.enemyAi).end();
@@ -252,6 +254,7 @@ std::string serializeSave(const SaveData& d) {
             .r(f.pos.x).r(f.pos.y).r(f.dest.x).r(f.dest.y)
             .i(f.hasDest ? 1 : 0).i(f.speedLevel).i(f.alive ? 1 : 0)
             .i(f.missileCooldown).i(f.beamCarry).r(f.heading).i(f.gathering ? 1 : 0).i(f.ordered ? 1 : 0).i(f.beamTarget)
+            .i(f.followTarget).r(f.followLastSeen.x).r(f.followLastSeen.y)
             .end();
     }
     Line(s, "missiles").i(static_cast<long long>(b.missiles.size())).end();

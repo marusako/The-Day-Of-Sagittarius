@@ -254,6 +254,15 @@ int orderAllDestination(Battle& b, int team, int player, Vec2 dest) {
     return n;
 }
 
+int orderAllFollow(Battle& b, int team, int player, int targetId) {
+    int n = 0;
+    for (size_t i = 0; i < b.fleets().size(); ++i) {
+        const Fleet& f = b.fleets()[i];
+        if (f.alive && f.team == team && f.player == player && b.orderFollow(f.id, targetId)) ++n;
+    }
+    return n;
+}
+
 int orderAllSpeed(Battle& b, int team, int player, int level) {
     int n = 0;
     for (size_t i = 0; i < b.fleets().size(); ++i) {
@@ -318,6 +327,12 @@ void orderMoveFor(Battle& b, const std::vector<int>& fleetIds, Vec2 dest) {
     }
 }
 
+void orderFollowFor(Battle& b, const std::vector<int>& fleetIds, int targetId) {
+    for (int id : fleetIds) {
+        if (b.orderFollow(id, targetId)) b.setOrdered(id, true);
+    }
+}
+
 void setSpeedFor(Battle& b, const std::vector<int>& fleetIds, int level) {
     for (int id : fleetIds) b.setSpeed(id, level);
 }
@@ -363,7 +378,6 @@ std::string splitFailureReason(const Battle& b, int fleetId, int count) {
         return "分隊を出す艦隊がありません";
     if (count < 1) return "分隊の数は 1 以上にしてください";
     const Fleet& parent = fs[static_cast<size_t>(fleetId)];
-    if (parent.index >= 2) return "分隊からは発艦できません";
     int aliveCount = 0;
     for (const Fleet& f : fs)
         if (f.alive && f.team == parent.team && f.player == parent.player) ++aliveCount;
