@@ -126,7 +126,6 @@ TEST(rev51_squads_can_follow_too_and_orderFollowFor_applies_to_every_listed_flee
         CHECK_EQ(F(b, id).followTarget, 1);
         CHECK(F(b, id).ordered);
     }
-    CHECK_EQ(orderAllFollow(b, 0, 1, 1), 3);
 }
 
 TEST(rev51_follow_survives_the_save_round_trip) {

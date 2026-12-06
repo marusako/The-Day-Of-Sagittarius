@@ -271,23 +271,24 @@ void centerOnSelected(App& app) {
     centerCamera(app.cam, app.battle.fleets()[static_cast<size_t>(app.selected)].pos);
 }
 
-// 長門モード（yuki + Enter を入れた対戦）で Ctrl を押しているときは、全艦隊への一括命令にする。
-bool nagatoCtrl(const App& app) {
-    return app.nagato && (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+// 長門モード（yuki + Enter を入れた対戦）で Shift を押しているときは、全艦隊への一括命令にする。
+// （Shift + 敵のクリックはロックオン、Shift + 味方のクリックは複数選択のまま。Shift + クリックでも地面なら一括の移動）
+bool nagatoShift(const App& app) {
+    return app.nagato && (GetKeyState(VK_SHIFT) & 0x8000) != 0;
 }
 
 void setSpeed(App& app, int level) {
-    if (nagatoCtrl(app)) {
+    if (nagatoShift(app)) {
         orderAllSpeed(app.battle, kHumanTeam, kHumanPlayer, level);
     } else {
         setSpeedFor(app.battle, fleetTargetsOf(app), level);
     }
 }
 
-// 武装の操作対象の艦隊 id。Ctrl（長門モード）で味方の全艦隊、そうでなければ操作中の艦隊（分隊なら親）。
+// 武装の操作対象の艦隊 id。Shift（長門モード）で味方の全艦隊、そうでなければ操作中の艦隊（分隊なら親）。
 std::vector<int> weaponTargetsOf(const App& app) {
     std::vector<int> ids;
-    if (nagatoCtrl(app)) {
+    if (nagatoShift(app)) {
         for (const Fleet& f : app.battle.fleets())
             if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer && isFlagship(f.index)) ids.push_back(f.id);
     } else {
@@ -475,34 +476,31 @@ void squadronLaunch(App& app) {
     app.launchedSquadId = main;
 }
 
-// 発艦直後の分隊を操作中なら、親の艦隊へ操作対象を戻す（移動地点の指定が終わったとき）。
-void returnFromLaunched(App& app) {
-    if (app.launchedSquadId < 0 || app.selected != app.launchedSquadId) return;
-    const int parentId = parentFleetId(app.battle, app.selected);
+// 複数操作（分隊を 2 隻以上選んでいる）か、発艦直後の分隊を操作中なら、命令を 1 つ出したあとに親の艦隊の単体操作へ戻す。
+// ふつうに 1 隻だけ選んだ分隊は戻さない（単体操作と同じ操作感）。
+void releaseAfterOrder(App& app) {
+    const bool multi = !app.group.empty();
+    const bool launched = app.launchedSquadId >= 0 && app.selected == app.launchedSquadId;
+    if (!multi && !launched) return;
+    const int parentId = releaseTarget(app.battle, app.selected);
     if (parentId < 0 || parentId == app.selected) {
         app.launchedSquadId = -1;
         return;
     }
-    selectFleet(app, parentId);  // launchedSquadId も空になる
+    selectFleet(app, parentId);  // group・launchedSquadId も空になる
 }
 
-// 操作中の艦隊（主選択 + グループ。Ctrl で全艦隊）の移動先を決める。
+// 操作中の艦隊（主選択 + グループ。長門モードの Shift で全艦隊）の移動先を決める。
 void orderMove(App& app, Vec2 dest) {
-    if (nagatoCtrl(app)) {
+    if (nagatoShift(app)) {
         orderAllDestination(app.battle, kHumanTeam, kHumanPlayer, dest);
     } else {
         orderMoveFor(app.battle, targetsOf(app), dest);
     }
 }
 
-// 操作中の艦隊（グループ全員。長門モードの Ctrl は味方全員）に、見えている敵 enemyId を追従させる。
-void orderFollow(App& app, int enemyId) {
-    if (nagatoCtrl(app)) {
-        orderAllFollow(app.battle, kHumanTeam, kHumanPlayer, enemyId);
-    } else {
-        orderFollowFor(app.battle, targetsOf(app), enemyId);
-    }
-}
+// 操作中の艦隊（主選択 + グループ）に、見えている敵 enemyId を追従させる。
+void orderFollow(App& app, int enemyId) { orderFollowFor(app.battle, targetsOf(app), enemyId); }
 
 // マップ上のクライアント座標 (x, y) をマップ内の座標へ。
 Vec2 mapPoint(const Layout& lay, int x, int y) {
@@ -542,14 +540,14 @@ int conditionFleetAt(const App& app, const Layout& lay, int x, int y) {
     return -1;
 }
 
-// グループへの追加・解除（CONDITION の行の右クリック、MAP 上の Shift + 左クリック）。
-void toggleGroup(App& app, int id) {
-    if (id < 0 || id == app.selected) return;
-    auto it = std::find(app.group.begin(), app.group.end(), id);
-    if (it != app.group.end())
-        app.group.erase(it);
-    else
-        app.group.push_back(id);
+// 複数操作への追加・解除（MAP 上の Shift + 左クリック）。対象は分隊だけで、艦隊とは同時に操作しない（艦隊を選んでいるときは艦隊を外す）。
+void shiftSelect(App& app, int id) {
+    const Selection next = shiftClickSelect(app.battle, Selection{app.selected, app.group}, id);
+    if (next.main == app.selected && next.group == app.group) return;
+    const int keepLaunched = app.launchedSquadId;
+    selectFleet(app, next.main);  // 主選択が変わるなら lastSquadronId なども更新（group は空になる）
+    app.group = next.group;
+    if (next.main == keepLaunched) app.launchedSquadId = keepLaunched;  // 発艦直後の分隊のまま追加・解除しても扱いは続く
 }
 
 // チートのコマンド入力ウィンドウを開き、入力されたコマンドを実行する。開いている間は進行が止まる。
@@ -623,15 +621,15 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
                 toggleLock(app, enemy);  // Shift + 敵の上の左クリックはロックオンの切り替え（移動命令にはしない）
             } else {
                 orderFollow(app, enemy);  // 敵の上の左クリックは追従（移動地点を敵にするのと同じ感覚）
-                returnFromLaunched(app);
+                releaseAfterOrder(app);
             }
             return false;
         }
         int id = pickFleet(app.battle, kHumanTeam, app.cam, p);
         if (id >= 0) {
-            // Shift + 左クリックは、選択に加える・外す（移動地点・集合の指示を同時に出せる）
+            // Shift + 左クリックは、分隊を複数操作に加える・外す（艦隊は加えられない。命令を 1 つ出したら解除）
             if ((GetKeyState(VK_SHIFT) & 0x8000) != 0 && app.selected >= 0)
-                toggleGroup(app, id);
+                shiftSelect(app, id);
             else
                 selectFleet(app, id);
             return false;
@@ -724,7 +722,10 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
         case Action::Torpid: torpid(app); break;
         case Action::Cannon: cannon(app); break;
         case Action::SquadronGather:
-            if (!repeat) orderGatherFor(app.battle, targetsOf(app));
+            if (!repeat) {
+                orderGatherFor(app.battle, targetsOf(app));
+                releaseAfterOrder(app);  // 複数操作は命令を 1 つ出したら解除
+            }
             break;
         case Action::SquadronChange:
             if (!repeat) app.wantSquadWindow = true;
@@ -1210,7 +1211,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_LBUTTONUP:
             if (app && (app->dragMove || app->pressedButton >= 0 || app->wayHeld >= 0)) {
-                if (app->dragMove) returnFromLaunched(*app);  // 移動地点の指定が終わったら、発艦直後の分隊は親の艦隊へ戻す
+                if (app->dragMove) releaseAfterOrder(*app);  // 移動地点の指定が終わったら、発艦直後の分隊は親の艦隊へ戻す
                 clearMouseState(*app);
                 if (GetCapture() == hwnd) ReleaseCapture();
             }
@@ -1270,14 +1271,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 startBattle(hwnd, *app);  // 終了後の右クリック: 同じ出撃設定で再戦
                 return 0;
             }
-            if (app && app->screen == Screen::Battle && !app->dragMove && app->wayHeld < 0) {
-                const Layout lay = battleLayout(*app);
-                const int x = GET_X_LPARAM(lp);
-                const int y = GET_Y_LPARAM(lp);
-                if (!inRect(lay.map, x, y)) toggleGroup(*app, conditionFleetAt(*app, lay, x, y));  // MAP の右クリックは何もしない
-                InvalidateRect(hwnd, nullptr, FALSE);
-            }
-            return 0;
+            return 0;  // 右クリックは対戦の終了後の再戦だけ（CONDITION の右クリックによるグループ追加は廃止）
         case WM_KEYDOWN:
             if (app && app->screen == Screen::Battle) {
                 onKey(hwnd, *app, wp, lp);

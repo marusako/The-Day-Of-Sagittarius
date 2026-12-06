@@ -264,15 +264,6 @@ int orderAllDestination(Battle& b, int team, int player, Vec2 dest) {
     return n;
 }
 
-int orderAllFollow(Battle& b, int team, int player, int targetId) {
-    int n = 0;
-    for (size_t i = 0; i < b.fleets().size(); ++i) {
-        const Fleet& f = b.fleets()[i];
-        if (f.alive && f.team == team && f.player == player && b.orderFollow(f.id, targetId)) ++n;
-    }
-    return n;
-}
-
 int orderAllSpeed(Battle& b, int team, int player, int level) {
     int n = 0;
     for (size_t i = 0; i < b.fleets().size(); ++i) {
@@ -413,6 +404,34 @@ int parentFleetId(const Battle& b, int id) {
         if (m.alive && m.index == 1 && m.team == f.team && m.player == f.player) return m.id;
     return -1;
 }
+
+Selection shiftClickSelect(const Battle& b, const Selection& cur, int clickedId) {
+    const std::vector<Fleet>& fs = b.fleets();
+    const int n = static_cast<int>(fs.size());
+    if (clickedId < 0 || clickedId >= n || cur.main < 0 || cur.main >= n) return cur;
+    const Fleet& clicked = fs[static_cast<size_t>(clickedId)];
+    if (!clicked.alive || clicked.team != fs[static_cast<size_t>(cur.main)].team || isFlagship(clicked.index)) return cur;
+    Selection r = cur;
+    if (isFlagship(fs[static_cast<size_t>(cur.main)].index)) {  // 艦隊の操作から分隊の操作へ（艦隊の選択を外す）
+        r.main = clickedId;
+        r.group.clear();
+        return r;
+    }
+    if (clickedId == cur.main) {
+        if (r.group.empty()) return cur;  // 1 隻だけの単体操作は外さない
+        r.main = r.group.front();
+        r.group.erase(r.group.begin());
+        return r;
+    }
+    auto it = std::find(r.group.begin(), r.group.end(), clickedId);
+    if (it != r.group.end())
+        r.group.erase(it);
+    else
+        r.group.push_back(clickedId);
+    return r;
+}
+
+int releaseTarget(const Battle& b, int selected) { return parentFleetId(b, selected); }
 
 bool hasAllyFlagships(const Battle& b, int selectedId) {
     const std::vector<Fleet>& fs = b.fleets();

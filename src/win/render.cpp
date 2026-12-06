@@ -13,7 +13,6 @@ namespace {
 
 const COLORREF kWhite = RGB(255, 255, 255);
 const COLORREF kAllyGreen = RGB(70, 200, 100);  // 自分の艦隊・分隊・TORPID・レーザー（緑）
-const COLORREF kAllyAi = RGB(150, 210, 160);  // 味方 AI の艦隊（薄い緑）
 const COLORREF kRed = RGB(255, 70, 70);
 const COLORREF kLostMark = RGB(150, 60, 60);  // 見失いの「？」は薄めにする
 const COLORREF kYellow = RGB(255, 230, 0);
@@ -21,7 +20,6 @@ const COLORREF kStatusYellow = RGB(255, 222, 89);  // STATUS の見出し（完�
 const COLORREF kGray = RGB(90, 90, 110);
 const COLORREF kGridCyan = RGB(0, 90, 110);    // マップのグリッド
 const COLORREF kMiniGrid = RGB(50, 60, 90);    // ミニマップの薄いグリッド
-const COLORREF kSearchBlue = RGB(70, 100, 170);  // 味方の索敵円
 const COLORREF kLabelAlly = RGB(130, 215, 150);  // 艦隊名ラベル（味方）
 const COLORREF kLabelRed = RGB(220, 140, 140);   // 同じく敵
 const COLORREF kPanelBg = RGB(8, 18, 56);          // 右列パネルの背景
@@ -320,11 +318,11 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     Vec2 s = worldToScreen(cam, f.pos);
     int x = roundi(s.x);
     int y = roundi(s.y);
-    COLORREF col = enemy ? kRed : (human ? kAllyGreen : kAllyAi);
+    COLORREF col = enemy ? kRed : kAllyGreen;
     const int ir = iconRadius(f, cam.zoom);  // 艦隊・分隊の大きさ（ズーム連動）
 
     // 射程円と艦隊円（操作中の艦隊。分隊の操作中は親の艦隊に出す。視界は明るい塗りだけで輪郭は描かない）
-    HPEN solid = CreatePen(PS_SOLID, 1, kSearchBlue);
+    HPEN solid = CreatePen(PS_SOLID, 1, kAllyGreen);  // 味方の円・移動線はすべて緑
     HGDIOBJ oldPen = SelectObject(dc, solid);
     HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
     if (!enemy && showRange) {
@@ -846,7 +844,7 @@ void drawLocation(HDC dc, const App& app, const Layout& lay) {
         Vec2 p = worldToMinimap(f.pos, mw, mh, Vec2{app.cam.mapW, app.cam.mapH});
         int x = m.left + roundi(p.x);
         int y = m.top + roundi(p.y);
-        COLORREF col = f.team == 0 ? (f.player == kHumanPlayer ? kAllyGreen : kAllyAi) : kRed;
+        COLORREF col = f.team == 0 ? kAllyGreen : kRed;
         HPEN pen = CreatePen(PS_SOLID, 1, f.id == app.selected ? kWhite : col);  // 操作中の艦は白い縁
         HBRUSH b = CreateSolidBrush(col);
         HGDIOBJ oldPen = SelectObject(dc, pen);

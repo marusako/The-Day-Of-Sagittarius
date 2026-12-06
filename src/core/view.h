@@ -79,7 +79,6 @@ int nextPlayerFleetId(const Battle& b, int team, int player, int currentId);
 
 // 長門モードの一括命令。戻り値は成功した艦隊の数。
 int orderAllDestination(Battle& b, int team, int player, Vec2 dest);
-int orderAllFollow(Battle& b, int team, int player, int targetId);
 int orderAllSpeed(Battle& b, int team, int player, int level);
 int orderAllTorpid(Battle& b, int team, int player);
 
@@ -117,6 +116,18 @@ std::vector<int> conditionIds(const Battle& b, int selectedId, const std::vector
 
 // 艦隊用の命令の向かう先。id が index 1 ならそのまま、分隊なら同じ team・player の生きている index 1 の id。無効・親が死亡なら -1。
 int parentFleetId(const Battle& b, int id);
+
+// 操作中の艦隊（主選択 + 複数操作の追加分）。group が空でなければ複数操作。複数操作の対象は分隊だけで、艦隊と同時には操作しない。
+struct Selection {
+    int main = -1;
+    std::vector<int> group;
+};
+// Shift + 左クリックで味方 clickedId を選びに加える・外す。艦隊（旗艦）は無視、分隊は
+// 主選択が艦隊なら艦隊を外してその分隊を主選択に、主選択が分隊なら追加・解除（主選択を外したら残りの先頭が主選択）。
+// 死んだ・無効・味方でない id は無視。
+Selection shiftClickSelect(const Battle& b, const Selection& cur, int clickedId);
+// 複数操作・発艦直後の分隊が命令を 1 つ出したあとに操作を戻す先（親の艦隊）。親がいなければ -1。
+int releaseTarget(const Battle& b, int selected);
 
 // ゲーム画面の大きさ（4:3 固定）。標準ウィンドウのクライアント領域・フルスクリーンの解像度。
 inline constexpr int kGameScreenWidth = 800;
