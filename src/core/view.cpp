@@ -56,17 +56,6 @@ std::string zoomLabel(double zoom) {
     return s;
 }
 
-std::vector<int> squadsInRect(const Battle& b, int team, int player, Vec2 a, Vec2 c) {
-    std::vector<int> ids;
-    for (const Fleet& f : b.fleets()) {
-        if (!f.alive || f.team != team || f.player != player || isFlagship(f.index)) continue;
-        if (f.pos.x < std::min(a.x, c.x) || f.pos.x > std::max(a.x, c.x)) continue;
-        if (f.pos.y < std::min(a.y, c.y) || f.pos.y > std::max(a.y, c.y)) continue;
-        ids.push_back(f.id);
-    }
-    return ids;
-}
-
 static int pickFleetImpl(const Battle& b, int team, int player, const Camera& cam, Vec2 screenPos,
                          double radiusPx) {
     int best = -1;
@@ -162,12 +151,10 @@ int pickEnemyFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos,
 }
 
 bool orderTorpidAt(Battle& b, int fleetId, const std::vector<int>& locked) {
-    // ロックした分隊には全部に撃つ。撃てるロックが無ければ最寄りの分隊。ステルス中の敵旗艦は射程内なら一緒に撃つ
+    // ロックした分隊には全部に撃つ。撃てるロックが無ければ最寄りの分隊。
     std::vector<int> targets = locked;
     const int t = pickWeaponTarget(b, fleetId, locked, true, b.tune().missileRange);
     if (t >= 0 && std::find(targets.begin(), targets.end(), t) == targets.end()) targets.push_back(t);
-    for (const Fleet& f : b.fleets())
-        if (f.alive && f.stealth) targets.push_back(f.id);  // 味方・射程外は fireMissileVolley が除く
     return b.fireMissileVolley(fleetId, targets) > 0;
 }
 

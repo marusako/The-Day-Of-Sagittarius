@@ -143,7 +143,6 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
             !std::isfinite(f.dest.y))
             return false;
         if (!std::isfinite(f.heading)) return false;
-        if (f.stealth && (f.index >= 2 || f.speedLevel != 0)) return false;
     }
     for (const Missile& m : s.missiles) {
         if (m.team != 0 && m.team != 1) return false;
@@ -203,16 +202,16 @@ void Battle::updateLostMarks() {
     }
 }
 
-// 分隊が入れない艦隊円（生きている他人の index 1）の持ち主か。
-bool Battle::isForeignCircle(const Fleet& owner, const Fleet& f) const {
+// 分隊が重なれない本体の持ち主（生きている他人の旗艦）か。
+bool Battle::isForeignFlagship(const Fleet& owner, const Fleet& f) const {
     return owner.alive && owner.index == 1 && (owner.team != f.team || owner.player != f.player);
 }
 
-// 分隊 f が p で止まれるか（マップ内で、他人の艦隊円の外、止まっている分隊と重ならない）。
+// 分隊 f が p で止まれるか（マップ内で、他人の旗艦の本体と重ならず、止まっている分隊と重ならない）。
 bool Battle::isFreeSpot(const Fleet& f, Vec2 p) const {
     if (p.x < 0.0 || p.x > mapW() || p.y < 0.0 || p.y > mapH()) return false;
     for (const Fleet& o : fleets_) {
-        if (isForeignCircle(o, f) && distance(o.pos, p) < config_.tune.fleetCircleRadius) return false;
+        if (isForeignFlagship(o, f) && distance(o.pos, p) < kFleetRadius + kSquadRadius) return false;
         if (o.id != f.id && o.alive && o.index >= 2 && !o.hasDest && !o.gathering &&
             distance(o.pos, p) < 2.0 * kSquadRadius - 1e-6)
             return false;
@@ -220,13 +219,13 @@ bool Battle::isFreeSpot(const Fleet& f, Vec2 p) const {
     return true;
 }
 
-// 移動中の分隊が実際に目指す点。行き先が他人の艦隊円の中なら縁に寄せ、そこに止まれなければ
+// 移動中の分隊が実際に目指す点。行き先が他人の旗艦の本体に重なるなら縁に寄せ、そこに止まれなければ
 // 分隊の大きさの六角格子で、行き先に最も近い（同じなら今の位置に近い）空いた点にする。
 Vec2 Battle::squadGoal(const Fleet& f) const {
     Vec2 base = f.dest;
-    const double R = config_.tune.fleetCircleRadius;
+    const double R = kFleetRadius + kSquadRadius;
     for (const Fleet& o : fleets_) {
-        if (!isForeignCircle(o, f)) continue;
+        if (!isForeignFlagship(o, f)) continue;
         const double d = distance(o.pos, base);
         if (d >= R) continue;
         const Vec2 from = d > 1e-9 ? base : f.pos;  // 行き先が円の中心なら、分隊のいる側の縁
@@ -263,16 +262,16 @@ bool Battle::isContested(const Fleet& f, Vec2 goal) const {
     return false;
 }
 
-bool Battle::isNearForeignCircle(const Fleet& f, Vec2 p) const {
+bool Battle::isNearForeignFlagship(const Fleet& f, Vec2 p) const {
     for (const Fleet& o : fleets_)
-        if (isForeignCircle(o, f) && distance(o.pos, p) < config_.tune.fleetCircleRadius + 2.0 * kSquadRadius) return true;
+        if (isForeignFlagship(o, f) && distance(o.pos, p) < kFleetRadius + 3.0 * kSquadRadius) return true;
     return false;
 }
 
-// goal へ向かう向き（単位ベクトル）。途中の分隊と他人の艦隊円は接線方向によける。
+// goal へ向かう向き（単位ベクトル）。途中の分隊と他人の旗艦は接線方向によける。
 // 真正面の相手は常に同じ回り方でよけるので、向かい合った分隊どうしもすれ違える。
 // 行き先の周りに集まっている分隊はよけない（よけると周りを回り続けたり、内側の空きに入れなかったりする）。
-// 艦隊円の縁で止まっている分隊もよけない（円と分隊の間で向きが往復して進めなくなる）。どちらも押し離しで通る。
+// 他人の旗艦のすぐそばで止まっている分隊もよけない（旗艦と分隊の間で向きが往復して進めなくなる）。どちらも押し離しで通る。
 Vec2 Battle::steerSquad(const Fleet& f, Vec2 goal) const {
     const double length = distance(f.pos, goal);
     Vec2 u{(goal.x - f.pos.x) / length, (goal.y - f.pos.y) / length};
@@ -281,9 +280,9 @@ Vec2 Battle::steerSquad(const Fleet& f, Vec2 goal) const {
         double blockDist = 0.0, blockRadius = 0.0;
         for (const Fleet& o : fleets_) {
             double r;
-            if (isForeignCircle(o, f)) r = config_.tune.fleetCircleRadius;
+            if (isForeignFlagship(o, f)) r = kFleetRadius + kSquadRadius;
             else if (o.id != f.id && o.alive && o.index >= 2 && distance(o.pos, f.dest) > 6.0 * kSquadRadius &&
-                     (o.hasDest || !isNearForeignCircle(f, o.pos)))
+                     (o.hasDest || !isNearForeignFlagship(f, o.pos)))
                 r = 2.0 * kSquadRadius;
             else continue;
             const double cx = o.pos.x - f.pos.x, cy = o.pos.y - f.pos.y;
@@ -354,22 +353,22 @@ void Battle::moveFleets() {
     separateFleets(prevPos);
 }
 
-// 自分の分隊以外の艦隊・分隊は、他人の艦隊円（生きている index 1 を中心）の内側に入れない。
-// 分隊は内側なら縁まで放射状に押し出す。主艦隊同士が触れたら、速度が違えば遅い側は動かさず
-// 速い側だけを縁へ戻し、同速なら両方が移動前の位置に戻る（移動前から重なっていたら半分ずつ押して離す）。
-// 分隊どうしは陣営・player を問わず 2 × kSquadRadius より近ければ半分ずつ押して離す（艦隊円の規則を後に適用して優先する）。
+// 他人どうしの本体は重ならない（艦隊円の中には入れる）。分隊は旗艦の本体の縁まで放射状に押し出す。
+// 旗艦どうしが触れたら、速度が違えば遅い側は動かさず速い側だけを縁へ戻し、同速なら両方が移動前の位置に戻る
+// （移動前から重なっていたら半分ずつ押して離す）。
+// 分隊どうしは陣営・player を問わず 2 × kSquadRadius より近ければ半分ずつ押して離す（旗艦との規則を後に適用して優先する）。
 void Battle::separateFleets(const std::vector<Vec2>& prevPos) {
-    const double R = config_.tune.fleetCircleRadius;
     for (int iter = 0; iter < 8; ++iter) {
         bool moved = separateSquads();
         for (size_t i = 0; i < fleets_.size(); ++i) {
             for (size_t j = 0; j < fleets_.size(); ++j) {
                 if (i == j) continue;
-                Fleet& o = fleets_[i];  // 円の持ち主（生きている index 1）
+                Fleet& o = fleets_[i];  // 押し出す側の旗艦
                 Fleet& f = fleets_[j];
                 if (!o.alive || !f.alive || o.index != 1) continue;
                 if (o.team == f.team && o.player == f.player) continue;
                 const bool bothMain = f.index == 1;
+                const double R = kFleetRadius + (bothMain ? kFleetRadius : kSquadRadius);
                 if (bothMain && j < i) continue;  // 主艦隊同士は 1 組 1 回
                 double dx = f.pos.x - o.pos.x, dy = f.pos.y - o.pos.y;
                 double d = std::sqrt(dx * dx + dy * dy);
@@ -458,22 +457,15 @@ void Battle::mergeGatherers() {
     }
 }
 
-void Battle::recordHit(const Fleet& f, bool hiddenMissileHit) {
-    events_.push_back(BattleEvent{BattleEventType::Hit, f.team, f.id, hiddenMissileHit});
-    if (!f.alive) events_.push_back(BattleEvent{BattleEventType::Destroyed, f.team, f.id, false, f.index >= 2});
+void Battle::recordHit(const Fleet& f) {
+    events_.push_back(BattleEvent{BattleEventType::Hit, f.team, f.id});
+    if (!f.alive) events_.push_back(BattleEvent{BattleEventType::Destroyed, f.team, f.id, f.index >= 2});
 }
 
 std::vector<BattleEvent> Battle::takeEvents() {
     std::vector<BattleEvent> r;
     r.swap(events_);
     return r;
-}
-
-// 攻撃の命中・被弾でステルスが解けたら、速度 1 になる。
-void Battle::breakStealth(Fleet& f) {
-    if (!f.stealth) return;
-    f.stealth = false;
-    f.speedLevel = 1;
 }
 
 void Battle::moveMissiles() {
@@ -485,17 +477,14 @@ void Battle::moveMissiles() {
             continue;
         }
         Fleet& t = fleets_[static_cast<size_t>(m.targetFleetId)];
-        if (!m.lost && !t.stealth && !isVisible(m.team, m.targetFleetId)) m.lost = true;
+        if (!m.lost && !isVisible(m.team, m.targetFleetId)) m.lost = true;
         double d = distance(m.pos, t.pos);
-        if (d <= step) {  // 当たった分隊は 1 発で撃破。旗艦は隻数が減り、ステルスが解ける
+        if (d <= step) {  // 当たった分隊は 1 発で撃破
             m.pos = t.pos;
             m.alive = false;
-            t.ships = isFlagship(t.index) ? std::max(0, t.ships - kMissileFlagshipDamage) : 0;
-            t.alive = t.ships > 0;
-            const bool hidden = t.stealth;  // ステルスは旗艦だけ
-            breakStealth(t);
-            if (aliveId(m.shooterId)) breakStealth(fleets_[static_cast<size_t>(m.shooterId)]);
-            recordHit(t, hidden);
+            t.ships = 0;
+            t.alive = false;
+            recordHit(t);
             continue;
         }
         const double want = std::atan2(t.pos.y - m.pos.y, t.pos.x - m.pos.x);
@@ -545,7 +534,6 @@ void Battle::processBeams() {
             continue;
         }
         hitByLaser(f, t);
-        breakStealth(f);  // 攻撃が当たった時点で解ける
         if (!t.alive) f.beamTarget = -1;
     }
 }
@@ -587,11 +575,6 @@ bool Battle::setSpeed(int fleetId, int level) {
     if (fleets_[static_cast<size_t>(fleetId)].index >= 2) return false;  // 分隊の速度は固定
     Fleet& f = fleets_[static_cast<size_t>(fleetId)];
     const int next = clampSpeed(level);
-    // ステルスになるのは、敵の視界の外で速度を 0 に変えた瞬間だけ。0 以外にすると解ける。
-    if (next != 0)
-        f.stealth = false;
-    else if (f.speedLevel != 0)
-        f.stealth = f.beamTarget < 0 && !isPointVisible(1 - f.team, f.pos);  // レーザーの照射中は隠れられない
     f.speedLevel = next;
     return true;
 }
@@ -601,7 +584,6 @@ bool Battle::isVisible(int viewerTeam, int fleetId) const {
     const Fleet& target = fleets_[static_cast<size_t>(fleetId)];
     if (target.team == viewerTeam) return true;
     if (config_.enemyCheat && viewerTeam == 1 && target.team == 0) return true;
-    if (target.stealth) return false;  // SCAN でも見えない
     if (isPointVisible(viewerTeam, target.pos)) return true;
     // scan: 敵の視界内にいる敵（自分自身を含む）も見える
     return scanCheat_ && viewerTeam == 0 && target.team == 1 && isPointVisible(1, target.pos);
@@ -651,9 +633,8 @@ bool Battle::canFireMissile(int fleetId) const {
 bool Battle::isMissileTarget(const Fleet& me, int targetFleetId) const {
     if (!aliveId(targetFleetId)) return false;
     const Fleet& t = fleets_[static_cast<size_t>(targetFleetId)];
-    // ミサイルは分隊と、ステルス中の旗艦（見えていなくても射程内なら撃てる）
-    if (t.team == me.team || (isFlagship(t.index) && !t.stealth)) return false;
-    return (t.stealth || isVisible(me.team, targetFleetId)) && distance(me.pos, t.pos) <= config_.tune.missileRange;
+    if (t.team == me.team || isFlagship(t.index)) return false;  // ミサイルは分隊だけ
+    return isVisible(me.team, targetFleetId) && distance(me.pos, t.pos) <= config_.tune.missileRange;
 }
 
 void Battle::launchMissile(Fleet& me, int targetFleetId) {
@@ -755,15 +736,14 @@ bool Battle::splitSquadron(int fleetId, int count) {
         s.gathering = false;
         s.ordered = false;
         s.speedLevel = 0;
-        s.stealth = false;  // ステルスは旗艦だけ
         s.beamTarget = -1;
         s.beamCarry = 0;
-        for (int trial = 0; trial < 32; ++trial) {  // 他人の艦隊円の外の最初の点（なければ最後の候補）
+        for (int trial = 0; trial < 32; ++trial) {  // 他人の旗艦に重ならない最初の点（なければ最後の候補）
             s.pos = spawnInCircle(parent.pos, config_.tune.fleetCircleRadius, tickCount_, parent.id, s.index, trial);
             bool clear = true;
             for (const Fleet& o : fleets_) {
                 if (!o.alive || o.index != 1 || (o.team == parent.team && o.player == parent.player)) continue;
-                if (distance(o.pos, s.pos) < config_.tune.fleetCircleRadius) { clear = false; break; }
+                if (distance(o.pos, s.pos) < kFleetRadius + kSquadRadius) { clear = false; break; }
             }
             if (clear) break;
         }

@@ -329,7 +329,7 @@ void buildDialog(HWND dlg, DevState& st) {
         mk(dlg, st, kTunePage, L"STATIC", L"ミサイルの攻撃間隔", SS_LEFT, px + 10, y + 3, 225, 18, 0);
         st.intervalTrack = mk(dlg, st, kTunePage, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, px + 240,
                               y, pw - 240 - 66, 20, kIdInterval);
-        SendMessageW(st.intervalTrack, TBM_SETRANGE, TRUE, MAKELONG(0, 20));
+        SendMessageW(st.intervalTrack, TBM_SETRANGE, TRUE, MAKELONG(0, 40));
         SendMessageW(st.intervalTrack, TBM_SETPAGESIZE, 0, 2);
         st.intervalLabel = mk(dlg, st, kTunePage, L"STATIC", L"", SS_LEFT, px + pw - 60, y + 3, 56, 18, 0);
     }
@@ -344,7 +344,7 @@ void buildDialog(HWND dlg, DevState& st) {
     mk(dlg, st, kSoundPage, L"STATIC", L"音の種類", SS_LEFT, px + 10, py + 12, 120, 20, 0);
     st.soundKind = mk(dlg, st, kSoundPage, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, px + 140, py + 8, 180, 160,
                       kIdSoundKind);
-    for (const wchar_t* name : {L"ミサイル発射", L"レーザー", L"分隊撃破・艦隊命中", L"艦隊の撃破"})
+    for (const wchar_t* name : {L"ミサイル発射", L"レーザー", L"分隊の撃破", L"艦隊の撃破"})
         SendMessageW(st.soundKind, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
     SendMessageW(st.soundKind, CB_SETCURSEL, 0, 0);
     // 波形グラフは、スライダーと下のボタンを置いた残りの高さを使う

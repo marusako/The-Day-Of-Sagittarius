@@ -1,4 +1,4 @@
-// 段階 64〜66: CPU の Lv は 3 段階／初動はお椀形の内側に散る／旗艦のステルス状態。
+// 段階 64〜66: CPU の Lv は 3 段階／初動はお椀形の内側に散る。
 // 仕様は docs/plans/44-revision33.md。
 #include <algorithm>
 #include <cmath>
@@ -18,13 +18,8 @@ using namespace simtest;
 
 namespace {
 
-// 1v1。旗艦 0 は味方、1 は敵。開戦位置は遠く離れていて互いに見えない。
+// 1v1。旗艦 0 は味方、1 は敵。
 Battle duel() { return Battle(BattleConfig{}); }
-
-void hide(Battle& b, int id) {
-    CHECK(b.setSpeed(id, 2));
-    CHECK(b.setSpeed(id, 0));
-}
 
 }  // namespace
 
@@ -66,77 +61,6 @@ TEST(rev33_opening_fills_a_bowl_in_front) {
     }
 }
 
-TEST(rev33_stealth_when_speed_set_to_0_out_of_enemy_sight) {
-    Battle b = duel();
-    CHECK(!F(b, 0).stealth);
-    hide(b, 0);
-    CHECK(F(b, 0).stealth);
-    CHECK(b.isVisible(0, 0));  // 味方には見える
-    CHECK(b.warpFleet(1, Vec2{F(b, 0).pos.x, F(b, 0).pos.y - 100.0}));
-    CHECK(!b.isVisible(1, 0));  // 敵の視界に入っても見えない
-    CHECK(!b.fireCannon(1, 0));
-    CHECK(b.setSpeed(0, 1));
-    CHECK(!F(b, 0).stealth);
-    CHECK(b.isVisible(1, 0));
-}
-
-TEST(rev33_no_stealth_when_stopping_in_enemy_sight) {
-    Battle b = duel();
-    CHECK(b.warpFleet(1, Vec2{F(b, 0).pos.x, F(b, 0).pos.y - 100.0}));
-    hide(b, 0);
-    CHECK(!F(b, 0).stealth);
-    CHECK(b.warpFleet(1, Vec2{100.0, 100.0}));
-    CHECK(b.setSpeed(0, 0));  // 止めたままの指定し直しでは隠れない
-    CHECK(!F(b, 0).stealth);
-    hide(b, 0);
-    CHECK(F(b, 0).stealth);
-}
-
-TEST(rev33_squadrons_never_become_stealth) {
-    Battle b = duel();
-    CHECK(b.splitSquadron(0, 1));
-    for (int i = 0; i < 30; ++i) b.tick();
-    CHECK(!b.fleets().back().stealth);
-}
-
-TEST(rev33_missile_hits_hidden_flagship_and_reveals_it) {
-    Battle b = duel();
-    hide(b, 1);
-    const Vec2 p = F(b, 1).pos;
-    CHECK(b.warpFleet(0, Vec2{p.x, p.y + 250.0}));
-    CHECK(!b.isVisible(0, 1));
-    const int ships = F(b, 1).ships, missiles = F(b, 0).missiles;
-    CHECK(orderTorpid(b, 0));  // 狙いを指定しなくても、射程内の隠れた旗艦へ撃つ
-    CHECK_EQ(F(b, 0).missiles, missiles - 1);
-    runSeconds(b, 5.0);
-    CHECK_EQ(F(b, 1).ships, ships - 1000);
-    CHECK(!F(b, 1).stealth);
-    CHECK(b.isVisible(0, 1));
-    CHECK(b.setSpeed(1, 0));  // 見つかったあとは、動いて止め直すまで隠れない
-    CHECK(!F(b, 1).stealth);
-}
-
-TEST(rev33_missile_still_cannot_target_a_normal_flagship) {
-    Battle b = duel();
-    const Vec2 p = F(b, 1).pos;
-    CHECK(b.warpFleet(0, Vec2{p.x, p.y + 200.0}));
-    CHECK(!b.fireMissile(0, 1));
-    CHECK(!orderTorpid(b, 0));
-}
-
-TEST(rev33_stealth_survives_save_and_load) {
-    SaveData d;
-    Battle b = duel();
-    hide(b, 0);
-    d.battle = b.snapshot();
-    SaveData out;
-    std::string err;
-    const std::string text = serializeSave(d);
-    CHECK(text.rfind("TDOS-SAVE 10\n", 0) == 0);
-    CHECK(parseSave(text, out, &err));
-    CHECK(out.battle.fleets.size() == 2u && out.battle.fleets[0].stealth && !out.battle.fleets[1].stealth);
-}
-
 TEST(rev33_old_level_4_is_loaded_as_level_3) {
     SaveData d;
     d.battle = duel().snapshot();
@@ -164,19 +88,6 @@ TEST(rev33_destroy_effect_phases) {
     CHECK(destroyEffectPhase(6, false) == DestroyPhase::Dots);
     CHECK(destroyEffectPhase(8, false) == DestroyPhase::None);
     CHECK(destroyEffectPhase(-1, false) == DestroyPhase::None);
-}
-
-// 段階 70: レーザーの照射中は隠れられない。
-TEST(rev34_no_stealth_while_laser_is_connected) {
-    Battle b = duel();
-    CHECK(b.setSpeed(0, 2));
-    const Vec2 p = F(b, 0).pos;
-    CHECK(b.splitSquadron(0, 1));
-    CHECK(b.warpFleet(b.fleets().back().id, Vec2{p.x, p.y - 600.0}));  // 目の分隊
-    CHECK(b.warpFleet(1, Vec2{p.x, p.y - 700.0}));
-    CHECK(b.fireCannon(0, 1));
-    CHECK(b.setSpeed(0, 0));
-    CHECK(!F(b, 0).stealth);
 }
 
 // 段階 72: 持ち場を追う CPU の分隊は、動く・止まるを繰り返さない。

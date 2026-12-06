@@ -211,23 +211,3 @@ TEST(sample_old_lines_do_not_override_new_defaults) {
     CHECK(r.sound[2] == SoundTune{});
 }
 
-TEST(sample_hit_sound_only_for_missile_on_hidden_flagship) {
-    Battle b(BattleConfig{});
-    CHECK(b.setSpeed(1, 2));
-    CHECK(b.setSpeed(1, 0));
-    const Vec2 p = F(b, 1).pos;
-    CHECK(b.warpFleet(0, Vec2{p.x, p.y + 250.0}));
-    CHECK(orderTorpid(b, 0));
-    int hits = 0;
-    for (int i = 0; i < 150; ++i) {
-        b.tick();
-        for (const BattleEvent& e : b.takeEvents())
-            if (soundForEvent(e) == SoundId::Destroyed) ++hits;
-    }
-    CHECK_EQ(hits, 1);
-    CHECK(b.fireCannon(0, 1));  // レーザーの命中は無音
-    for (int i = 0; i < 10; ++i) {
-        b.tick();
-        for (const BattleEvent& e : b.takeEvents()) CHECK(soundForEvent(e) != SoundId::Destroyed);
-    }
-}

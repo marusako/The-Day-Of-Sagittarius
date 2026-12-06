@@ -160,8 +160,6 @@ void clearMouseState(App& app) {
     app.dragMove = false;
     app.dragOnMinimap = false;
     app.pressedButton = -1;
-    app.ctrlPress = false;
-    app.boxing = false;
     app.panPress = false;
     app.panning = false;
     app.wayHeld = -1;
@@ -220,7 +218,7 @@ void centerOnSelected(App& app) {
 
 // チート ON で Ctrl を押しているときは、全艦隊への一括命令にする。
 bool nagatoCtrl(const App& app) {
-    return app.setup.nagatoMode && (app.ctrlClick || (GetKeyState(VK_CONTROL) & 0x8000) != 0);
+    return app.setup.nagatoMode && (GetKeyState(VK_CONTROL) & 0x8000) != 0;
 }
 
 void setSpeed(App& app, int level) {
@@ -475,18 +473,6 @@ void toggleGroup(App& app, int id) {
         app.group.erase(it);
     else
         app.group.push_back(id);
-}
-
-// Ctrl+左ドラッグの四角の中にいる自分の分隊を、まとめて操作対象にする（いなければ選択は変えない）。
-void selectSquadsInBox(App& app) {
-    const Layout lay = battleLayout(app);
-    const Vec2 a = screenToWorld(app.cam, mapPoint(lay, app.pressPoint.x, app.pressPoint.y));
-    const Vec2 b = screenToWorld(app.cam, mapPoint(lay, app.boxEnd.x, app.boxEnd.y));
-    const std::vector<int> ids = squadsInRect(app.battle, kHumanTeam, kHumanPlayer, a, b);
-    if (ids.empty()) return;
-    selectFleet(app, ids.front());
-    app.group.assign(ids.begin() + 1, ids.end());
-    app.launchedSquadId = -1;  // 手で選び直したので、発艦直後の扱いは終わり
 }
 
 // 押した点からドラッグとみなすだけ動いたか。
@@ -1084,14 +1070,6 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 const Layout lay = battleLayout(*app);
                 const int px = GET_X_LPARAM(lp);
                 const int py = GET_Y_LPARAM(lp);
-                if ((wp & MK_CONTROL) != 0 && !app->warpPending && inRect(lay.map, px, py)) {
-                    // クリックか四角選択かは、動かすか離すかで決まる
-                    app->ctrlPress = true;
-                    app->pressPoint = POINT{px, py};
-                    app->boxEnd = app->pressPoint;
-                    SetCapture(hwnd);
-                    return 0;
-                }
                 int pressed = -1;  // 押し込み表示の対象（LASER / MISSILE / DEPLOY / DETACH）
                 if (!app->paused && !app->warpPending) {
                     const RECT* bs[4] = {&lay.laserButton, &lay.torpidButton, &lay.deployButton, &lay.changeButton};
@@ -1113,18 +1091,6 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_MOUSEMOVE:
-            if (app && app->ctrlPress) {
-                const int x = GET_X_LPARAM(lp);
-                const int y = GET_Y_LPARAM(lp);
-                if (!app->boxing && movedFromPress(*app, x, y)) app->boxing = true;
-                if (app->boxing) {
-                    const Layout lay = battleLayout(*app);
-                    app->boxEnd.x = std::max<LONG>(lay.map.left, std::min<LONG>(x, lay.map.right - 1));
-                    app->boxEnd.y = std::max<LONG>(lay.map.top, std::min<LONG>(y, lay.map.bottom - 1));
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                }
-                return 0;
-            }
             if (app && app->panPress) {
                 const int x = GET_X_LPARAM(lp);
                 const int y = GET_Y_LPARAM(lp);
@@ -1151,22 +1117,6 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_LBUTTONUP:
-            if (app && app->ctrlPress) {
-                const bool click = !app->boxing;
-                if (app->boxing) selectSquadsInBox(*app);
-                app->ctrlPress = false;
-                app->boxing = false;
-                if (GetCapture() == hwnd) ReleaseCapture();
-                if (click && app->battle.winner() == -1) {
-                    const Layout lay = battleLayout(*app);
-                    app->ctrlClick = true;
-                    if (onLeftClick(*app, lay, app->pressPoint.x, app->pressPoint.y)) returnFromLaunched(*app);
-                    app->ctrlClick = false;
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                }
-                InvalidateRect(hwnd, nullptr, FALSE);  // 四角の枠を消す
-                return 0;
-            }
             if (app && (app->dragMove || app->pressedButton >= 0 || app->wayHeld >= 0)) {
                 if (app->dragMove) returnFromLaunched(*app);  // 移動地点の指定が終わったら、発艦直後の分隊は親の艦隊へ戻す
                 clearMouseState(*app);
@@ -1179,15 +1129,15 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_MOUSEWHEEL:
             if (app && app->screen == Screen::Battle) {
                 const int notches = GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA;
-                if (notches != 0 && (GET_KEYSTATE_WPARAM(wp) & MK_CONTROL) == 0) {
-                    // ホイールだけ: 操作中の艦隊（分隊なら親）の速度を上下する
+                if (notches != 0 && (GET_KEYSTATE_WPARAM(wp) & MK_SHIFT) != 0) {
+                    // Shift+ホイール: 操作中の艦隊（分隊なら親）の速度を上下する
                     const int id = parentFleetId(app->battle, app->selected);
                     if (id >= 0 && !app->paused && app->battle.winner() == -1) {
                         const int now = app->battle.fleets()[static_cast<size_t>(id)].speedLevel;
                         setSpeed(*app, std::max(kMinSpeed, std::min(kMaxSpeed, now + notches)));
                         InvalidateRect(hwnd, nullptr, FALSE);
                     }
-                } else if (notches != 0) {  // Ctrl+ホイール: 拡大・縮小
+                } else if (notches != 0) {  // ホイールだけ: 拡大・縮小
                     // ホイールのメッセージのカーソル位置は画面座標。クライアント座標からマップ内の座標にする。
                     POINT pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
                     ScreenToClient(hwnd, &pt);
@@ -1228,7 +1178,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 startBattle(hwnd, *app);  // 終了後の右クリック: 同じ出撃設定で再戦
                 return 0;
             }
-            if (app && app->screen == Screen::Battle && !app->dragMove && !app->ctrlPress && app->wayHeld < 0) {
+            if (app && app->screen == Screen::Battle && !app->dragMove && app->wayHeld < 0) {
                 const Layout lay = battleLayout(*app);
                 const int x = GET_X_LPARAM(lp);
                 const int y = GET_Y_LPARAM(lp);

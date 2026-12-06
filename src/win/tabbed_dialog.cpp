@@ -58,10 +58,10 @@ void onTabNotify(TabbedDialog& d, LPARAM lp) {
     if (h->idFrom == static_cast<UINT_PTR>(kIdTab) && h->code == TCN_SELCHANGE) showPage(d, TabCtrl_GetCurSel(d.tab));
 }
 
-int intervalFromPos(int pos) { return std::max(0, std::min(20, pos)) * 5; }
+int intervalFromPos(int pos) { return std::max(0, std::min(40, pos)) * 5; }
 
 void refreshIntervalSlider(HWND track, HWND label, int tenths) {
-    const int pos = std::max(0, std::min(20, (tenths + 2) / 5));
+    const int pos = std::max(0, std::min(40, (tenths + 2) / 5));
     if (static_cast<int>(SendMessageW(track, TBM_GETPOS, 0, 0)) != pos) SendMessageW(track, TBM_SETPOS, TRUE, pos);
     std::wstring t = pos == 0 ? std::wstring(L"なし") : std::to_wstring(pos / 2) + L"." + (pos % 2 ? L"5" : L"0") + L" 秒";
     SetWindowTextW(label, t.c_str());

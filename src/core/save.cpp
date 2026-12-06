@@ -145,7 +145,8 @@ SaveData readAll(const std::string& text) {
         r.current() == "TDOS-SAVE 4" || r.current() == "TDOS-SAVE 5" || r.current() == "TDOS-SAVE 6" ||
         r.current() == "TDOS-SAVE 7" || r.current() == "TDOS-SAVE 8" || r.current() == "TDOS-SAVE 9")
         Reader::fail("旧形式のセーブデータです（この版では読めません）");
-    if (r.current() != "TDOS-SAVE 10") Reader::fail("セーブデータではないか、版数が違います");
+    const bool v10 = r.current() == "TDOS-SAVE 10";  // fleet 行の末尾に、廃止したステルスの値がある
+    if (!v10 && r.current() != "TDOS-SAVE 11") Reader::fail("セーブデータではないか、版数が違います");
     r.advance();
 
     SaveData d;
@@ -178,7 +179,7 @@ SaveData readAll(const std::string& text) {
     int nf = count(r, "fleets");
     b.fleets.reserve(static_cast<size_t>(nf));
     for (int i = 0; i < nf; ++i) {
-        auto t = r.line("fleet", 20);
+        auto t = r.line("fleet", v10 ? 20 : 19);
         Fleet f{};
         f.id = toInt(t[0]);
         f.team = toInt(t[1]);
@@ -197,7 +198,6 @@ SaveData readAll(const std::string& text) {
         f.gathering = toBool(t[16]);
         f.ordered = toBool(t[17]);
         f.beamTarget = toInt(t[18]);
-        f.stealth = toBool(t[19]);
         b.fleets.push_back(f);
     }
     int nm = count(r, "missiles");
@@ -213,6 +213,9 @@ SaveData readAll(const std::string& text) {
         m.lost = toBool(t[6]);
         m.travelled = toReal(t[7]);
         m.shooterId = toInt(t[8]);
+        // 版 10 のステルス旗艦を狙うミサイルは捨てる（ミサイルは分隊だけを撃つ）
+        if (v10 && m.targetFleetId >= 0 && m.targetFleetId < nf && isFlagship(b.fleets[static_cast<size_t>(m.targetFleetId)].index))
+            continue;
         b.missiles.push_back(m);
     }
     if (r.current() != "END") Reader::fail("終端の END がありません");
@@ -227,7 +230,7 @@ SaveData readAll(const std::string& text) {
 }  // namespace
 
 std::string serializeSave(const SaveData& d) {
-    std::string s = "TDOS-SAVE 10\n";
+    std::string s = "TDOS-SAVE 11\n";
     Line(s, "setup.playersChoice").i(d.setup.playersChoice).end();
     Line(s, "setup.nagatoMode").i(d.setup.nagatoMode ? 1 : 0).end();
     Line(s, "setup.allyAi").i(d.setup.allyAi).end();
@@ -251,7 +254,7 @@ std::string serializeSave(const SaveData& d) {
             .i(f.id).i(f.team).i(f.player).i(f.index).i(f.ships)
             .r(f.pos.x).r(f.pos.y).r(f.dest.x).r(f.dest.y)
             .i(f.hasDest ? 1 : 0).i(f.speedLevel).i(f.missiles).i(f.alive ? 1 : 0)
-            .i(f.missileCooldown).i(f.beamCarry).r(f.heading).i(f.gathering ? 1 : 0).i(f.ordered ? 1 : 0).i(f.beamTarget).i(f.stealth ? 1 : 0)
+            .i(f.missileCooldown).i(f.beamCarry).r(f.heading).i(f.gathering ? 1 : 0).i(f.ordered ? 1 : 0).i(f.beamTarget)
             .end();
     }
     Line(s, "missiles").i(static_cast<long long>(b.missiles.size())).end();

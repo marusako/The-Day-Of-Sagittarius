@@ -1,4 +1,4 @@
-// 段階 50（修正 24）の core: squadsInRect／レーザーは旗艦どうしだけ／
+// 段階 50（修正 24）の core: レーザーは旗艦どうしだけ／
 // BattleEventType::BeamLost／Battle::lostMarks／分隊の対ミサイル安全圏＝旗艦の視界／分隊が指示どおり動く。
 // 仕様は docs/plans/35-revision24.md の 4・5・7・8・9・11・12。公開の API だけで確かめる。
 #include <algorithm>
@@ -43,59 +43,6 @@ Battle neutral24(BattleConfig c = cfg24()) {
 }
 
 }  // namespace
-
-// =============================== 4. squadsInRect ===============================
-
-TEST(rev24_squadsInRect_returns_own_squads_inside_sorted_any_corner_order) {
-    Battle b = neutral24();
-    int a = addSquad24(b, 0, Vec2{2600.0, 2600.0});
-    int c = addSquad24(b, 0, Vec2{2400.0, 2400.0});
-    int out = addSquad24(b, 0, Vec2{2800.0, 2500.0});
-    addSquad24(b, 1, Vec2{2500.0, 2500.0});  // 敵の分隊は含めない
-    const Vec2 lo{2300.0, 2300.0}, hi{2700.0, 2700.0};
-    const Ids24 want{a, c};
-    CHECK(squadsInRect(b, 0, 1, lo, hi) == want);
-    CHECK(squadsInRect(b, 0, 1, hi, lo) == want);
-    CHECK(squadsInRect(b, 0, 1, Vec2{lo.x, hi.y}, Vec2{hi.x, lo.y}) == want);
-    CHECK(squadsInRect(b, 0, 1, Vec2{hi.x, lo.y}, Vec2{lo.x, hi.y}) == want);
-    (void)out;
-}
-
-TEST(rev24_squadsInRect_includes_boundary_and_excludes_just_outside) {
-    Battle b = neutral24();
-    int onCorner = addSquad24(b, 0, Vec2{2300.0, 2300.0});
-    int onEdge = addSquad24(b, 0, Vec2{2700.0, 2500.0});
-    addSquad24(b, 0, Vec2{2700.5, 2600.0});
-    addSquad24(b, 0, Vec2{2500.0, 2299.5});
-    CHECK((squadsInRect(b, 0, 1, Vec2{2300.0, 2300.0}, Vec2{2700.0, 2700.0}) == Ids24{onCorner, onEdge}));
-}
-
-TEST(rev24_squadsInRect_excludes_flagships_and_dead_squads) {
-    Battle b = neutral24();
-    int a = addSquad24(b, 0, Vec2{2500.0, 3000.0});
-    int dead = addSquad24(b, 0, Vec2{2600.0, 3000.0});
-    BattleSnapshot s = b.snapshot();
-    s.fleets[static_cast<size_t>(dead)].alive = false;
-    s.fleets[static_cast<size_t>(dead)].ships = 0;
-    Battle r(BattleConfig{});
-    CHECK(Battle::fromSnapshot(s, r));
-    CHECK((squadsInRect(r, 0, 1, Vec2{0.0, 0.0}, Vec2{5000.0, 10000.0}) == Ids24{a}));
-}
-
-TEST(rev24_squadsInRect_filters_by_player_and_team) {
-    Battle b(cfg24(3));  // 味方 id 0..2（player 1..3）、敵 id 3..5
-    CHECK(b.splitSquadron(0, 1));
-    int p1 = b.fleets().back().id;
-    CHECK(b.splitSquadron(1, 2));
-    int p2b = b.fleets().back().id;
-    CHECK(b.splitSquadron(3, 1));
-    int enemy = b.fleets().back().id;
-    const Vec2 a{0.0, 0.0}, c{b.mapW(), b.mapH()};
-    CHECK((squadsInRect(b, 0, 1, a, c) == Ids24{p1}));
-    CHECK((squadsInRect(b, 0, 2, a, c) == Ids24{p2b - 1, p2b}));
-    CHECK(squadsInRect(b, 0, 3, a, c).empty());
-    CHECK((squadsInRect(b, 1, 1, a, c) == Ids24{enemy}));
-}
 
 // =============================== 7. レーザーは旗艦どうしだけ ===============================
 
@@ -621,10 +568,10 @@ TEST(rev24_two_squads_swap_places_head_on) {
     CHECK(dist(F(b, c).pos, Vec2{2500.0, 2500.0}) <= kArrive);
 }
 
-TEST(rev24_move_into_another_fleet_circle_stops_at_the_edge) {
+TEST(rev24_move_onto_another_flagship_stops_beside_it) {
     // 相手: 敵の旗艦（1v1）と、味方の別 player の旗艦（3v3）。
     for (bool enemy : {true, false}) {
-        for (Vec2 off : {Vec2{0.0, 0.0}, Vec2{0.0, 50.0}, Vec2{40.0, 30.0}, Vec2{0.0, -50.0}, Vec2{95.0, 0.0}}) {
+        for (Vec2 off : {Vec2{0.0, 0.0}, Vec2{0.0, 10.0}, Vec2{8.0, 6.0}, Vec2{0.0, -10.0}, Vec2{20.0, 0.0}}) {
             Battle b(cfg24(enemy ? 1 : 3));
             const int other = 1;  // 1v1 は敵旗艦、3v3 は味方 player 2 の旗艦
             CHECK(b.warpFleet(other, kDest));
@@ -634,8 +581,8 @@ TEST(rev24_move_into_another_fleet_circle_stops_at_the_edge) {
             runUntilStopped(b, Ids24{sq});
             CHECK(!F(b, sq).hasDest);
             const double d = dist(F(b, sq).pos, F(b, other).pos);
-            CHECK(d >= kFleetCircleRadius - 0.5);
-            CHECK(d <= kFleetCircleRadius + kArrive);
+            CHECK(d >= kFleetRadius + kSquadRadius - 0.5);
+            CHECK(d <= kFleetRadius + kSquadRadius + kArrive);
             CHECK(staysStill(b, Ids24{sq}));
         }
     }

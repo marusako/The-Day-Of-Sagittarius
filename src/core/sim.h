@@ -29,7 +29,6 @@ struct Fleet {
     bool ordered;         // 人間が味方 CPU へ出した移動・集合の指示の最中（CPU は移動を止める）
     int beamTarget = -1;  // レーザーを当て続けている敵艦隊の id（-1 なら撃っていない）
     int beamCarry = 0;    // レーザーの毎 tick 火力の端数の繰り越し（0 以上 kTicksPerSec 未満）
-    bool stealth = false;  // ステルス状態（旗艦だけ。敵の視界の外で速度を 0 にした。敵からは見えない）
     double pace = 1.0;     // 移動の速さの割合（CPU の分隊が使う。セーブしない）
 };
 
@@ -41,7 +40,7 @@ struct Missile {
     double heading = 0.0;    // 進行方向（ラジアン）。lost の間の旋回に使う
     bool lost = false;       // 目標が撃った側の視界の外に一度でも出たら true（以後、旋回に上限がつく）
     double travelled = 0.0;  // 飛んだ距離。射程+10 を超えたら消える
-    int shooterId = -1;      // 撃った艦（命中でそのステルスを解く）
+    int shooterId = -1;      // 撃った艦
 };
 
 enum class BattleEventType { MissileFired, CannonFired, Hit, Destroyed, BeamLost };  // BeamLost はレーザーが視界外で切れた
@@ -51,7 +50,6 @@ struct BattleEvent {
     BattleEventType type;
     int team;     // 発射と BeamLost は撃った側、Hit/Destroyed は被弾側の team
     int fleetId;  // 同上の艦隊
-    bool hiddenMissileHit = false;  // ステルス中の旗艦にミサイルが当たった Hit
     bool squad = false;             // 撃破されたのが分隊の Destroyed
 };
 
@@ -163,16 +161,15 @@ private:
     bool aliveId(int id) const { return validId(id) && fleets_[static_cast<size_t>(id)].alive; }
     void moveFleets();
     void mergeGatherers();
-    bool isForeignCircle(const Fleet& owner, const Fleet& f) const;
+    bool isForeignFlagship(const Fleet& owner, const Fleet& f) const;
     bool isFreeSpot(const Fleet& f, Vec2 p) const;
     Vec2 squadGoal(const Fleet& f) const;
     bool isContested(const Fleet& f, Vec2 goal) const;
-    bool isNearForeignCircle(const Fleet& f, Vec2 p) const;
+    bool isNearForeignFlagship(const Fleet& f, Vec2 p) const;
     Vec2 steerSquad(const Fleet& f, Vec2 goal) const;
     void updateLostMarks();
     void separateFleets(const std::vector<Vec2>& prevPos);
     bool separateSquads();
-    void breakStealth(Fleet& f);
     void moveMissiles();
     bool canFireMissile(int fleetId) const;
     bool isMissileTarget(const Fleet& me, int targetFleetId) const;
@@ -180,7 +177,7 @@ private:
     void processBeams();
     void hitByLaser(Fleet& shooter, Fleet& target);
     void judge();
-    void recordHit(const Fleet& f, bool hiddenMissileHit = false);
+    void recordHit(const Fleet& f);
     Vec2 clampToMap(Vec2 p) const;
 
     BattleConfig config_;

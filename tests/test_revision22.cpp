@@ -1,4 +1,4 @@
-// 段階 48（修正 22）: 主艦隊（index 1）同士の艦隊円の接触ルールと Battle::setMissileIntervalTicks。仕様は docs/plans/33-revision22.md。
+// 段階 48（修正 22。段階 89 で距離を本体の大きさに変更）: 主艦隊（index 1）同士の接触ルールと Battle::setMissileIntervalTicks。仕様は docs/plans/33-revision22.md。
 // 速度が違う: 遅い側は動かさず、速い側だけが遅い側の中心から距離 R の縁へ戻る。
 // 同速: 両方がその tick の移動前の位置に戻る。移動前から重なっているときだけ半分ずつ押して離す。
 #include <cmath>
@@ -28,7 +28,7 @@ void place(Battle& b, double gap) {
     CHECK(b.warpFleet(1, Vec2{p.x + gap, p.y}));
 }
 
-double R(const Battle& b) { return static_cast<double>(b.tune().fleetCircleRadius); }
+double R(const Battle&) { return 2.0 * kFleetRadius; }  // 旗艦どうしがこれより近づけない距離
 
 // 遅い id slow、速い id fast（左右どちらの配置でも確かめられるよう、位置は place で決める）。
 // 速い側を遅い側へ向かって通り抜ける先へ進ませる。
@@ -132,29 +132,29 @@ TEST(rev22_equal_speed_already_overlapping_are_pushed_half_and_half) {
     double r = R(b);
     Vec2 p = center();
     CHECK(b.warpFleet(0, p));
-    CHECK(b.warpFleet(1, Vec2{p.x + 40.0, p.y}));
+    CHECK(b.warpFleet(1, Vec2{p.x + 10.0, p.y}));
     CHECK(b.setSpeed(0, 2));
     CHECK(b.setSpeed(1, 2));
     b.tick();
     CHECK(dist(F(b, 0).pos, F(b, 1).pos) >= r - kEps22);
     CHECK(F(b, 0).pos.x < p.x - 1.0);  // 両方が動く
-    CHECK(F(b, 1).pos.x > p.x + 40.0 + 1.0);
+    CHECK(F(b, 1).pos.x > p.x + 10.0 + 1.0);
     CHECK(near(F(b, 0).pos.y, p.y, kEps22) && near(F(b, 1).pos.y, p.y, kEps22));
     // 半分ずつ: 2 隻の中点は変わらない
-    CHECK(near((F(b, 0).pos.x + F(b, 1).pos.x) / 2.0, p.x + 20.0, 1e-6));
+    CHECK(near((F(b, 0).pos.x + F(b, 1).pos.x) / 2.0, p.x + 5.0, 1e-6));
 }
 
-TEST(rev22_works_with_changed_circle_radius) {
+TEST(rev22_circle_radius_does_not_change_the_contact_distance) {
     Battle b(moverConfig());
     WeaponTuning t = b.tune();
     t.fleetCircleRadius = 150;
     b.setTune(t);
-    place(b, 152.0);
+    place(b, 42.0);
     setFastTowardSlow(b, 1, 0, 4, 2);
     Vec2 a0 = F(b, 0).pos;
     b.tick();
     CHECK(near(F(b, 0).pos.x, a0.x));
-    CHECK(near(dist(F(b, 0).pos, F(b, 1).pos), 150.0, kEps22));
+    CHECK(near(dist(F(b, 0).pos, F(b, 1).pos), 40.0, kEps22));
 }
 
 TEST(rev22_main_fleets_of_different_players_on_the_same_team_follow_the_same_rule) {
@@ -173,13 +173,13 @@ TEST(rev22_main_fleets_of_different_players_on_the_same_team_follow_the_same_rul
     CHECK(near(dist(F(b, 0).pos, F(b, 1).pos), r, kEps22));
 }
 
-TEST(rev22_enemy_squadron_is_still_pushed_to_the_edge_of_a_main_fleet_circle) {
+TEST(rev22_enemy_squadron_is_still_pushed_to_the_edge_of_a_main_fleet_body) {
     Battle b(moverConfig());
     CHECK(b.splitSquadron(1, 1));  // 敵の分隊 id 2
     Vec2 c = F(b, 0).pos;
-    CHECK(b.warpFleet(2, Vec2{c.x + 30.0, c.y}));
+    CHECK(b.warpFleet(2, Vec2{c.x + 10.0, c.y}));
     b.tick();
-    CHECK(near(dist(F(b, 2).pos, F(b, 0).pos), R(b), 1e-6));
+    CHECK(near(dist(F(b, 2).pos, F(b, 0).pos), kFleetRadius + kSquadRadius, 1e-6));
     CHECK(near(F(b, 0).pos.x, c.x) && near(F(b, 0).pos.y, c.y));  // 主艦隊は動かない
 }
 

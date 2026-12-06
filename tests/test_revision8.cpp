@@ -84,16 +84,16 @@ TEST(rev8_initial_positions_follow_new_map) {
     CHECK(near(F(b, 1).pos.y, 1000.0));
 }
 
-// ---- 艦隊円の侵入禁止 ----
+// ---- 本体どうしは重ならない（段階 89） ----
 
 TEST(rev8_enemy_squadron_is_pushed_out_to_the_circle_edge) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(1, 1));  // 敵の分隊 id 2
     Vec2 c = F(b, 0).pos;
-    CHECK(b.warpFleet(2, Vec2{c.x + 30.0, c.y}));
+    CHECK(b.warpFleet(2, Vec2{c.x + 10.0, c.y}));
     b.tick();
-    CHECK(dist(F(b, 2).pos, F(b, 0).pos) >= kFleetCircleRadius - kEps);
-    CHECK(dist(F(b, 2).pos, F(b, 0).pos) <= kFleetCircleRadius + 1.0);  // 縁まで（遠くへ飛ばさない）
+    CHECK(dist(F(b, 2).pos, F(b, 0).pos) >= (kFleetRadius + kSquadRadius) - kEps);
+    CHECK(dist(F(b, 2).pos, F(b, 0).pos) <= (kFleetRadius + kSquadRadius) + 1.0);  // 縁まで（遠くへ飛ばさない）
     CHECK(F(b, 2).pos.x > c.x);                                          // 放射状（元の側へ）
     CHECK(near(F(b, 2).pos.y, c.y, 1e-6));
 }
@@ -106,9 +106,9 @@ TEST(rev8_enemy_squadron_moving_in_never_enters_the_circle) {
     CHECK(b.setDestination(2, c));
     for (int i = 0; i < 20 * kTicksPerSec; ++i) {
         b.tick();
-        CHECK(dist(F(b, 2).pos, F(b, 0).pos) >= kFleetCircleRadius - kEps);
+        CHECK(dist(F(b, 2).pos, F(b, 0).pos) >= (kFleetRadius + kSquadRadius) - kEps);
     }
-    CHECK(dist(F(b, 2).pos, F(b, 0).pos) <= kFleetCircleRadius + 5.0);  // 縁まで来ている
+    CHECK(dist(F(b, 2).pos, F(b, 0).pos) <= (kFleetRadius + kSquadRadius) + 5.0);  // 縁まで来ている
 }
 
 TEST(rev8_enemy_main_fleet_and_ally_cpu_fleet_are_pushed_out) {
@@ -117,8 +117,8 @@ TEST(rev8_enemy_main_fleet_and_ally_cpu_fleet_are_pushed_out) {
     CHECK(b.warpFleet(3, Vec2{c.x + 20.0, c.y}));  // 敵の主艦隊
     CHECK(b.warpFleet(2, Vec2{c.x, c.y + 20.0}));  // 味方 CPU（別プレイヤー）の主艦隊
     for (int i = 0; i < 3; ++i) b.tick();
-    CHECK(dist(F(b, 0).pos, F(b, 3).pos) >= kFleetCircleRadius - kEps);
-    CHECK(dist(F(b, 0).pos, F(b, 2).pos) >= kFleetCircleRadius - kEps);
+    CHECK(dist(F(b, 0).pos, F(b, 3).pos) >= 2.0 * kFleetRadius - kEps);
+    CHECK(dist(F(b, 0).pos, F(b, 2).pos) >= 2.0 * kFleetRadius - kEps);
 }
 
 TEST(rev8_main_fleets_at_the_same_position_are_separated) {
@@ -127,7 +127,7 @@ TEST(rev8_main_fleets_at_the_same_position_are_separated) {
     CHECK(b.warpFleet(0, p));
     CHECK(b.warpFleet(1, p));
     b.tick();
-    CHECK(dist(F(b, 0).pos, F(b, 1).pos) >= kFleetCircleRadius - kEps);
+    CHECK(dist(F(b, 0).pos, F(b, 1).pos) >= 2.0 * kFleetRadius - kEps);
     // 決定論: 同じ手順なら同じ結果
     Battle c(fastConfig());
     CHECK(c.warpFleet(0, p));
@@ -141,11 +141,11 @@ TEST(rev8_main_fleets_push_each_other_half_and_half) {
     Battle b(fastConfig());
     Vec2 p{mapWidthFor(1) / 2.0, mapHeightFor(1) / 2.0};
     CHECK(b.warpFleet(0, p));
-    CHECK(b.warpFleet(1, Vec2{p.x + 40.0, p.y}));
+    CHECK(b.warpFleet(1, Vec2{p.x + 10.0, p.y}));
     for (int i = 0; i < 5; ++i) b.tick();
-    CHECK(dist(F(b, 0).pos, F(b, 1).pos) >= kFleetCircleRadius - kEps);
+    CHECK(dist(F(b, 0).pos, F(b, 1).pos) >= 2.0 * kFleetRadius - kEps);
     CHECK(F(b, 0).pos.x < p.x - 1.0);          // 両方が動く
-    CHECK(F(b, 1).pos.x > p.x + 40.0 + 1.0);
+    CHECK(F(b, 1).pos.x > p.x + 10.0 + 1.0);
     CHECK(near(F(b, 0).pos.y, p.y, 1e-6));
     CHECK(near(F(b, 1).pos.y, p.y, 1e-6));
 }
@@ -190,7 +190,7 @@ TEST(rev8_launched_squadrons_are_in_own_circle_and_outside_others) {
     CHECK(b.splitSquadron(0, 3));  // id 2..4
     for (int id = 2; id <= 4; ++id) {
         CHECK(dist(F(b, id).pos, F(b, 0).pos) <= kFleetCircleRadius + kEps);
-        CHECK(dist(F(b, id).pos, F(b, 1).pos) >= kFleetCircleRadius - kEps);
+        CHECK(dist(F(b, id).pos, F(b, 1).pos) >= kFleetRadius + kSquadRadius - kEps);
     }
     // 決定論
     Battle d(fastConfig());
@@ -409,7 +409,7 @@ TEST(rev8_save_first_line_is_version_5_and_missile_fields_roundtrip) {
     s.missiles[0].lost = true;
     s.missiles[0].travelled = 1.0 / 3.0 * 100.0;
     std::string t = serializeSave(saveOf(s));
-    CHECK(t.rfind("TDOS-SAVE 10\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 11\n", 0) == 0);
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));

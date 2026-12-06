@@ -61,7 +61,7 @@ TEST(filter_effective_strength_pure_function) {
 
 TEST(filter_serialize_default_lines_and_format_unchanged) {
     std::string t = serializeSettings(defaultSettings());
-    CHECK(t.rfind("format=5\n", 0) == 0);
+    CHECK(t.rfind("format=6\n", 0) == 0);
     for (const char* scr : {"title", "battle"}) {
         std::string p = std::string("filter.") + scr + ".";
         CHECK(has(t, p + "enabled=1"));
@@ -276,7 +276,7 @@ TEST(filter_title_and_title_enabled_are_distinct_keys) {
 
 TEST(filter_does_not_disturb_other_settings) {
     Settings r = parseSettings(
-        "format=5\nkey.0=90\nvolume.bgm=3\nfleetName=Alpha\nfilter.title.blur=abc\nfilter.title.enabled=7\n"
+        "format=6\nkey.0=90\nvolume.bgm=3\nfleetName=Alpha\nfilter.title.blur=abc\nfilter.title.enabled=7\n"
         "display.fullscreen=1\ncombat.missileInterval=50\n");
     CHECK_EQ(r.keys[0], 90);
     CHECK_EQ(r.bgmVolume, 3);

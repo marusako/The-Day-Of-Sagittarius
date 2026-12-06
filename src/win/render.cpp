@@ -48,7 +48,6 @@ const COLORREF kPadOn = RGB(220, 190, 40);
 const COLORREF kMiniBg = RGB(5, 12, 30);
 const COLORREF kMiniScan = RGB(14, 30, 60);
 const COLORREF kEnemySight = RGB(150, 50, 50);   // scan で見せる敵の視界円（赤系の細い実線）
-const COLORREF kSelectBox = RGB(120, 200, 255);  // 右ドラッグの四角選択
 const int kMinIconRadius = 2;                  // 分隊の描画半径の下限（px）
 const int kFlagshipIconRadius = 8;             // 艦隊の描画半径（px）。強調のため倍率で変えない
 const double kSquadIconWorldRadius = 12.0;     // 分隊の描画半径（ワールドの大きさ。倍率に合わせて変わる）
@@ -322,7 +321,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     const int ir = iconRadius(f, cam.zoom);  // 艦隊・分隊の大きさ（ズーム連動）
 
     // 射程円と艦隊円（操作中の艦隊。分隊の操作中は親の艦隊に出す。視界は明るい塗りだけで輪郭は描かない）
-    HPEN solid = CreatePen(PS_SOLID, 1, f.stealth ? RGB(60, 230, 90) : kSearchBlue);  // ステルス中の射程円・艦隊円は緑
+    HPEN solid = CreatePen(PS_SOLID, 1, kSearchBlue);
     HGDIOBJ oldPen = SelectObject(dc, solid);
     HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
     if (!enemy && showRange) {
@@ -433,7 +432,7 @@ HRGN createSightRegion(const App& app, int w, int h) {
     };
     std::vector<Disc> discs;
     for (const Fleet& f : app.battle.fleets()) {
-        if (!f.alive || (f.team != kHumanTeam && (!app.scan || f.stealth))) continue;
+        if (!f.alive || (f.team != kHumanTeam && !app.scan)) continue;
         const Vec2 s = worldToScreen(app.cam, f.pos);
         const Disc d = {roundi(s.x), roundi(s.y), roundi(app.battle.searchRadiusOf(f.id) * app.cam.zoom)};
         if (d.x + d.r < 0 || d.y + d.r < 0 || d.x - d.r > w || d.y - d.r > h) continue;
@@ -450,20 +449,6 @@ HRGN createSightRegion(const App& app, int w, int h) {
         DeleteObject(e);
     }
     return sight;
-}
-
-// 右ドラッグの四角選択の枠（薄い半透明の塗り ＋ 細い縁）。r はマップ内の座標。
-void drawSelectionBox(HDC dc, const RECT& r) {
-    HDC src = CreateCompatibleDC(dc);
-    HBITMAP bmp = CreateCompatibleBitmap(dc, 1, 1);
-    HGDIOBJ old = SelectObject(src, bmp);
-    SetPixel(src, 0, 0, kSelectBox);
-    const BLENDFUNCTION blend = {AC_SRC_OVER, 0, 56, 0};
-    AlphaBlend(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, src, 0, 0, 1, 1, blend);
-    SelectObject(src, old);
-    DeleteObject(bmp);
-    DeleteDC(src);
-    frameRect(dc, r, kSelectBox, 1);
 }
 
 void drawMap(HDC dc, const App& app, const Layout& lay) {
@@ -532,7 +517,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         HGDIOBJ oldSightPen = SelectObject(dc, sightPen);
         HGDIOBJ oldSightBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
         for (const Fleet& f : app.battle.fleets()) {
-            if (!f.alive || f.team == kHumanTeam || f.stealth) continue;
+            if (!f.alive || f.team == kHumanTeam) continue;
             Vec2 s = worldToScreen(app.cam, f.pos);
             circle(dc, roundi(s.x), roundi(s.y), roundi(app.battle.searchRadiusOf(f.id) * app.cam.zoom));
         }
@@ -548,7 +533,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
             const bool ownSquad = f.player == kHumanPlayer && !isFlagship(f.index);
             drawFleet(dc, app.cam, f, f.id == app.selected, inGroup(app, f.id), false, f.player == kHumanPlayer, false,
                       f.id == rangeFleetId, app.showSquadLines || !ownSquad, app.battle.tune(), app.smallFont, app.font);
-        } else if ((app.scan && !f.stealth) || app.battle.isVisible(0, f.id)) {
+        } else if (app.scan || app.battle.isVisible(0, f.id)) {
             drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, false, app.battle.tune(), app.smallFont, app.font);
         }
     }
@@ -579,7 +564,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         const Fleet& t = app.battle.fleets()[static_cast<size_t>(f.beamTarget)];
         // レーザーは旗艦が敵の旗艦を撃つ線だけ（生きているもの同士）
         if (!t.alive || t.team == f.team || !isFlagship(f.index) || !isFlagship(t.index)) continue;
-        if (f.team != 0 && !(app.scan && !f.stealth) && !app.battle.isVisible(0, f.id)) continue;
+        if (f.team != 0 && !app.scan && !app.battle.isVisible(0, f.id)) continue;
         SelectObject(dc, f.team == 0 ? beamYellow : beamRed);
         const Vec2 a = worldToScreen(app.cam, f.pos);
         const Vec2 b = worldToScreen(app.cam, t.pos);
@@ -602,7 +587,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     // 艦隊のラベル描画で選ばれたままのフォントが文字の太さを変えないよう、通常のフォントへ戻す
     SelectObject(dc, app.font);
 
-    // 左上の情報 7 行（ズーム・経過・艦隊数・SPEED・MISSILE・LASER・STEALTH）
+    // 左上の情報 6 行（ズーム・経過・艦隊数・SPEED・MISSILE・LASER）
     if (app.selected >= 0) {
         const Fleet& sel = app.battle.fleets()[static_cast<size_t>(app.selected)];
         // 分隊の操作中は SPEED・MISSILE・LASER を親の艦隊の値で出す
@@ -620,7 +605,6 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         text(dc, 8, 60, L"SPEED " + std::to_wstring(src.speedLevel), kWhite);
         text(dc, 8, 78, L"MISSILE " + missile, kWhite);
         text(dc, 8, 96, L"LASER " + laser, kWhite);
-        text(dc, 8, 114, src.stealth ? L"STEALTH ON" : L"STEALTH OFF", src.stealth ? RGB(60, 230, 90) : kWhite);
     }
     // チート・SCAN の表示は右上（左上の情報とぶつからない位置）
     if (app.lockMain) text(dc, all.right - 80, 6, L"視点固定", kYellow);
@@ -628,13 +612,6 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     if (app.scan) text(dc, all.right - 80, 42, L"SCAN", kYellow);
     if (!app.notice.empty()) text(dc, 8, all.bottom - 26, app.notice, kYellow);
     if (app.warpPending) text(dc, 8, all.bottom - 46, L"ワープ先をクリックしてください（Esc で取消）", kYellow);
-
-    if (app.boxing) {
-        const RECT box = {std::min(app.pressPoint.x, app.boxEnd.x) - m.left, std::min(app.pressPoint.y, app.boxEnd.y) - m.top,
-                          std::max(app.pressPoint.x, app.boxEnd.x) - m.left + 1,
-                          std::max(app.pressPoint.y, app.boxEnd.y) - m.top + 1};
-        drawSelectionBox(dc, box);
-    }
 
     // 勝敗
     int w = app.battle.winner();
@@ -825,7 +802,7 @@ void drawLocation(HDC dc, const App& app, const Layout& lay) {
 
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive) continue;
-        if (f.team == 1 && !(app.scan && !f.stealth) && !app.battle.isVisible(0, f.id)) continue;
+        if (f.team == 1 && !app.scan && !app.battle.isVisible(0, f.id)) continue;
         Vec2 p = worldToMinimap(f.pos, mw, mh, Vec2{app.cam.mapW, app.cam.mapH});
         int x = m.left + roundi(p.x);
         int y = m.top + roundi(p.y);

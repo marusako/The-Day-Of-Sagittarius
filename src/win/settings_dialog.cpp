@@ -39,7 +39,6 @@ const wchar_t kGameDescription[] =
     L"・速度: 0〜4の5段階です。0は停止です。\r\n"
     L"・能力配分: 出撃前に、速度・防御・攻撃へポイントを割り振ります。\r\n"
     L"・ロックオン: 狙う敵を決めることです。\r\n"
-    L"・ステルス: 艦隊が敵から見えなくなった状態です。\r\n"
     L"・？: 敵を見失った位置に、しばらく表示されます。\r\n"
     L"・CPU Lv1〜3: Lvが高いほど、CPUが使う分隊が多くなります（艦隊と合わせて10・15・20）。\r\n"
     L"\r\n"
@@ -48,23 +47,18 @@ const wchar_t kGameDescription[] =
     L"・ミサイル（E）: 敵の分隊を撃ち、当たると撃破します。ロックしている分隊へ飛びます（撃てるロックがなければ、最寄りの分隊）。撃つと、次に撃てるまで時間がかかります。\r\n"
     L"・迎撃: 分隊が味方の艦隊の視界の中にいると、その分隊を狙うミサイルは消えます。\r\n"
     L"\r\n"
-    L"【ステルス】\r\n"
-    L"・敵の視界の外で速度を0に変えると、ステルスになります（MAP左上に STEALTH ON、射程の円が緑）。敵の視界の中で止まっても、なりません。\r\n"
-    L"・解けるのは、速度を0以外にしたとき、自分のレーザーやミサイルが当たったとき、ミサイルを受けたときです。当たった・受けたで解けると、速度は1になります。\r\n"
-    L"・ステルス中の敵艦隊も、射程内ならミサイルが追いかけて当たります。当たると1000隻を失います。\r\n"
-    L"\r\n"
     L"【分隊の操作】\r\n"
     L"・R: 分隊を1個切り離します。\r\n"
     L"・F: 1個発艦して、操作をその分隊に移します。\r\n"
     L"・Tab: 艦隊と分隊を切り替えます。\r\n"
     L"・G: 分隊を艦隊へ集合させます。\r\n"
-    L"・MAPをCtrl+左ドラッグ: 四角の中の自分の分隊をまとめて選びます。\r\n"
     L"\r\n"
     L"【移動と視点】\r\n"
     L"・艦隊や分隊を左クリックで選び、空いている場所を左クリックすると目的地を指定できます。\r\n"
     L"・敵の艦隊・分隊を左クリックするとロックオン、もう一度左クリックすると解除します（艦隊1と、分隊は上限まで同時）。\r\n"
-    L"・速度: 数字キー、SPEEDのボタン、マウスホイール（上で速く、下で遅く）で変えます。\r\n"
-    L"・視点: WASD・矢印キー、WAYボタン（押している間）、右ドラッグで動かします。Ctrl+ホイールで拡大・縮小します。\r\n"
+    L"・速度: 数字キー、SPEEDのボタン、Shift+マウスホイール（上で速く、下で遅く）で変えます。\r\n"
+    L"・視点: WASD・矢印キー、WAYボタン（押している間）、右ドラッグで動かします。マウスホイールで拡大・縮小します。\r\n"
+    L"・敵の艦隊円の中にも入れます。ただし艦隊や分隊の本体どうしは重なりません。\r\n"
     L"・C: 視点を操作中の艦隊に固定します。\r\n"
     L"・X: 自分の分隊の移動線を表示・非表示にします。\r\n"
     L"・Esc: 一時停止します。\r\n"
@@ -292,8 +286,8 @@ void buildDialog(HWND dlg, DlgState& st) {
                  px + 8, py + 46, pw - 16, ph - 46 - 66 - 38, kIdList);
     int tabStop = 110;  // ダイアログ単位
     SendMessageW(st.list, LB_SETTABSTOPS, 1, reinterpret_cast<LPARAM>(&tabStop));
-    st.mouseNote = mk(dlg, st, 0, L"STATIC", L"マウス（変更不可）: 左クリック=選択・移動・ロックオン／解除、Ctrl+左ドラッグ=四角で分隊を選択、"
-                      L"右ドラッグ=視点移動、ホイール=速度、Ctrl+ホイール=拡大・縮小、CONDITION の右クリック=グループに追加／解除\n"
+    st.mouseNote = mk(dlg, st, 0, L"STATIC", L"マウス（変更不可）: 左クリック=選択・移動・ロックオン／解除、"
+                      L"右ドラッグ=視点移動、ホイール=拡大・縮小、Shift+ホイール=速度、CONDITION の右クリック=グループに追加／解除\n"
                       L"固定キー: 矢印=視点移動、Esc=一時停止、X=分隊の移動線の表示切り替え（X を操作に割り当てると、その操作が優先）",
                       SS_LEFT, px + 8, py + ph - 40 - 62, pw - 16, 62, 0);
     mk(dlg, st, 0, L"BUTTON", L"変更", BS_PUSHBUTTON | WS_TABSTOP, px + 8, py + ph - 36, 100, 26, kIdChange);
@@ -329,8 +323,8 @@ void buildDialog(HWND dlg, DlgState& st) {
     mk(dlg, st, 2, L"STATIC", L"ミサイルの攻撃間隔", SS_LEFT, px + 10, py + 80, 130, 20, 0);
     st.intervalTrack = mk(dlg, st, 2, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, px + 145, py + 72,
                           pw - 145 - 80, 32, kIdInterval);
-    SendMessageW(st.intervalTrack, TBM_SETRANGE, TRUE, MAKELONG(0, 20));
-    SendMessageW(st.intervalTrack, TBM_SETTICFREQ, 2, 0);
+    SendMessageW(st.intervalTrack, TBM_SETRANGE, TRUE, MAKELONG(0, 40));
+    SendMessageW(st.intervalTrack, TBM_SETTICFREQ, 4, 0);
     st.intervalLabel = mk(dlg, st, 2, L"STATIC", L"", SS_LEFT, px + pw - 70, py + 80, 60, 20, 0);
 #endif
     // 長いので、スクロールできる読み取り専用の欄にする

@@ -46,7 +46,7 @@ SoundId soundForEvent(const BattleEvent& e) {
     switch (e.type) {
         case BattleEventType::MissileFired: return SoundId::MissileFired;
         case BattleEventType::CannonFired: return SoundId::CannonFired;
-        case BattleEventType::Hit: return e.hiddenMissileHit ? SoundId::Destroyed : SoundId::None;
+        case BattleEventType::Hit: return SoundId::None;
         case BattleEventType::Destroyed: return e.squad ? SoundId::Destroyed : SoundId::FleetDestroyed;
         case BattleEventType::BeamLost: return SoundId::None;
     }

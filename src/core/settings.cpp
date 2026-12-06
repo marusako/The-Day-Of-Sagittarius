@@ -10,9 +10,9 @@ const char* const kDefaultFleetName = "第1艦隊";
 constexpr size_t kMaxNameChars = 10;
 const char kWideSpace[] = "\xE3\x80\x80";  // U+3000
 
-constexpr int kDefaultMissileInterval = 100;
+constexpr int kDefaultMissileInterval = 150;
 constexpr int kMinMissileInterval = 0;
-constexpr int kMaxMissileInterval = 100;
+constexpr int kMaxMissileInterval = 200;
 
 int clampInt(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
@@ -294,7 +294,7 @@ std::string formatSoundLines(const SoundTune (&sound)[kSoundKinds]) {
 }
 
 std::string serializeSettings(const Settings& s) {
-    std::string t = "format=5\n";
+    std::string t = "format=6\n";
     for (int i = 0; i < kActionCount; ++i)
         t += "key." + std::to_string(i) + "=" + std::to_string(s.keys[i]) + "\n";
     t += "volume.master=" + std::to_string(s.masterVolume) + "\n";
@@ -321,7 +321,8 @@ std::string formatTuneLines(const WeaponTuning& tune, int missileIntervalTenths)
 Settings parseSettings(const std::string& text) {
     Settings r = defaultSettings();
     Settings fileKeys = defaultSettings();
-    bool format5 = false;
+    bool format5 = false;  // 5 以降はキーの割り当てを読む
+    bool stale = false;    // 版 6 より前の設定。そのあと既定値を変えた項目の行は読み捨てる
     FilterFields newFields[2];  // [0] = タイトル、[1] = 戦闘
     FilterFields legacyFields;
     bool legacyEnabled[2] = {false, false};
@@ -340,7 +341,7 @@ Settings parseSettings(const std::string& text) {
         std::string value = line.substr(eq + 1);
         int v = 0;
         if (name == "format") {
-            if (parseInt(value, v) && v == 5) format5 = true;
+            if (parseInt(value, v)) format5 = v == 5 || v == 6, stale = v < 6;
         } else if (name.compare(0, 4, "key.") == 0) {
             int idx = 0;
             std::string num = name.substr(4);
@@ -358,7 +359,7 @@ Settings parseSettings(const std::string& text) {
             if (value == "0") r.fullscreen = false;
             if (value == "1") r.fullscreen = true;
         } else if (name == "combat.missileInterval") {
-            if (parseInt(value, v)) r.missileInterval = clampInt(v, kMinMissileInterval, kMaxMissileInterval);
+            if (!stale && parseInt(value, v)) r.missileInterval = clampInt(v, kMinMissileInterval, kMaxMissileInterval);
         } else if (name.compare(0, 13, "filter.title.") == 0) {
             readFilterField(newFields[0], name.substr(13), value);
         } else if (name.compare(0, 14, "filter.battle.") == 0) {
@@ -374,7 +375,7 @@ Settings parseSettings(const std::string& text) {
         } else if (name.compare(0, 5, "tune.") == 0) {
             std::string item = name.substr(5);
             for (const TuneItem& it : kTuneItems)
-                if (item == it.name && parseInt(value, v)) r.tune.*it.field = clampInt(v, it.lo, it.hi);
+                if (item == it.name && (!stale || item != "fleetCircleRadius") && parseInt(value, v)) r.tune.*it.field = clampInt(v, it.lo, it.hi);
         } else if (name.compare(0, 4, "snd.") == 0) {  // 前の版の se.*・sample.*・sound.*・synth.*・tone.* の行は読み捨てる
             for (int k = 0; k < kSoundKinds; ++k)
                 for (const SoundItem& it : kSoundItems)
