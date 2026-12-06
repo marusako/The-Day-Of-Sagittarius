@@ -129,21 +129,21 @@ const Vec2 kDirs[] = {{0.0, -1.0}, {1.0, 0.0}, {-1.0, 0.0}, {-kDiag, -kDiag}, {0
 
 // =============================== 1. ズーム ===============================
 
-TEST(rev29_zoom_max_is_four_times_min) {
-    CHECK(near(kZoomMax, 4.0 * kZoomMin, 1e-12));
-    CHECK(near(kZoomStep, kZoomMin / 2.0, 1e-12));
-    CHECK(near(kDefaultZoom, 2.0 * kZoomMin, 1e-12));
+TEST(rev29_zoom_max_is_six_steps) {  // 段階 107: 最小 1 段・最大 6 段
+    CHECK(near(kZoomMax, 6.0 * kZoomStep, 1e-12));
+    CHECK(near(kZoomMin, kZoomStep, 1e-12));
+    CHECK(near(kDefaultZoom, 4.0 * kZoomStep, 1e-12));
 }
 
-TEST(rev29_zoom_has_seven_levels_up_to_2) {
-    const char* want[] = {"0.5", "0.75", "1.0", "1.25", "1.5", "1.75", "2.0"};
+TEST(rev29_zoom_has_six_levels_up_to_1_5) {
+    const char* want[] = {"0.25", "0.5", "0.75", "1.0", "1.25", "1.5"};
     Camera c{Vec2{2500.0, 5000.0}, kZoomMin, kMapViewWidth, 580};
-    for (int i = 0; i < 7; ++i) {
+    for (int i = 0; i < 6; ++i) {
         CHECK(near(c.zoom, kZoomMin + kZoomStep * i, 1e-12));
         CHECK_EQ(zoomLabel(c.zoom), kTimes29 + want[i]);
         zoomCamera(c, 1, Vec2{259.0, 290.0});
     }
-    CHECK(near(c.zoom, 4.0 * kZoomMin, 1e-12));  // 8 段目は無い
+    CHECK(near(c.zoom, 6.0 * kZoomStep, 1e-12));  // 7 段目は無い
 }
 
 // =============================== 5-1. 迎撃は視界の 6 割より内側 ===============================

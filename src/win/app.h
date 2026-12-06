@@ -79,10 +79,6 @@ struct App {
     bool dragMove = false;       // 左ボタンを押している間、移動先を更新し続ける
     bool dragOnMinimap = false;  // dragMove の基準がミニマップ（false ならマップ）
     int pressedButton = -1;      // 押している間くぼむボタン（0 LASER 1 MISSILE 2 DEPLOY 3 DETACH、-1 はなし）
-    Vec2 grabWorld = {0.0, 0.0};  // 右ドラッグでつかんだ点のワールド座標
-    bool panPress = false;       // MAP で右ボタンを押している
-    bool panning = false;        // そのまま動かして、MAP をつかんで視点を動かしている
-    POINT pressPoint = {0, 0};   // 右ボタンを押した点（クライアント座標）
     int wayHeld = -1;            // 押している WAY ボタン（0 上 1 下 2 左 3 右、-1 はなし）。押している間、視点を動かす
     double lastPanMs = 0.0;      // 前回の視点移動の処理の時刻
     bool showSquadLines = true;  // 自分の分隊の移動線を出す（X で切り替え）
@@ -102,6 +98,7 @@ struct App {
     HFONT smallFont = nullptr;   // 艦隊ラベル用の小さい文字
     HFONT panelFont = nullptr;     // 右列の太字（小）
     HFONT headerFont = nullptr;    // COMMAND の見出し
+    HFONT statusTextFont = nullptr;  // STATUS の中のラベルと値（panelFont より小さい）
     HFONT statusFont = nullptr;    // STATUS の中の見出し（panelFont より一回り大きい）
     int commandInnerW = kDefaultCommandInnerW;  // COMMAND の中身の幅（panelFont と headerFont を作ったときに測る）
 

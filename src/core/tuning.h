@@ -24,10 +24,11 @@ constexpr double kSpeedScale = 0.46;
 constexpr double kMissileRange = 900.0;  // ミサイルの射程（半径。直径 9 マス）。分隊だけを撃つ
 constexpr double kMissileSpeed = 200.0;
 constexpr int kMapViewWidth = 518;  // MAP の描画幅（px）。win の computeLayout(800, 600) の lay.map の幅と同じ
-constexpr double kZoomMin = kMapViewWidth / mapWidthFor(1);  // 表示 ×0.5（1v1 の横が全部入る）
-constexpr double kZoomStep = kZoomMin / 2;                   // ホイール 1 ノッチ（表示の 0.25 ぶん）
-constexpr double kZoomMax = 4 * kZoomMin;                    // 表示 ×2.0
-constexpr double kDefaultZoom = 2 * kZoomMin;                // 表示 ×1.0
+// 拡大（1 ワールド単位あたりの px）。表示の ×1.0 は、段階 106 までの ×1.0（1v1 の横幅の 2 倍の拡大）の 1.75 倍（段階 107）。
+constexpr double kDefaultZoom = 1.75 * 2.0 * kMapViewWidth / mapWidthFor(1);  // 表示 ×1.0（1 マス ≈ 100px）
+constexpr double kZoomStep = kDefaultZoom / 4;                                 // ホイール 1 ノッチ（表示の 0.25 ぶん）
+constexpr double kZoomMin = kZoomStep;                                         // 表示 ×0.25（1v1 の横が全部入る）
+constexpr double kZoomMax = 6 * kZoomStep;                                     // 表示 ×1.5
 constexpr int kLostMarkTicks = 3 * kTicksPerSec;  // 見失った敵の記録が残る時間
 constexpr double kLaserRange = 900.0;  // レーザーの射程（半径。直径 9 マス）。旗艦だけを撃つ
 constexpr int kDefaultLaserMultiplier = 10;  // レーザー火力の倍率（整数）。毎秒の火力 = 攻撃の配分値 × これ × (200 − 防御) / 200

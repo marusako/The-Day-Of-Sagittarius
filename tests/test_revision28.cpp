@@ -95,39 +95,39 @@ void killFleet28(Battle& b, int id) {
 
 TEST(rev28_zoom_constants) {
     CHECK_EQ(static_cast<int>(kMapViewWidth), 518);
-    CHECK(near(kZoomMin, 518.0 / mapWidthFor(1), 1e-12));
-    CHECK(near(kZoomStep, kZoomMin / 2.0, 1e-12));
-    CHECK(near(kZoomMax, 4.0 * kZoomMin, 1e-12));
-    CHECK(near(kDefaultZoom, 2.0 * kZoomMin, 1e-12));
+    CHECK(near(kDefaultZoom, 1.75 * 2.0 * 518.0 / mapWidthFor(1), 1e-12));  // 段階 107: 以前の ×1.0 の 1.75 倍
+    CHECK(near(kZoomStep, kDefaultZoom / 4.0, 1e-12));
+    CHECK(near(kZoomMin, kZoomStep, 1e-12));
+    CHECK(near(kZoomMax, 6.0 * kZoomStep, 1e-12));
 }
 
-TEST(rev28_zoom_min_shows_whole_1v1_width) {
-    Camera c{Vec2{100.0, 5000.0}, kZoomMin, kMapViewWidth, 580};
+TEST(rev28_zoom_min_shows_whole_1v1_width) {  // 段階 107 の最小 ×0.25 は、横幅より少し広く映る
+    Camera c{Vec2{100.0, 5000.0}, 518.0 / mapWidthFor(1), kMapViewWidth, 580};
     centerCamera(c, c.center);
     CHECK(near(worldToScreen(c, Vec2{0.0, 5000.0}).x, 0.0, 1e-6));
     CHECK(near(worldToScreen(c, Vec2{mapWidthFor(1), 5000.0}).x, 518.0, 1e-6));
 }
 
-TEST(rev28_zoom_label_seven_steps) {
-    const char* want[] = {"0.5", "0.75", "1.0", "1.25", "1.5", "1.75", "2.0"};
-    for (int i = 0; i < 7; ++i) CHECK_EQ(zoomLabel(kZoomStep * (i + 2)), kTimes + want[i]);
+TEST(rev28_zoom_label_six_steps) {  // 段階 107: ×0.25〜×1.5 の 6 段階
+    const char* want[] = {"0.25", "0.5", "0.75", "1.0", "1.25", "1.5"};
+    for (int i = 0; i < 6; ++i) CHECK_EQ(zoomLabel(kZoomStep * (i + 1)), kTimes + want[i]);
     CHECK_EQ(zoomLabel(kDefaultZoom), kTimes + "1.0");
-    CHECK_EQ(zoomLabel(kZoomMin), kTimes + "0.5");
-    CHECK_EQ(zoomLabel(kZoomMax), kTimes + "2.0");
+    CHECK_EQ(zoomLabel(kZoomMin), kTimes + "0.25");
+    CHECK_EQ(zoomLabel(kZoomMax), kTimes + "1.5");
 }
 
-TEST(rev28_zoom_camera_walks_seven_levels_and_clamps) {
-    const char* want[] = {"0.5", "0.75", "1.0", "1.25", "1.5", "1.75", "2.0"};
+TEST(rev28_zoom_camera_walks_six_levels_and_clamps) {
+    const char* want[] = {"0.25", "0.5", "0.75", "1.0", "1.25", "1.5"};
     Camera c{Vec2{2500.0, 5000.0}, kZoomMin, kMapViewWidth, 580};
-    for (int i = 0; i < 7; ++i) {
-        CHECK(near(c.zoom, kZoomStep * (i + 2), 1e-12));
+    for (int i = 0; i < 6; ++i) {
+        CHECK(near(c.zoom, kZoomStep * (i + 1), 1e-12));
         CHECK_EQ(zoomLabel(c.zoom), kTimes + want[i]);
         zoomCamera(c, 1, Vec2{259.0, 290.0});
     }
     CHECK(near(c.zoom, kZoomMax, 1e-12));
-    for (int i = 5; i >= 0; --i) {
+    for (int i = 4; i >= 0; --i) {
         zoomCamera(c, -1, Vec2{259.0, 290.0});
-        CHECK(near(c.zoom, kZoomStep * (i + 2), 1e-12));
+        CHECK(near(c.zoom, kZoomStep * (i + 1), 1e-12));
     }
     zoomCamera(c, -1, Vec2{259.0, 290.0});
     CHECK(near(c.zoom, kZoomMin, 1e-12));

@@ -35,7 +35,6 @@ constexpr UINT_PTR kPanTimerId = 2;           // 視点移動だけの短い周�
 constexpr UINT kPanTimerMs = 15;
 constexpr double kPanPixelsPerSec = 600.0;    // 視点移動の速さ（画面上のピクセル。ズームによらず一定）
 constexpr double kMaxPanStepSec = 0.05;       // 処理が遅れても一度に飛ばない上限
-constexpr int kDragPixels = 4;                // これを超えて動かしたらドラッグとみなす
 constexpr int kToggleLinesKey = 'X';          // 分隊の移動線の表示切り替え（固定キー）
 constexpr int kAppIconId = 1;                 // app.rc のアイコン
 constexpr int kNoticeTicks = 90;
@@ -160,8 +159,6 @@ void clearMouseState(App& app) {
     app.dragMove = false;
     app.dragOnMinimap = false;
     app.pressedButton = -1;
-    app.panPress = false;
-    app.panning = false;
     app.wayHeld = -1;
 }
 
@@ -473,11 +470,6 @@ void toggleGroup(App& app, int id) {
         app.group.erase(it);
     else
         app.group.push_back(id);
-}
-
-// 押した点からドラッグとみなすだけ動いたか。
-bool movedFromPress(const App& app, int x, int y) {
-    return std::abs(x - app.pressPoint.x) > kDragPixels || std::abs(y - app.pressPoint.y) > kDragPixels;
 }
 
 // チートのコマンド入力ウィンドウを開き、入力されたコマンドを実行する。開いている間は進行が止まる。
@@ -982,7 +974,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             a->panelFont = CreateFontW(13, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                        DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
-            a->statusFont = CreateFontW(16, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+            a->statusTextFont = CreateFontW(12, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                                       DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
+            a->statusFont = CreateFontW(18, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                        DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Black");
             a->headerFont = CreateFontW(-22, 8, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
@@ -1070,7 +1065,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 showScreen(hwnd, *app, Screen::Title);  // 終了後の左クリック: 確認なしでタイトルへ
                 return 0;
             }
-            if (app && app->screen == Screen::Battle && !app->panPress) {
+            if (app && app->screen == Screen::Battle) {
                 const Layout lay = battleLayout(*app);
                 const int px = GET_X_LPARAM(lp);
                 const int py = GET_Y_LPARAM(lp);
@@ -1095,23 +1090,6 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_MOUSEMOVE:
-            if (app && app->panPress) {
-                const int x = GET_X_LPARAM(lp);
-                const int y = GET_Y_LPARAM(lp);
-                if (!app->panning && movedFromPress(*app, x, y)) {
-                    app->panning = true;
-                    app->lockMain = false;
-                }
-                if (app->panning) {
-                    // つかんだ点が常にカーソルの下に来るよう視点を動かす
-                    const Layout lay = battleLayout(*app);
-                    const Vec2 p = mapPoint(lay, x, y);
-                    centerCamera(app->cam, Vec2{app->grabWorld.x - (p.x - app->cam.viewW / 2.0) / app->cam.zoom,
-                                                app->grabWorld.y - (p.y - app->cam.viewH / 2.0) / app->cam.zoom});
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                }
-                return 0;
-            }
             if (app && app->dragMove && !app->paused && app->battle.winner() == -1) {
                 const Layout lay = battleLayout(*app);
                 if (app->dragOnMinimap)
@@ -1186,23 +1164,8 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 const Layout lay = battleLayout(*app);
                 const int x = GET_X_LPARAM(lp);
                 const int y = GET_Y_LPARAM(lp);
-                if (inRect(lay.map, x, y)) {
-                    // MAP の右ドラッグは、つかんで視点移動
-                    app->panPress = true;
-                    app->pressPoint = POINT{x, y};
-                    app->grabWorld = screenToWorld(app->cam, mapPoint(lay, x, y));
-                    SetCapture(hwnd);
-                } else {
-                    toggleGroup(*app, conditionFleetAt(*app, lay, x, y));
-                }
+                if (!inRect(lay.map, x, y)) toggleGroup(*app, conditionFleetAt(*app, lay, x, y));  // MAP の右クリックは何もしない
                 InvalidateRect(hwnd, nullptr, FALSE);
-            }
-            return 0;
-        case WM_RBUTTONUP:
-            if (app && app->panPress) {
-                app->panPress = false;
-                app->panning = false;
-                if (GetCapture() == hwnd) ReleaseCapture();
             }
             return 0;
         case WM_KEYDOWN:
@@ -1232,6 +1195,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (app->smallFont) DeleteObject(app->smallFont);
                 if (app->panelFont) DeleteObject(app->panelFont);
                 if (app->statusFont) DeleteObject(app->statusFont);
+                if (app->statusTextFont) DeleteObject(app->statusTextFont);
                 if (app->headerFont) DeleteObject(app->headerFont);
                 app->font = nullptr;
                 app->midFont = nullptr;
@@ -1239,6 +1203,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 app->smallFont = nullptr;
                 app->panelFont = nullptr;
                 app->statusFont = nullptr;
+                app->statusTextFont = nullptr;
                 app->headerFont = nullptr;
             }
             PostQuitMessage(0);
