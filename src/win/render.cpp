@@ -314,7 +314,7 @@ void drawSquadRing(HDC dc, int x, int y, int ir, COLORREF color) {
 }
 
 void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool grouped, bool enemy, bool human,
-               bool target, bool showRange, bool showMoveLine, const WeaponTuning& tune, HFONT labelFont, HFONT normalFont) {
+               bool target, bool showRange, bool showMoveLine, const WeaponTuning& tune, HFONT labelFont, HFONT normalFont, const std::string& playerName) {
     Vec2 s = worldToScreen(cam, f.pos);
     int x = roundi(s.x);
     int y = roundi(s.y);
@@ -378,8 +378,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     // 画面外では文字を描かない
     if (x < 0 || y < 0 || x > cam.viewW || y > cam.viewH) return;
     if (isFlagship(f.index)) {  // 名前と隻数は艦隊だけ（分隊の識別表示は出さない）
-        std::string label = fleetLabel(f.player, f.index);
-        if (f.player == 1 && f.index == 1) label = "★" + label;  // ラベルが「1-1」の艦隊だけ★
+        const std::string label = mapFleetName(f, playerName);  // 設定の名前（自分の旗艦）か「味方／敵 第N艦隊」。第 1 艦隊は★
         SelectObject(dc, labelFont);
         const int lx = x + std::max(12, ir + 4);  // 文字の大きさは固定。位置だけ図形の外へ
         text(dc, lx, y - 8, widen(label), enemy ? kLabelRed : kLabelBlue);
@@ -532,9 +531,9 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         if (f.team == 0) {
             const bool ownSquad = f.player == kHumanPlayer && !isFlagship(f.index);
             drawFleet(dc, app.cam, f, f.id == app.selected, inGroup(app, f.id), false, f.player == kHumanPlayer, false,
-                      f.id == rangeFleetId, app.showSquadLines || !ownSquad, app.battle.tune(), app.smallFont, app.font);
+                      f.id == rangeFleetId, app.showSquadLines || !ownSquad, app.battle.tune(), app.smallFont, app.font, app.settings.fleetName);
         } else if (app.scan || app.battle.isVisible(0, f.id)) {
-            drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, false, app.battle.tune(), app.smallFont, app.font);
+            drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, false, app.battle.tune(), app.smallFont, app.font, app.settings.fleetName);
         }
     }
     // レーザー（射手から目標へ引く線）。味方は黄色、敵は赤。敵の線は味方の視界の中を通る部分だけを描く
@@ -684,51 +683,19 @@ void drawStatus(HDC dc, const App& app, const Layout& lay) {
     put(L"OFFENSIVE POWER  " + std::to_wstring(a.attack), left, right, y, DT_LEFT);
 }
 
-// 敵の情報の 3 行（オレンジの矢印 ＋ 見出し ＋ 右寄せの値）。文字は呼び出し側で選んだものを使う。
-void drawEnemyIntel(HDC dc, const App& app, const Layout& lay) {
-    const EnemyIntel info = app.intel.intel(app.battle, kHumanTeam, kHumanPlayer);
-    std::wstring flagship;
-    switch (info.flagship) {
-        case EnemyIntel::Flagship::Unknown: flagship = L"未発見"; break;
-        case EnemyIntel::Flagship::Visible: flagship = L"発見中"; break;
-        case EnemyIntel::Flagship::Lost: flagship = widen(enemyIntelAgoText(info.secondsSinceSeen)); break;
-        case EnemyIntel::Flagship::Destroyed: flagship = L"撃破"; break;
-    }
-    const wchar_t* const labels[3] = {L"見えている敵分隊", L"敵旗艦", L"方向"};
-    const std::wstring values[3] = {std::to_wstring(info.visibleSquads), flagship,
-                                    info.direction.empty() ? std::wstring(L"—") : widen(info.direction)};
-    for (int row = 0; row < 3; ++row) {
-        const RECT r = conditionRowRect(lay, row);
-        drawMarker(dc, r.left + 4, (r.top + r.bottom) / 2, 5, kOrange);
-        const std::wstring& value = values[row];
-        SIZE valueSize = {0, 0};
-        GetTextExtentPoint32W(dc, value.c_str(), static_cast<int>(value.size()), &valueSize);
-        SetTextColor(dc, kWhite);
-        RECT vr = r;
-        vr.right -= 2;
-        DrawTextW(dc, value.c_str(), static_cast<int>(value.size()), &vr,
-                  DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
-        RECT tr = r;
-        tr.left += 18;
-        tr.right = vr.right - valueSize.cx - 6;
-        DrawTextW(dc, labels[row], -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-    }
-}
-
 void drawCondition(HDC dc, const App& app, const Layout& lay) {
     drawPanelBackground(dc, lay.condition);
     drawTitleBar(dc, lay.condition, L"CONDITION OF YOUR SIDE", app.panelFont);
     const std::vector<int> ids = conditionIds(app.battle, app.selected, app.lockIds);
-    // 味方にほかのプレイヤーの旗艦がいなければ（1v1）、艦隊の一覧の代わりに敵の情報を出す
-    const bool showIntel = app.selected >= 0 && !hasAllyFlagships(app.battle, app.selected);
+    // 味方にほかのプレイヤーの旗艦がいなければ（1v1）、何も出さない
+    if (app.selected < 0 || !hasAllyFlagships(app.battle, app.selected)) return;
     // 文字の大きさは、4 行がちょうど枠に収まる行の高さから決める
     const RECT first = conditionRowRect(lay, 0);
     const int fontH = static_cast<int>(first.bottom - first.top) * 2 / 3;
     HFONT font = CreateFontW(fontH, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                              CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Meiryo UI");
     HGDIOBJ oldFont = SelectObject(dc, font);
-    if (showIntel) drawEnemyIntel(dc, app, lay);
-    for (int row = 0; !showIntel && row < static_cast<int>(ids.size()); ++row) {
+    for (int row = 0; row < static_cast<int>(ids.size()); ++row) {
         const Fleet& f = app.battle.fleets()[static_cast<size_t>(ids[static_cast<size_t>(row)])];
         const RECT r = conditionRowRect(lay, row);
         // オレンジの矢印 ＋ 艦隊名（入りきらなければ「…」で省略）＋ 隻数（右寄せ）。轟沈した艦隊は灰色で、隻数の代わりに「轟沈」

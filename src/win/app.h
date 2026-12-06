@@ -47,8 +47,7 @@ constexpr int kIdStart = 301;
 constexpr int kIdLoad = 302;
 constexpr int kIdExit = 304;
 constexpr int kIdPlayers0 = 311;  // 311..313 が 1v1 / 3v3 / 5v5
-constexpr int kIdAllyAi = 315;
-constexpr int kIdEnemyAi = 316;
+constexpr int kIdCpuAi = 315;  // 敵味方共通の CPU レベル
 constexpr int kIdResetAlloc = 325;  // 配分を初期値に戻す
 constexpr int kIdDevMode = 342;     // 出撃準備の「開発モード」チェック（開発版のみ）
 constexpr int kIdSetupTab = 340;    // 出撃準備のタブ（OFFLINE / ONLINE）
@@ -69,7 +68,6 @@ struct App {
     Battle battle;
     Camera cam = {{2500.0, 5000.0}, kDefaultZoom, 640, 480, 5000.0, 10000.0};
     std::unique_ptr<AiRunner> ai;  // 出撃中だけ持つ
-    EnemyIntelTracker intel;       // 敵旗艦を最後に見た記憶（セーブしない）
     int selected = -1;
     std::vector<int> group;      // selected に加えて同時に操作する艦隊の id（死んだ艦隊は毎 tick 取り除く）
     int lastSquadronId = -1;     // 最後に選んだ分隊（SwitchMain で戻る先）

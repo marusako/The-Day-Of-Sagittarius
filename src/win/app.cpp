@@ -731,7 +731,6 @@ void startBattle(HWND hwnd, App& app) {
     app.battle = Battle(app.config);
     app.laserOn.clear();
     app.ai = std::make_unique<AiRunner>(app.setup);
-    app.intel.reset();
     app.lastSquadronId = -1;
     app.launchedSquadId = -1;
     app.lockMain = false;
@@ -800,7 +799,6 @@ void loadGame(HWND hwnd, App& app, bool fromTitle = false) {
     app.battle = restored;
     app.laserOn.clear();
     app.ai = std::make_unique<AiRunner>(app.setup);
-    app.intel.reset();
     app.selected = d.selectedFleetId;
     app.lastSquadronId = d.lastSquadronId;
     app.launchedSquadId = -1;
@@ -1007,7 +1005,6 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         if (app->ai) app->ai->update(app->battle);
                     }
                     app->battle.tick();
-                    app->intel.update(app->battle, kHumanTeam);
                     const std::vector<BattleEvent> events = app->battle.takeEvents();
                     for (const BattleEvent& e : events) {
                         // 目標が視界から外れた艦隊のレーザーは OFF にする

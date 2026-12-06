@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include "core/setup.h"
 
 namespace tdos {
@@ -27,6 +29,11 @@ std::string setupTitle(const SetupConfig& c) {
     int n = playersFromChoice(c.playersChoice);
     std::string t = std::to_string(n) + "v" + std::to_string(n);
     return t;
+}
+
+void setCpuLevel(SetupConfig& c, int level) {
+    c.allyAi = std::max(0, std::min(kAiCount - 1, level));
+    c.enemyAi = c.allyAi;
 }
 
 }  // namespace tdos

@@ -23,11 +23,12 @@ constexpr int kDlgMargin = 10;     // ダイアログのクライアント領域
 constexpr int kDlgContentW = 480;  // 部品を置く幅
 constexpr int kDlgClientW = kDlgContentW + kDlgMargin * 2;
 constexpr int kTabH = 32;          // 上部のタブ（OFFLINE / ONLINE）の高さ
-// 編成の下の 1 行分（36）の高さ。開発版は「開発モード」の行がそこに入り、通常版は行がない分だけ下の部品を上へ詰める。
+// 下の部品の縦のずらし量。編成の下の 1 行分（36）は、開発版は「開発モード」の行が入り、通常版は行がない分だけ詰める。
+// さらに CPU の選択を 1 つにした分（38）を詰める。
 #ifdef TDOS_DEV_FEATURES
-constexpr int kDevRowH = 0;
+constexpr int kDevRowH = -38;
 #else
-constexpr int kDevRowH = -36;
+constexpr int kDevRowH = -74;
 #endif
 constexpr int kDlgClientH = 448 + kTabH + kDevRowH;
 constexpr int kStartY = 372 + kDevRowH;       // 「出撃」ボタンの上端（部品の原点から）
@@ -148,18 +149,18 @@ void createSetupControls(HWND dlg, App& app) {
     }
 #endif
 
-    createChild(dlg, L"STATIC", L"味方CPU", SS_LEFT, ox + 20, oy + 104 + kDevRowH, 65, 20, 0, f);
-    createChild(dlg, L"STATIC", L"敵CPU", SS_LEFT, ox + 20, oy + 142 + kDevRowH, 65, 20, 0, f);
-    const int comboIds[2] = {kIdAllyAi, kIdEnemyAi};
-    const int comboSel[2] = {app.setup.allyAi, app.setup.enemyAi};
-    for (int i = 0; i < 2; ++i) {
-        HWND c = createChild(dlg, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP | (i == 0 ? WS_GROUP : 0),
-                             ox + 90, oy + 100 + kDevRowH + i * 38, 200, 120, comboIds[i], f);
-        if (!c) continue;
-        for (int a = 0; a < kAiCount; ++a) {
-            SendMessageW(c, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(widen(aiName(a)).c_str()));
+    setCpuLevel(app.setup, app.setup.enemyAi);  // 古いセーブで食い違っていても、敵味方を同じにそろえる
+    createChild(dlg, L"STATIC", L"CPU", SS_LEFT, ox + 20, oy + 104 + kDevRowH, 65, 20, 0, f);
+    {
+        HWND c = createChild(dlg, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP | WS_GROUP,
+                             ox + 90, oy + 100 + kDevRowH, 200, 120, kIdCpuAi, f);
+        if (c) {
+            for (int a = 0; a < kAiCount; ++a) {
+                SendMessageW(c, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(widen(aiName(a)).c_str()));
+            }
+            SendMessageW(c, CB_SETCURSEL, static_cast<WPARAM>(std::max(0, std::min(kAiCount - 1, app.setup.enemyAi))), 0);
         }
-        SendMessageW(c, CB_SETCURSEL, static_cast<WPARAM>(std::max(0, std::min(kAiCount - 1, comboSel[i]))), 0);
+        createChild(dlg, L"STATIC", L"敵と味方で同じレベル", SS_LEFT, ox + 300, oy + 104 + kDevRowH, 170, 20, 0, f);
     }
 
     const wchar_t* names[3] = {L"速度", L"防御", L"攻撃"};
@@ -197,10 +198,10 @@ void handleSetupCommand(HWND dlg, App& app, int id, int code, HWND src) {
     } else if (id == kIdDevMode && code == BN_CLICKED) {
         app.setup.devMode = SendMessageW(src, BM_GETCHECK, 0, 0) == BST_CHECKED;
 #endif
-    } else if ((id == kIdAllyAi || id == kIdEnemyAi) && code == CBN_SELCHANGE) {
+    } else if (id == kIdCpuAi && code == CBN_SELCHANGE) {
         int sel = static_cast<int>(SendMessageW(src, CB_GETCURSEL, 0, 0));
         if (sel < 0 || sel >= kAiCount) return;
-        (id == kIdAllyAi ? app.setup.allyAi : app.setup.enemyAi) = sel;
+        setCpuLevel(app.setup, sel);
     }
 }
 
