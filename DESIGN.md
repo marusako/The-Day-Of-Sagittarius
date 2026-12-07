@@ -380,3 +380,4 @@ docs/plans/ 段階ごとのプラン
 - 配布 zip の中の exe の名前を `TDOS-α.exe`（alpha）・`TDOS-β.exe`（beta）にした（`ChannelInfo::exeName`、UTF-8）。ビルドの出力名は ASCII のまま（`TDOS-alpha.exe` / `TDOS.exe`）で、CI の Package の手順で付け替える。zip の名前は ASCII のまま。
 - 更新（`updater.cpp`）は、zip の中の名前を UTF-8 から変換して探し、見つからなければ展開先の最初の `.exe` を使う（展開で名前の文字が崩れた場合の備え）。
 - 互換: 配布済みの版（`v0.2.1` まで・当時の alpha）は、古い名前（`TDOS.exe` / `TDOS-alpha.exe`）を探すので、新しい zip からは更新できない（ユーザーが了承。zip を取り直す）。
+- 段階 121 の追加（v0.2.3）: タイトル右下の「感想・意見」ボタンは削除した（`kIdFeedback`）。感想・意見の入口は、β版のヘルプメニュー「感想・意見を送る...」だけ（Drive で遊ぶ人は共有フォルダ内のコメント）。

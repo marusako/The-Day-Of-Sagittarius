@@ -62,7 +62,7 @@ jobs:
           TDOS-β版です。TDOS-β.zip をダウンロードして、中の TDOS-β.exe を起動してください。
 
           遊んでみて、次の点の感想を特に聞かせてください: 効果音・音楽 / 円（視界・射程）や見た目 / 火力 / 速度 / 操作 / CPU の強さ。
-          感想はタイトル画面の「感想・意見」ボタンから送れます（GitHub のアカウントが必要です）。
+          感想はメニューの「ヘルプ」→「感想・意見を送る...」から送れます（GitHub のアカウントが必要です）。
           非公式のファンメイド作品です。
           "@
           gh release create $tag $assets --target $env:GITHUB_SHA --title "TDOS-β版 $tag" --notes $notes --latest

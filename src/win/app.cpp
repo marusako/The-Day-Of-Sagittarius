@@ -956,7 +956,6 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
             return;
 #ifdef TDOS_CHANNEL_BETA
         case kMenuFeedback:
-        case kIdFeedback:
             // 外部のブラウザで GitHub の Issue 投稿ページを開く（ゲームからは何も送らない。β版だけ）
             ShellExecuteW(hwnd, L"open", widen(kFeedbackUrl).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
             return;
