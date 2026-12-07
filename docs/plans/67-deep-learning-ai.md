@@ -368,7 +368,7 @@ main の規則変更で、今の CPU は次の 2 つが困る。測定（3v3 の
 - dx・dy は「相手（自分の分隊・敵）の位置 − 自分の旗艦の位置」を `mapW`・`mapH` で割った値。
 - `observe` の player は `Fleet::player`（1 始まり）と同じ。旗艦が沈んだ player は、同じ player の生きている分隊がいても `[0]` 以外が 0。
 - 敵の欄の上限 20 は、見えている艦隊（旗艦と分隊）の合計で数える。
-- 命令の値の範囲: `Destination` の x・y はマップの中、arg は 0。`Speed` の arg は 0〜`kMaxSpeed`。`Pace` の value は 0 より大きく 1 以下。`Missile`・`Split` の arg は 1 以上。`Follow`・`Cannon` の arg は 0 以上。種に関係ない引数は 0。`AiCommand::tick` は `update` を呼んだ時点の `tickCount()`。
+- 命令の値の範囲: `Destination` の x・y はマップの中、arg は 0。`Speed` の arg は 0〜`kMaxSpeed`。`Pace` の value は 0 以上 1 以下（行き先に着いているときは 0 を渡す既存の挙動をそのまま記録する）。`Missile`・`Split` の arg は 1 以上。`Follow`・`Cannon` の arg は 0 以上。種に関係ない引数は 0。`AiCommand::tick` は `update` を呼んだ時点の `tickCount()`。
 - 7 種のうち 3v3 の Lv4・9000 tick に出ない種があれば、実装は止まって報告する（本体が試合の長さか、種の扱いを決める）。
 
 ### テスト
@@ -389,3 +389,10 @@ main の規則変更で、今の CPU は次の 2 つが困る。測定（3v3 の
 
 ## 取り消し
 この文書だけの変更なので、削除すれば元に戻る。
+
+## P1 の結果（2026-12-07）
+
+- `AiCommand` の記録（`AiRunner::setCommandLog`）と `observe()`（121 次元）を実装した。記録を付けなくても動きは変わらない（既存テスト 1083 件が全部通る）。
+- 7 種の命令（Destination・Speed・Pace・Follow・Missile・Cannon・Split）が、CPU どうしの試合で全部出ることを確かめた。
+- 決めたこと: `Pace` の value は、行き先に着いているときに既存の挙動が 0 を渡すので、0 以上 1 以下とし、そのまま記録する（挙動は変えない）。
+- 次は P2（記録した観測と命令から学ぶ）。学ぶ前に、PyTorch を入れる前に C++ のパラメータ探索（進化的手法）で足りるかを検討して、ユーザーに提示する。

@@ -8,6 +8,24 @@
 
 namespace tdos {
 
+// AiRunner が Battle へ出した命令の記録（学習の材料）。
+enum class AiCommandKind { Destination, Speed, Pace, Follow, Missile, Cannon, Split };
+struct AiCommand {
+    int tick;  // 命令を出した tick（Battle::tickCount()）
+    int team, player;
+    int fleetId;  // 命令を受けた艦隊（Missile は撃つ旗艦、Split は親の旗艦）
+    AiCommandKind kind;
+    double x = 0, y = 0;  // Destination の行き先。ほかは 0
+    int arg = 0;          // Speed: レベル / Follow: 追う艦隊の id / Cannon: 狙う艦隊の id / Split: 出す数 / Missile: 狙った分隊の数
+    double value = 0;     // Pace: 速さの倍率。ほかは 0
+};
+
+// 観測のベクトル（team・player の視点。チームから見える情報だけ）。長さは常に kObservationSize。
+constexpr int kObsSquads = 19;
+constexpr int kObsEnemies = 20;
+constexpr int kObservationSize = 4 + 3 * kObsSquads + 3 * kObsEnemies;
+std::vector<double> observe(const Battle& b, int team, int player);
+
 // CPU の Lv（1〜4。範囲外は丸める）が持つ、旗艦を含む艦隊の合計。
 int cpuUnitLimit(int level);
 // CPU の初動の長さ（tick）: 旗艦（速度 2）が開始位置からマップ中央の線に着くおおよその時間。
@@ -40,6 +58,9 @@ public:
     void setTeamOptions(int team, const CpuOptions& o) {
         if (team == 0 || team == 1) options_[team] = o;
     }
+
+    // 出した命令を log の末尾へ足す。nullptr（既定）なら記録しない。
+    void setCommandLog(std::vector<AiCommand>* log) { log_ = log; }
 
     // 遠回りの道の種。既定 0（ゲームは 0 のまま）。対戦の評価で種を変えると、道の当たり外れが変わる。
     void setRouteSeed(unsigned seed) { routeSeed_ = seed; }
@@ -93,6 +114,7 @@ private:
     int players_;
     bool allyLeadCpu_ = false;
     unsigned routeSeed_ = 0;
+    std::vector<AiCommand>* log_ = nullptr;
     CpuOptions options_[2];
     TeamMemory teams_[2];
     std::map<int, CpuMemory> cpus_;  // 旗艦の id ごと

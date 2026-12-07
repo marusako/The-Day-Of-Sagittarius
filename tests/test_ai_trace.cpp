@@ -119,7 +119,7 @@ TEST(aitrace_command_arguments_follow_the_table) {
                 CHECK(c.x == 0.0 && c.y == 0.0);
                 break;
             case AiCommandKind::Pace:
-                CHECK(c.value > 0.0 && c.value <= 1.0);
+                CHECK(c.value >= 0.0 && c.value <= 1.0);
                 CHECK_EQ(c.arg, 0);
                 break;
             case AiCommandKind::Follow:
