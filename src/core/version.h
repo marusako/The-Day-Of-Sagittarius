@@ -10,14 +10,15 @@ inline constexpr const char* kFeedbackUrl = "https://github.com/marusako/The-Day
 // 版のチャンネル（開発中の alpha と、友達向けの beta）。自動更新の取得先と配布物の名前は
 // .github/workflows の配布（build.yml = alpha、release.yml = beta）と合わせる。配布物の名前は ASCII にする。
 struct ChannelInfo {
-    const char* title;          // ゲームの名前
+    const char* title;          // ゲームの名前（UTF-8）
+    const wchar_t* titleW;      // 同じ名前（UTF-16。ウィンドウの題名・ダイアログの題名に使う）
     const char* updateBaseUrl;  // 更新の取得先（build-id.txt・zip・sha256 がここにある）
     const char* zipName;        // 配布物（zip）の名前
     const char* exeName;        // zip の中の実行ファイル
 };
-inline constexpr ChannelInfo kAlphaChannel = {"TDOS-α版", "https://github.com/marusako/The-Day-Of-Sagittarius/releases/download/alpha/",
+inline constexpr ChannelInfo kAlphaChannel = {"TDOS-α版", L"TDOS-α版", "https://github.com/marusako/The-Day-Of-Sagittarius/releases/download/alpha/",
                                               "TDOS-alpha.zip", "TDOS-alpha.exe"};
-inline constexpr ChannelInfo kBetaChannel = {"TDOS-β版", "https://github.com/marusako/The-Day-Of-Sagittarius/releases/latest/download/",
+inline constexpr ChannelInfo kBetaChannel = {"TDOS-β版", L"TDOS-β版", "https://github.com/marusako/The-Day-Of-Sagittarius/releases/latest/download/",
                                              "TDOS.zip", "TDOS.exe"};
 
 // このビルドのチャンネル。CMake の TDOS_CHANNEL=beta で TDOS_CHANNEL_BETA が定義される。
@@ -28,6 +29,7 @@ inline constexpr const ChannelInfo& kChannel = kAlphaChannel;
 #endif
 
 inline constexpr const char* kGameTitle = kChannel.title;
+inline constexpr const wchar_t* kGameTitleW = kChannel.titleW;
 inline constexpr const char* kUpdateBaseUrl = kChannel.updateBaseUrl;
 inline constexpr const char* kUpdateZipName = kChannel.zipName;
 inline constexpr const char* kUpdateExeName = kChannel.exeName;

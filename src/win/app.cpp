@@ -31,7 +31,7 @@ namespace win {
 namespace {
 
 const wchar_t kClassName[] = L"TdosMainWindow";
-const wchar_t kTitle[] = L"TDOS-α版";
+const wchar_t* const kTitle = kGameTitleW;  // 版のチャンネルごとの名前（α版 / β版）
 constexpr UINT_PTR kTimerId = 1;
 constexpr UINT kTimerMs = 33;
 constexpr UINT_PTR kPanTimerId = 2;           // 視点移動だけの短い周期（戦闘の進行より細かく動かして滑らかにする）
@@ -55,7 +55,9 @@ HMENU createMainMenu() {
     AppendMenuW(save, MF_STRING, kMenuSave, L"セーブ");
     AppendMenuW(save, MF_STRING, kMenuLoad, L"ロード");
     AppendMenuW(help, MF_STRING, kMenuAbout, L"バージョン情報...");
-    AppendMenuW(help, MF_STRING, kMenuFeedback, L"感想・意見を送る...");
+#ifdef TDOS_CHANNEL_BETA
+    AppendMenuW(help, MF_STRING, kMenuFeedback, L"感想・意見を送る...");  // β版だけ（alpha には入れない）
+#endif
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(menu), L"メニュー");
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(play), L"プレイ");
     AppendMenuW(bar, MF_STRING, kMenuSettings, L"設定");     // 直接ダイアログを開く
@@ -952,11 +954,13 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
         case kMenuLoad:
             loadGame(hwnd, app);
             return;
+#ifdef TDOS_CHANNEL_BETA
         case kMenuFeedback:
         case kIdFeedback:
-            // 外部のブラウザで GitHub の Issue 投稿ページを開く（ゲームからは何も送らない）
+            // 外部のブラウザで GitHub の Issue 投稿ページを開く（ゲームからは何も送らない。β版だけ）
             ShellExecuteW(hwnd, L"open", widen(kFeedbackUrl).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
             return;
+#endif
         case kMenuAbout: {
             std::wstring t = widen(kGameTitle) + L"\nバージョン " + widen(kVersionString) +
                              L"\n\n非公式のファンメイド作品です";

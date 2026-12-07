@@ -374,3 +374,4 @@ docs/plans/ 段階ごとのプラン
 ## 段階 120: アプリアイコンのバッジと配布 zip の操作方法
 - アプリアイコンは版のチャンネルごと（`assets/app-alpha.ico` = 右下に赤い丸の α、`assets/app-beta.ico` = 青い丸の β）。元は `assets/app.ico`、`tools/make_icons.py` で作る。`src/win/app.rc.in` を CMake が `TDOS_CHANNEL` に合わせて `app.rc` にする。
 - 配布 zip（alpha・beta とも）に `操作方法.txt`（`assets/`。設定画面の説明と同じ内容。`tools/make_manual.py` で作る。UTF-8 BOM・CRLF）を入れる。
+- 段階 120 の追加: 「感想・意見」ボタンとヘルプメニューの項目は β版だけ（`#ifdef TDOS_CHANNEL_BETA`。alpha には入れない）。ウィンドウの題名・ダイアログの題名（`kTitle`）は、固定の「TDOS-α版」をやめて、チャンネルの名前（`kChannel.titleW`）にした（β版がアプリ内で α版と出ていた不具合の修正）。

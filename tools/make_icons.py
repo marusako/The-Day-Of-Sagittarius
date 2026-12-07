@@ -12,10 +12,10 @@ SIZES = [(16, 16), (32, 32), (48, 48), (256, 256)]
 def badge(base, ch, color):
     im = base.copy()
     d = ImageDraw.Draw(im)
-    r = 92
+    r = 66  # バッジの半径（256px の絵に対して。以前は 92）
     cx = cy = 256 - r - 4
-    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=color, outline=(255, 255, 255, 255), width=10)
-    f = ImageFont.truetype(FONT, 130)
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=color, outline=(255, 255, 255, 255), width=8)
+    f = ImageFont.truetype(FONT, 94)
     bb = d.textbbox((0, 0), ch, font=f)
     w, h = bb[2] - bb[0], bb[3] - bb[1]
     d.text((cx - w / 2 - bb[0], cy - h / 2 - bb[1]), ch, font=f, fill=(255, 255, 255, 255))

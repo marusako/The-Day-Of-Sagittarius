@@ -24,5 +24,5 @@
 - β版の自動更新は「最新の正式 release」（`releases/latest/download/`）を見る。alpha は pre-release なので選ばれない。別の正式 release を作ると、そちらが「最新」になる点に注意。
 - 配布 zip には `TDOS.exe`（alpha は `TDOS-alpha.exe`）と `操作方法.txt` が入る。`操作方法.txt` は設定画面の説明（`settings_dialog.cpp` の `kGameDescription`）から `python3 tools/make_manual.py` で作る。説明を変えたら作り直す（自動更新は exe だけを入れ替えるので、txt は更新されない）。
 - アイコンは版ごと（alpha は右下に α、beta は β のバッジ）。`python3 tools/make_icons.py` で `assets/app.ico` から作る。
-- 感想は、タイトル右下の「感想・意見」ボタン（とヘルプメニュー）から GitHub の Issue 投稿ページ（`.github/ISSUE_TEMPLATE/feedback.yml`）が開く。友達には GitHub のアカウントが要る。
+- 感想は（β版だけ。alpha には入れない）、タイトル右下の「感想・意見」ボタン（とヘルプメニュー）から GitHub の Issue 投稿ページ（`.github/ISSUE_TEMPLATE/feedback.yml`）が開く。友達には GitHub のアカウントが要る。
 - 一度公開した release は友達に届く。公開前にユーザー本人が確認してから実行する。

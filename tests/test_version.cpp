@@ -81,3 +81,10 @@ TEST(feedback_url_is_https_and_points_to_the_issue_template) {
     CHECK(u.find("/issues/new") != std::string::npos);
     CHECK(u.find("template=feedback.yml") != std::string::npos);
 }
+
+// ウィンドウの題名（UTF-16）が、UTF-8 の名前と同じ文字であること（β版の題名が α版にならない）。
+TEST(channel_wide_title_matches_the_title) {
+    CHECK(std::wstring(kAlphaChannel.titleW) == std::wstring(L"TDOS-\u03b1\u7248"));
+    CHECK(std::wstring(kBetaChannel.titleW) == std::wstring(L"TDOS-\u03b2\u7248"));
+    CHECK(std::wstring(kAlphaChannel.titleW) != std::wstring(kBetaChannel.titleW));
+}
