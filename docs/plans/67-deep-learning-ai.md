@@ -443,3 +443,9 @@ void setPolicy(int team, const Policy* p);   // nullptr（既定）なら今ま�
 
 ### テスト
 `tests/test_policy.cpp`（`policy_` で始まる名前）。コマンドは今までと同じ。
+
+### P2 の細かい決め（tester の質問への答え）
+- 方策による上書きは、CPU の通常の命令と同じ `setCommandLog` に、同じ tick・`team`・`player`・`fleetId` であとから追記する。
+- モード 3 の `Destination` の x・y は、その時点の自旗艦（`index==1`）の `pos` と同じ値にする。
+- ファイルのヘッダの整数は 32 ビットのリトルエンディアン（`TDPL`、層の数、各層の大きさ、続けて double の重み）。入力の大きさが 125 でない、出力の大きさが 4 でない、重みの数が合わないファイルは `loadPolicy` が false を返す。
+- `policyForward` の出力の長さは、最後の層の大きさ（4）。
