@@ -25,5 +25,5 @@
 - 配布 zip には exe（β版は `TDOS.exe`、alpha は `TDOS-alpha.exe`）だけを入れる（txt などは入れない）。
 - GitHub のアカウントがない人には、Google Drive で zip を渡す（補助の配布先）。Drive には `TDOS.zip`（β版の release からダウンロードしたもの）と、説明の txt `docs/Drive配布用_操作方法.txt` を一緒に置く。txt は設定画面の説明（`settings_dialog.cpp` の `kGameDescription`）から `python3 tools/make_manual.py` で作る。説明を変えたら作り直す。Drive の zip は、版を出すたびに手作業で入れ替える（古くても、ゲームの自動更新で最新になる。自動更新は GitHub のアカウントなしで動く）。
 - アイコンは版ごと（alpha は右下に α、beta は β のバッジ）。`python3 tools/make_icons.py` で `assets/app.ico` から作る。
-- 感想は（β版だけ。alpha には入れない）、タイトル右下の「感想・意見」ボタン（とヘルプメニュー）から GitHub の Issue 投稿ページ（`.github/ISSUE_TEMPLATE/feedback.yml`）が開く。友達には GitHub のアカウントが要る。
+- 感想は（β版だけ。alpha には入れない）、タイトル右下の「感想・意見」ボタン（とヘルプメニュー）から GitHub の Issue 投稿ページ（`.github/ISSUE_TEMPLATE/feedback.yml`）が開く。友達には GitHub のアカウントが要る。アカウントのない人は、Drive の共有フォルダ内のファイルへのコメントで感想をもらう（`docs/Drive配布用_操作方法.txt` に書いてある）。
 - 一度公開した release は友達に届く。公開前にユーザー本人が確認してから実行する。
