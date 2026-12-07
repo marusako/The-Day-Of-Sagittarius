@@ -326,6 +326,47 @@ main の規則変更で、今の CPU は次の 2 つが困る。測定（3v3 の
 
 読み取り: 分隊が少ないと大きく負けるが、8〜10 隻で頭打ちになる（それ以上は勝率が上がらない）。Lv1〜4（10・15・20 隻）の差が出ない理由は、増えた分隊の使い道がない（見張りは敵旗艦 1 隻につき 2 分隊、攻撃用は敵旗艦を囲む、陣形用は巡回）ため。TORPID の撃ち方は、差が出ない。**CPU を強くする余地は、小さな調整ではなく、分隊の使い方そのもの**にある。Lv5（学習）の目標も、ここを狙う。
 
+## P1: 観測と命令の記録（2026-12-07。推奨の方針で着手）
+
+挙動は一切変えず、あとで学習の材料にできる形（観測のベクトルと、CPU が出した命令の記録）を作る。測定（P0d）から、学習の狙いは「分隊の使い方」。ここではその材料だけを作る。
+
+### 外から見える形（`src/core/ai.h`）
+1. **命令の記録**
+   ```cpp
+   enum class AiCommandKind { Destination, Speed, Pace, Follow, Missile, Cannon, Split };
+   struct AiCommand {
+       int tick;      // 命令を出した tick（Battle::tickCount()）
+       int team, player;
+       int fleetId;   // 命令を受けた艦隊（Missile は撃つ旗艦、Split は親の旗艦）
+       AiCommandKind kind;
+       double x = 0, y = 0;  // Destination の行き先。ほかは 0
+       int arg = 0;          // Speed: レベル / Follow: 追う艦隊の id / Cannon: 狙う艦隊の id / Split: 出す数 / Missile: 撃った分隊の数 / ほかは 0
+       double value = 0;     // Pace: 速さの倍率。ほかは 0
+   };
+   void AiRunner::setCommandLog(std::vector<AiCommand>* log);  // nullptr なら記録しない（既定）
+   ```
+   - `AiRunner` が `Battle` に命令を出すたびに（成功・失敗にかかわらず、出した呼び出しの 1 回につき 1 件）、`log` の末尾へ足す。`Missile` は `fireMissileVolley` を呼んだとき（targets が空でないとき）、`arg` は targets の数。
+   - 既存の呼び出し（`setDestination`・`setSpeed`・`setPace`・`orderFollow`・`fireMissileVolley`・`fireCannon`・`splitSquadron`）の 1 つ 1 つに対応する。
+2. **観測のベクトル**
+   ```cpp
+   constexpr int kObsSquads = 19;
+   constexpr int kObsEnemies = 20;
+   constexpr int kObservationSize = 4 + 3 * kObsSquads + 3 * kObsEnemies;  // 121
+   std::vector<double> observe(const Battle& b, int team, int player);     // 長さは常に kObservationSize
+   ```
+   - `[0]` = `tickCount / (kTimeLimitSeconds × kTicksPerSec)`、`[1]` = 自分の旗艦の x / `mapW`、`[2]` = y / `mapH`、`[3]` = 旗艦の `torpidLeft` / `WeaponTuning::torpidCount`（torpidCount が 0 なら 0）。旗艦が沈んでいるときは `[1]`〜`[3]` は 0。
+   - 続く `3 × kObsSquads` = 自分の（同じ team・player の）生きている分隊を、旗艦に近い順に最大 19 隻。1 隻につき（旗艦との差 dx / `mapW`、dy / `mapH`、1.0）。足りない分は 0 で埋める。
+   - 続く `3 × kObsEnemies` = チームから見えている（`Battle::isVisible(team, id)`）敵の艦隊（旗艦と分隊）を、自分の旗艦に近い順に最大 20 隻。1 隻につき（旗艦との差 dx / `mapW`、dy / `mapH`、旗艦なら 1.0・分隊なら 0.5）。足りない分は 0 で埋める。見えていない敵は一切入らない。旗艦が沈んでいるときは、基準を (0, 0) とみなさず、敵の欄はすべて 0。
+   - 距離が同じ艦隊は id の小さい順。
+
+### 受け入れ条件
+- 記録の有無で、`runMatch` の結果（勝者・tick）が変わらない（既存の全テストが通る）。3v3 の Lv4 どうしの 1 試合で、記録が空でなく、`tick` が単調に増えない箇所がなく（同じ tick は可）、7 種の命令がすべて現れる（長さが足りなければ試合を長くしてよい）。
+- 観測: 長さが常に `kObservationSize`。同じ状態で呼べば同じ値。見えていない敵の位置を変えても観測は変わらず、見えている敵を動かすと変わる。分隊・敵の欄は旗艦に近い順で、足りない分は 0。旗艦が沈んだ player の観測は、`[0]` 以外が 0。
+- `AiCommand::kind` ごとの引数の意味が上の表のとおり（`Destination` は行き先の x・y、`Split` は出した数、など）。
+
+### テスト
+新しいテストは `tests/test_ai_trace.cpp`（名前は `aitrace_` で始める）。コマンドは P0 と同じ。
+
 ## 決めておく点（案）
 - 重みファイルは `assets/` に置き、リポジトリにコミットする（数十〜数百 KB に収める）。
 - 学習の乱数はポリシーの探索ノイズだけ。ゲーム本体（`Battle`）には乱数を入れない（決定性を守る）。推論は決定的に（探索ノイズなし）。
