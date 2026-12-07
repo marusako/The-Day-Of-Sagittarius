@@ -8,6 +8,7 @@
 #include <string>
 
 #include "core/rules.h"
+#include "core/tuning.h"
 #include "dialog_template.h"
 #include "filter.h"
 
@@ -22,6 +23,8 @@ constexpr int kIdTotal = 333;      // 「合計 N」
 constexpr int kDlgMargin = 10;     // ダイアログのクライアント領域の余白
 constexpr int kDlgContentW = 480;  // 部品を置く幅
 constexpr int kDlgClientW = kDlgContentW + kDlgMargin * 2;
+constexpr UINT_PTR kOnlineTimerId = 1;        // ONLINE の接続を調べるダイアログのタイマー（100 ms）
+constexpr INT_PTR kSetupOnlineStarted = 1001;  // 握手が終わったときの EndDialog の値
 constexpr int kTabH = 32;          // 上部のタブ（OFFLINE / ONLINE）の高さ
 // 出撃準備の枠の中は、編成（26）の下に CPU の行（62）が入る（開発版も同じ。「開発モード」のチェックは段階 135 で廃止し、開発版は常に開発モード）。
 // kCpuRowY: CPU の行の位置（枠の上端から）。kDevRowH: 枠の高さと、その下の部品の縦のずらし量（枠を縮めた分）。
@@ -100,7 +103,7 @@ void showSetupPage(HWND dlg, const App& app) {
     for (HWND c = GetWindow(dlg, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT)) {
         const int id = GetDlgCtrlID(c);
         if (id == kIdSetupTab || id == IDOK) continue;
-        ShowWindow(c, (id == kIdOnlineText) != offline ? SW_SHOW : SW_HIDE);
+        ShowWindow(c, (id >= kIdOnlineText && id <= kIdOnlineLast) != offline ? SW_SHOW : SW_HIDE);
     }
     refreshAllocation(dlg, app);
 }
@@ -121,8 +124,19 @@ void createSetupControls(HWND dlg, App& app) {
             SendMessageW(tab, TCM_INSERTITEMW, static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(&item));
         }
     }
-    createChild(dlg, L"STATIC", L"ONLINE 対戦は準備中です", SS_CENTER, ox, oy + 120, kDlgContentW, 40, kIdOnlineText,
-                app.midFont);
+    createChild(dlg, L"STATIC",
+                L"1v1 の対戦です。編成（ステータスの配分）は OFFLINE ページで決めた値を使います。相手と同じバージョンのゲームが必要です。",
+                SS_LEFT, ox + 10, oy + 8, kDlgContentW - 20, 44, kIdOnlineInfo, f);
+    createChild(dlg, L"STATIC", L"相手のIPアドレス", SS_LEFT, ox + 20, oy + 68, 130, 20, kIdOnlineLabelAddr, f);
+    createChild(dlg, L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, ox + 160, oy + 64, 200, 24, kIdOnlineAddr, f);
+    createChild(dlg, L"STATIC", L"ポート", SS_LEFT, ox + 20, oy + 102, 130, 20, kIdOnlineLabelPort, f);
+    createChild(dlg, L"EDIT", std::to_wstring(kDefaultOnlinePort).c_str(), WS_BORDER | ES_AUTOHSCROLL | ES_NUMBER | WS_TABSTOP,
+                ox + 160, oy + 98, 80, 24, kIdOnlinePort, f);
+    createChild(dlg, L"BUTTON", L"主催する", BS_PUSHBUTTON | WS_TABSTOP, ox + 20, oy + 144, 140, 32, kIdOnlineHost, f);
+    createChild(dlg, L"BUTTON", L"参加する", BS_PUSHBUTTON | WS_TABSTOP, ox + 170, oy + 144, 140, 32, kIdOnlineJoin, f);
+    createChild(dlg, L"BUTTON", L"やめる", BS_PUSHBUTTON | WS_TABSTOP, ox + 320, oy + 144, 140, 32, kIdOnlineStop, f);
+    createChild(dlg, L"STATIC", L"", SS_LEFT, ox + 20, oy + 190, kDlgContentW - 40, 70, kIdOnlineText, f);
+    EnableWindow(GetDlgItem(dlg, kIdOnlineStop), FALSE);
     const int sy = oy + 200 + kDevRowH;  // 枠「ステータス」の上端
 
     // 2 つの枠（先に作って、中の部品を上に重ねる）
@@ -176,6 +190,143 @@ void createSetupControls(HWND dlg, App& app) {
     showSetupPage(dlg, app);  // OFFLINE ページを表示（ONLINE の文は隠す）
 }
 
+// ---- ONLINE ページ ----
+
+void setOnlineStatus(HWND dlg, const std::wstring& text) { SetDlgItemTextW(dlg, kIdOnlineText, text.c_str()); }
+
+// 接続の途中は、入力と「主催する」「参加する」を止め、「やめる」だけ押せるようにする。
+void setOnlineBusy(HWND dlg, bool busy) {
+    const BOOL idle = busy ? FALSE : TRUE;
+    EnableWindow(GetDlgItem(dlg, kIdOnlineHost), idle);
+    EnableWindow(GetDlgItem(dlg, kIdOnlineJoin), idle);
+    EnableWindow(GetDlgItem(dlg, kIdOnlineAddr), idle);
+    EnableWindow(GetDlgItem(dlg, kIdOnlinePort), idle);
+    EnableWindow(GetDlgItem(dlg, kIdOnlineStop), busy ? TRUE : FALSE);
+}
+
+void stopOnline(HWND dlg, App& app) {
+    KillTimer(dlg, kOnlineTimerId);
+    app.online.reset();
+    setOnlineBusy(dlg, false);
+}
+
+// 対戦に使う調整値（主催者の値が両者に使われる）。開発版は設定の値、それ以外は既定値。
+WeaponTuning onlineTune(const App& app) {
+#ifdef TDOS_DEV_FEATURES
+    return app.settings.tune;
+#else
+    (void)app;
+    return gameDefaultTuning();
+#endif
+}
+
+bool readOnlinePort(HWND dlg, int& port) {
+    wchar_t buf[16] = {};
+    GetDlgItemTextW(dlg, kIdOnlinePort, buf, 16);
+    const long v = std::wcstol(buf, nullptr, 10);
+    if (v < 1024 || v > 65535) return false;
+    port = static_cast<int>(v);
+    return true;
+}
+
+void startOnline(HWND dlg, App& app, bool host) {
+    if (!isValidAllocation(app.setup.allocation)) {
+        setOnlineStatus(dlg, L"OFFLINE ページで、ステータスの合計を 100 にしてください");
+        return;
+    }
+    int port = 0;
+    if (!readOnlinePort(dlg, port)) {
+        setOnlineStatus(dlg, L"ポートは 1024〜65535 の数で入力してください");
+        return;
+    }
+    auto on = std::make_unique<OnlineRuntime>();
+    std::string error;
+    if (host) {
+        on->listener = std::make_unique<TcpListener>();
+        if (!on->listener->start(port, error)) {
+            setOnlineStatus(dlg, widen(error));
+            return;
+        }
+        setOnlineStatus(dlg, L"待ち受け中です（ポート " + std::to_wstring(port) +
+                                 L"）。相手に、このPCのIPアドレスとポートを伝えて、「参加する」を押してもらってください。");
+    } else {
+        wchar_t buf[128] = {};
+        GetDlgItemTextW(dlg, kIdOnlineAddr, buf, 128);
+        std::string addr = narrow(buf);
+        addr.erase(0, addr.find_first_not_of(" \t"));
+        addr.erase(addr.find_last_not_of(" \t") + 1);
+        if (addr.empty()) {
+            setOnlineStatus(dlg, L"相手のIPアドレスを入力してください");
+            return;
+        }
+        on->connector = std::make_unique<TcpConnector>();
+        if (!on->connector->start(addr, port, error)) {
+            setOnlineStatus(dlg, widen(error));
+            return;
+        }
+        setOnlineStatus(dlg, L"接続中です...");
+    }
+    on->myTeam = host ? 0 : 1;
+    app.online = std::move(on);
+    setOnlineBusy(dlg, true);
+    SetTimer(dlg, kOnlineTimerId, 100, nullptr);
+}
+
+// 接続できたあとの握手を始める（主催は Host、参加は Guest）。
+void beginHandshake(HWND dlg, App& app, OnlineRuntime& on) {
+    const bool host = on.myTeam == 0;
+    on.handshake = std::make_unique<OnlineHandshake>(host ? OnlineHandshake::Role::Host : OnlineHandshake::Role::Guest,
+                                                     onlineBuildId(), app.setup.allocation, onlineTune(app));
+    setOnlineStatus(dlg, L"接続しました。相手と確認しています...");
+}
+
+// 100 ms ごとに、接続・握手の進み具合を調べる。握手が終わったらダイアログを閉じて対戦へ。
+void pollOnline(HWND dlg, App& app) {
+    OnlineRuntime* on = app.online.get();
+    if (!on) {
+        KillTimer(dlg, kOnlineTimerId);
+        return;
+    }
+    if (on->listener && !on->link) {
+        std::unique_ptr<TcpTransport> t = on->listener->accept();
+        if (t) {
+            on->link = std::move(t);
+            on->listener.reset();
+            beginHandshake(dlg, app, *on);
+        }
+    }
+    if (on->connector && !on->link) {
+        const TcpConnector::State st = on->connector->poll();
+        if (st == TcpConnector::State::Failed) {
+            setOnlineStatus(dlg, widen(on->connector->error()));
+            stopOnline(dlg, app);
+            return;
+        }
+        if (st == TcpConnector::State::Connected) {
+            on->link = on->connector->take();
+            on->connector.reset();
+            beginHandshake(dlg, app, *on);
+        }
+    }
+    if (on->link && on->handshake) {
+        on->handshake->update(*on->link);
+        if (on->handshake->failed()) {
+            setOnlineStatus(dlg, widen(on->handshake->failReason()));
+            stopOnline(dlg, app);
+            return;
+        }
+        if (on->handshake->done()) {
+            KillTimer(dlg, kOnlineTimerId);
+            EndDialog(dlg, kSetupOnlineStarted);
+            return;
+        }
+    }
+    if (on->link && !on->link->alive()) {
+        setOnlineStatus(dlg, L"接続が切れました");
+        stopOnline(dlg, app);
+    }
+}
+
 // ラジオ・コンボ・リセットの通知。
 void handleSetupCommand(HWND dlg, App& app, int id, int code, HWND src) {
     if (id >= kIdPlayers0 && id < kIdPlayers0 + 3 && code == BN_CLICKED) {
@@ -183,6 +334,13 @@ void handleSetupCommand(HWND dlg, App& app, int id, int code, HWND src) {
     } else if (id == kIdResetAlloc && code == BN_CLICKED) {
         app.setup.allocation = SetupConfig().allocation;  // 速度30・防御30・攻撃40
         refreshAllocation(dlg, app);
+    } else if (id == kIdOnlineHost && code == BN_CLICKED) {
+        startOnline(dlg, app, true);
+    } else if (id == kIdOnlineJoin && code == BN_CLICKED) {
+        startOnline(dlg, app, false);
+    } else if (id == kIdOnlineStop && code == BN_CLICKED) {
+        stopOnline(dlg, app);
+        setOnlineStatus(dlg, L"");
     } else if (id == kIdCpuAi && code == CBN_SELCHANGE) {
         int sel = static_cast<int>(SendMessageW(src, CB_GETCURSEL, 0, 0));
         if (sel < 0 || sel >= kAiCount) return;
@@ -242,10 +400,15 @@ INT_PTR CALLBACK setupDialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_HSCROLL:
             handleSetupScroll(dlg, *app, reinterpret_cast<HWND>(lp));
             return TRUE;
+        case WM_TIMER:
+            if (app && wp == kOnlineTimerId) pollOnline(dlg, *app);
+            return TRUE;
         case WM_RBUTTONDOWN:
+            if (app) stopOnline(dlg, *app);
             EndDialog(dlg, IDCANCEL);  // 右クリックでタイトルへ戻る
             return TRUE;
         case WM_CLOSE:
+            if (app) stopOnline(dlg, *app);
             EndDialog(dlg, IDCANCEL);
             return TRUE;
         case WM_COMMAND: {
@@ -255,6 +418,7 @@ INT_PTR CALLBACK setupDialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                 return TRUE;
             }
             if (id == IDCANCEL) {
+                stopOnline(dlg, *app);
                 EndDialog(dlg, IDCANCEL);
                 return TRUE;
             }
@@ -610,7 +774,8 @@ void updateTitleHover(HWND hwnd, App& app) {
     }
 }
 
-bool showSetupDialog(HWND owner, App& app) {
+SetupResult showSetupDialog(HWND owner, App& app) {
+    app.online.reset();
     TemplateBuilder t;
     t.dword(DS_MODALFRAME | DS_CENTER | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU);
     t.dword(0);
@@ -624,8 +789,12 @@ bool showSetupDialog(HWND owner, App& app) {
     t.str(L"出撃準備");
     t.word(9);  // フォントの大きさ
     t.str(L"MS Shell Dlg");
-    return DialogBoxIndirectParamW(GetModuleHandleW(nullptr), t.data(), owner, setupDialogProc,
-                                   reinterpret_cast<LPARAM>(&app)) == IDOK;
+    const INT_PTR r = DialogBoxIndirectParamW(GetModuleHandleW(nullptr), t.data(), owner, setupDialogProc,
+                                              reinterpret_cast<LPARAM>(&app));
+    if (r == kSetupOnlineStarted && app.online && app.online->handshake && app.online->handshake->done())
+        return SetupResult::Online;
+    app.online.reset();
+    return r == IDOK ? SetupResult::Offline : SetupResult::Cancel;
 }
 
 }  // namespace win

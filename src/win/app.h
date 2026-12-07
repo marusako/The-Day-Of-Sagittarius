@@ -24,6 +24,7 @@
 #include "core/sim.h"
 #include "core/view.h"
 #include "layout.h"
+#include "net.h"
 
 namespace tdos {
 namespace win {
@@ -51,7 +52,16 @@ constexpr int kIdPlayers0 = 311;  // 311..313 が 1v1 / 3v3 / 5v5
 constexpr int kIdCpuAi = 315;  // 敵味方共通の CPU レベル
 constexpr int kIdResetAlloc = 325;  // 配分を初期値に戻す
 constexpr int kIdSetupTab = 340;    // 出撃準備のタブ（OFFLINE / ONLINE）
-constexpr int kIdOnlineText = 341;  // ONLINE ページの「準備中」表示
+constexpr int kIdOnlineText = 341;  // ONLINE ページの状況の文（ONLINE ページの部品は 341〜349。showSetupPage が出し分ける）
+constexpr int kIdOnlineInfo = 342;       // 説明の文
+constexpr int kIdOnlineAddr = 343;       // 相手の IP アドレスの入力
+constexpr int kIdOnlinePort = 344;       // ポートの入力
+constexpr int kIdOnlineHost = 345;       // 「主催する」
+constexpr int kIdOnlineJoin = 346;       // 「参加する」
+constexpr int kIdOnlineStop = 347;       // 「やめる」
+constexpr int kIdOnlineLabelAddr = 348;  // 「相手のIPアドレス」のラベル
+constexpr int kIdOnlineLabelPort = 349;  // 「ポート」のラベル
+constexpr int kIdOnlineLast = 349;
 
 enum class Screen { Title, Battle };
 
@@ -60,6 +70,7 @@ struct DestroyEffect {
     Vec2 pos;
     int age;
     bool flagship;
+    bool tiny = false;  // ミサイルの迎撃（分隊の撃破より一回り小さい。段階 139c）
 };
 
 struct App {
@@ -88,6 +99,8 @@ struct App {
     std::vector<char> laserOn;    // 艦隊 id ごとのレーザー攻撃の状態（0 = OFF、1 = ON、2 = Shift+右クリックの固定 ON。範囲外の id は OFF。戦闘開始・ロードで全 OFF）
     bool scan = false;           // チート scan: 敵と敵の視界円を常に表示
     bool warpPending = false;    // チート warp: 次のマップ上のクリックで選択中の艦隊を移す
+    std::unique_ptr<OnlineRuntime> online;  // ONLINE 対戦の通信と同期（OFFLINE の対戦では null）
+    int onlineTickDebt = 0;      // ONLINE 中、まだ進めていない tick の数（3 たまるごとに 1 ターン進める）
     CheatKeyBuffer cheatBuf;     // 対戦中の入力文字（"yuki" の検出用）
     bool updateOffer = false;    // 新しい版の通知を受けたが、対戦中のため確認を後回しにしている
     bool skipCloseConfirm = false;  // true なら終了確認を出さずに閉じる（更新後の再起動用）
@@ -145,8 +158,9 @@ void drawTitle(HDC dc, const App& app, int clientW, int clientH);
 void drawTitleButton(const DRAWITEMSTRUCT& di, const App& app);
 // マウスが乗っているタイトルのボタンを調べ、変わったら描き直す（タイマーから）。
 void updateTitleHover(HWND hwnd, App& app);
-// 出撃準備のダイアログ（モーダル）。app.setup を直接書き換える。「出撃」で true、閉じる・Esc・右クリックで false。
-bool showSetupDialog(HWND owner, App& app);
+// 出撃準備のダイアログ（モーダル）。app.setup を直接書き換える。OFFLINE の「出撃」で Offline、ONLINE の握手が終わったら Online（app.online に通信と config が入る）、閉じる・Esc・右クリックで Cancel。
+enum class SetupResult { Cancel, Offline, Online };
+SetupResult showSetupDialog(HWND owner, App& app);
 
 // --- settings_dialog.cpp ---
 // 設定ダイアログ。OK で settings へ書き込んでファイルへ保存する。OK で true。

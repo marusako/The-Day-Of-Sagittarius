@@ -403,8 +403,8 @@ void drawDestroyEffects(HDC dc, const App& app) {
         if (phase == DestroyPhase::None) continue;
         const Vec2 s = worldToScreen(app.cam, fx.pos);
         const int x = roundi(s.x), y = roundi(s.y);
-        const int r = fx.flagship ? 24 : 12;
-        const int width = fx.flagship ? 6 : 3;
+        const int r = fx.flagship ? 24 : (fx.tiny ? 8 : 12);  // 迎撃は分隊（12）より一回り小さい
+        const int width = fx.flagship ? 6 : (fx.tiny ? 2 : 3);
         const int arm = r * 3 / 4, half = fx.flagship ? 2 : 1;  // 最初の「＋」は細く短い
         if (phase == DestroyPhase::Cross) {
             const RECT h = {x - arm, y - half, x + arm, y + half};
@@ -622,7 +622,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     // 艦隊のラベル描画で選ばれたままのフォントが文字の太さを変えないよう、通常のフォントへ戻す
     SelectObject(dc, app.font);
 
-    // 左上の情報 3 行（ズーム・経過・艦隊数）
+    // 左上の情報 4 行（ズーム・経過/残り・発艦数・TORPID の残り回数）
     if (app.selected >= 0) {
         const Fleet& sel = app.battle.fleets()[static_cast<size_t>(app.selected)];
         const SlotCounts slots = slotCounts(app.battle, app.selected);  // 発艦中（艦隊 + 分隊）と、発艦可能（撃破の直後で戻っていない枠は含まない）
@@ -633,11 +633,14 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
             GetTextExtentPoint32W(dc, zoomText.c_str(), static_cast<int>(zoomText.size()), &zs);
             text(dc, 8 + zs.cx + 4, 6, L"＊", kWhite);
         }
-        text(dc, 8, 24, widen(elapsedText(app.battle.elapsedSeconds())) + L"(経過)/" + widen(elapsedText(app.battle.remainingSeconds())) + L"(残り)", app.battle.remainingSeconds() <= 60 ? kYellow : kWhite);  // 制限時間 10 分。残り 1 分から黄色
-        text(dc, 8, 42, std::to_wstring(slots.deployed) + L"/" + std::to_wstring(slots.deployed + slots.available), kWhite);  // 発艦中/(発艦中+発艦可能)
+        text(dc, 8, 24, widen(elapsedText(app.battle.elapsedSeconds())) + L"/" + widen(elapsedText(app.battle.remainingSeconds())), app.battle.remainingSeconds() <= 60 ? kYellow : kWhite);  // 制限時間 10 分。残り 1 分から黄色
+        text(dc, 8, 42, std::to_wstring(slots.deployed) + L"/" + std::to_wstring(kMaxFleets) + L"(" + std::to_wstring(slots.deployed + slots.available) + L")", kWhite);  // 発艦中/20(発艦中+発艦可能)。20 と () はいつも出す
+        const int parentId = parentFleetId(app.battle, app.selected);  // 分隊を操作中は親の艦隊の残り
+        if (parentId >= 0)
+            text(dc, 8, 60, L"TORPID " + std::to_wstring(app.battle.fleets()[static_cast<size_t>(parentId)].torpidLeft), kWhite);  // TORPID の残り発動回数
     }
-    // 視点固定・SCAN・warp の今の状態だけを、左上の情報（3 行）の下に黄色で出す（「長門」の文字は出さない）
-    int stateY = 60;
+    // 視点固定・SCAN・warp の今の状態だけを、左上の情報（4 行）の下に黄色で出す（「長門」の文字は出さない）
+    int stateY = 78;
     if (app.lockMain) { text(dc, 8, stateY, L"視点固定", kYellow); stateY += 18; }
     if (laserLocked(app.laserOn, parentFleetId(app.battle, app.selected))) { text(dc, 8, stateY, L"レーザー固定", kYellow); stateY += 18; }
     if (app.scan) { text(dc, 8, stateY, L"SCAN", kYellow); stateY += 18; }
@@ -790,8 +793,8 @@ void drawCommand(HDC dc, const App& app, const Layout& lay) {
     drawAngledButton(dc, lay.laserButton, L"LASER", app.pressedButton == 0, f, laserLit);
     const int torpidLeft = parentId < 0 ? 0 : app.battle.fleets()[static_cast<size_t>(parentId)].torpidLeft;
     const bool missileReady = parentId < 0 || torpidLeft > 0;  // 発動回数が尽きたら無効の見た目（段階 134）
-    const std::wstring torpidLabel = parentId < 0 ? std::wstring(L"TORPID") : L"TORPID " + std::to_wstring(torpidLeft);
-    drawAngledButton(dc, lay.torpidButton, torpidLabel.c_str(), app.pressedButton == 1, f, false, missileReady);
+    drawAngledButton(dc, lay.torpidButton, L"TORPID",  // 残り回数は MAP 左上の情報だけに出す（COMMAND には出さない）
+                      app.pressedButton == 1, f, false, missileReady);
     drawSectionHeader(dc, lay.scoutHeader, L"SCOUT", app.headerFont);
     drawAngledButton(dc, lay.deployButton, L"DEPLOY", app.pressedButton == 2, f);
     drawAngledButton(dc, lay.changeButton, L"CHANGE", app.pressedButton == 3, f);

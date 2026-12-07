@@ -194,8 +194,7 @@ bool orderTorpidAt(Battle& b, int fleetId, const std::vector<int>& locked) {
         const double d = std::hypot(me.pos.x - e.pos.x, me.pos.y - e.pos.y);
         if (d > b.tune().missileRange) continue;
         if (std::find(locked.begin(), locked.end(), e.id) != locked.end()) anyLocked = true;
-        // 自分の旗艦の視界の円の中の分隊は迎撃で TORPID が消えるので、自動で選ぶ候補に入れない（ロックした分隊は、選んだとおり撃つ）
-        if (!b.inOwnFleetCircle(e.id)) inRange.push_back(e.id);
+        inRange.push_back(e.id);
     }
     if (!anyLocked) targets.insert(targets.end(), inRange.begin(), inRange.end());
     return b.fireMissileVolley(fleetId, targets) > 0;
@@ -381,6 +380,30 @@ std::string splitFailureReason(const Battle& b, int fleetId, int count) {
     if (aliveCount + b.pendingSlots(parent.team, parent.player) + count > kMaxFleets)
         return "艦隊の数が上限（" + std::to_string(kMaxFleets) + "）を超えます";
     return "";
+}
+
+MapClick resolveMapClick(const Battle& b, int team, const Camera& cam, Vec2 screenPos, double radiusPx) {
+    const int enemy = pickEnemyFleet(b, team, cam, screenPos, radiusPx);  // 敵の艦隊だけ
+    const int ally = pickFleet(b, team, cam, screenPos, radiusPx);
+    auto screenDist = [&](int id) {
+        const Vec2 sp = worldToScreen(cam, b.fleets()[static_cast<size_t>(id)].pos);
+        return std::hypot(sp.x - screenPos.x, sp.y - screenPos.y);
+    };
+    if (enemy >= 0 && (ally < 0 || screenDist(enemy) < screenDist(ally))) return MapClick{MapClickKind::LockEnemy, enemy};
+    if (ally >= 0) return MapClick{MapClickKind::SelectAlly, ally};
+    return MapClick{MapClickKind::Move, -1};
+}
+
+std::vector<int> toggledLockIds(const Battle& b, const std::vector<int>& lockIds, int enemyId) {
+    std::vector<int> out = lockIds;
+    auto it = std::find(out.begin(), out.end(), enemyId);
+    if (it != out.end()) {
+        out.erase(it);
+        return out;
+    }
+    const std::vector<Fleet>& fs = b.fleets();
+    if (enemyId < 0 || enemyId >= static_cast<int>(fs.size()) || !isFlagship(fs[static_cast<size_t>(enemyId)].index)) return out;
+    return std::vector<int>{enemyId};
 }
 
 SlotCounts slotCounts(const Battle& b, int fleetId) {

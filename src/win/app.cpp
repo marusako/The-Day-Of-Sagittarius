@@ -16,6 +16,7 @@
 #include "se.h"
 #include "cheat_window.h"
 #include "squad_window.h"
+#include "core/command.h"
 #include "core/rules.h"
 #include "core/save.h"
 #include "core/version.h"
@@ -274,7 +275,23 @@ void centerOnSelected(App& app) {
     centerCamera(app.cam, app.battle.fleets()[static_cast<size_t>(app.selected)].pos);
 }
 
-void setSpeed(App& app, int level) { setSpeedFor(app.battle, fleetTargetsOf(app), level); }
+// 人間の操作は、すべてコマンドとして実行する（段階 137。ONLINE ではこのコマンドを相手へ送る）。
+bool issue(App& app, CommandType type, std::vector<int> ids, int value = 0, Vec2 dest = {0.0, 0.0},
+           std::vector<int> locked = {}) {
+    Command c;
+    c.type = type;
+    c.ids = std::move(ids);
+    c.value = value;
+    c.dest = dest;
+    c.locked = std::move(locked);
+    if (app.online && app.online->session) {  // ONLINE: 相手へ送り、2 ターン先に両者で実行する（段階 139）
+        app.online->session->queue(c);
+        return true;
+    }
+    return applyCommand(app.battle, kHumanTeam, c);
+}
+
+void setSpeed(App& app, int level) { issue(app, CommandType::Speed, fleetTargetsOf(app), level); }
 
 // 武装の操作対象の艦隊 id。操作中の艦隊（分隊なら親）。味方 CPU の艦隊でも、操作中は自分の艦隊として操作できる（CPU は撃たない）。
 std::vector<int> weaponTargetsOf(const App& app) { return fleetTargetsOf(app); }
@@ -293,7 +310,7 @@ void cannon(App& app, bool lock) {
             const int next = lock ? toggledLaserState(0, true) : toggledLaserState(allOn ? 1 : 0, false);
             on[static_cast<size_t>(id)] = static_cast<char>(next);
             if (static_cast<size_t>(id) < app.laserSeen.size()) app.laserSeen[static_cast<size_t>(id)] = 0;  // ON にし直したら見えた記録は付け直す
-            if (next == 0) app.battle.stopCannon(id);  // OFF にしたらレーザーも止める
+            if (next == 0) issue(app, CommandType::StopCannon, {id});  // OFF にしたらレーザーも止める
         }
 }
 
@@ -309,7 +326,7 @@ bool missileButtonDisabled(const App& app) {
 void torpid(App& app) {
     const std::vector<int> ids = weaponTargetsOf(app);
     if (ids.empty()) return;
-    autoFireFor(app.battle, {}, ids, app.lockIds);  // 撃てないとき（回数切れ・射程内に分隊なし）は何も出さない（画面の文字は左上の情報だけ。段階 135）
+    issue(app, CommandType::Torpid, ids, 0, {0.0, 0.0}, app.lockIds);  // 撃てないとき（回数切れ・射程内に分隊なし）は何も出さない（画面の文字は左上の情報だけ。段階 135）
 }
 
 // レーザー ON の味方艦隊に撃たせる（毎 tick）。
@@ -330,7 +347,7 @@ void autoFireHuman(App& app) {
         } else if (app.laserSeen[id] && laserAutoOffAllowed(app.laserOn[id])) {  // 固定（Shift+右クリック）は見えなくなっても OFF にしない
             app.laserOn[id] = 0;
             app.laserSeen[id] = 0;
-            app.battle.stopCannon(*it);
+            issue(app, CommandType::StopCannon, {*it});
             it = lasers.erase(it);
         } else {
             ++it;
@@ -349,10 +366,10 @@ void autoFireHuman(App& app) {
         for (int id : lasers) {
             const int cur = app.battle.fleets()[static_cast<size_t>(id)].beamTarget;
             if (cur != -1 && std::find(app.lockIds.begin(), app.lockIds.end(), cur) == app.lockIds.end())
-                app.battle.stopCannon(id);
+                issue(app, CommandType::StopCannon, {id});
         }
     }
-    autoFireFor(app.battle, lasers, {}, app.lockIds);
+    issue(app, CommandType::Laser, lasers, 0, {0.0, 0.0}, app.lockIds);
 }
 
 // 戦闘に使う武装の調整値。開発版なら設定の値（開発モードかどうかは問わない）、それ以外は既定値に固定する。
@@ -367,15 +384,9 @@ WeaponTuning activeTune(const App& app) {
 
 // 対戦中なら、保存した調整値を開発モードに関係なく戦闘へ反映する。
 void applyBattleSettings(App& app) {
-    if (app.screen != Screen::Battle) return;
+    if (app.screen != Screen::Battle || app.online) return;  // ONLINE 中は調整値を変えない（両者の戦闘がずれるため）
     app.config.tune = activeTune(app);
     app.battle.setTune(app.config.tune);
-}
-
-// id が艦隊（旗艦）か。範囲外は false。
-bool isFlagshipId(const App& app, int id) {
-    const std::vector<Fleet>& fs = app.battle.fleets();
-    return id >= 0 && id < static_cast<int>(fs.size()) && isFlagship(fs[static_cast<size_t>(id)].index);
 }
 
 // ロックが死亡・不可視になったら外す。
@@ -385,17 +396,8 @@ void fixTarget(App& app) {
                       app.lockIds.end());
 }
 
-// 敵艦隊のロックオンの切り替え（常に 1 つまで。敵の分隊はロックオンできない）。すでに入っていれば解除する。
-void toggleLock(App& app, int enemyId) {
-    auto it = std::find(app.lockIds.begin(), app.lockIds.end(), enemyId);
-    if (it != app.lockIds.end()) {
-        app.lockIds.erase(it);
-        return;
-    }
-    if (!isFlagshipId(app, enemyId)) return;  // 分隊はロックしない
-    app.lockIds.clear();                      // 別の旗艦をロックしていたら入れ替える
-    app.lockIds.push_back(enemyId);
-}
+// 敵艦隊のロックオンの切り替え（常に 1 つまで。敵の分隊はロックオンできない。判断は core の toggledLockIds）。
+void toggleLock(App& app, int enemyId) { app.lockIds = toggledLockIds(app.battle, app.lockIds, enemyId); }
 
 // 選択中の艦隊から、分隊設定で選んだ数の分隊を出す（分隊を操作中は、その親の艦隊から出す。段階 131）。残りの枠が足りなければ入る数だけ。
 // 出したら分隊設定は 1 に戻る。出した分隊が複数なら、すべてを同時操作（最新が主選択、残りがグループ）にする。発艦直後の分隊として覚える。
@@ -405,8 +407,13 @@ void squadronLaunch(App& app) {
     const Fleet parent = app.battle.fleets()[static_cast<size_t>(parentId)];
     const int n = std::min(std::max(1, app.launchCount), launchLimit(app.battle, parentId));
     if (n < 1 || !splitFailureReason(app.battle, parentId, std::max(1, n)).empty()) return;  // 出せないときは何も出さない
+    if (app.online) {  // ONLINE: 分隊は 2 ターンあとに出る。出た分隊の選択は行わない（段階 140 で扱う）
+        issue(app, CommandType::Split, {parentId}, n);
+        app.launchCount = 1;
+        return;
+    }
     const size_t before = app.battle.fleets().size();
-    if (!app.battle.splitSquadron(parentId, n)) return;
+    if (!issue(app, CommandType::Split, {parentId}, n)) return;
     app.launchCount = 1;  // 分隊設定は「次の 1 回」だけ。出したら 1 に戻る
     std::vector<int> launched;
     for (size_t i = before; i < app.battle.fleets().size(); ++i) launched.push_back(static_cast<int>(i));
@@ -432,7 +439,7 @@ void releaseAfterOrder(App& app) {
 }
 
 // 操作中の艦隊（主選択 + グループ）の移動先を決める。
-void orderMove(App& app, Vec2 dest) { orderMoveFor(app.battle, targetsOf(app), dest); }
+void orderMove(App& app, Vec2 dest) { issue(app, CommandType::Move, targetsOf(app), 0, dest); }
 
 // マップ上のクライアント座標 (x, y) をマップ内の座標へ。
 Vec2 mapPoint(const Layout& lay, int x, int y) {
@@ -484,6 +491,7 @@ void shiftSelect(App& app, int id) {
 
 // チートのコマンド入力ウィンドウを開き、入力されたコマンドを実行する。開いている間は進行が止まる。
 void openCheatWindow(HWND hwnd, App& app) {
+    if (app.online) return;  // ONLINE 中はチートを使えない（scan・warp は両者の戦闘がずれるため）
     app.cheatOpen = true;
     clearMouseState(app);
     if (GetCapture() == hwnd) ReleaseCapture();
@@ -543,18 +551,13 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
     if (app.paused) return false;
     if (inRect(lay.map, x, y)) {
         Vec2 p = mapPoint(lay, x, y);
-        const int enemy = pickEnemyFleet(app.battle, kHumanTeam, app.cam, p);  // 敵の艦隊だけ（敵の分隊はクリックを無視する）
-        const int id = pickFleet(app.battle, kHumanTeam, app.cam, p);
-        // 敵の艦隊と味方が重なっていたら、クリックに近いほうを選ぶ
-        auto screenDist = [&](int fid) {
-            const Vec2 sp = worldToScreen(app.cam, app.battle.fleets()[static_cast<size_t>(fid)].pos);
-            return std::hypot(sp.x - p.x, sp.y - p.y);
-        };
-        if (enemy >= 0 && (id < 0 || screenDist(enemy) < screenDist(id))) {
-            toggleLock(app, enemy);  // 敵艦隊の上の左クリックはロックオンの切り替え（移動命令にはしない）
+        const MapClick click = resolveMapClick(app.battle, kHumanTeam, app.cam, p);  // 判断は core（敵の分隊は無視・近いほうを選ぶ）
+        if (click.kind == MapClickKind::LockEnemy) {
+            toggleLock(app, click.id);  // 敵艦隊の上の左クリックはロックオンの切り替え（移動命令にはしない）
             return false;
         }
-        if (id >= 0) {
+        if (click.kind == MapClickKind::SelectAlly) {
+            const int id = click.id;
             // Shift + 左クリックは、分隊を複数操作に加える・外す（艦隊は加えられない。命令を 1 つ出したら解除）
             if ((GetKeyState(VK_SHIFT) & 0x8000) != 0 && app.selected >= 0)
                 shiftSelect(app, id);
@@ -613,7 +616,7 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
     if (key == VK_ESCAPE) {
         if (app.warpPending) {
             app.warpPending = false;  // ワープの取り消し
-        } else if ((lp & (1 << 30)) == 0) {
+        } else if ((lp & (1 << 30)) == 0 && !app.online) {  // ONLINE 中は一時停止できない
             app.paused = !app.paused;  // 一時停止の切り替え（offline の対戦のみ。この関数は対戦中だけ呼ばれる）
             app.dragMove = false;
             app.dragOnMinimap = false;
@@ -653,7 +656,7 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
         case Action::Cannon: cannon(app, shiftHeld()); break;
         case Action::SquadronGather:
             if (!repeat) {
-                toggleGatherFor(app.battle, targetsOf(app));  // もう一度押すとキャンセル
+                issue(app, CommandType::ToggleGather, targetsOf(app));  // もう一度押すとキャンセル
                 releaseAfterOrder(app);  // 複数操作は命令を 1 つ出したら解除
             }
             break;
@@ -731,6 +734,7 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     SendMessageW(hwnd, WM_SETREDRAW, FALSE, 0);
     destroyScreenControls(app);
     app.screen = next;
+    if (next != Screen::Battle) app.online.reset();  // ONLINE の通信は対戦を出たら切る（相手側は切断として扱う）
     app.paused = false;
     clearMouseState(app);
     if (GetCapture() == hwnd) ReleaseCapture();
@@ -756,13 +760,10 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     if (next != Screen::Battle && app.updateOffer) PostMessageW(hwnd, kMsgUpdateAvailable, 0, 0);
 }
 
-void startBattle(HWND hwnd, App& app) {
-    app.config = toBattleConfig(app.setup);
-    app.config.tune = activeTune(app);
-    app.battle = Battle(app.config);
+// 対戦を始める共通の後半（app.config と app.battle・app.ai・app.online は設定済み）。
+void enterBattle(HWND hwnd, App& app) {
     app.laserOn.clear();
     app.laserSeen.clear();
-    app.ai = std::make_unique<AiRunner>(app.setup);
     app.lastSquadronId = -1;
     app.launchedSquadId = -1;
     app.launchCount = 1;
@@ -780,7 +781,59 @@ void startBattle(HWND hwnd, App& app) {
     centerOnSelected(app);
 }
 
+void startBattle(HWND hwnd, App& app) {
+    app.online.reset();
+    app.config = toBattleConfig(app.setup);
+    app.config.tune = activeTune(app);
+    app.battle = Battle(app.config);
+    app.ai = std::make_unique<AiRunner>(app.setup);
+    enterBattle(hwnd, app);
+}
+
+// ONLINE 対戦を始める（出撃準備で握手が終わったあと。設定は握手で決まった config を使い、CPU は動かさない）。
+void startOnlineBattle(HWND hwnd, App& app) {
+    if (!app.online || !app.online->handshake || !app.online->handshake->done() || !app.online->link) return;
+    app.config = app.online->handshake->config();
+    app.battle = Battle(app.config);
+    app.ai.reset();
+    app.onlineTickDebt = 0;
+    app.online->myTeam = app.online->handshake->myTeam();
+    app.online->session = std::make_unique<LockstepSession>(app.battle, app.online->myTeam, *app.online->link);
+    enterBattle(hwnd, app);
+}
+
+// ONLINE 中の 1 回のタイマー（1 tick 分）。3 tick たまるごとに 1 ターン進める（相手の操作が届くまでは待つ）。
+// 切断・ずれ・通信の異常でタイトルへ戻したら false。
+bool stepOnline(HWND hwnd, App& app) {
+    LockstepSession& s = *app.online->session;
+    app.onlineTickDebt = std::min(app.onlineTickDebt + 1, kTurnTicks * 6);
+    while (app.onlineTickDebt >= kTurnTicks) {
+        if (app.battle.winner() == -1 && !s.waiting()) autoFireHuman(app);  // 1 ターンに 1 回、レーザーの操作を予約する
+        if (s.update(1) == 0) break;
+        app.onlineTickDebt -= kTurnTicks;
+    }
+    if (app.battle.winner() == -1) {
+        const wchar_t* msg = nullptr;
+        if (s.desynced())
+            msg = L"相手との同期がずれました。対戦を終了します";
+        else if (s.failed())
+            msg = L"通信の内容が正しくありません。対戦を終了します";
+        else if (!app.online->link->alive() && s.waiting())
+            msg = L"相手との接続が切れました。対戦を終了します";
+        if (msg) {
+            showScreen(hwnd, app, Screen::Title);  // ここで通信（app.online）は破棄される
+            MessageBoxW(hwnd, msg, kTitle, MB_OK | MB_ICONINFORMATION);
+            return false;
+        }
+    }
+    return true;
+}
+
 void saveGame(HWND hwnd, const App& app) {
+    if (app.online) {
+        MessageBoxW(hwnd, L"ONLINE 対戦中は保存できません", kTitle, MB_OK | MB_ICONINFORMATION);
+        return;
+    }
     if (app.screen != Screen::Battle) {
         MessageBoxW(hwnd, L"対戦中のみ保存できます", kTitle, MB_OK | MB_ICONINFORMATION);
         return;
@@ -803,6 +856,10 @@ void saveGame(HWND hwnd, const App& app) {
 
 // fromTitle: タイトルの LOAD から呼ぶとき true（確認文が変わる）。
 void loadGame(HWND hwnd, App& app, bool fromTitle = false) {
+    if (app.online) {
+        MessageBoxW(hwnd, L"ONLINE 対戦中は読み込めません", kTitle, MB_OK | MB_ICONINFORMATION);
+        return;
+    }
     if (!saveFileExists()) {
         MessageBoxW(hwnd, L"セーブデータがありません", kTitle, MB_OK | MB_ICONINFORMATION);
         return;
@@ -863,6 +920,10 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
             if (app.screen != Screen::Title) showScreen(hwnd, app, Screen::Title);
             return;
         case kMenuRestart:
+            if (app.online) {
+                MessageBoxW(hwnd, L"ONLINE 対戦中はやり直せません", kTitle, MB_OK | MB_ICONINFORMATION);
+                return;
+            }
             if (app.screen == Screen::Battle &&
                 MessageBoxW(hwnd, L"最初からやり直しますか？", kTitle, MB_YESNO | MB_ICONQUESTION) == IDYES)
                 startBattle(hwnd, app);
@@ -878,7 +939,7 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
         case kMenuDev:
             showDevDialog(hwnd, app.settings, [&app](const WeaponTuning& t) {
                 // 対戦中は、動かした調整値をすぐ戦闘へ反映する（開発版は常に開発モード）（ロック数は activeTune 経由で settings.tune を読む）
-                if (app.screen != Screen::Battle) return;
+                if (app.screen != Screen::Battle || app.online) return;
                 app.settings.tune = t;
                 app.config.tune = t;
                 app.battle.setTune(t);
@@ -911,7 +972,11 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
         }
         case kIdStart:
             // 出撃準備はタイトルの上にモーダルのダイアログで出す。「出撃」で対戦開始
-            if (app.screen == Screen::Title && showSetupDialog(hwnd, app)) startBattle(hwnd, app);
+            if (app.screen == Screen::Title) {
+                const SetupResult r = showSetupDialog(hwnd, app);
+                if (r == SetupResult::Offline) startBattle(hwnd, app);
+                if (r == SetupResult::Online) startOnlineBattle(hwnd, app);
+            }
             return;
         case kIdLoad:
             if (app.screen == Screen::Title) loadGame(hwnd, app, true);
@@ -1034,11 +1099,15 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (!app->paused) {
                     pruneGroup(*app);
                     if (app->battle.winner() == -1 && app->dragMove) dragMoveToCursor(hwnd, *app);
-                    if (app->battle.winner() == -1) {
-                        autoFireHuman(*app);  // レーザー ON の艦隊だけが撃つ（CPU の AI は ai->update が常時攻撃）
-                        if (app->ai) app->ai->update(app->battle, humanControlledPlayers(*app));
+                    if (app->online && app->online->session) {
+                        if (!stepOnline(hwnd, *app)) return 0;  // 切断などでタイトルへ戻った
+                    } else {
+                        if (app->battle.winner() == -1) {
+                            autoFireHuman(*app);  // レーザー ON の艦隊だけが撃つ（CPU の AI は ai->update が常時攻撃）
+                            if (app->ai) app->ai->update(app->battle, humanControlledPlayers(*app));
+                        }
+                        app->battle.tick();
                     }
-                    app->battle.tick();
                     const std::vector<BattleEvent> events = app->battle.takeEvents();
                     for (const BattleEvent& e : events) {
                         // 目標が視界から外れた艦隊のレーザーは OFF にする
@@ -1062,6 +1131,13 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                                                       [](const DestroyEffect& fx) { return fx.age >= destroyEffectTicks(fx.flagship); }),
                                        app->effects.end());
                     for (const BattleEvent& e : events) {
+                        if (e.type == BattleEventType::MissileIntercepted) {
+                            // 迎撃されたミサイルの位置に、小さな撃破エフェクト（味方の視界内、SCAN 中は全部）
+                            const Fleet& shield = app->battle.fleets()[static_cast<size_t>(e.fleetId)];
+                            if (shield.team == kHumanTeam || e.team == kHumanTeam || app->scan || app->battle.isPointVisible(kHumanTeam, e.pos))
+                                app->effects.push_back(DestroyEffect{e.pos, 0, false, true});
+                            continue;
+                        }
                         if (e.type != BattleEventType::Destroyed) continue;
                         // 味方の撃破と、味方の視界内（SCAN 中は全部）の敵の撃破を見せる
                         const Fleet& f = app->battle.fleets()[static_cast<size_t>(e.fleetId)];
@@ -1195,7 +1271,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_RBUTTONDOWN:
             if (app && app->screen == Screen::Battle && app->battle.winner() != -1) {
-                startBattle(hwnd, *app);  // 終了後の右クリック: 同じ出撃設定で再戦
+                if (app->online)
+                    showScreen(hwnd, *app, Screen::Title);  // ONLINE は再戦なし（タイトルへ）
+                else
+                    startBattle(hwnd, *app);  // 終了後の右クリック: 同じ出撃設定で再戦
                 return 0;
             }
             if (app && app->screen == Screen::Battle && !app->paused) {

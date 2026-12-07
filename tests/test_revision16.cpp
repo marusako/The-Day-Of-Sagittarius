@@ -214,16 +214,18 @@ TEST(rev16_fleet_circle_radius_tuned) {
     }
 }
 
-TEST(rev16_flagship_sight_widened_intercepts_missile_at_450) {
+TEST(rev16_fleet_circle_widened_intercepts_missile_at_450) {
+    // 段階 139c: 迎撃する円は視界ではなく艦隊円。広げた艦隊円（500）に入ったミサイルは、分隊（450）に届く前に消える。
     WeaponTuning t = defaultWeaponTuning();
-    t.fleetSearchRadius = 500;
+    t.fleetCircleRadius = 500;
     Battle b(cfgWith(t));
     CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
     Vec2 e = F(b, 1).pos;
     CHECK(b.warpFleet(0, Vec2{e.x, e.y + 700.0}));
-    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 450.0}));  // 既定の視界（最大 400）の外、広げた視界（500）の中
+    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 450.0}));  // 既定の艦隊円の外、広げた艦隊円（500）の中
     CHECK(b.fireMissile(0, 2));
-    b.tick();
+    runSeconds(b, 3.0);
     CHECK_EQ(aliveMissiles(b), 0);
     CHECK_EQ(F(b, 2).ships, 1);
+    CHECK(F(b, 2).alive);
 }

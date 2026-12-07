@@ -17,8 +17,8 @@ using namespace tdos;
 using namespace simtest;
 
 namespace {
-// 敵旗艦 1 (2500,3500)。敵分隊 id 2 は敵旗艦の脇（旗艦の視界の円の中・迎撃で守られる）、敵分隊 id 3 は円の外（撃てる）。
-// 味方旗艦 0 (2700,3900) から見て、2 のほうが近い（約 283 と約 360）。視界は 400 に広げてある。
+// 敵旗艦 1 (2500,3500)。敵分隊 id 2 は敵旗艦の艦隊円（既定 100）の中、敵分隊 id 3 は円の外。
+// 味方旗艦 0 (2700,3900) から見て、2 のほうが近い。視界は 400 に広げてある。
 Battle guardedScene() {
     BattleConfig c = makeConfig(1, StatusAllocation{34, 33, 33}, StatusAllocation{34, 33, 33});
     widenSight(c, 400);
@@ -26,31 +26,34 @@ Battle guardedScene() {
     CHECK(b.warpFleet(0, Vec2{2700.0, 3900.0}));
     CHECK(b.warpFleet(1, Vec2{2500.0, 3500.0}));
     CHECK(b.splitSquadron(1, 2));  // 敵分隊 id 2, 3
-    CHECK(b.warpFleet(2, Vec2{2500.0, 3700.0}));
+    CHECK(b.warpFleet(2, Vec2{2500.0, 3580.0}));
     CHECK(b.warpFleet(3, Vec2{2900.0, 3600.0}));
     return b;
 }
 }  // namespace
 
-TEST(rev53_unlocked_torpid_skips_squads_that_would_be_intercepted) {
+TEST(rev53_unlocked_torpid_fires_at_squads_inside_the_fleet_circle_too) {
+    // 段階 139c: 自動選びは、艦隊円の中の分隊も外さない（射程内の見える敵分隊すべて）。
     Battle b = guardedScene();
-    CHECK(b.inOwnFleetCircle(2));
-    CHECK(!b.inOwnFleetCircle(3));
+    CHECK(dist(F(b, 2).pos, F(b, 1).pos) <= b.tune().fleetCircleRadius);
+    CHECK(dist(F(b, 3).pos, F(b, 1).pos) > b.tune().fleetCircleRadius);
     CHECK(b.isVisible(0, 2) && b.isVisible(0, 3));
     CHECK(orderTorpidAt(b, 0, std::vector<int>{}));
-    CHECK_EQ(aliveMissiles(b), 1);  // 円の外の 3 へだけ（2 は最寄りでも外す）
-    CHECK_EQ(b.missiles().back().targetFleetId, 3);
+    CHECK_EQ(aliveMissiles(b), 2);
+    CHECK_EQ(b.missiles()[0].targetFleetId, 2);
+    CHECK_EQ(b.missiles()[1].targetFleetId, 3);
 }
 
-TEST(rev53_unlocked_torpid_fires_nothing_when_every_candidate_is_guarded) {
+TEST(rev53_unlocked_torpid_still_fires_when_every_candidate_is_inside_the_circle) {
     Battle b = guardedScene();
     BattleSnapshot s = b.snapshot();
     s.fleets[3].alive = false;
     s.fleets[3].ships = 0;
     Battle d(BattleConfig{});
     CHECK(Battle::fromSnapshot(s, d));
-    CHECK(!orderTorpidAt(d, 0, std::vector<int>{}));
-    CHECK_EQ(aliveMissiles(d), 0);
+    CHECK(orderTorpidAt(d, 0, std::vector<int>{}));
+    CHECK_EQ(aliveMissiles(d), 1);
+    if (!d.missiles().empty()) CHECK_EQ(d.missiles().back().targetFleetId, 2);
 }
 
 TEST(rev53_a_locked_guarded_squad_is_still_fired_at) {
