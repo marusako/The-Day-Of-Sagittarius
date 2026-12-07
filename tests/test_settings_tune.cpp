@@ -54,9 +54,9 @@ TEST(tune_default_values) {
 
 TEST(tune_serialize_default_lines_and_format_unchanged) {
     std::string s = serializeSettings(defaultSettings());
-    CHECK(s.rfind("format=12\n", 0) == 0);
+    CHECK(s.rfind("format=13\n", 0) == 0);
     CHECK(has(s, "tune.laserRange=1000"));
-    CHECK(has(s, "tune.missileRange=300"));
+    CHECK(has(s, "tune.missileRange=250"));
     CHECK(has(s, "tune.laserMultiplier=10"));
     CHECK(s.find("tune.laserPercent") == std::string::npos);  // 旧項目は書かない
     CHECK(s.find("tune.laserDamage") == std::string::npos);  // 旧項目は書かない
@@ -101,7 +101,7 @@ TEST(tune_roundtrip_default_and_modified) {
 
 TEST(tune_parse_reads_lines) {
     Settings r = parseSettings(
-        "format=7\ntune.laserRange=1000\ntune.missileRange=2000\ntune.laserMultiplier=75\ntune.squadSpeed=8\n"
+        "format=13\ntune.laserRange=1000\ntune.missileRange=2000\ntune.laserMultiplier=75\ntune.squadSpeed=8\n"
         "tune.missileSpeed=300\ntune.missilesPerFullFleet=30\n"
         "tune.fleetCircleRadius=150\ntune.fleetSearchRadius=250\ntune.squadSearchRadius=450\ntune.lockSquadMax=3\n");
     CHECK(sameTune(r.tune, distinct()));
@@ -131,7 +131,7 @@ TEST(tune_parse_clamps_to_ranges) {
         "tune.missileSpeed=-1\ntune.missilesPerFullFleet=-1\n"
         "tune.fleetCircleRadius=-1\ntune.fleetSearchRadius=-1\ntune.squadSearchRadius=-1\ntune.lockSquadMax=-1\n");
     CHECK_EQ(lo.tune.laserRange, 300);
-    CHECK_EQ(lo.tune.missileRange, 300);
+    CHECK_EQ(lo.tune.missileRange, 250);
     CHECK_EQ(lo.tune.laserMultiplier, 1);
     CHECK_EQ(lo.tune.squadSpeed, 1);
     CHECK_EQ(lo.tune.missileSpeed, 50);
@@ -241,8 +241,8 @@ TEST(tune_legacy_laserInterval_and_missileDamage_lines_are_ignored) {
 }
 
 TEST(tune_old_saved_range_1800_is_kept_within_new_range) {
-    Settings r = parseSettings("format=5\ntune.laserRange=1800\ntune.missileRange=1800\n");
-    CHECK_EQ(r.tune.laserRange, 1800);  // 古い保存値は残る（範囲 300..2500 の内側）
+    Settings r = parseSettings("format=13\ntune.laserRange=1800\ntune.missileRange=1800\n");
+    CHECK_EQ(r.tune.laserRange, 1800);  // 保存値は範囲の内側ならそのまま読む（TORPID 射程は版 13 以降の行だけ読む）
     CHECK_EQ(r.tune.missileRange, 1800);
 }
 
