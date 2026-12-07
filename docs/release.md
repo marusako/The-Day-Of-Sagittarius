@@ -3,9 +3,22 @@
 開発中の版（alpha）は、main に push するたびに自動で更新される（`.github/workflows/build.yml`。`alpha` という pre-release）。
 友達向けの版（β版）は、次の手順で**手動で**出したときだけ作られる。
 
-1. GitHub のリポジトリの「Actions」→「release」→「Run workflow」。
-2. タグ名（例 `v0.3.0-beta.1`）を入れて実行する。
-3. 完了すると、正式な release（`TDOS.zip`・`TDOS.zip.sha256`・`build-id.txt`）ができる。友達にはこの release のページを教える。
+## パッチとバージョンの使い分け（β版から。2026-12-07 に決定）
+版数は `MAJOR.MINOR.PATCH`（例 0.2.1）で、release のタグは `v` + 版数（例 `v0.2.1`）。ゲームの版数（`src/core/version.h` の `kVersionString`）とタグを必ず同じにする（release.yml が違うと止める）。
+
+| 種類 | 何を入れるか | 版数の例 |
+|---|---|---|
+| バージョン | 機能の追加・仕様の変更 | 0.2.0 → 0.3.0 |
+| パッチ | 不具合の修正・数値や見た目の調整 | 0.2.0 → 0.2.1 |
+
+- β版の間も同じ決め方（番号に `-beta` は付けない。release の名前が「TDOS-β版 vX.Y.Z」になる）。
+- 最初の友達向け release は `v0.2.0-beta.1`（この決め方の前に出したもの）。次からは上の決め方。
+
+## 手順
+1. `src/core/version.h` の `kVersionString` を新しい版数にする（`tests/test_version.cpp` の `version_initial_value` も合わせる）。テストを通して main に push する。
+2. GitHub のリポジトリの「Actions」→「release」→「Run workflow」。
+3. タグ名（`v` + 版数。例 `v0.2.1`）を入れて実行する。
+4. 完了すると、正式な release（`TDOS.zip`・`TDOS.zip.sha256`・`build-id.txt`）ができる。友達にはこの release のページを教える。
 
 - β版のビルドは、開発機能なし（出撃準備に「開発モード」の行が出ない。武装の数値はゲームの既定値固定）、ゲーム名「TDOS-β版」、実行ファイル `TDOS.exe`（`-DTDOS_CHANNEL=beta -DTDOS_DEV_FEATURES=OFF`）。
 - β版の自動更新は「最新の正式 release」（`releases/latest/download/`）を見る。alpha は pre-release なので選ばれない。別の正式 release を作ると、そちらが「最新」になる点に注意。

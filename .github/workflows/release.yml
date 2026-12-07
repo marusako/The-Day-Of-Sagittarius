@@ -1,12 +1,12 @@
 name: release
 
 # 友達向けの正式な release（β版）を作る。push では動かない。GitHub の Actions 画面の「Run workflow」で、
-# タグ名（例 v0.3.0-beta.1）を入れて手動で実行したときだけ作る。開発中の alpha は build.yml が別に更新する。
+# タグ名（v + ゲームの版数。例 v0.2.1）を入れて手動で実行したときだけ作る。開発中の alpha は build.yml が別に更新する。
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "release のタグ名（例 v0.3.0-beta.1）"
+        description: "release のタグ名（v + ゲームの版数。例 v0.2.1）"
         required: true
         type: string
 
@@ -21,6 +21,15 @@ jobs:
       TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check the tag matches the game version
+        shell: pwsh
+        run: |
+          # タグ名は「v + ゲームの版数」（src/core/version.h の kVersionString）。版数を上げてから実行する。
+          $m = Select-String -Path src/core/version.h -Pattern 'kVersionString = "([0-9]+\.[0-9]+\.[0-9]+)"'
+          if (-not $m) { throw "kVersionString not found" }
+          $ver = $m.Matches[0].Groups[1].Value
+          if ($env:TAG -ne "v$ver") { throw "tag $env:TAG does not match the game version v$ver (bump kVersionString first)" }
 
       - name: Configure (beta, no dev features)
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTDOS_CHANNEL=beta -DTDOS_DEV_FEATURES=OFF -DTDOS_BUILD_ID=${{ github.sha }}
