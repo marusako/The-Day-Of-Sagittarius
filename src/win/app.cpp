@@ -564,12 +564,17 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
     if (app.paused) return false;
     if (inRect(lay.map, x, y)) {
         Vec2 p = mapPoint(lay, x, y);
-        const int enemy = pickEnemyFleet(app.battle, kHumanTeam, app.cam, p);
-        if (enemy >= 0) {
-            toggleLock(app, enemy);  // 敵の上の左クリックはロックオンの切り替え（移動命令にはしない。プレイヤーの追従は段階 122 で廃止）
+        const int enemy = pickEnemyFleet(app.battle, kHumanTeam, app.cam, p);  // 敵の艦隊だけ（敵の分隊はクリックを無視する）
+        const int id = pickFleet(app.battle, kHumanTeam, app.cam, p);
+        // 敵の艦隊と味方が重なっていたら、クリックに近いほうを選ぶ
+        auto screenDist = [&](int fid) {
+            const Vec2 sp = worldToScreen(app.cam, app.battle.fleets()[static_cast<size_t>(fid)].pos);
+            return std::hypot(sp.x - p.x, sp.y - p.y);
+        };
+        if (enemy >= 0 && (id < 0 || screenDist(enemy) < screenDist(id))) {
+            toggleLock(app, enemy);  // 敵艦隊の上の左クリックはロックオンの切り替え（移動命令にはしない）
             return false;
         }
-        int id = pickFleet(app.battle, kHumanTeam, app.cam, p);
         if (id >= 0) {
             // Shift + 左クリックは、分隊を複数操作に加える・外す（艦隊は加えられない。命令を 1 つ出したら解除）
             if ((GetKeyState(VK_SHIFT) & 0x8000) != 0 && app.selected >= 0)

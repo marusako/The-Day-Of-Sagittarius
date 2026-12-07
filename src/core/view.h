@@ -38,7 +38,7 @@ void zoomCamera(Camera& cam, int steps, Vec2 anchorScreen);
 std::string zoomLabel(double zoom);
 
 
-// team から見える（isVisible）敵艦隊のうち screenPos に最も近く radiusPx 以内のものの id。なければ -1。
+// team から見える（isVisible）敵の艦隊（旗艦だけ。敵の分隊はクリックの対象にしない）のうち screenPos に最も近く radiusPx 以内のものの id。なければ -1。
 int pickEnemyFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos, double radiusPx = 16.0);
 
 // team の生きている艦隊のうち screenPos に最も近く radiusPx 以内のものの id。なければ -1。

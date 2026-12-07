@@ -168,7 +168,7 @@ int pickEnemyFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos,
     int best = -1;
     double bestDist = 0.0;
     for (const Fleet& f : b.fleets()) {
-        if (!f.alive || f.team == team || !b.isVisible(team, f.id)) continue;
+        if (!f.alive || f.team == team || !isFlagship(f.index) || !b.isVisible(team, f.id)) continue;  // 敵の分隊はクリックの対象ではない
         Vec2 s = worldToScreen(cam, f.pos);
         double d = std::hypot(s.x - screenPos.x, s.y - screenPos.y);
         if (d > radiusPx) continue;
