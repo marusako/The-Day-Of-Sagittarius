@@ -364,6 +364,13 @@ main の規則変更で、今の CPU は次の 2 つが困る。測定（3v3 の
 - 観測: 長さが常に `kObservationSize`。同じ状態で呼べば同じ値。見えていない敵の位置を変えても観測は変わらず、見えている敵を動かすと変わる。分隊・敵の欄は旗艦に近い順で、足りない分は 0。旗艦が沈んだ player の観測は、`[0]` 以外が 0。
 - `AiCommand::kind` ごとの引数の意味が上の表のとおり（`Destination` は行き先の x・y、`Split` は出した数、など）。
 
+### P1 の細かい決め（tester の質問への答え）
+- dx・dy は「相手（自分の分隊・敵）の位置 − 自分の旗艦の位置」を `mapW`・`mapH` で割った値。
+- `observe` の player は `Fleet::player`（1 始まり）と同じ。旗艦が沈んだ player は、同じ player の生きている分隊がいても `[0]` 以外が 0。
+- 敵の欄の上限 20 は、見えている艦隊（旗艦と分隊）の合計で数える。
+- 命令の値の範囲: `Destination` の x・y はマップの中、arg は 0。`Speed` の arg は 0〜`kMaxSpeed`。`Pace` の value は 0 より大きく 1 以下。`Missile`・`Split` の arg は 1 以上。`Follow`・`Cannon` の arg は 0 以上。種に関係ない引数は 0。`AiCommand::tick` は `update` を呼んだ時点の `tickCount()`。
+- 7 種のうち 3v3 の Lv4・9000 tick に出ない種があれば、実装は止まって報告する（本体が試合の長さか、種の扱いを決める）。
+
 ### テスト
 新しいテストは `tests/test_ai_trace.cpp`（名前は `aitrace_` で始める）。コマンドは P0 と同じ。
 
