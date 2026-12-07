@@ -177,3 +177,60 @@ public:
 ### 段階 138 の結果
 - `lockstep.h/.cpp`（`battleChecksum`・`Transport`・`MemoryLink`・`LockstepSession`）と `ToggleGather` を追加。`tests/test_lockstep.cpp`（22 本）を追加し、全体 1083 本通過。`app.cpp` の集合も `issue()` 経由にした（Windows のビルドは CI で確認）。
 - 決定性の洗い出し: core に `unordered_*`・乱数・時刻・可変の静的変数がないことを grep で確認した。2 つの Battle が同じ操作で同じ状態になることはテストで確認済み（同じ環境の中）。Windows 2 台での最終確認は段階 141。
+
+---
+
+## 段階 139 の進め方（2 つに分ける）
+- **139a（core・この PC でテストできる）**: 通信の「枠組み」。TCP は流れてくるバイト列なので、メッセージの区切り（フレーム）と、接続直後の握手（ビルドの一致確認と、編成・設定の受け渡し）を、通信の部品（`Transport`）に依存しない形で作る。
+- **139b（Windows 専用・CI のビルドと実機で確認）**: `src/win/net.cpp`（Winsock の `TcpTransport`・待ち受け・接続）、出撃準備の ONLINE タブ（主催・参加・接続状況）、握手のあとの対戦開始（`LockstepSession` で `battle.tick()` の代わりに進める。操作は `issue()` から `session.queue()` へ）。参加者の視点は段階 140。
+
+### 139a の外から見える形（新規 `src/core/netproto.h` / `netproto.cpp`、名前空間 `tdos`。`lockstep.h`・`rules.h`・`tuning.h` を include してよい）
+```cpp
+constexpr size_t kMaxFrameBytes = 65536;
+// 長さ（u32 リトルエンディアン）+ 本体。本体が kMaxFrameBytes を超えるときは空の vector を返す。本体が空（0 バイト）は許す。
+std::vector<unsigned char> encodeFrame(const std::vector<unsigned char>& payload);
+// 流れてくるバイト列からフレームを取り出す。
+class FrameReader {
+public:
+    void append(const unsigned char* data, size_t n);     // 何バイトずつでも（1 バイトずつでも）よい
+    bool next(std::vector<unsigned char>& payload);       // 完全なフレームが 1 つあれば取り出して true
+    bool broken() const;   // 長さが kMaxFrameBytes を超えるフレームを見たら true。以後 next は常に false
+};
+
+// 握手のメッセージ（先頭 1 バイトが種別。lockstep の 1・2 と重ならない）
+enum class NetMsgType : unsigned char { Hello = 16, Start = 17, Reject = 18 };
+struct Hello { std::string buildId; StatusAllocation allocation; };   // buildId は 0〜64 バイト
+std::vector<unsigned char> encodeHello(const Hello& h);
+bool decodeHello(const std::vector<unsigned char>& bytes, Hello& out);       // 種別・長さ不正・余りバイトは false（out は変えない）
+std::vector<unsigned char> encodeStart(const BattleConfig& c);               // playersPerTeam・allocation[2]・tune・mapWidth・mapHeight・startSpeed
+bool decodeStart(const std::vector<unsigned char>& bytes, BattleConfig& out); // 不正は false。検証: playersPerTeam==1、両方の allocation が isValidAllocation、tune の各 int は 0..1000000、map 寸法は有限で 0 以上、startSpeed は -1..kMaxSpeed
+std::vector<unsigned char> encodeReject(const std::string& reason);         // reason は 0〜200 バイト
+bool decodeReject(const std::vector<unsigned char>& bytes, std::string& reason);
+
+// 握手。host は team 0、guest は team 1。同じ Transport に対して update() を呼び続ける（lockstep の前に使い、終わったら同じ Transport を LockstepSession に渡す）。
+class OnlineHandshake {
+public:
+    enum class Role { Host, Guest };
+    // host: myAllocation = 自分（team 0）の編成、tune = 対戦に使う調整値。guest: myAllocation = 自分（team 1）の編成（tune は使わない）。
+    OnlineHandshake(Role role, const std::string& buildId, const StatusAllocation& myAllocation, const WeaponTuning& tune);
+    void update(Transport& t);   // 届いたメッセージを処理し、送るべきものを送る。done・failed のあとは何もしない
+    bool done() const;           // 双方の編成が決まって Start を送った（host）/ 受け取った（guest）
+    bool failed() const;
+    std::string failReason() const;   // failed のときの日本語の理由（Reject を受けたら相手の reason。壊れた・予期しないメッセージは「通信の内容が正しくありません」）
+    const BattleConfig& config() const;   // done のとき有効。playersPerTeam=1・allocation[0]=host・allocation[1]=guest・tune=host のもの
+    int myTeam() const;          // host=0、guest=1
+};
+```
+- 動き: guest は最初の update で Hello（buildId・自分の編成）を送る。host は Hello を受け取ったら、buildId が自分と違う → Reject（理由「相手のバージョンが違います」）を送って failed。編成が不正（isValidAllocation でない）→ Reject（「編成が正しくありません」）を送って failed。問題なければ config を作って Start を送り done。guest は Start を受け取ったら done、Reject なら failed（理由は reason）。
+
+### 139a の受け入れ条件
+1. `encodeFrame` → `FrameReader` で往復する（空の本体・1 バイト・kMaxFrameBytes ちょうどを含む）。1 バイトずつ append しても、まとめて append しても、連続した複数のフレームを順に取り出せる。途中までのフレームは `next` が false。
+2. kMaxFrameBytes+1 の本体は `encodeFrame` が空の vector を返す。長さの欄が kMaxFrameBytes を超えるデータを読むと `broken()` が true になり、以後 `next` は false。
+3. Hello・Start・Reject の encode → decode が往復で一致する（Start は tune の全項目・allocation・map 寸法・startSpeed）。切り詰め・種別違い・余りバイト・buildId 65 バイト以上・Start の検証違反（playersPerTeam=3、allocation の合計が 100 でない、tune に負の値、map が NaN、startSpeed が範囲外）を拒否し、out は変えない。
+4. `OnlineHandshake`（host と guest を `MemoryLink` でつなぎ、交互に update）: 同じ buildId・正しい編成なら両方 done になり、両者の `config()` が一致（`encodeStart` の結果で比較）し、`allocation[0]` が host の編成、`allocation[1]` が guest の編成、tune が host のもの。myTeam は host 0・guest 1。
+5. buildId が違うと、host・guest の両方が failed になり、理由に「バージョン」が含まれる。guest の編成が不正でも両方 failed。
+6. 握手のあと、同じ `MemoryLink` で `LockstepSession` 2 つを作って 300 ターン進められる（握手の config で作った 2 つの Battle で、tick 数とチェックサムが一致）。
+7. 壊れた・予期しないメッセージ（空・未知の種別・host が Start を受け取る・guest が Hello を受け取る）で failed になり、理由が「通信の内容が正しくありません」。failed のあとは update しても何も送らない。
+
+### テスト
+- 新規 `tests/test_netproto.cpp`。コマンドは `bash /var/tmp/claude-1001/s/563385454356/scratchpad/run.sh`（終了コード 0・`t/out.txt` に全通過）。
