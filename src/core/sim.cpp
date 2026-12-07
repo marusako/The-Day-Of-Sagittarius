@@ -453,8 +453,13 @@ void Battle::mergeGatherers() {
 }
 
 void Battle::sinkOrphanSquads() {
+    if (tickCount_ % kOrphanSinkIntervalTicks != 0) return;  // 連鎖の間隔（状態を持たず tick 数で決める）
+    int budget[16] = {};  // 艦隊（team * 8 + player）ごとの、この回に沈める残りの数
+    for (int& v : budget) v = kOrphanSinkPerStep;
     for (Fleet& f : fleets_) {
         if (!f.alive || f.index < 2) continue;
+        const int key = (f.team & 1) * 8 + (f.player & 7);
+        if (budget[key] <= 0) continue;
         bool flagshipAlive = false;
         for (const Fleet& m : fleets_)
             if (m.alive && m.index == 1 && m.team == f.team && m.player == f.player) flagshipAlive = true;
@@ -466,6 +471,7 @@ void Battle::sinkOrphanSquads() {
         f.ordered = false;
         f.beamTarget = -1;
         events_.push_back(BattleEvent{BattleEventType::Destroyed, f.team, f.id, true});
+        --budget[key];
     }
 }
 

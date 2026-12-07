@@ -139,21 +139,6 @@ TEST(gather_cleared_by_move_order) {
     CHECK(near(F(b, 2).dest.y, 2400.0));
 }
 
-// 段階 114: 旗艦が沈むと、集合中の分隊も沈む。
-TEST(gather_squad_sinks_when_main_dies) {
-    Battle b = oneSquad();
-    CHECK(b.orderGather(2));
-    BattleSnapshot s = b.snapshot();
-    s.fleets[0].alive = false;
-    s.fleets[0].ships = 0;
-    Battle r(BattleConfig{});
-    CHECK(Battle::fromSnapshot(s, r));
-    r.tick();
-    CHECK(!F(r, 2).alive);
-    CHECK_EQ(F(r, 2).ships, 0);
-    CHECK(!F(r, 2).gathering);
-}
-
 TEST(gather_snapshot_keeps_flag) {
     Battle b = oneSquad();
     CHECK(b.orderGather(2));

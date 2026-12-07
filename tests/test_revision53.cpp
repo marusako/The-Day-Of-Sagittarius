@@ -199,18 +199,43 @@ TEST(rev54_three_lasers_deal_three_times_the_damage) {
     CHECK_EQ(damageWithShooters(3), one * 3);
 }
 
-// 段階 114: 艦隊（旗艦）が沈んだら、その分隊も沈む。ほかの艦隊の分隊は残る。
-TEST(rev54_squads_sink_with_their_flagship) {
+// 段階 114・115: 艦隊（旗艦）が沈んだら、その分隊も沈む。2 隻ずつ、kOrphanSinkIntervalTicks ごとに連鎖して沈む。ほかの艦隊の分隊は残る。
+TEST(rev54_squads_sink_two_at_a_time_after_their_flagship) {
     Battle b = threeVsThree();
     const int f2 = allyFlagId(b, 2), f3 = allyFlagId(b, 3);
-    CHECK(b.splitSquadron(f2, 3));
+    CHECK(b.splitSquadron(f2, 5));
     CHECK(b.splitSquadron(f3, 2));
     BattleSnapshot s = b.snapshot();
     s.fleets[static_cast<size_t>(f2)].alive = false;
     s.fleets[static_cast<size_t>(f2)].ships = 0;
     Battle r(BattleConfig{});
     CHECK(Battle::fromSnapshot(s, r));
+    for (int i = 0; i < kOrphanSinkIntervalTicks - 1; ++i) r.tick();
+    CHECK_EQ(aliveFleets(r, 0, 2), 5);  // まだ 1 隻も沈まない
     r.tick();
+    CHECK_EQ(aliveFleets(r, 0, 2), 3);  // 2 隻
+    for (int i = 0; i < kOrphanSinkIntervalTicks; ++i) r.tick();
+    CHECK_EQ(aliveFleets(r, 0, 2), 1);
+    for (int i = 0; i < kOrphanSinkIntervalTicks; ++i) r.tick();
     CHECK_EQ(aliveFleets(r, 0, 2), 0);
-    CHECK_EQ(aliveFleets(r, 0, 3), 3);  // 旗艦 + 分隊 2
+    CHECK_EQ(aliveFleets(r, 0, 3), 3);  // 旗艦 + 分隊 2 は無傷
+}
+
+TEST(rev54_orphan_squads_sink_lowest_id_first) {
+    Battle b = threeVsThree();
+    const int f2 = allyFlagId(b, 2);
+    CHECK(b.splitSquadron(f2, 4));
+    BattleSnapshot s = b.snapshot();
+    s.fleets[static_cast<size_t>(f2)].alive = false;
+    s.fleets[static_cast<size_t>(f2)].ships = 0;
+    Battle r(BattleConfig{});
+    CHECK(Battle::fromSnapshot(s, r));
+    std::vector<int> ids;
+    for (const Fleet& f : r.fleets())
+        if (f.alive && f.team == 0 && f.player == 2 && !isFlagship(f.index)) ids.push_back(f.id);
+    for (int i = 0; i < kOrphanSinkIntervalTicks; ++i) r.tick();
+    CHECK(!r.fleets()[static_cast<size_t>(ids[0])].alive);
+    CHECK(!r.fleets()[static_cast<size_t>(ids[1])].alive);
+    CHECK(r.fleets()[static_cast<size_t>(ids[2])].alive);
+    CHECK(r.fleets()[static_cast<size_t>(ids[3])].alive);
 }
