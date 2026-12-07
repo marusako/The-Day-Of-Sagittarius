@@ -636,7 +636,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
             GetTextExtentPoint32W(dc, zoomText.c_str(), static_cast<int>(zoomText.size()), &zs);
             text(dc, 8 + zs.cx + 4, 6, L"＊", kWhite);
         }
-        text(dc, 8, 24, L"経過 " + widen(elapsedText(app.battle.elapsedSeconds())) + L" / 残り " + widen(elapsedText(app.battle.remainingSeconds())), app.battle.remainingSeconds() <= 60 ? kYellow : kWhite);  // 制限時間 10 分。残り 1 分から黄色
+        text(dc, 8, 24, widen(elapsedText(app.battle.elapsedSeconds())) + L"(経過)/" + widen(elapsedText(app.battle.remainingSeconds())) + L"(残り)", app.battle.remainingSeconds() <= 60 ? kYellow : kWhite);  // 制限時間 10 分。残り 1 分から黄色
         text(dc, 8, 42, std::to_wstring(alive) + L" / " + std::to_wstring(kMaxFleets), kWhite);
     }
     // 視点固定・SCAN・warp の今の状態だけを、左上の情報（3 行）の下に黄色で出す（「長門」の文字は出さない）
