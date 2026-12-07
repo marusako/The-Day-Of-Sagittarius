@@ -175,7 +175,6 @@ private:
     bool isFreeSpot(const Fleet& f, Vec2 p) const;
     Vec2 squadGoal(const Fleet& f) const;
     bool isContested(const Fleet& f, Vec2 goal) const;
-    bool isNearForeignFlagship(const Fleet& f, Vec2 p) const;
     Vec2 steerSquad(const Fleet& f, Vec2 goal) const;
     void updateLostMarks();
     void separateFleets(const std::vector<Vec2>& prevPos);

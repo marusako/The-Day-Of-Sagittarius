@@ -244,16 +244,7 @@ bool Battle::isContested(const Fleet& f, Vec2 goal) const {
     return false;
 }
 
-bool Battle::isNearForeignFlagship(const Fleet& f, Vec2 p) const {
-    for (const Fleet& o : fleets_)
-        if (isForeignFlagship(o, f) && distance(o.pos, p) < kFleetRadius + 3.0 * kSquadRadius) return true;
-    return false;
-}
-
-// goal へ向かう向き（単位ベクトル）。途中の分隊と他人の旗艦は接線方向によける。
-// 真正面の相手は常に同じ回り方でよけるので、向かい合った分隊どうしもすれ違える。
-// 行き先の周りに集まっている分隊はよけない（よけると周りを回り続けたり、内側の空きに入れなかったりする）。
-// 他人の旗艦のすぐそばで止まっている分隊もよけない（旗艦と分隊の間で向きが往復して進めなくなる）。どちらも押し離しで通る。
+// goal へ向かう向き（単位ベクトル）。途中の他人の旗艦は接線方向によける。分隊はよけない（段階 123: 動いている分隊は、ほかの分隊と重なって通り抜ける）。
 Vec2 Battle::steerSquad(const Fleet& f, Vec2 goal) const {
     const double length = distance(f.pos, goal);
     Vec2 u{(goal.x - f.pos.x) / length, (goal.y - f.pos.y) / length};
@@ -261,12 +252,8 @@ Vec2 Battle::steerSquad(const Fleet& f, Vec2 goal) const {
         const Fleet* block = nullptr;
         double blockDist = 0.0, blockRadius = 0.0;
         for (const Fleet& o : fleets_) {
-            double r;
-            if (isForeignFlagship(o, f)) r = kFleetRadius + kSquadRadius;
-            else if (o.id != f.id && o.alive && o.index >= 2 && distance(o.pos, f.dest) > 6.0 * kSquadRadius &&
-                     (o.hasDest || !isNearForeignFlagship(f, o.pos)))
-                r = 2.0 * kSquadRadius;
-            else continue;
+            if (!isForeignFlagship(o, f)) continue;  // ほかの分隊はよけない（動いている分隊は重なって通り抜ける）
+            const double r = kFleetRadius + kSquadRadius;
             const double cx = o.pos.x - f.pos.x, cy = o.pos.y - f.pos.y;
             const double along = cx * u.x + cy * u.y;
             if (along <= 1e-9) continue;  // 後ろや真横は邪魔にならない
@@ -352,7 +339,8 @@ void Battle::moveFleets() {
 // 他人どうしの本体は重ならない（艦隊円の中には入れる）。分隊は旗艦の本体の縁まで放射状に押し出す。
 // 旗艦どうしが触れたら、速度が違えば遅い側は動かさず速い側だけを縁へ戻し、同速なら両方が移動前の位置に戻る
 // （移動前から重なっていたら半分ずつ押して離す）。
-// 分隊どうしは陣営・player を問わず 2 × kSquadRadius より近ければ半分ずつ押して離す（旗艦との規則を後に適用して優先する）。
+// 分隊どうしは、両方とも止まっているときだけ（陣営・player を問わず）2 × kSquadRadius より近ければ半分ずつ押して離す（旗艦との規則を後に適用して優先する）。
+// 動いている分隊（移動中・集合中）は、ほかの分隊と重なって通り抜ける。
 void Battle::separateFleets(const std::vector<Vec2>& prevPos) {
     for (int iter = 0; iter < 8; ++iter) {
         bool moved = separateSquads();
@@ -412,10 +400,10 @@ bool Battle::separateSquads() {
     bool moved = false;
     for (size_t i = 0; i < fleets_.size(); ++i) {
         Fleet& a = fleets_[i];
-        if (!a.alive || a.index < 2) continue;
+        if (!a.alive || a.index < 2 || a.hasDest || a.gathering) continue;
         for (size_t j = i + 1; j < fleets_.size(); ++j) {
             Fleet& b = fleets_[j];
-            if (!b.alive || b.index < 2) continue;
+            if (!b.alive || b.index < 2 || b.hasDest || b.gathering) continue;
             const double d = distance(a.pos, b.pos);
             if (d >= minGap) continue;
             double ux, uy;
