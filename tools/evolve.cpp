@@ -2,6 +2,7 @@
 // 使い方: evolve <1v1|3v3|5v5> <世代数> <集団の大きさ> <出力ファイル> [中間層の大きさ=16] [sigma=0.1] [maxMinutes=10]
 //         evolve eval <1v1|3v3|5v5> <方策ファイル> [seeds=16] [maxMinutes=10]   （Lv4 との勝率を測る）
 // 適応度: 方策側 = 勝ち 1・負け 0・引き分け 0.5（旗艦の生き残りの差で ±0.25 まで動かす）。相手は CPU Lv4。
+// EVOLVE_ALLOC="0,0,100" で配分を両チーム固定にできる。
 // 同じ世代の候補は同じ試合（陣地・出撃配分・道の種）で比べる。重みの初期値は 0（= 今の CPU と同じ動き）。
 #include <algorithm>
 #include <atomic>
@@ -21,7 +22,7 @@
 using namespace tdos;
 
 namespace {
-const std::vector<StatusAllocation> kAllocs = {{34, 33, 33}, {20, 30, 50}, {50, 25, 25}, {10, 60, 30}};
+std::vector<StatusAllocation> kAllocs = {{34, 33, 33}, {20, 30, 50}, {50, 25, 25}, {10, 60, 30}};
 
 int parseChoice(const char* s) {
     if (!std::strcmp(s, "1v1")) return 0;
@@ -129,6 +130,11 @@ int evalMode(int argc, char** argv) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    // 環境変数 EVOLVE_ALLOC="速,防,攻" なら、両チームともその配分に固定する（配分に頼らない強さを測る）
+    if (const char* e = std::getenv("EVOLVE_ALLOC")) {
+        int a, b, c;
+        if (std::sscanf(e, "%d,%d,%d", &a, &b, &c) == 3) kAllocs = {StatusAllocation{a, b, c}};
+    }
     if (argc >= 2 && !std::strcmp(argv[1], "eval")) return evalMode(argc, argv);
     if (argc < 5) {
         std::fprintf(stderr, "usage: evolve <1v1|3v3|5v5> <generations> <population> <out> [hidden=16] [sigma=0.1] [maxMinutes=10]\n"
@@ -148,6 +154,8 @@ int main(int argc, char** argv) {
     const std::vector<int> hid = hidden > 0 ? std::vector<int>{hidden} : std::vector<int>{};
     const size_t dim = static_cast<size_t>(policyWeightCount(hid));
     std::vector<double> mu(dim, 0.0);
+    // 環境変数 EVOLVE_BIAS0=値 なら、出力のバイアスのうちモード 0 にその値を足して始める（揺らしてもモードが変わりにくくする）
+    if (const char* e = std::getenv("EVOLVE_BIAS0")) mu[dim - kPolicyModes] = std::atof(e);
     std::mt19937_64 rng(12345);
     std::normal_distribution<double> gauss(0.0, 1.0);
     const double lr = 0.3;
