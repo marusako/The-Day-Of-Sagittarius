@@ -125,10 +125,10 @@ Vec2 gridPoint(const Battle& b, int slot, int total, int step) {
 }
 
 // ④ 遠回りの向きと量を決める値。開戦時の設定と艦隊の id から作る。
-unsigned detourSeed(const SetupConfig& c, int flagId) {
+unsigned detourSeed(const SetupConfig& c, int flagId, unsigned routeSeed) {
     unsigned h = 2166136261u;
-    for (int v : {c.playersChoice, c.allyAi, c.enemyAi, c.allocation.speed, c.allocation.defense,
-                  c.allocation.attack, flagId}) {
+    for (int v : {c.playersChoice, c.allocation.speed, c.allocation.defense, c.allocation.attack, flagId,
+                  static_cast<int>(routeSeed)}) {
         h ^= static_cast<unsigned>(v);
         h *= 16777619u;
         h ^= h >> 15;
@@ -285,7 +285,7 @@ Vec2 AiRunner::routeGoal(const Battle& b, CpuMemory& mem, const Fleet& flag) con
     const double enemyY = flag.team == 0 ? b.enemyBaseY() : b.allyBaseY();
     const double homeY = flag.team == 0 ? b.allyBaseY() : b.enemyBaseY();
     if (mem.route < 0) {
-        const unsigned seed = detourSeed(config_, flag.id);
+        const unsigned seed = detourSeed(config_, flag.id, routeSeed_);
         const double shift = b.mapW() * (kDetourMinRatio + kDetourSpreadRatio * ((seed >> 1) % 101) / 100.0);
         double x = flag.pos.x + ((seed & 1u) ? shift : -shift);
         if (x < 0.0 || x > b.mapW()) x = 2.0 * flag.pos.x - x;  // マップの外なら反対側へ
@@ -301,7 +301,7 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
     const int flagId = flagshipOf(b, team, player);
     if (flagId < 0) return;
     int limit = cpuUnitLimit((team == 0 ? config_.allyAi : config_.enemyAi) + 1);
-    if (options_[team].unitLimit > 0) limit = std::min(40, options_[team].unitLimit);
+    if (options_[team].unitLimit > 0) limit = std::min(kMaxFleets, options_[team].unitLimit);
 
     // 撃破された分隊は、合計の上限まで旗艦から出し直す（旗艦をユーザーが操作中は出さない）
     int alive = 0;

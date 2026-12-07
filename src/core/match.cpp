@@ -31,6 +31,7 @@ MatchResult runMatch(const MatchSpec& spec) {
     Battle b(cfg);
     AiRunner runner(sc);
     runner.setAllyLeadCpu(true);
+    runner.setRouteSeed(spec.routeSeed);
     runner.setTeamOptions(0, spec.options[0]);
     runner.setTeamOptions(1, spec.options[1]);
     while (b.winner() < 0 && b.tickCount() < spec.maxTicks) {
@@ -47,37 +48,41 @@ MatchResult runMatch(const MatchSpec& spec) {
 }
 
 PairingResult runPairing(int playersChoice, int levelA, int levelB, const std::vector<StatusAllocation>& allocations,
-                         int maxTicks) {
+                         int maxTicks, int seeds) {
     Contender a, b;
     a.level = levelA;
     b.level = levelB;
-    return runPairing(playersChoice, a, b, allocations, maxTicks);
+    return runPairing(playersChoice, a, b, allocations, maxTicks, seeds);
 }
 
 PairingResult runPairing(int playersChoice, const Contender& a, const Contender& b,
-                         const std::vector<StatusAllocation>& allocations, int maxTicks) {
+                         const std::vector<StatusAllocation>& allocations, int maxTicks, int seeds) {
     PairingResult out;
-    for (int aTeam = 0; aTeam < 2; ++aTeam) {
-        for (const StatusAllocation& allocA : allocations) {
-            for (const StatusAllocation& allocB : allocations) {
-                MatchSpec s;
-                s.playersChoice = playersChoice;
-                s.level[aTeam] = a.level;
-                s.level[1 - aTeam] = b.level;
-                s.options[aTeam] = a.options;
-                s.options[1 - aTeam] = b.options;
-                s.allocation[aTeam] = allocA;
-                s.allocation[1 - aTeam] = allocB;
-                s.maxTicks = maxTicks;
-                const MatchResult r = runMatch(s);
-                ++out.games;
-                out.totalTicks += r.ticks;
-                if (r.winner < 0)
-                    ++out.draws;
-                else if (r.winner == aTeam)
-                    ++out.winsA;
-                else
-                    ++out.winsB;
+    seeds = std::max(1, seeds);
+    for (int seed = 0; seed < seeds; ++seed) {
+        for (int aTeam = 0; aTeam < 2; ++aTeam) {
+            for (const StatusAllocation& allocA : allocations) {
+                for (const StatusAllocation& allocB : allocations) {
+                    MatchSpec s;
+                    s.playersChoice = playersChoice;
+                    s.level[aTeam] = a.level;
+                    s.level[1 - aTeam] = b.level;
+                    s.options[aTeam] = a.options;
+                    s.options[1 - aTeam] = b.options;
+                    s.allocation[aTeam] = allocA;
+                    s.allocation[1 - aTeam] = allocB;
+                    s.maxTicks = maxTicks;
+                    s.routeSeed = static_cast<unsigned>(seed);
+                    const MatchResult r = runMatch(s);
+                    ++out.games;
+                    out.totalTicks += r.ticks;
+                    if (r.winner < 0)
+                        ++out.draws;
+                    else if (r.winner == aTeam)
+                        ++out.winsA;
+                    else
+                        ++out.winsB;
+                }
             }
         }
     }

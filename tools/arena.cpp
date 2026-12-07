@@ -1,6 +1,7 @@
 // 評価表のツール: CPU Lv1〜4 の全組み合わせを画面なしで戦わせ、勝率を Markdown の表で出す。
-// 使い方: arena <1v1|3v3|5v5> [maxMinutes]
-//         arena duel <1v1|3v3|5v5> <Lv 1〜4> <A の設定> <B の設定> [maxMinutes]
+// 使い方: arena <1v1|3v3|5v5> [maxMinutes] [seeds]
+//         arena duel <1v1|3v3|5v5> <Lv 1〜4> <A の設定> <B の設定> [maxMinutes] [seeds]
+//   seeds は道の種の数（既定 4）。種 0〜seeds-1 ごとに総当たりを回す。
 //   設定は unitLimit=10,leaderStandoff=1.6 のような「名前=値」のカンマ区切り。- なら既定。
 #include <cstdio>
 #include <cstdlib>
@@ -47,7 +48,7 @@ bool parseOptions(const std::string& text, CpuOptions& out) {
 }
 
 int duel(int argc, char** argv) {
-    const char* usage = "usage: arena duel <1v1|3v3|5v5> <Lv 1-4> <A options> <B options> [maxMinutes]\n";
+    const char* usage = "usage: arena duel <1v1|3v3|5v5> <Lv 1-4> <A options> <B options> [maxMinutes] [seeds]\n";
     if (argc < 6) {
         std::fprintf(stderr, "%s", usage);
         return 2;
@@ -63,9 +64,12 @@ int duel(int argc, char** argv) {
     double minutes = 25.0;
     if (argc >= 7) minutes = std::atof(argv[6]);
     if (minutes <= 0.0) minutes = 25.0;
+    int seeds = 4;
+    if (argc >= 8) seeds = std::atoi(argv[7]);
+    if (seeds < 1) seeds = 4;
     const int maxTicks = static_cast<int>(minutes * 60.0 * kTicksPerSec);
     const std::vector<StatusAllocation> allocs = {{34, 33, 33}, {30, 30, 40}, {20, 30, 50}, {40, 40, 20}};
-    const PairingResult r = runPairing(choice, a, b, allocs, maxTicks);
+    const PairingResult r = runPairing(choice, a, b, allocs, maxTicks, seeds);
     const double avg = r.games > 0 ? static_cast<double>(r.totalTicks) / r.games / kTicksPerSec : 0.0;
     std::printf("| A の設定 | B の設定 | 試合数 | A 勝 | B 勝 | 引き分け | 平均決着秒 |\n");
     std::printf("|---|---|---|---|---|---|---|\n");
@@ -77,7 +81,7 @@ int duel(int argc, char** argv) {
 int main(int argc, char** argv) {
     if (argc >= 2 && !std::strcmp(argv[1], "duel")) return duel(argc, argv);
     if (argc < 2) {
-        std::fprintf(stderr, "usage: arena <1v1|3v3|5v5> [maxMinutes]\n");
+        std::fprintf(stderr, "usage: arena <1v1|3v3|5v5> [maxMinutes] [seeds]\n");
         return 2;
     }
     int choice = -1;
@@ -85,12 +89,15 @@ int main(int argc, char** argv) {
     else if (!std::strcmp(argv[1], "3v3")) choice = 1;
     else if (!std::strcmp(argv[1], "5v5")) choice = 2;
     if (choice < 0) {
-        std::fprintf(stderr, "usage: arena <1v1|3v3|5v5> [maxMinutes]\n");
+        std::fprintf(stderr, "usage: arena <1v1|3v3|5v5> [maxMinutes] [seeds]\n");
         return 2;
     }
     double minutes = 25.0;
     if (argc >= 3) minutes = std::atof(argv[2]);
     if (minutes <= 0.0) minutes = 25.0;
+    int seeds = 4;
+    if (argc >= 4) seeds = std::atoi(argv[3]);
+    if (seeds < 1) seeds = 4;
     const int maxTicks = static_cast<int>(minutes * 60.0 * kTicksPerSec);
 
     const std::vector<StatusAllocation> allocs = {{34, 33, 33}, {30, 30, 40}, {20, 30, 50}, {40, 40, 20}};
@@ -101,7 +108,7 @@ int main(int argc, char** argv) {
     std::vector<PairingResult> results(pairs.size());
     std::vector<std::thread> threads;
     for (size_t i = 0; i < pairs.size(); ++i)
-        threads.emplace_back([&, i] { results[i] = runPairing(choice, pairs[i].first, pairs[i].second, allocs, maxTicks); });
+        threads.emplace_back([&, i] { results[i] = runPairing(choice, pairs[i].first, pairs[i].second, allocs, maxTicks, seeds); });
     for (std::thread& t : threads) t.join();
 
     std::printf("| A の Lv | B の Lv | 試合数 | A 勝 | B 勝 | 引き分け | 平均決着秒 |\n");

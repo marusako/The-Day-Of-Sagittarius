@@ -15,7 +15,7 @@ int cpuOpeningTicks(const Battle& b, int team);
 
 // CPU の試し用の設定（team ごと）。既定値のままなら、Lv の既定どおりに動く。
 struct CpuOptions {
-    int unitLimit = 0;                 // 旗艦を含む艦隊の合計の上限。0 以下なら Lv の既定（cpuUnitLimit）。1〜40 に丸める
+    int unitLimit = 0;                 // 旗艦を含む艦隊の合計の上限。0 以下なら Lv の既定（cpuUnitLimit）。1〜kMaxFleets（20）に丸める
     double leaderStandoffRatio = 0.0;  // 0 なら無効。>0 のとき、3v3・5v5 の大将（player 1）の旗艦は、ほかの味方の旗艦が
                                        // 生きている間、狙う敵旗艦へレーザー射程 × この値の距離を保つ（近ければ下がる）
 };
@@ -38,6 +38,9 @@ public:
     void setTeamOptions(int team, const CpuOptions& o) {
         if (team == 0 || team == 1) options_[team] = o;
     }
+
+    // 遠回りの道の種。既定 0（ゲームは 0 のまま）。対戦の評価で種を変えると、道の当たり外れが変わる。
+    void setRouteSeed(unsigned seed) { routeSeed_ = seed; }
 
 private:
     struct Sighting {  // 敵の旗艦を最後に見た位置
@@ -87,6 +90,7 @@ private:
     SetupConfig config_;
     int players_;
     bool allyLeadCpu_ = false;
+    unsigned routeSeed_ = 0;
     CpuOptions options_[2];
     TeamMemory teams_[2];
     std::map<int, CpuMemory> cpus_;  // 旗艦の id ごと

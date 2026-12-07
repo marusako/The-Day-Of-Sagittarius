@@ -89,17 +89,29 @@ TEST(matchopt_runmatch_default_options_equal_unset) {
     }
 }
 
-TEST(matchopt_unit_limit_out_of_range_is_rounded_to_1_to_40) {
+TEST(matchopt_unit_limit_out_of_range_is_rounded_to_1_to_20) {
+    // 上限は kMaxFleets（20）。21 以上は 20 として扱う（P0c）。
     MatchSpec hi, hi2;
     hi.maxTicks = hi2.maxTicks = 3000;
     hi.options[0].unitLimit = 1000;
-    hi2.options[0].unitLimit = 40;
+    hi2.options[0].unitLimit = kMaxFleets;
     CHECK(sameResult(runMatch(hi), runMatch(hi2)));
     MatchSpec lo, lo2;
     lo.maxTicks = lo2.maxTicks = 3000;
     lo.options[1].unitLimit = 1;
     lo2.options[1].unitLimit = 1;
     CHECK(sameResult(runMatch(lo), runMatch(lo2)));
+    // 21 を渡しても分隊が出て、艦隊数が 20 まで増える。
+    CpuOptions big, def;
+    big.unitLimit = 21;
+    int worst = 0;
+    play(0, 4000, &big, &def, [&](const Battle& b, AiRunner&) {
+        int cnt = 0;
+        for (const Fleet& f : b.fleets())
+            if (f.alive && f.player == 1 && f.team == 0) ++cnt;
+        worst = std::max(worst, cnt);
+    });
+    CHECK_EQ(worst, kMaxFleets);
 }
 
 TEST(matchopt_set_team_options_out_of_range_team_is_ignored) {

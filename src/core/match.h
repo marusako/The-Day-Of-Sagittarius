@@ -14,6 +14,7 @@ struct MatchSpec {
     StatusAllocation allocation[2] = {{34, 33, 33}, {34, 33, 33}};  // team ごと。不正なら {34,33,33}
     CpuOptions options[2];  // team ごとの CPU の試し用の設定（既定なら今の CPU）
     int maxTicks = 25 * 60 * kTicksPerSec;  // これを過ぎたら引き分けで打ち切る
+    unsigned routeSeed = 0;  // CPU の遠回りの道の種（AiRunner::setRouteSeed）
 };
 
 struct MatchResult {
@@ -37,10 +38,10 @@ struct Contender {
 };
 
 // levelA と levelB を、allocations の全組み合わせ（A の配分 × B の配分）× 陣地の入れ替え（A が team 0 / team 1）で戦わせる。
-// games = allocations.size()^2 × 2。
+// 種 0〜seeds-1 ごとにこれを回す（seeds < 1 は 1）。games = allocations.size()^2 × 2 × seeds。
 PairingResult runPairing(int playersChoice, int levelA, int levelB, const std::vector<StatusAllocation>& allocations,
-                         int maxTicks);
+                         int maxTicks, int seeds = 1);
 PairingResult runPairing(int playersChoice, const Contender& a, const Contender& b,
-                         const std::vector<StatusAllocation>& allocations, int maxTicks);
+                         const std::vector<StatusAllocation>& allocations, int maxTicks, int seeds = 1);
 
 }  // namespace tdos
