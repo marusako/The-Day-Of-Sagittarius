@@ -13,6 +13,13 @@ int cpuUnitLimit(int level);
 // CPU の初動の長さ（tick）: 旗艦（速度 2）が開始位置からマップ中央の線に着くおおよその時間。
 int cpuOpeningTicks(const Battle& b, int team);
 
+// CPU の試し用の設定（team ごと）。既定値のままなら、Lv の既定どおりに動く。
+struct CpuOptions {
+    int unitLimit = 0;                 // 旗艦を含む艦隊の合計の上限。0 以下なら Lv の既定（cpuUnitLimit）。1〜40 に丸める
+    double leaderStandoffRatio = 0.0;  // 0 なら無効。>0 のとき、3v3・5v5 の大将（player 1）の旗艦は、ほかの味方の旗艦が
+                                       // 生きている間、狙う敵旗艦へレーザー射程 × この値の距離を保つ（近ければ下がる）
+};
+
 // 人間側の自動ミサイル。旗艦の視界の 6 割より内側に入った敵分隊だけを撃つ（CPU の行動原理⑤と同じ判断）。移動の命令は出さない。
 void runAutoFire(Battle& b, int team, int player);
 
@@ -26,6 +33,11 @@ public:
     // true のとき、味方（team 0）の player 1 も CPU（allyAi の Lv）として判断する。既定は false（ユーザーの艦隊とみなして飛ばす）。
     // humanControlled に 1 が入っていれば、旗艦には何もしない。
     void setAllyLeadCpu(bool on) { allyLeadCpu_ = on; }
+
+    // team（0 か 1。範囲外は無視）の CPU の試し用の設定。
+    void setTeamOptions(int team, const CpuOptions& o) {
+        if (team == 0 || team == 1) options_[team] = o;
+    }
 
 private:
     struct Sighting {  // 敵の旗艦を最後に見た位置
@@ -75,6 +87,7 @@ private:
     SetupConfig config_;
     int players_;
     bool allyLeadCpu_ = false;
+    CpuOptions options_[2];
     TeamMemory teams_[2];
     std::map<int, CpuMemory> cpus_;  // 旗艦の id ごと
 };

@@ -300,7 +300,8 @@ Vec2 AiRunner::routeGoal(const Battle& b, CpuMemory& mem, const Fleet& flag) con
 void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
     const int flagId = flagshipOf(b, team, player);
     if (flagId < 0) return;
-    const int limit = cpuUnitLimit((team == 0 ? config_.allyAi : config_.enemyAi) + 1);
+    int limit = cpuUnitLimit((team == 0 ? config_.allyAi : config_.enemyAi) + 1);
+    if (options_[team].unitLimit > 0) limit = std::min(40, options_[team].unitLimit);
 
     // 撃破された分隊は、合計の上限まで旗艦から出し直す（旗艦をユーザーが操作中は出さない）
     int alive = 0;
@@ -484,8 +485,16 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
     if (!flagshipHuman && !flag.ordered) {
         Vec2 goal;
         if (known) {  // 敵旗艦の位置が分かれば、遠回りより接近を優先する
-            const double standoff = b.tune().laserRange * kLaserStandoffRatio;
-            goal = distance(flag.pos, target) > standoff ? pointToward(target, flag.pos, standoff) : flag.pos;
+            bool leaderKeepsAway = false;  // 試し用: 大将は、ほかの味方の旗艦が生きている間、距離を保つ
+            if (options_[team].leaderStandoffRatio > 0.0 && players_ > 1 && player == 1)
+                for (const Fleet& f : b.fleets())
+                    if (f.alive && f.team == team && f.player != 1 && isFlagship(f.index)) leaderKeepsAway = true;
+            if (leaderKeepsAway) {
+                goal = pointToward(target, flag.pos, b.tune().laserRange * options_[team].leaderStandoffRatio);
+            } else {
+                const double standoff = b.tune().laserRange * kLaserStandoffRatio;
+                goal = distance(flag.pos, target) > standoff ? pointToward(target, flag.pos, standoff) : flag.pos;
+            }
             mem.route = 1;
         } else {
             if (hit) {  // ⑨ 撃たれた向きへ近づいて、撃ち返す準備をする

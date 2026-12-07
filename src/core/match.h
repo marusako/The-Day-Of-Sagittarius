@@ -1,6 +1,7 @@
 #pragma once
 #include <vector>
 
+#include "core/ai.h"
 #include "core/rules.h"
 #include "core/sim.h"
 
@@ -11,6 +12,7 @@ struct MatchSpec {
     int playersChoice = 0;  // 0:1v1 / 1:3v3 / 2:5v5
     int level[2] = {3, 3};  // team ごとの CPU の Lv の番号（0 = Lv1 … 3 = Lv4。範囲外は丸める）
     StatusAllocation allocation[2] = {{34, 33, 33}, {34, 33, 33}};  // team ごと。不正なら {34,33,33}
+    CpuOptions options[2];  // team ごとの CPU の試し用の設定（既定なら今の CPU）
     int maxTicks = 25 * 60 * kTicksPerSec;  // これを過ぎたら引き分けで打ち切る
 };
 
@@ -28,9 +30,17 @@ struct PairingResult {
     long long totalTicks = 0;  // 全試合の tick の合計
 };
 
+// 対戦の片側。
+struct Contender {
+    int level = 3;       // 0 = Lv1 … 3 = Lv4
+    CpuOptions options;  // 既定なら今の CPU
+};
+
 // levelA と levelB を、allocations の全組み合わせ（A の配分 × B の配分）× 陣地の入れ替え（A が team 0 / team 1）で戦わせる。
 // games = allocations.size()^2 × 2。
 PairingResult runPairing(int playersChoice, int levelA, int levelB, const std::vector<StatusAllocation>& allocations,
                          int maxTicks);
+PairingResult runPairing(int playersChoice, const Contender& a, const Contender& b,
+                         const std::vector<StatusAllocation>& allocations, int maxTicks);
 
 }  // namespace tdos

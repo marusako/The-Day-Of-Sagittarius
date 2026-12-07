@@ -181,6 +181,56 @@ g++ -std=c++17 -O2 -Isrc src/core/*.cpp tests/*.cpp -o <scratchpad>/tdos_tests &
 - 学習と評価は、Lv が効く **3v3 を主**にする。1v1 は配分の影響が大きいので補助にする。
 - 模倣の手本を Lv4 だけにするかは、P1 の前に決める（Lv2 のほうが 3v3 では強い）。
 
+## P0b: CPU の改良を比べる道具（2026-12-07、ユーザーが選択）
+
+CPU を改良したとき「強くなったか」を、推測でなく直接対戦で決めるため、チームごとに CPU の試し用の設定を変えて戦わせられるようにする。Lv5 の採用判定にも同じ物差しを使う。
+
+### 外から見える形
+1. **CPU の試し用の設定**（`src/core/ai.h`）
+   ```cpp
+   struct CpuOptions {
+       int unitLimit = 0;                 // 旗艦を含む艦隊の合計の上限。0 なら Lv の既定（cpuUnitLimit）。1〜40 に丸める
+       double leaderStandoffRatio = 0.0;  // 0 なら無効。>0 のとき、3v3・5v5 の大将（player 1 の旗艦）は、ほかの味方の旗艦が
+                                          // 生きている間、敵旗艦へレーザー射程 × この値までしか近づかない（ふだんは射程 × 0.9）
+   };
+   ```
+   - `void AiRunner::setTeamOptions(int team, const CpuOptions& o);`（team は 0 か 1。範囲外は無視）
+   - 何も設定しない（すべて既定値）と、今と全く同じに動く。分隊の役割（攻撃用 = 分隊の 1/3）は上限から今と同じ式で決まる。
+   - 中身はあとから増やしてよい（増やすときも既定値は「今と同じ」）。
+2. **`MatchSpec` に `CpuOptions options[2];`**（team ごと）を足し、`runMatch` が `setTeamOptions` で渡す。
+3. **一般化した対戦成績の関数**（`src/core/match.h`）
+   ```cpp
+   struct Contender {
+       int level = 3;       // 0 = Lv1 … 3 = Lv4
+       CpuOptions options;  // 既定なら今の CPU
+   };
+   PairingResult runPairing(int playersChoice, const Contender& a, const Contender& b,
+                            const std::vector<StatusAllocation>& allocations, int maxTicks);
+   ```
+   - 既存の `runPairing(int, int levelA, int levelB, ...)` は、既定の `CpuOptions` で新しいほうを呼ぶだけにする（結果は今と同じ）。
+4. **評価表のツールに直接対戦を足す**（`tools/arena.cpp`）
+   - `arena duel <1v1|3v3|5v5> <Lv 1〜4> <A の設定> <B の設定> [maxMinutes]`
+   - 設定は `unitLimit=10,leaderStandoff=1.6` のような「名前=値」をカンマでつないだ文字列。`-` なら既定（今の CPU）。知らない名前はエラー（終了コード 2）。
+   - 出力は 1 行の Markdown の表（A の設定、B の設定、試合数、A 勝、B 勝、引き分け、平均決着秒）。配分 4 通り × 陣地の入れ替えの 32 試合。
+   - 既存の `arena <1v1|3v3|5v5> [maxMinutes]` はそのまま。
+
+### 受け入れ条件
+- 既定の `CpuOptions` を渡しても渡さなくても、`runMatch` の結果が同じ（既存の全テストが通る）。
+- `unitLimit` を設定した team の各 player の艦隊数（旗艦を含む）は、どの時点でもその値を超えず、分隊を出し直してその値まで増える。設定しない team は Lv の既定のまま。
+- `leaderStandoffRatio` を設定した team の 3v3 では、大将は、ほかの味方の旗艦が生きていて敵旗艦の位置が分かっている間、CPU の判断で敵旗艦（分かっているもの）へ `laserRange × ratio` より近い行き先を与えられない。1v1 では効かない。
+- `runPairing` の `Contender` 版で A と B が全く同じなら `winsA == winsB`。A と B を入れ替えると勝ち数が入れ替わる。
+- 既存の `runPairing(int, int, int, ...)` は、`Contender` 版に既定の設定を渡したときと同じ結果。
+
+### 細かい決め（tester の質問への答え）
+- 「敵旗艦の位置が分かっている」は CPU の記憶（最後に見た位置）を含む。テストは「見えている間」だけ確かめればよい。
+- 距離を守る相手は、CPU が狙う 1 隻（見えているものを優先し、その中で大将に近いもの）だけ。テストは「大将にいちばん近い、見えている敵旗艦」で確かめる。
+- 大将がすでに `laserRange × ratio` より近いときは、とどまらず、その敵旗艦から `laserRange × ratio` 離れた点（大将の側）へ下がる。
+- 確かめるのは CPU の判断の直後（`update` が判断した tick。`tickCount % kAiIntervalTicks == 0` のときの `update` の直後）の行き先と、その時点の敵旗艦の位置。判断と判断の間は敵が動くので確かめない。
+- `unitLimit` が 0 以下は既定（Lv の上限）、1〜40 の外は丸める（0 だけは既定の意味）。負の値は既定として扱う。
+
+### テスト
+新しいテストは `tests/test_match_options.cpp`（名前は `matchopt_` で始める）。コマンドは P0 と同じ。
+
 ## 決めておく点（案）
 - 重みファイルは `assets/` に置き、リポジトリにコミットする（数十〜数百 KB に収める）。
 - 学習の乱数はポリシーの探索ノイズだけ。ゲーム本体（`Battle`）には乱数を入れない（決定性を守る）。推論は決定的に（探索ノイズなし）。
