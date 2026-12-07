@@ -634,7 +634,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
             text(dc, 8 + zs.cx + 4, 6, L"＊", kWhite);
         }
         text(dc, 8, 24, widen(elapsedText(app.battle.elapsedSeconds())) + L"/" + widen(elapsedText(app.battle.remainingSeconds())), app.battle.remainingSeconds() <= 60 ? kYellow : kWhite);  // 制限時間 10 分。残り 1 分から黄色
-        text(dc, 8, 42, std::to_wstring(slots.deployed) + L"/" + std::to_wstring(slots.deployed + slots.available), kWhite);  // 発艦中/(発艦中+発艦可能)
+        text(dc, 8, 42, std::to_wstring(slots.deployed) + L"/" + std::to_wstring(kMaxFleets) + L"(" + std::to_wstring(slots.deployed + slots.available) + L")", kWhite);  // 発艦中/20(発艦中+発艦可能)。20 と () はいつも出す
         const int parentId = parentFleetId(app.battle, app.selected);  // 分隊を操作中は親の艦隊の残り
         if (parentId >= 0)
             text(dc, 8, 60, L"TORPID " + std::to_wstring(app.battle.fleets()[static_cast<size_t>(parentId)].torpidLeft), kWhite);  // TORPID の残り発動回数
