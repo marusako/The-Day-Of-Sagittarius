@@ -375,3 +375,8 @@ docs/plans/ 段階ごとのプラン
 - アプリアイコンは版のチャンネルごと（`assets/app-alpha.ico` = 右下に赤い丸の α、`assets/app-beta.ico` = 青い丸の β）。元は `assets/app.ico`、`tools/make_icons.py` で作る。`src/win/app.rc.in` を CMake が `TDOS_CHANNEL` に合わせて `app.rc` にする。
 - 配布 zip（alpha・beta とも）は exe だけ（txt は入れない）。Google Drive で配るとき用の説明 txt は `docs/Drive配布用_操作方法.txt`（`tools/make_manual.py` で作る。UTF-8 BOM・CRLF。遊び方・自動更新・感想の送り方・設定画面と同じ説明）。
 - 段階 120 の追加: 「感想・意見」ボタンとヘルプメニューの項目は β版だけ（`#ifdef TDOS_CHANNEL_BETA`。alpha には入れない）。ウィンドウの題名・ダイアログの題名（`kTitle`）は、固定の「TDOS-α版」をやめて、チャンネルの名前（`kChannel.titleW`）にした（β版がアプリ内で α版と出ていた不具合の修正）。
+
+## 段階 121: exe のファイル名を TDOS-α.exe / TDOS-β.exe に
+- 配布 zip の中の exe の名前を `TDOS-α.exe`（alpha）・`TDOS-β.exe`（beta）にした（`ChannelInfo::exeName`、UTF-8）。ビルドの出力名は ASCII のまま（`TDOS-alpha.exe` / `TDOS.exe`）で、CI の Package の手順で付け替える。zip の名前は ASCII のまま。
+- 更新（`updater.cpp`）は、zip の中の名前を UTF-8 から変換して探し、見つからなければ展開先の最初の `.exe` を使う（展開で名前の文字が崩れた場合の備え）。
+- 互換: 配布済みの版（`v0.2.1` まで・当時の alpha）は、古い名前（`TDOS.exe` / `TDOS-alpha.exe`）を探すので、新しい zip からは更新できない（ユーザーが了承。zip を取り直す）。

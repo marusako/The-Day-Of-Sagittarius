@@ -45,7 +45,9 @@ jobs:
         run: |
           $exe = Get-ChildItem -Path build -Recurse -Filter TDOS.exe | Select-Object -First 1
           if (-not $exe) { throw "TDOS.exe not found" }
-          Compress-Archive -Path $exe.FullName -DestinationPath TDOS.zip -Force
+          # 配布物の中のファイル名は TDOS-β.exe（ビルドの出力は ASCII 名なので、ここで付け替える）
+          Copy-Item $exe.FullName "TDOS-β.exe"
+          Compress-Archive -Path "TDOS-β.exe" -DestinationPath TDOS.zip -Force
           $hash = (Get-FileHash TDOS.zip -Algorithm SHA256).Hash.ToLower()
           "$hash  TDOS.zip" | Out-File -FilePath TDOS.zip.sha256 -Encoding ascii
           "$env:GITHUB_SHA" | Out-File -FilePath build-id.txt -Encoding ascii
@@ -56,7 +58,7 @@ jobs:
           $tag = $env:TAG
           $assets = "TDOS.zip", "TDOS.zip.sha256", "build-id.txt"
           $notes = @"
-          TDOS-β版です。TDOS.zip をダウンロードして、中の TDOS.exe を起動してください。
+          TDOS-β版です。TDOS.zip をダウンロードして、中の TDOS-β.exe を起動してください。
 
           遊んでみて、次の点の感想を特に聞かせてください: 効果音・音楽 / 円（視界・射程）や見た目 / 火力 / 速度 / 操作 / CPU の強さ。
           感想はタイトル画面の「感想・意見」ボタンから送れます（GitHub のアカウントが必要です）。
