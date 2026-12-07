@@ -70,7 +70,7 @@ struct DestroyEffect {
     Vec2 pos;
     int age;
     bool flagship;
-    bool small = false;  // ミサイルの迎撃（分隊の撃破より一回り小さい。段階 139c）
+    bool tiny = false;  // ミサイルの迎撃（分隊の撃破より一回り小さい。段階 139c）
 };
 
 struct App {
