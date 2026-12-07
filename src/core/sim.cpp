@@ -768,7 +768,8 @@ bool Battle::cancelGather(int fleetId) {
 
 bool Battle::splitSquadron(int fleetId, int count) {
     if (!aliveId(fleetId) || count < 1) return false;
-    const Fleet parent = fleets_[static_cast<size_t>(fleetId)];  // 艦隊でも分隊でも親になれる（段階 109）
+    const Fleet parent = fleets_[static_cast<size_t>(fleetId)];
+    if (!isFlagship(parent.index)) return false;  // 分隊から分隊は出せない（段階 130。段階 109 の「分隊からも発艦」を取り消し）
 
     int aliveCount = 0;
     int maxIndex = 0;

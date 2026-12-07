@@ -16,13 +16,13 @@ TEST(rules28_defaults_and_constants) {
     CHECK(near(kFleetCircleRadius, 100.0));
 }
 
-TEST(rules28_split_from_squadron_works_since_109) {  // 段階 109: 分隊からも分隊を出せる
+TEST(rules28_split_from_squadron_is_rejected_since_130) {  // 段階 130: 分隊から分隊は出せない（段階 109 の取り消し）
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 2));  // id 2, 3
-    CHECK(b.splitSquadron(2, 1));  // id 4
-    CHECK(b.splitSquadron(3, 2));  // id 5, 6
-    CHECK_EQ(aliveFleets(b, 0, 1), 6);
-    CHECK(splitFailureReason(b, 2, 1).empty());
+    CHECK(!b.splitSquadron(2, 1));
+    CHECK(!b.splitSquadron(3, 2));
+    CHECK_EQ(aliveFleets(b, 0, 1), 3);
+    CHECK(!splitFailureReason(b, 2, 1).empty());
     CHECK(splitFailureReason(b, 0, 1).empty());
 }
 

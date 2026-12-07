@@ -288,7 +288,8 @@ TEST(split_rejects_bad_sizes_and_changes_nothing) {
 TEST(split_does_not_depend_on_parent_ship_count) {
     Battle b(BattleConfig{});
     CHECK(b.splitSquadron(0, 1));
-    CHECK(b.splitSquadron(2, 2));  // 段階 109: 分隊からも発艦できる
+    CHECK(!b.splitSquadron(2, 2));  // 段階 130: 分隊からは発艦できない
+    CHECK(b.splitSquadron(0, 2));
     CHECK_EQ(aliveFleets(b, 0, 1), 4);
 }
 

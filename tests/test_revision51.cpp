@@ -12,28 +12,26 @@
 using namespace tdos;
 using namespace simtest;
 
-TEST(rev51_squad_can_launch_squads_around_itself) {
+TEST(rev51_squads_launched_from_the_flagship_appear_around_it) {
     Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 1));  // id 2
-    CHECK(b.warpFleet(2, Vec2{2500.0, 5000.0}));
-    CHECK(b.splitSquadron(2, 2));  // id 3, 4 は分隊 2 のまわり
-    for (int id : {3, 4}) {
+    CHECK(b.splitSquadron(0, 3));  // id 2, 3, 4 は艦隊のまわり（段階 130 から、分隊からは出せない）
+    for (int id : {2, 3, 4}) {
         CHECK_EQ(F(b, id).ships, 1);
         CHECK(F(b, id).index >= 2);
-        CHECK(std::hypot(F(b, id).pos.x - 2500.0, F(b, id).pos.y - 5000.0) <= b.tune().fleetCircleRadius + 1e-9);
+        CHECK(std::hypot(F(b, id).pos.x - F(b, 0).pos.x, F(b, id).pos.y - F(b, 0).pos.y) <= b.tune().fleetCircleRadius + 1e-9);
         CHECK(!F(b, id).hasDest);
         CHECK_EQ(F(b, id).followTarget, -1);
     }
     CHECK_EQ(aliveFleets(b, 0, 1), 4);  // 艦隊 + 分隊 3
 }
 
-TEST(rev51_fleet_cap_20_still_applies_to_squads_launching_squads) {
+TEST(rev51_fleet_cap_20_applies_and_squads_cannot_launch) {
     Battle b(fastConfig());
-    CHECK(b.splitSquadron(0, 1));  // id 2
-    CHECK(b.splitSquadron(2, 18));  // 艦隊 + 分隊 1 + 18 = 20
+    CHECK(b.splitSquadron(0, 19));  // 艦隊 + 分隊 19 = 20
     CHECK_EQ(aliveFleets(b, 0, 1), 20);
-    CHECK(!b.splitSquadron(2, 1));
-    CHECK(!splitFailureReason(b, 2, 1).empty());
+    CHECK(!b.splitSquadron(0, 1));
+    CHECK(!splitFailureReason(b, 0, 1).empty());
+    CHECK(!b.splitSquadron(2, 1));  // 分隊からは出せない
 }
 
 TEST(rev51_squad_sight_default_is_1_5_cells) {

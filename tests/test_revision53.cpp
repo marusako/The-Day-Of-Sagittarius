@@ -64,7 +64,7 @@ TEST(rev53_launchLimit_counts_the_remaining_slots_for_fleet_and_squads) {
     CHECK_EQ(launchLimit(b, 0), 19);
     CHECK(b.splitSquadron(0, 3));  // id 2..4
     CHECK_EQ(launchLimit(b, 0), 16);
-    CHECK_EQ(launchLimit(b, 2), 16);  // 分隊の操作中も同じ数え方
+    CHECK_EQ(launchLimit(b, 2), 0);  // 分隊からは発艦できない（段階 130）
     CHECK(b.splitSquadron(0, 16));
     CHECK_EQ(launchLimit(b, 0), 0);
     CHECK_EQ(launchLimit(b, -1), 0);

@@ -44,13 +44,12 @@ TEST(squads_split_parent_with_one_ship_still_works) {
     CHECK_EQ(F(r, 0).ships, 1);
 }
 
-TEST(squads_split_from_squadron_parent_is_accepted_since_109) {
+TEST(squads_split_from_squadron_parent_is_rejected_since_130) {
     Battle b(fastConfig());
     CHECK(b.splitSquadron(0, 1));
-    CHECK(b.splitSquadron(2, 2));
-    CHECK_EQ(aliveFleets(b, 0, 1), 4);
+    CHECK(!b.splitSquadron(2, 2));  // 段階 130: 分隊からは発艦できない
+    CHECK_EQ(aliveFleets(b, 0, 1), 2);
     CHECK_EQ(F(b, 2).ships, 1);
-    CHECK_EQ(F(b, 3).ships, 1);
 }
 
 TEST(squads_split_rejects_bad_count_and_cap_without_change) {
