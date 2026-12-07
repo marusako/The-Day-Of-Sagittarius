@@ -99,6 +99,7 @@ bool applyCommand(Battle& b, int team, const Command& c) {
             for (int id : ids) b.stopCannon(id);
             break;
         case CommandType::Gather: orderGatherFor(b, ids); break;
+        case CommandType::ToggleGather: toggleGatherFor(b, ids); break;
         case CommandType::CancelGather:
             for (int id : ids) b.cancelGather(id);
             break;
@@ -124,7 +125,7 @@ bool decodeCommand(const std::vector<unsigned char>& bytes, size_t& pos, Command
     Reader r{bytes, pos};
     Command c;
     unsigned char t;
-    if (!r.u8(t) || t < 1 || t > 8) return false;
+    if (!r.u8(t) || t < 1 || t > 9) return false;
     c.type = static_cast<CommandType>(t);
     if (!r.list(c.ids)) return false;
     if (!r.f64(c.dest.x) || !r.f64(c.dest.y)) return false;

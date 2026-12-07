@@ -7,7 +7,7 @@
 
 namespace tdos {
 
-enum class CommandType : unsigned char { Move = 1, Speed, Torpid, Laser, StopCannon, Gather, CancelGather, Split };
+enum class CommandType : unsigned char { Move = 1, Speed, Torpid, Laser, StopCannon, Gather, CancelGather, Split, ToggleGather };
 
 struct Command {
     CommandType type = CommandType::Move;

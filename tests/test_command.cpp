@@ -226,15 +226,26 @@ TEST(cmd_decode_rejects_truncation_after_a_valid_first_command) {
 
 TEST(cmd_decode_rejects_unknown_type) {
     CHECK(rejects(raw(0, 1, 0.0, 0.0, 0, 0)));
-    CHECK(rejects(raw(9, 1, 0.0, 0.0, 0, 0)));
     CHECK(rejects(raw(10, 1, 0.0, 0.0, 0, 0)));
     CHECK(rejects(raw(255, 1, 0.0, 0.0, 0, 0)));
-    // 対照: 1〜8 は受け付ける
-    for (unsigned t = 1; t <= 8; ++t) {
+    // 対照: 1〜9（9 は ToggleGather）は受け付ける
+    for (unsigned t = 1; t <= 9; ++t) {
         Command out;
         size_t pos = 0;
         CHECK(decodeCommand(raw(t, 1, 0.0, 0.0, 0, 0), pos, out));
     }
+}
+
+TEST(cmd_toggleGather_roundtrips_and_is_type_9) {
+    CHECK_EQ(static_cast<int>(CommandType::ToggleGather), 9);
+    Command c = mk(CommandType::ToggleGather, {0, 2});
+    std::vector<unsigned char> bytes = encodeCommand(c);
+    CHECK_EQ(static_cast<int>(bytes[0]), 9);
+    Command out;
+    size_t pos = 0;
+    CHECK(decodeCommand(bytes, pos, out));
+    CHECK_EQ(pos, bytes.size());
+    CHECK(sameCmd(c, out));
 }
 
 TEST(cmd_decode_rejects_counts_over_the_limit) {
@@ -343,6 +354,60 @@ TEST(cmd_gather_of_a_squad_only_gathers_that_squad) {
     CHECK(F(a, 3).gathering);
     CHECK(!F(a, 2).gathering);
     CHECK_EQ(dump(a), dump(d));
+}
+
+TEST(cmd_toggleGather_gathers_then_returns_like_toggleGatherFor) {
+    Battle a = scene(), d = scene();
+    for (Battle* b : {&a, &d}) {
+        b->warpFleet(2, Vec2{2500.0, 2800.0});
+        b->warpFleet(3, Vec2{2500.0, 2700.0});
+    }
+    // 1 回目: 集合する
+    CHECK(applyCommand(a, 0, mk(CommandType::ToggleGather, {0})));
+    CHECK(toggleGatherFor(d, {0}));
+    CHECK(F(a, 2).gathering);
+    CHECK(F(a, 3).gathering);
+    CHECK_EQ(dump(a), dump(d));
+    runSeconds(a, 1);
+    runSeconds(d, 1);
+    CHECK_EQ(dump(a), dump(d));
+    // 2 回目: 全員集合中なので戻す（対象は残っているので applyCommand は true）
+    CHECK(applyCommand(a, 0, mk(CommandType::ToggleGather, {0})));
+    CHECK(!toggleGatherFor(d, {0}));
+    CHECK(!F(a, 2).gathering);
+    CHECK(!F(a, 3).gathering);
+    CHECK_EQ(dump(a), dump(d));
+}
+
+TEST(cmd_toggleGather_with_only_some_gathering_gathers_everyone) {
+    Battle a = scene(), d = scene();
+    for (Battle* b : {&a, &d}) {
+        b->warpFleet(2, Vec2{2500.0, 2800.0});
+        b->warpFleet(3, Vec2{2500.0, 2700.0});
+        orderGatherFor(*b, {2});
+        runSeconds(*b, 1);
+    }
+    CHECK(F(a, 2).gathering);
+    CHECK(!F(a, 3).gathering);
+    CHECK(applyCommand(a, 0, mk(CommandType::ToggleGather, {2, 3})));
+    CHECK(toggleGatherFor(d, {2, 3}));
+    CHECK(F(a, 3).gathering);
+    CHECK_EQ(dump(a), dump(d));
+}
+
+TEST(cmd_toggleGather_ignores_enemy_ids) {
+    Battle a = scene(), d = scene();
+    CHECK(applyCommand(a, 0, mk(CommandType::ToggleGather, {1, 0, 4})));
+    toggleGatherFor(d, {0});
+    CHECK_EQ(dump(a), dump(d));
+    CHECK(!F(a, 4).gathering);
+    // 相手の id だけなら何もしない
+    Battle e = scene();
+    const std::string before = dump(e);
+    CHECK(!applyCommand(e, 0, mk(CommandType::ToggleGather, {1, 4})));
+    CHECK_EQ(dump(e), before);
+    CHECK(!applyCommand(e, 0, mk(CommandType::ToggleGather, {})));
+    CHECK_EQ(dump(e), before);
 }
 
 TEST(cmd_split_equals_splitSquadron) {

@@ -173,3 +173,7 @@ public:
 
 ### 範囲外（本体が行う）
 - `app.cpp` の ToggleGather 付け替え。
+
+### 段階 138 の結果
+- `lockstep.h/.cpp`（`battleChecksum`・`Transport`・`MemoryLink`・`LockstepSession`）と `ToggleGather` を追加。`tests/test_lockstep.cpp`（22 本）を追加し、全体 1083 本通過。`app.cpp` の集合も `issue()` 経由にした（Windows のビルドは CI で確認）。
+- 決定性の洗い出し: core に `unordered_*`・乱数・時刻・可変の静的変数がないことを grep で確認した。2 つの Battle が同じ操作で同じ状態になることはテストで確認済み（同じ環境の中）。Windows 2 台での最終確認は段階 141。
