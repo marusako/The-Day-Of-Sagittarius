@@ -694,7 +694,7 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
         case Action::Cannon: cannon(app); break;
         case Action::SquadronGather:
             if (!repeat) {
-                orderGatherFor(app.battle, targetsOf(app));
+                toggleGatherFor(app.battle, targetsOf(app));  // もう一度押すとキャンセル
                 releaseAfterOrder(app);  // 複数操作は命令を 1 つ出したら解除
             }
             break;

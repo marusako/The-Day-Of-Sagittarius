@@ -741,8 +741,39 @@ bool Battle::orderGather(int fleetId) {
     for (const Fleet& m : fleets_)
         if (m.alive && m.team == f.team && m.player == f.player && m.index == 1) mainAlive = true;
     if (!mainAlive) return false;
+    if (!f.gathering) {  // 集合前の指示・行動を覚える（集合中の出し直しでは上書きしない）
+        f.preGatherSaved = true;
+        f.preGatherHasDest = f.hasDest;
+        f.preGatherDest = f.dest;
+        f.preGatherFollow = f.followTarget;
+        f.preGatherOrdered = f.ordered;
+    }
     f.gathering = true;
     f.followTarget = -1;
+    applySquadSpeed(f, config_.tune.squadSpeed);
+    return true;
+}
+
+bool Battle::cancelGather(int fleetId) {
+    if (!aliveId(fleetId)) return false;
+    Fleet& f = fleets_[static_cast<size_t>(fleetId)];
+    if (f.index < 2 || !f.gathering) return false;
+    f.gathering = false;
+    f.pace = 1.0;
+    if (f.preGatherSaved) {
+        f.hasDest = f.preGatherHasDest;
+        f.dest = f.preGatherDest;
+        const int t = f.preGatherFollow;
+        const bool keep = t >= 0 && aliveId(t) && fleets_[static_cast<size_t>(t)].team != f.team;
+        f.followTarget = keep ? t : -1;
+        f.ordered = f.preGatherOrdered;
+    } else {  // 記録がない（読み込み後など）: その場で止まって CPU に戻る
+        f.hasDest = false;
+        f.dest = f.pos;
+        f.followTarget = -1;
+        f.ordered = false;
+    }
+    f.preGatherSaved = false;
     applySquadSpeed(f, config_.tune.squadSpeed);
     return true;
 }

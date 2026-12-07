@@ -31,6 +31,12 @@ struct Fleet {
     double pace = 1.0;     // 移動の速さの割合（CPU の分隊が使う。セーブしない）
     int followTarget = -1;  // 追いかけている敵艦隊の id（-1 なら追従なし）。見えている間、dest が目標の位置についていく
     Vec2 followLastSeen{0.0, 0.0};  // 追従の目標を最後に見た位置（見失ったらここへ行って止まる）
+    // 集合を出す前の指示・行動（集合のキャンセルで戻す。セーブしない。読み込んだあとのキャンセルはその場で止まる）
+    bool preGatherSaved = false;
+    bool preGatherHasDest = false;
+    Vec2 preGatherDest{0.0, 0.0};
+    int preGatherFollow = -1;
+    bool preGatherOrdered = false;
 };
 
 struct Missile {
@@ -136,6 +142,8 @@ public:
     void stopCannon(int fleetId);
     // 生きた自分側の分隊 fleetId を、生きている主艦隊へ集合させる（艦隊円に入ると消える）。条件を満たさなければ false。
     bool orderGather(int fleetId);
+    // 集合中の分隊を、集合前の指示・行動に戻す（集合前の記録がなければその場で止まる）。集合中でなければ false。
+    bool cancelGather(int fleetId);
     // 見えている敵艦隊 targetId を追いかける（移動地点が敵の位置についていく）。自分の team・死亡・見えていない相手は false。
     // 目標が撃破される・見えなくなると追従をやめて、最後に見えた位置まで行って止まる。移動・集合・ワープの指示で解除される。
     bool orderFollow(int fleetId, int targetId);

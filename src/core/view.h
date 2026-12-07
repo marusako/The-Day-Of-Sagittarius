@@ -96,6 +96,8 @@ void autoFireFor(Battle& b, const std::vector<int>& laserFleetIds, const std::ve
 void orderCannonFor(Battle& b, const std::vector<int>& fleetIds, const std::vector<int>& locked);
 // 主艦隊が含まれていれば同じ team・player の全分隊を、分隊だけならその分隊を集合させる。
 void orderGatherFor(Battle& b, const std::vector<int>& fleetIds);
+// 集合のトグル。対象の分隊がすべて集合中ならキャンセルして集合前の指示・行動に戻し（false）、そうでなければ全員を集合させる（true）。
+bool toggleGatherFor(Battle& b, const std::vector<int>& fleetIds);
 // splitSquadron が成功する条件なら空文字、失敗するなら理由（日本語）。
 // fleetId の艦隊・分隊（同じ team・player）が、艦隊の総数の上限 kMaxFleets までに、あと何隻の分隊を出せるか。fleetId が不正・死亡なら 0。
 int launchLimit(const Battle& b, int fleetId);

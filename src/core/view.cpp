@@ -326,7 +326,9 @@ void orderCannonFor(Battle& b, const std::vector<int>& fleetIds, const std::vect
     for (int id : fleetIds) orderCannon(b, id, locked);
 }
 
-void orderGatherFor(Battle& b, const std::vector<int>& fleetIds) {
+namespace {
+// 集合の対象の分隊 id（旗艦は同じ艦隊の全分隊に広げる）。
+std::vector<int> gatherTargets(const Battle& b, const std::vector<int>& fleetIds) {
     const std::vector<Fleet>& fs = b.fleets();
     const int n = static_cast<int>(fs.size());
     std::vector<int> targets;
@@ -341,9 +343,26 @@ void orderGatherFor(Battle& b, const std::vector<int>& fleetIds) {
             targets.push_back(id);
         }
     }
-    for (int id : targets) {
+    return targets;
+}
+}  // namespace
+
+void orderGatherFor(Battle& b, const std::vector<int>& fleetIds) {
+    for (int id : gatherTargets(b, fleetIds)) {
         if (b.orderGather(id)) b.setOrdered(id, true);
     }
+}
+
+bool toggleGatherFor(Battle& b, const std::vector<int>& fleetIds) {
+    const std::vector<int> targets = gatherTargets(b, fleetIds);
+    bool allGathering = !targets.empty();
+    for (int id : targets) allGathering = allGathering && b.fleets()[static_cast<size_t>(id)].gathering;
+    if (!allGathering) {
+        orderGatherFor(b, fleetIds);
+        return true;
+    }
+    for (int id : targets) b.cancelGather(id);
+    return false;
 }
 
 int launchLimit(const Battle& b, int fleetId) {

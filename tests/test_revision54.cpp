@@ -110,3 +110,74 @@ TEST(rev54b_gather_targets_only_the_chosen_squads) {
     orderGatherFor(c, {0});
     for (int id : {2, 3, 4}) CHECK(c.fleets()[static_cast<size_t>(id)].gathering);
 }
+
+// 段階 115: 集合は、もう一度押すとキャンセルできる。キャンセルすると集合前の指示・行動に戻る。
+namespace {
+Battle farSquadsWithOrders() {
+    Battle b = withSquads();  // 旗艦 0、分隊 2, 3, 4
+    for (int id : {2, 3, 4}) CHECK(b.warpFleet(id, Vec2{F(b, 0).pos.x + 50.0 * id, F(b, 0).pos.y - 500.0}));
+    CHECK(b.setDestination(2, Vec2{1000.0, 2000.0}));
+    b.setOrdered(2, true);  // ユーザーが移動を指示した分隊
+    CHECK(b.setDestination(3, Vec2{1500.0, 2200.0}));  // CPU が決めた行き先（ordered でない）
+    return b;
+}
+}  // namespace
+
+TEST(rev54b_cancelGather_restores_the_order_before_gathering) {
+    Battle b = farSquadsWithOrders();
+    CHECK(b.orderGather(2));
+    CHECK(F(b, 2).gathering);
+    CHECK(b.cancelGather(2));
+    CHECK(!F(b, 2).gathering);
+    CHECK(F(b, 2).hasDest);
+    CHECK(near(F(b, 2).dest.x, 1000.0) && near(F(b, 2).dest.y, 2000.0));
+    CHECK(F(b, 2).ordered);
+}
+
+TEST(rev54b_cancelGather_gives_a_cpu_squad_back_to_the_cpu) {
+    Battle b = farSquadsWithOrders();
+    CHECK(b.orderGather(3));
+    b.setOrdered(3, true);  // 集合の指示（orderGatherFor と同じ）
+    CHECK(b.cancelGather(3));
+    CHECK(!F(b, 3).gathering);
+    CHECK(!F(b, 3).ordered);  // 指示が無かったので CPU に戻る
+    CHECK(F(b, 3).hasDest);
+    CHECK(near(F(b, 3).dest.x, 1500.0));
+}
+
+TEST(rev54b_cancelGather_for_an_idle_squad_stops_it_in_place) {
+    Battle b = farSquadsWithOrders();
+    CHECK(b.orderGather(4));
+    for (int i = 0; i < 20; ++i) b.tick();
+    const Vec2 here = F(b, 4).pos;
+    CHECK(b.cancelGather(4));
+    CHECK(!F(b, 4).gathering);
+    CHECK(!F(b, 4).hasDest);
+    for (int i = 0; i < 10; ++i) b.tick();
+    CHECK(near(F(b, 4).pos.x, here.x, 1e-6) && near(F(b, 4).pos.y, here.y, 1e-6));
+}
+
+TEST(rev54b_cancelGather_fails_when_not_gathering) {
+    Battle b = farSquadsWithOrders();
+    CHECK(!b.cancelGather(2));
+    CHECK(!b.cancelGather(0));   // 旗艦
+    CHECK(!b.cancelGather(99));
+}
+
+TEST(rev54b_toggleGatherFor_gathers_then_cancels_on_the_second_press) {
+    Battle b = farSquadsWithOrders();
+    CHECK(toggleGatherFor(b, {0}));  // 旗艦を選んでいる: 全分隊が集合
+    for (int id : {2, 3, 4}) CHECK(F(b, id).gathering);
+    CHECK(!toggleGatherFor(b, {0}));  // もう一度: キャンセル
+    for (int id : {2, 3, 4}) CHECK(!F(b, id).gathering);
+    CHECK(near(F(b, 2).dest.x, 1000.0));
+    CHECK(F(b, 2).ordered);
+    CHECK(!F(b, 3).ordered);
+}
+
+TEST(rev54b_toggleGatherFor_gathers_again_when_only_some_are_gathering) {
+    Battle b = farSquadsWithOrders();
+    CHECK(b.orderGather(2));
+    CHECK(toggleGatherFor(b, {2, 3}));  // 一部だけ集合中: キャンセルではなく、全員を集合
+    CHECK(F(b, 2).gathering && F(b, 3).gathering);
+}
