@@ -30,7 +30,7 @@ jobs:
         run: |
           $exe = Get-ChildItem -Path build -Recurse -Filter TDOS-alpha.exe | Select-Object -First 1
           if (-not $exe) { throw "TDOS-alpha.exe not found" }
-          Compress-Archive -Path $exe.FullName -DestinationPath TDOS-alpha.zip -Force
+          Compress-Archive -Path $exe.FullName, "assets/操作方法.txt" -DestinationPath TDOS-alpha.zip -Force
           $hash = (Get-FileHash TDOS-alpha.zip -Algorithm SHA256).Hash.ToLower()
           "$hash  TDOS-alpha.zip" | Out-File -FilePath TDOS-alpha.zip.sha256 -Encoding ascii
           "$env:GITHUB_SHA" | Out-File -FilePath build-id.txt -Encoding ascii

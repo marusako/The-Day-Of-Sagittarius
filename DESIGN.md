@@ -370,3 +370,7 @@ docs/plans/ 段階ごとのプラン
 ## 段階 119: ズーム ×2.5・敵クリックの入れ替え
 - 拡大は ×0.5・×1・×1.5・×2.0・×2.5 の 5 段（`kZoomMax` = 5 × `kZoomStep`）。
 - 敵の左クリックはロックオンの切り替え、Shift + 左クリックは追従（段階 109 の「左クリック = 追従、Shift = ロック」を入れ替え）。味方の分隊の Shift + 左クリック（複数操作）は変わらない。
+
+## 段階 120: アプリアイコンのバッジと配布 zip の操作方法
+- アプリアイコンは版のチャンネルごと（`assets/app-alpha.ico` = 右下に赤い丸の α、`assets/app-beta.ico` = 青い丸の β）。元は `assets/app.ico`、`tools/make_icons.py` で作る。`src/win/app.rc.in` を CMake が `TDOS_CHANNEL` に合わせて `app.rc` にする。
+- 配布 zip（alpha・beta とも）に `操作方法.txt`（`assets/`。設定画面の説明と同じ内容。`tools/make_manual.py` で作る。UTF-8 BOM・CRLF）を入れる。

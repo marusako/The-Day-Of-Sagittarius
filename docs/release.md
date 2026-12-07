@@ -22,5 +22,7 @@
 
 - β版のビルドは、開発機能なし（出撃準備に「開発モード」の行が出ない。武装の数値はゲームの既定値固定）、ゲーム名「TDOS-β版」、実行ファイル `TDOS.exe`（`-DTDOS_CHANNEL=beta -DTDOS_DEV_FEATURES=OFF`）。
 - β版の自動更新は「最新の正式 release」（`releases/latest/download/`）を見る。alpha は pre-release なので選ばれない。別の正式 release を作ると、そちらが「最新」になる点に注意。
+- 配布 zip には `TDOS.exe`（alpha は `TDOS-alpha.exe`）と `操作方法.txt` が入る。`操作方法.txt` は設定画面の説明（`settings_dialog.cpp` の `kGameDescription`）から `python3 tools/make_manual.py` で作る。説明を変えたら作り直す（自動更新は exe だけを入れ替えるので、txt は更新されない）。
+- アイコンは版ごと（alpha は右下に α、beta は β のバッジ）。`python3 tools/make_icons.py` で `assets/app.ico` から作る。
 - 感想は、タイトル右下の「感想・意見」ボタン（とヘルプメニュー）から GitHub の Issue 投稿ページ（`.github/ISSUE_TEMPLATE/feedback.yml`）が開く。友達には GitHub のアカウントが要る。
 - 一度公開した release は友達に届く。公開前にユーザー本人が確認してから実行する。

@@ -29,7 +29,14 @@ set(TDOS_CHANNEL "alpha" CACHE STRING "Release channel: alpha or beta")
 
 if(WIN32)
   enable_language(RC)
-  add_executable(tdos WIN32 src/win/app.rc src/win/main.cpp src/win/app.cpp src/win/render.cpp src/win/dialogs.cpp
+  # アイコンは版のチャンネルごと（右下のバッジ α / β）。リソースファイルは CMake が作る。
+  if(TDOS_CHANNEL STREQUAL "beta")
+    set(TDOS_ICON_PATH "${CMAKE_SOURCE_DIR}/assets/app-beta.ico")
+  else()
+    set(TDOS_ICON_PATH "${CMAKE_SOURCE_DIR}/assets/app-alpha.ico")
+  endif()
+  configure_file(src/win/app.rc.in ${CMAKE_BINARY_DIR}/app.rc @ONLY)
+  add_executable(tdos WIN32 ${CMAKE_BINARY_DIR}/app.rc src/win/main.cpp src/win/app.cpp src/win/render.cpp src/win/dialogs.cpp
       src/win/screens.cpp src/win/filter.cpp src/win/settings_dialog.cpp src/win/dev_dialog.cpp src/win/tabbed_dialog.cpp src/win/settings_io.cpp src/win/layout.cpp src/win/save_io.cpp
       src/win/display_mode.cpp src/win/topbar.cpp src/win/cheat_window.cpp src/win/squad_window.cpp src/win/updater.cpp src/win/bgm.cpp src/win/se.cpp)
   if(TDOS_CHANNEL STREQUAL "beta")
