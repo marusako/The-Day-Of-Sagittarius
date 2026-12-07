@@ -45,7 +45,7 @@ jobs:
         run: |
           $exe = Get-ChildItem -Path build -Recurse -Filter TDOS.exe | Select-Object -First 1
           if (-not $exe) { throw "TDOS.exe not found" }
-          Compress-Archive -Path $exe.FullName, "assets/操作方法.txt" -DestinationPath TDOS.zip -Force
+          Compress-Archive -Path $exe.FullName -DestinationPath TDOS.zip -Force
           $hash = (Get-FileHash TDOS.zip -Algorithm SHA256).Hash.ToLower()
           "$hash  TDOS.zip" | Out-File -FilePath TDOS.zip.sha256 -Encoding ascii
           "$env:GITHUB_SHA" | Out-File -FilePath build-id.txt -Encoding ascii
