@@ -19,7 +19,7 @@ struct ChannelInfo {
 inline constexpr ChannelInfo kAlphaChannel = {"TDOS-α版", L"TDOS-α版", "https://github.com/marusako/The-Day-Of-Sagittarius/releases/download/alpha/",
                                               "TDOS-alpha.zip", "TDOS-α.exe"};
 inline constexpr ChannelInfo kBetaChannel = {"TDOS-β版", L"TDOS-β版", "https://github.com/marusako/The-Day-Of-Sagittarius/releases/latest/download/",
-                                             "TDOS.zip", "TDOS-β.exe"};
+                                             "TDOS-beta.zip", "TDOS-β.exe"};
 
 // このビルドのチャンネル。CMake の TDOS_CHANNEL=beta で TDOS_CHANNEL_BETA が定義される。
 #ifdef TDOS_CHANNEL_BETA

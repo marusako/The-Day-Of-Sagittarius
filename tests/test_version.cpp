@@ -59,7 +59,7 @@ TEST(update_source_of_beta_is_the_latest_release) {
     CHECK_EQ(url.substr(0, 8), S("https://"));
     CHECK(url.size() > 25);
     CHECK_EQ(url.substr(url.size() - 26), S("/releases/latest/download/"));
-    CHECK_EQ(S(kBetaChannel.zipName), S("TDOS.zip"));
+    CHECK_EQ(S(kBetaChannel.zipName), S("TDOS-beta.zip"));
     CHECK_EQ(S(kBetaChannel.exeName), S("TDOS-\xCE\xB2.exe"));  // TDOS-β.exe（UTF-8）
     CHECK_EQ(S(kBetaChannel.title), S("TDOS-β版"));
 }
