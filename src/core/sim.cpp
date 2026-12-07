@@ -369,7 +369,8 @@ void Battle::separateFleets(const std::vector<Vec2>& prevPos) {
                 double dx = f.pos.x - o.pos.x, dy = f.pos.y - o.pos.y;
                 double d = std::sqrt(dx * dx + dy * dy);
                 if (d >= R) continue;
-                if (bothMain && o.speedLevel == f.speedLevel &&
+                // 同速の敵どうしは止まる（段階 48）。味方どうしは止めず押し分ける（並んで同じ点へ向かうと永久に止まるため。修正 56）
+                if (bothMain && o.team != f.team && o.speedLevel == f.speedLevel &&
                     distance(prevPos[i], prevPos[j]) >= R) {
                     o.pos = prevPos[i];
                     f.pos = prevPos[j];
@@ -538,22 +539,33 @@ void Battle::hitByLaser(Fleet& shooter, Fleet& target) {
     recordHit(target);
 }
 
+// レーザーは同じ tick に同時に当たる（修正 56）: 撃てるか（生存・視界・射程）は、この tick で誰かが沈む前の状態で全員分決めてから当てる。
+// 並び順で先に処理された側が相手を沈めて、撃ち返しを消すことがないようにする。
 void Battle::processBeams() {
+    std::vector<size_t> shooters;
     for (Fleet& f : fleets_) {
         if (f.beamTarget < 0) continue;
         if (!f.alive || !aliveId(f.beamTarget)) {
             f.beamTarget = -1;
             continue;
         }
-        Fleet& t = fleets_[static_cast<size_t>(f.beamTarget)];
+        const Fleet& t = fleets_[static_cast<size_t>(f.beamTarget)];
         const bool visible = isVisible(f.team, t.id);
         if (!visible) events_.push_back(BattleEvent{BattleEventType::BeamLost, f.team, f.id});
         if (t.team == f.team || !visible || distance(f.pos, t.pos) > config_.tune.laserRange) {
             f.beamTarget = -1;
             continue;
         }
-        hitByLaser(f, t);
-        if (!t.alive) f.beamTarget = -1;
+        shooters.push_back(static_cast<size_t>(f.id));
+    }
+    for (size_t i : shooters) {
+        Fleet& f = fleets_[i];
+        Fleet& t = fleets_[static_cast<size_t>(f.beamTarget)];
+        if (t.alive) hitByLaser(f, t);  // 同じ tick にほかのレーザーで沈んだ相手には、重ねて当てない
+    }
+    for (size_t i : shooters) {
+        Fleet& f = fleets_[i];
+        if (!fleets_[static_cast<size_t>(f.beamTarget)].alive) f.beamTarget = -1;
     }
 }
 
