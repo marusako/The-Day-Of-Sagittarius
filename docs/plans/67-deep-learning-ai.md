@@ -284,12 +284,13 @@ main の規則変更で、今の CPU は次の 2 つが困る。測定（3v3 の
 ### 外から見える形
 1. **再発艦の数を、入る分に合わせる**（`AiRunner::act`。既定の動きとして直す。Lv1 の上限 10 では影響が小さく、上限 20 の Lv3・Lv4 で効く）
    - 出す数 = `min(上限 − 生きている艦隊の数, kMaxFleets − 生きている艦隊の数 − Battle::pendingSlots(team, player))`。1 未満なら出さない。
-   - 受け入れ条件: 3v3 の Lv3 どうしの対戦で、AI の判断の直後（`tickCount % kAiIntervalTicks == 0` の `update` の直後）、旗艦が生きている各 player について、生きている艦隊の数（旗艦を含む）≥ `min(上限, kMaxFleets − pendingSlots)`。いまの CPU は、枠が戻るまで 1 隻も出せず、この条件を破る場面がある（落ちることを確かめる）。
+   - 受け入れ条件: 3v3 の Lv3・Lv4 どうしの対戦で（測ると、実際に破れるのは Lv4 の約 7000 tick 以降。Lv3 は回帰用）、AI の判断の直後（`tickCount % kAiIntervalTicks == 0` の `update` の直後）、旗艦が生きている各 player について、生きている艦隊の数（旗艦を含む）≥ `min(上限, kMaxFleets − pendingSlots)`。いまの CPU は、枠が戻るまで 1 隻も出せず、この条件を破る場面がある（落ちることを確かめる）。
 2. **TORPID を温存する試し用の設定**（`CpuOptions`）
    ```cpp
    int torpidMinTargets = 0;  // 射程内（ふだんの迎撃の範囲）の敵分隊がこの数に満たないとき、撃たない。0 と 1 は「1 隻でもいれば撃つ」（今と同じ）
    int torpidTargetCap = 0;   // 1 回の発動で撃つ敵分隊の最大数。0 はロック上限（WeaponTuning::lockSquadMax）。>0 なら 1〜kMaxFleets に丸める
    ```
+   - `torpidTargetCap` が 1 以上なら、`lockSquadMax` より大きくても、その数（上限 `kMaxFleets`）まで撃つ（`fireMissileVolley` が `lockSquadMax` で切るなら、その切りを超えられるようにする。超えられないときは止まって報告）。
    - どちらも既定（0）なら今と同じ動き。`fireMissiles` に team の設定を渡す形に直す（`runAutoFire` は人間側の自動射撃なので、既定のまま）。
    - 受け入れ条件: 射程内に敵分隊が 1 隻だけのとき、`torpidMinTargets = 2` の team の旗艦は撃たず（`torpidLeft` が減らない）、2 隻以上いれば撃つ（`torpidLeft` が 1 減る）。`torpidTargetCap = 1` のとき、射程内に 3 隻いても 1 発発動で撃つ発数は 1 発（ふだんは 2 発）。観測のしかたはテストの側で決めてよい（外から見えないときは、見えない旨を報告）。
 3. **`arena duel` の設定**に `torpidMinTargets=N`、`torpidTargetCap=N` を足す。
