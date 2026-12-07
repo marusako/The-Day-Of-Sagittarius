@@ -114,6 +114,7 @@ public:
     const std::vector<LostMark>& lostMarks() const { return lostMarks_; }
     int tickCount() const { return tickCount_; }
     int elapsedSeconds() const { return tickCount_ / kTicksPerSec; }
+    int remainingSeconds() const { return std::max(0, kTimeLimitSeconds - elapsedSeconds()); }  // 制限時間までの残り（秒）
 
     bool setDestination(int fleetId, Vec2 dest);
     // 移動の速さの割合（0〜1。CPU の分隊が持ち場に合わせて進むため）。移動や集合の指示で 1 に戻る。

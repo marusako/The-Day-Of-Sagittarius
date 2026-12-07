@@ -106,7 +106,7 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
     if (n != 1 && n != 3 && n != 5) return false;
     for (const StatusAllocation& a : s.config.allocation)
         if (!isValidAllocation(a)) return false;
-    if (s.fleets.empty() || s.tickCount < 0 || s.winner < -1 || s.winner > 1) return false;
+    if (s.fleets.empty() || s.tickCount < 0 || s.winner < -1 || s.winner > kDrawWinner) return false;
     const int count = static_cast<int>(s.fleets.size());
     for (int i = 0; i < count; ++i) {
         const Fleet& f = s.fleets[static_cast<size_t>(i)];
@@ -560,6 +560,12 @@ void Battle::judge() {
     if (lost[0] && lost[1]) winner_ = 0;  // 同時に負けたら味方側優先
     else if (lost[0]) winner_ = 1;
     else if (lost[1]) winner_ = 0;
+    if (winner_ != -1 || tickCount_ < kTimeLimitSeconds * kTicksPerSec) return;
+    // 時間切れ: チームの 1 人目の艦隊（★1-1）の隻数を比べる（段階 131）。同数は引き分け
+    int ships[2] = {0, 0};
+    for (const Fleet& f : fleets_)
+        if (f.alive && f.player == 1 && isFlagship(f.index)) ships[f.team] += f.ships;
+    winner_ = ships[0] > ships[1] ? 0 : ships[1] > ships[0] ? 1 : kDrawWinner;
 }
 
 bool Battle::setDestination(int fleetId, Vec2 dest) {

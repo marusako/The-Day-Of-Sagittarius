@@ -6,6 +6,8 @@ namespace tdos {
 
 // 推測の初期値。数値の調整はここだけで行う。
 constexpr int kTicksPerSec = 30;
+constexpr int kTimeLimitSeconds = 600;  // 対戦の制限時間（10 分。段階 131）。時間切れは ★1-1 の隻数が多いほうの勝ち、同数なら引き分け
+constexpr int kDrawWinner = 2;           // Battle::winner() が引き分けのときの値（0 = 味方側の勝ち、1 = 敵側の勝ち）
 // マップの寸法は 1 チームの人数（1・3・5）で 3 段階。それ以外は 1v1 と同じ。
 constexpr double mapWidthFor(int playersPerTeam) {
     return playersPerTeam == 3 ? 5600.0 : playersPerTeam == 5 ? 8800.0 : 4000.0;  // 28・44・20 マス（1 マス = kGridStep）。4 の倍数
