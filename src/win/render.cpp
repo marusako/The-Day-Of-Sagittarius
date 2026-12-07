@@ -793,8 +793,8 @@ void drawCommand(HDC dc, const App& app, const Layout& lay) {
     drawAngledButton(dc, lay.laserButton, L"LASER", app.pressedButton == 0, f, laserLit);
     const int torpidLeft = parentId < 0 ? 0 : app.battle.fleets()[static_cast<size_t>(parentId)].torpidLeft;
     const bool missileReady = parentId < 0 || torpidLeft > 0;  // 発動回数が尽きたら無効の見た目（段階 134）
-    const std::wstring torpidLabel = parentId < 0 ? std::wstring(L"TORPID") : L"TORPID " + std::to_wstring(torpidLeft);
-    drawAngledButton(dc, lay.torpidButton, torpidLabel.c_str(), app.pressedButton == 1, f, false, missileReady);
+    drawAngledButton(dc, lay.torpidButton, L"TORPID",  // 残り回数は MAP 左上の情報だけに出す（COMMAND には出さない）
+                      app.pressedButton == 1, f, false, missileReady);
     drawSectionHeader(dc, lay.scoutHeader, L"SCOUT", app.headerFont);
     drawAngledButton(dc, lay.deployButton, L"DEPLOY", app.pressedButton == 2, f);
     drawAngledButton(dc, lay.changeButton, L"CHANGE", app.pressedButton == 3, f);

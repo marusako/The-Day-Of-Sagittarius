@@ -234,3 +234,9 @@ public:
 
 ### テスト
 - 新規 `tests/test_netproto.cpp`。コマンドは `bash /var/tmp/claude-1001/s/563385454356/scratchpad/run.sh`（終了コード 0・`t/out.txt` に全通過）。
+
+### 段階 139 の結果
+- 139a（core）: `netproto.h/.cpp`（フレーム・握手）と `tests/test_netproto.cpp`（34 本）。全体 1116 本通過。
+- 139b（Windows 専用。この PC ではビルド・動作とも未確認。CI のビルドと実機で確認）: `src/win/net.h/.cpp`（Winsock の `TcpTransport`・`TcpListener`・`TcpConnector`）、出撃準備の ONLINE タブ（IP・ポート・主催・参加・やめる・状況の文）、握手のあとの対戦開始（`startOnlineBattle`・`stepOnline`）。ONLINE 中は一時停止・セーブ・ロード・やり直し・チート・開発の即反映を使えない。
+- 参加者（team 1）の視点・選択・レーザー状態は段階 140。今の参加者は、画面の操作が相手の艦隊 id になり、相手側で無視されるので遊べない（主催者側だけ操作できる）。
+- 実機で確認すること: ONLINE タブの見た目、同じ PC で 2 つ起動して `127.0.0.1` で主催・参加がつながるか、主催側で操作できるか、片方を閉じたらもう片方がタイトルに戻るか、ファイアウォールの確認が出るか、TORPID ボタンに回数が出ないこと。
