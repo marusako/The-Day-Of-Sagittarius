@@ -110,7 +110,7 @@ bool hasAllyFlagships(const Battle& b, int selectedId);
 std::vector<int> conditionIds(const Battle& b, int selectedId, const std::vector<int>& lockIds);
 
 // レーザーの状態（0 = OFF、1 = ON、2 = 固定 ON）。Q（lock=false）は ON/OFF の切り替えで、固定も OFF にする。
-// Shift+Q（lock=true）はどの状態からでも固定 ON にする。
+// Shift+右クリック（lock=true）はどの状態からでも固定 ON にする。
 int toggledLaserState(int current, bool lock);
 // 敵の旗艦が見えなくなったとき、自動で OFF にしてよい状態か（通常の ON だけ。固定は OFF にしない）。
 bool laserAutoOffAllowed(int state);

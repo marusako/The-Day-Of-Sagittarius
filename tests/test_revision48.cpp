@@ -57,7 +57,7 @@ TEST(rev48_old_key_settings_are_shifted_past_the_removed_speed_actions) {
     CHECK_EQ(r.keys[static_cast<int>(Action::SquadronLaunch)], 88);
     const Settings n = parseSettings("format=9\nkey.9=88\nkey.10=89\nkey.11=90\n");
     CHECK_EQ(n.keys[static_cast<int>(Action::SquadronLaunch)], 90);
-    CHECK(serializeSettings(defaultSettings()).rfind("format=10\n", 0) == 0);
+    CHECK(serializeSettings(defaultSettings()).rfind("format=11\n", 0) == 0);
 }
 
 TEST(rev48_save_14_and_older_saves_are_rejected) {

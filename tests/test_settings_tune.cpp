@@ -54,7 +54,7 @@ TEST(tune_default_values) {
 
 TEST(tune_serialize_default_lines_and_format_unchanged) {
     std::string s = serializeSettings(defaultSettings());
-    CHECK(s.rfind("format=10\n", 0) == 0);
+    CHECK(s.rfind("format=11\n", 0) == 0);
     CHECK(has(s, "tune.laserRange=1000"));
     CHECK(has(s, "tune.missileRange=300"));
     CHECK(has(s, "tune.laserMultiplier=10"));

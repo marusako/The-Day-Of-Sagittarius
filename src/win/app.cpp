@@ -280,8 +280,8 @@ void setSpeed(App& app, int level) { setSpeedFor(app.battle, fleetTargetsOf(app)
 // 武装の操作対象の艦隊 id。操作中の艦隊（分隊なら親）。味方 CPU の艦隊でも、操作中は自分の艦隊として操作できる（CPU は撃たない）。
 std::vector<int> weaponTargetsOf(const App& app) { return fleetTargetsOf(app); }
 
-// レーザーの操作。通常（Q）は、全員 ON（固定を含む）なら OFF に、そうでなければ ON に。
-// lock（Shift + Q）は全員を固定 ON にする（ON 状態でも固定にする。固定の解除は通常の Q）。
+// レーザーの操作。通常（右クリック。キーの G でも）は、全員 ON（固定を含む）なら OFF に、そうでなければ ON に。
+// lock（Shift + 右クリック）は全員を固定 ON にする（ON 状態でも固定にする。固定の解除は通常の操作）。
 void cannon(App& app, bool lock) {
     const std::vector<int> ids = weaponTargetsOf(app);
     if (ids.empty()) return;
@@ -308,7 +308,7 @@ bool missileButtonDisabled(const App& app) {
     return parentId >= 0 && app.battle.fleets()[static_cast<size_t>(parentId)].missileCooldown > 0;
 }
 
-// 押すたびに、ロック中の撃てる分隊すべてへ 1 発ずつ（なければ最寄りの視界内の敵分隊へ 1 発）撃つ（間隔は core が見る）。
+// 押すたびに、射程内の見える敵分隊のうち最も近い 2 つへ撃つ（敵分隊はロックオンできない。間隔は core が見る）。
 void torpid(App& app) {
     const std::vector<int> ids = weaponTargetsOf(app);
     if (ids.empty()) return;
@@ -334,7 +334,7 @@ void autoFireHuman(App& app) {
         if (hasVisibleEnemyFlagship(app.battle, *it)) {
             app.laserSeen[id] = 1;
             ++it;
-        } else if (app.laserSeen[id] && laserAutoOffAllowed(app.laserOn[id])) {  // 固定（Shift+Q）は見えなくなっても OFF にしない
+        } else if (app.laserSeen[id] && laserAutoOffAllowed(app.laserOn[id])) {  // 固定（Shift+右クリック）は見えなくなっても OFF にしない
             app.laserOn[id] = 0;
             app.laserSeen[id] = 0;
             app.battle.stopCannon(*it);
@@ -386,56 +386,29 @@ void applyBattleSettings(App& app) {
     app.battle.setMissileIntervalTicks(app.config.missileIntervalTicks);
 }
 
-// ロックできる敵分隊の数の上限。
-int lockSquadLimit(const App& app) { return activeTune(app).lockSquadMax; }
-
 // id が艦隊（旗艦）か。範囲外は false。
 bool isFlagshipId(const App& app, int id) {
     const std::vector<Fleet>& fs = app.battle.fleets();
     return id >= 0 && id < static_cast<int>(fs.size()) && isFlagship(fs[static_cast<size_t>(id)].index);
 }
 
-// 分隊ロックが上限を超えていたら、古いものから外す。
-void trimSquadLocks(App& app) {
-    const int limit = lockSquadLimit(app);
-    for (;;) {
-        int squads = 0;
-        auto oldest = app.lockIds.end();
-        for (auto it = app.lockIds.begin(); it != app.lockIds.end(); ++it) {
-            if (isFlagshipId(app, *it)) continue;
-            ++squads;
-            if (oldest == app.lockIds.end()) oldest = it;
-        }
-        if (squads <= limit) return;
-        app.lockIds.erase(oldest);
-    }
-}
-
-// ロックが死亡・不可視になったら外す。分隊ロックが上限を超えていたら古いものから外す。
+// ロックが死亡・不可視になったら外す。
 void fixTarget(App& app) {
     app.lockIds.erase(std::remove_if(app.lockIds.begin(), app.lockIds.end(),
                                      [&](int id) { return !app.battle.isVisible(kHumanTeam, id); }),  // 死亡・範囲外の id も不可視として扱われる
                       app.lockIds.end());
-    trimSquadLocks(app);
 }
 
-// 敵のロックオンの切り替え。旗艦（艦隊ロック）は常に 1 つまで、分隊は上限まで。すでに入っていれば解除する。
+// 敵艦隊のロックオンの切り替え（常に 1 つまで。敵の分隊はロックオンできない）。すでに入っていれば解除する。
 void toggleLock(App& app, int enemyId) {
     auto it = std::find(app.lockIds.begin(), app.lockIds.end(), enemyId);
     if (it != app.lockIds.end()) {
         app.lockIds.erase(it);
         return;
     }
-    if (isFlagshipId(app, enemyId)) {
-        app.lockIds.erase(std::remove_if(app.lockIds.begin(), app.lockIds.end(),
-                                         [&](int id) { return isFlagshipId(app, id); }),
-                          app.lockIds.end());  // 別の旗艦をロックしていたら入れ替える
-        app.lockIds.push_back(enemyId);
-        return;
-    }
-    if (lockSquadLimit(app) <= 0) return;
+    if (!isFlagshipId(app, enemyId)) return;  // 分隊はロックしない
+    app.lockIds.clear();                      // 別の旗艦をロックしていたら入れ替える
     app.lockIds.push_back(enemyId);
-    trimSquadLocks(app);
 }
 
 // 選択中の艦隊（分隊）から、分隊設定で選んだ数の分隊を出す。残りの枠が足りなければ入る数だけ。
@@ -1248,7 +1221,11 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 startBattle(hwnd, *app);  // 終了後の右クリック: 同じ出撃設定で再戦
                 return 0;
             }
-            return 0;  // 右クリックは対戦の終了後の再戦だけ（CONDITION の右クリックによるグループ追加は廃止）
+            if (app && app->screen == Screen::Battle && !app->paused) {
+                cannon(*app, shiftHeld());  // 右クリックはレーザーの切り替え、Shift + 右クリックは固定（段階 124）
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            return 0;  // （CONDITION の右クリックによるグループ追加は廃止）
         case WM_KEYDOWN:
             if (app && app->screen == Screen::Battle) {
                 onKey(hwnd, *app, wp, lp);

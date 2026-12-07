@@ -86,7 +86,7 @@ struct App {
     bool showSquadLines = true;  // 自分の分隊の移動線を出す（X で切り替え）
     std::vector<int> lockIds;    // ロックオン中の敵艦隊・分隊の id（左クリックで追加・解除。旗艦と分隊が混ざる。空は未選択）
     std::vector<char> laserSeen;  // 艦隊 id ごと、レーザー ON にしてから敵の旗艦が見えたことがある（見えなくなったら自動で OFF にする）
-    std::vector<char> laserOn;    // 艦隊 id ごとのレーザー攻撃の状態（0 = OFF、1 = ON、2 = Shift+Q の固定 ON。範囲外の id は OFF。戦闘開始・ロードで全 OFF）
+    std::vector<char> laserOn;    // 艦隊 id ごとのレーザー攻撃の状態（0 = OFF、1 = ON、2 = Shift+右クリックの固定 ON。範囲外の id は OFF。戦闘開始・ロードで全 OFF）
     bool scan = false;           // チート scan: 敵と敵の視界円を常に表示
     bool warpPending = false;    // チート warp: 次のマップ上のクリックで選択中の艦隊を移す
     CheatKeyBuffer cheatBuf;     // 対戦中の入力文字（"yuki" の検出用）
@@ -127,7 +127,7 @@ inline bool weaponOn(const std::vector<char>& on, int id) {
     return id >= 0 && id < static_cast<int>(on.size()) && on[static_cast<size_t>(id)] != 0;
 }
 
-// 艦隊 id のレーザーが固定 ON（Shift+Q）か。
+// 艦隊 id のレーザーが固定 ON（Shift+右クリック）か。
 inline bool laserLocked(const std::vector<char>& on, int id) {
     return id >= 0 && id < static_cast<int>(on.size()) && on[static_cast<size_t>(id)] == 2;
 }
