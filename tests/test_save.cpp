@@ -566,7 +566,7 @@ TEST(save_parse_rejects_wrong_first_line) {
     expectParseFails("先頭行が空", restAfterFirstLine(f.text));
     expectParseFails("先頭行を削った", restAfterFirstLine(f.text).substr(1));
     expectParseFails("設定ファイルの内容", "format=2\nvolume.master=5\n");
-    CHECK(firstLine(f.text) == "TDOS-SAVE 18" || firstLine(f.text) == "TDOS-SAVE 18\r");
+    CHECK(firstLine(f.text) == "TDOS-SAVE 19" || firstLine(f.text) == "TDOS-SAVE 19\r");
 }
 
 TEST(save_parse_rejects_other_version) {
@@ -732,7 +732,7 @@ TEST(save_parse_failure_then_success_overwrites_out) {
 TEST(save_first_line_is_version_8) {
     Battle a = makeFought();
     std::string t = serializeSave(mkSave(a.snapshot()));
-    CHECK(t.rfind("TDOS-SAVE 18\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 19\n", 0) == 0);
 }
 
 TEST(save_version7_is_rejected_with_old_format_message) {

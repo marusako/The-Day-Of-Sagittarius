@@ -142,9 +142,9 @@ int count(Reader& r, const char* name) {
 SaveData readAll(const std::string& text) {
     Reader r(text);
     // 版 17 でマップの大きさを 4 の倍数のマス数にしたので（版 16 で追従の目標を足し、（版 15 で艦隊の速度を 0〜4 にし、版 14 でマップの大きさと速度の段階を変えている）、それ以前のセーブ（位置・速度が合わない）は読まない。
-    if (r.current().compare(0, 10, "TDOS-SAVE ") == 0 && r.current() != "TDOS-SAVE 18")
+    if (r.current().compare(0, 10, "TDOS-SAVE ") == 0 && r.current() != "TDOS-SAVE 19")
         Reader::fail("旧形式のセーブデータです（この版では読めません）");
-    if (r.current() != "TDOS-SAVE 18") Reader::fail("セーブデータではないか、版数が違います");
+    if (r.current() != "TDOS-SAVE 19") Reader::fail("セーブデータではないか、版数が違います");
     r.advance();
 
     SaveData d;
@@ -180,7 +180,7 @@ SaveData readAll(const std::string& text) {
     int nf = count(r, "fleets");
     b.fleets.reserve(static_cast<size_t>(nf));
     for (int i = 0; i < nf; ++i) {
-        auto t = r.line("fleet", 21);
+        auto t = r.line("fleet", 22);
         Fleet f{};
         f.id = toInt(t[0]);
         f.team = toInt(t[1]);
@@ -200,6 +200,7 @@ SaveData readAll(const std::string& text) {
         f.beamTarget = toInt(t[17]);
         f.followTarget = toInt(t[18]);
         f.followLastSeen = Vec2{toReal(t[19]), toReal(t[20])};
+        f.relaunchAt = toInt(t[21]);
         b.fleets.push_back(f);
     }
     int nm = count(r, "missiles");
@@ -229,7 +230,7 @@ SaveData readAll(const std::string& text) {
 }  // namespace
 
 std::string serializeSave(const SaveData& d) {
-    std::string s = "TDOS-SAVE 18\n";
+    std::string s = "TDOS-SAVE 19\n";
     Line(s, "setup.playersChoice").i(d.setup.playersChoice).end();
     Line(s, "setup.allyAi").i(d.setup.allyAi).end();
     Line(s, "setup.enemyAi").i(d.setup.enemyAi).end();
@@ -252,7 +253,7 @@ std::string serializeSave(const SaveData& d) {
             .r(f.pos.x).r(f.pos.y).r(f.dest.x).r(f.dest.y)
             .i(f.hasDest ? 1 : 0).i(f.speedLevel).i(f.alive ? 1 : 0)
             .i(f.torpidLeft).i(f.beamCarry).r(f.heading).i(f.gathering ? 1 : 0).i(f.ordered ? 1 : 0).i(f.beamTarget)
-            .i(f.followTarget).r(f.followLastSeen.x).r(f.followLastSeen.y)
+            .i(f.followTarget).r(f.followLastSeen.x).r(f.followLastSeen.y).i(f.relaunchAt)
             .end();
     }
     Line(s, "missiles").i(static_cast<long long>(b.missiles.size())).end();
@@ -265,7 +266,6 @@ std::string serializeSave(const SaveData& d) {
 bool parseSave(const std::string& text, SaveData& out, std::string* error) {
     try {
         out = readAll(text);
-        out.setup.devMode = false;  // 開発モードは SAVE に入れない。読み込んだ戦闘は OFF
         return true;
     } catch (const Failure& f) {
         if (error) *error = f.message;

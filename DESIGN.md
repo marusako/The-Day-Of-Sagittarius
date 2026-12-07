@@ -437,3 +437,10 @@ docs/plans/ 段階ごとのプラン
 - セーブは `TDOS-SAVE 18`（fleet 行の列を `torpidLeft` に替え、`config.missileIntervalTicks` の行を削除）。設定ファイルは版 15（`torpidCount` は版 15 以降だけ読む。古い `combat.missileInterval` の行は無視）。
 - テストの `makeConfig` は `torpidCount` を 1000 にして、既存のテストが弾数を気にしないようにした。
 - 開発画面の武装の行数（`kTuneItems` = 10）は、これまで 9 行しか定義がなく 1 行ぶん足りなかった。TORPID 発動回数の行で 10 行になった。
+
+## 段階 135: 集合速度 6・通知の廃止・開発モードのチェック削除・TORPID の長押し・再発艦インターバル
+- 集合中の分隊の速度は 6（`kSquadGatherSpeed`。艦隊最速の 1.5 倍）。通常は 4 のまま。
+- 画面の下に出していた黄色の通知（`showNotice`）を廃止。対戦画面の文字は、左上の情報（ズーム・経過/残り・発艦数、視点固定などの黄色の状態）だけ（中央の PAUSE・勝敗は別）。
+- 出撃準備の「開発モード」チェックと `SetupConfig::devMode` を削除。開発版（alpha）は常に開発モード（開発画面の調整は対戦中すぐ反映）。
+- TORPID は、キーの自動リピート（押しっぱなし）では撃たない（`onKey` の `repeat`）。連打は使える。
+- ミサイルで撃破された分隊の枠は、`kSquadRelaunchSeconds`（20 秒）の間、再発艦に使えない（`Fleet::relaunchAt`・`Battle::pendingSlots`）。生きている艦隊 + 戻っていない枠が 20 を超える発艦はできない（`splitSquadron`・`launchLimit`・`splitFailureReason`）。集合した分隊・旗艦が沈んだ沈没は対象外。左上の 3 行目は「発艦中/(発艦中 + 発艦可能)」（`slotCounts`）。セーブは `TDOS-SAVE 19`。

@@ -625,10 +625,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     // 左上の情報 3 行（ズーム・経過・艦隊数）
     if (app.selected >= 0) {
         const Fleet& sel = app.battle.fleets()[static_cast<size_t>(app.selected)];
-        int alive = 0;  // 艦隊 + 分隊
-        for (const Fleet& f : app.battle.fleets()) {
-            if (f.alive && f.team == sel.team && f.player == sel.player) ++alive;
-        }
+        const SlotCounts slots = slotCounts(app.battle, app.selected);  // 発艦中（艦隊 + 分隊）と、発艦可能（撃破の直後で戻っていない枠は含まない）
         const std::wstring zoomText = widen(zoomLabel(app.cam.zoom));
         text(dc, 8, 6, zoomText, kWhite);
         if (isFlagship(sel.index)) {  // 艦隊を操縦中は、艦隊が画面に映っていなくても分かるように、ズームの右に「＊」
@@ -637,7 +634,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
             text(dc, 8 + zs.cx + 4, 6, L"＊", kWhite);
         }
         text(dc, 8, 24, widen(elapsedText(app.battle.elapsedSeconds())) + L"(経過)/" + widen(elapsedText(app.battle.remainingSeconds())) + L"(残り)", app.battle.remainingSeconds() <= 60 ? kYellow : kWhite);  // 制限時間 10 分。残り 1 分から黄色
-        text(dc, 8, 42, std::to_wstring(alive) + L" / " + std::to_wstring(kMaxFleets), kWhite);
+        text(dc, 8, 42, std::to_wstring(slots.deployed) + L"/" + std::to_wstring(slots.deployed + slots.available), kWhite);  // 発艦中/(発艦中+発艦可能)
     }
     // 視点固定・SCAN・warp の今の状態だけを、左上の情報（3 行）の下に黄色で出す（「長門」の文字は出さない）
     int stateY = 60;
@@ -645,7 +642,6 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     if (laserLocked(app.laserOn, parentFleetId(app.battle, app.selected))) { text(dc, 8, stateY, L"レーザー固定", kYellow); stateY += 18; }
     if (app.scan) { text(dc, 8, stateY, L"SCAN", kYellow); stateY += 18; }
     if (app.warpPending) { text(dc, 8, stateY, L"warp", kYellow); stateY += 18; }
-    if (!app.notice.empty()) text(dc, 8, all.bottom - 26, app.notice, kYellow);
 
     // 勝敗
     int w = app.battle.winner();

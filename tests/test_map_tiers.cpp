@@ -202,7 +202,7 @@ TEST(tier_save_text_roundtrip_keeps_dimensions_and_version) {
     SaveData d;
     d.battle = a.snapshot();
     std::string t = serializeSave(d);
-    CHECK(t.rfind("TDOS-SAVE 18\n", 0) == 0);  // 形式は変えない
+    CHECK(t.rfind("TDOS-SAVE 19\n", 0) == 0);  // 形式は変えない
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));

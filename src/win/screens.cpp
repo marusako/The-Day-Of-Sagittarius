@@ -23,15 +23,10 @@ constexpr int kDlgMargin = 10;     // ダイアログのクライアント領域
 constexpr int kDlgContentW = 480;  // 部品を置く幅
 constexpr int kDlgClientW = kDlgContentW + kDlgMargin * 2;
 constexpr int kTabH = 32;          // 上部のタブ（OFFLINE / ONLINE）の高さ
-// 出撃準備の枠の中は、編成（26）の下に、開発版は「開発モード」の行（62）、そのさらに下に CPU の行（通常版は 62）が入る。
+// 出撃準備の枠の中は、編成（26）の下に CPU の行（62）が入る（開発版も同じ。「開発モード」のチェックは段階 135 で廃止し、開発版は常に開発モード）。
 // kCpuRowY: CPU の行の位置（枠の上端から）。kDevRowH: 枠の高さと、その下の部品の縦のずらし量（枠を縮めた分）。
-#ifdef TDOS_DEV_FEATURES
-constexpr int kCpuRowY = 100;
-constexpr int kDevRowH = -44;
-#else
 constexpr int kCpuRowY = 62;
 constexpr int kDevRowH = -80;
-#endif
 constexpr int kDlgClientH = 448 + kTabH + kDevRowH;
 constexpr int kStartY = 372 + kDevRowH;       // 「出撃」ボタンの上端（部品の原点から）
 
@@ -142,14 +137,6 @@ void createSetupControls(HWND dlg, App& app) {
                              kIdPlayers0 + i, f);
         if (r && i == app.setup.playersChoice) SendMessageW(r, BM_SETCHECK, BST_CHECKED, 0);
     }
-#ifdef TDOS_DEV_FEATURES
-    {
-        HWND d = createChild(dlg, L"BUTTON", L"開発モード", BS_AUTOCHECKBOX | WS_TABSTOP, ox + 20, oy + 62, 130, 24,
-                             kIdDevMode, f);
-        if (d && app.setup.devMode) SendMessageW(d, BM_SETCHECK, BST_CHECKED, 0);
-        createChild(dlg, L"STATIC", L"動かすとすぐ反映（OFF は OK で反映）", SS_LEFT, ox + 250, oy + 66, 220, 20, 0, f);
-    }
-#endif
 
     setCpuLevel(app.setup, app.setup.enemyAi);  // 古いセーブで食い違っていても、敵味方を同じにそろえる
     createChild(dlg, L"STATIC", L"CPU", SS_LEFT, ox + 20, oy + kCpuRowY + 4, 65, 20, 0, f);
@@ -196,10 +183,6 @@ void handleSetupCommand(HWND dlg, App& app, int id, int code, HWND src) {
     } else if (id == kIdResetAlloc && code == BN_CLICKED) {
         app.setup.allocation = SetupConfig().allocation;  // 速度30・防御30・攻撃40
         refreshAllocation(dlg, app);
-#ifdef TDOS_DEV_FEATURES
-    } else if (id == kIdDevMode && code == BN_CLICKED) {
-        app.setup.devMode = SendMessageW(src, BM_GETCHECK, 0, 0) == BST_CHECKED;
-#endif
     } else if (id == kIdCpuAi && code == CBN_SELCHANGE) {
         int sel = static_cast<int>(SendMessageW(src, CB_GETCURSEL, 0, 0));
         if (sel < 0 || sel >= kAiCount) return;

@@ -23,6 +23,7 @@ struct Fleet {
     int speedLevel;
     bool alive;
     int torpidLeft;       // TORPID の残り発動回数（旗艦だけ。分隊は 0）
+    int relaunchAt;       // ミサイルで撃破された分隊の枠が戻る tick（0 = 撃破されていない・ペナルティなし）
     double heading;       // 向き（ラジアン）。(cos, sin) が画面座標の向き（y は下向き正）
     bool gathering;       // 分隊が主艦隊へ集合中
     bool ordered;         // 人間が味方 CPU へ出した移動・集合の指示の最中（CPU は移動を止める）
@@ -148,6 +149,8 @@ public:
     bool orderFollow(int fleetId, int targetId);
     // 親の隻数は減らさず、1 隻（HP1）・攻撃なしの分隊を count 個、親の艦隊円の中に出す。
     bool splitSquadron(int fleetId, int count);
+    // (team, player) の、撃破されてまだ再発艦に使えない枠の数（段階 135。生きている艦隊と合わせて kMaxFleets までに数える）。
+    int pendingSlots(int team, int player) const;
     // 生きている艦隊を pos（マップ内にクランプ）へ瞬間移動し、移動中の命令も取り消す。
     bool warpFleet(int fleetId, Vec2 pos);
     // 「敵のズル」の切り替え。

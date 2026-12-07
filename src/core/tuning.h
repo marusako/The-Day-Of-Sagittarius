@@ -46,6 +46,8 @@ constexpr double kMissileMaxTravel = kMissileRange + 10.0;   // 誘導が弱ま�
 constexpr double kFleetRadius = 20.0;   // 旗艦の本体の大きさ（他人の旗艦・分隊はこれより重ならない）
 constexpr double kSquadRadius = 6.0;    // 分隊の大きさ（分隊どうしはこの 2 倍より近づけない）
 constexpr int kDefaultSquadSpeed = 4;   // 分隊の移動中の速度レベル（段階 133。艦隊の最速と同じ。集合中はこれより 1 速い。それまでは 5）
+constexpr int kSquadGatherSpeed = 6;   // 集合中の分隊の速度レベル（段階 135。艦隊最速の 1.5 倍。squadSpeed + 1 のほうが大きければそちら）
+constexpr int kSquadRelaunchSeconds = 20;  // ミサイルで撃破された分隊の枠が、再発艦に使えるようになるまでの時間（段階 135）
 constexpr int kMaxSquadSpeed = 10;      // 分隊の速度レベルの上限（旗艦の上限は rules.h の kMaxSpeed）
 constexpr double kFleetCircleRadius = 100.0;  // 艦隊円の半径。分隊はこの中に出現し、集合した分隊がここに入ると合体する
 

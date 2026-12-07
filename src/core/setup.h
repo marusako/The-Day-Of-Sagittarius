@@ -16,7 +16,6 @@ struct SetupConfig {
     int allyAi = 0;  // 0〜3（0 = Lv1）。出撃準備では enemyAi と同じ値にする（setCpuLevel）
     int enemyAi = 0;  // 同上
     StatusAllocation allocation = {30, 30, 40};
-    bool devMode = false;  // 開発モード。SAVE に入れない
 };
 
 int playersFromChoice(int choice);

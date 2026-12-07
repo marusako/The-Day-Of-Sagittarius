@@ -305,7 +305,7 @@ void buildDialog(HWND dlg, DevState& st) {
            kIdFilterReset0 + scr);
     }
 
-    // ページ 2: 武装（OK で次の戦闘・対戦中の戦闘にも反映。開発モードの対戦中は動かすとすぐ反映）
+    // ページ 2: 武装（OK で次の戦闘・対戦中の戦闘にも反映。対戦中は動かすとすぐ反映）
     for (int i = 0; i < kTuneItems; ++i) {
         const int y = py + 4 + i * 22;
         mk(dlg, st, kTunePage, L"STATIC", kTuneRows[i].label, SS_LEFT, px + 10, y + 3, 225, 18, 0);
@@ -317,7 +317,7 @@ void buildDialog(HWND dlg, DevState& st) {
         SendMessageW(st.tuneTrack[i], TBM_SETPAGESIZE, 0, kTuneRows[i].page);
         st.tuneValue[i] = mk(dlg, st, kTunePage, L"STATIC", L"", SS_LEFT, px + pw - 60, y + 3, 56, 18, 0);
     }
-    mk(dlg, st, kTunePage, L"STATIC", L"開発モードの対戦中は動かすとすぐ反映（OK で保存・反映）", SS_LEFT, px + 10,
+    mk(dlg, st, kTunePage, L"STATIC", L"対戦中は動かすとすぐ反映（OK で保存・反映）", SS_LEFT, px + 10,
        py + ph - 60, pw - 20, 20, 0);
     mk(dlg, st, kTunePage, L"BUTTON", L"初期値に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 10, py + ph - 34, 120, 26,
        kIdTuneReset);

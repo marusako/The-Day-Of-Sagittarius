@@ -18,10 +18,10 @@ TEST(rev43_gathering_squad_is_one_level_faster) {
     CHECK_EQ(F(b, sq).speedLevel, 4);
     b.tick();
     CHECK(b.orderGather(sq));
-    CHECK_EQ(F(b, sq).speedLevel, 5);
+    CHECK_EQ(F(b, sq).speedLevel, 6);
     const Vec2 before = F(b, sq).pos;
     b.tick();
-    CHECK(near(dist(before, F(b, sq).pos), 5.0 * fleetSpeed(1, b.speedStat(0)) / kTicksPerSec, 1e-6));
+    CHECK(near(dist(before, F(b, sq).pos), 6.0 * fleetSpeed(1, b.speedStat(0)) / kTicksPerSec, 1e-6));
     CHECK(b.setDestination(sq, Vec2{p.x, p.y - 1500.0}));  // 移動の指示に戻せば通常の速さ
     CHECK_EQ(F(b, sq).speedLevel, 4);
 }

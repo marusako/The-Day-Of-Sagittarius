@@ -97,7 +97,7 @@ TEST(rev64_torpid_left_survives_the_save_round_trip_and_old_saves_are_rejected) 
     CHECK(Battle::fromSnapshot(p.battle, r));
     CHECK_EQ(F(r, 0).torpidLeft, 9);
     std::string old = text;
-    old.replace(0, std::string("TDOS-SAVE 18").size(), "TDOS-SAVE 17");
+    old.replace(0, std::string("TDOS-SAVE 19").size(), "TDOS-SAVE 17");
     SaveData q;
     CHECK(!parseSave(old, q, &err));
 }
