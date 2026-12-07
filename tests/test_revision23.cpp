@@ -288,16 +288,16 @@ TEST(rev23_many_overlapping_squads_all_gather_into_the_fleet) {
 
 // =============================== 2. 分隊の速力 ===============================
 
-TEST(rev23_squadSpeed_default_is_5) {
-    CHECK_EQ(defaultWeaponTuning().squadSpeed, 5);
-    CHECK_EQ(WeaponTuning{}.squadSpeed, 5);
-    CHECK_EQ(defaultSettings().tune.squadSpeed, 5);
-    CHECK_EQ(parseSettings("").tune.squadSpeed, 5);
+TEST(rev23_squadSpeed_default_is_4) {
+    CHECK_EQ(defaultWeaponTuning().squadSpeed, 4);
+    CHECK_EQ(WeaponTuning{}.squadSpeed, 4);
+    CHECK_EQ(defaultSettings().tune.squadSpeed, 4);
+    CHECK_EQ(parseSettings("").tune.squadSpeed, 4);
 }
 
 TEST(rev23_squadSpeed_is_saved_and_read_back_under_tune_squadSpeed) {
     std::string text = serializeSettings(defaultSettings());
-    CHECK(hasLine(text, "tune.squadSpeed=5"));
+    CHECK(hasLine(text, "tune.squadSpeed=4"));
     Settings s = defaultSettings();
     for (int v : {1, 2, 7, 10}) {
         s.tune.squadSpeed = v;
@@ -314,7 +314,7 @@ TEST(rev23_squadSpeed_is_clamped_to_1_to_10_on_load_and_save) {
     CHECK_EQ(parseSettings("tune.squadSpeed=999999\n").tune.squadSpeed, 10);
     CHECK_EQ(parseSettings("tune.squadSpeed=1\n").tune.squadSpeed, 1);
     CHECK_EQ(parseSettings("tune.squadSpeed=10\n").tune.squadSpeed, 10);
-    CHECK_EQ(parseSettings("tune.squadSpeed=abc\n").tune.squadSpeed, 5);  // 数でなければ既定のまま
+    CHECK_EQ(parseSettings("tune.squadSpeed=abc\n").tune.squadSpeed, 4);  // 数でなければ既定のまま
     Settings s = defaultSettings();
     s.tune.squadSpeed = 99;
     CHECK(hasLine(serializeSettings(s), "tune.squadSpeed=10"));
@@ -324,7 +324,7 @@ TEST(rev23_squadSpeed_is_clamped_to_1_to_10_on_load_and_save) {
 
 TEST(rev23_legacy_missileHitRadius_and_missileDamageRatio_lines_are_ignored) {
     Settings r = parseSettings(
-        "format=5\ntune.missileHitRadius=9\ntune.missileDamageRatio=35\ntune.laserMultiplier=75\ntune.squadSpeed=8\nvolume.bgm=3\n");
+        "format=14\ntune.missileHitRadius=9\ntune.missileDamageRatio=35\ntune.laserMultiplier=75\ntune.squadSpeed=8\nvolume.bgm=3\n");
     WeaponTuning e = gameDefaultTuning();
     e.laserMultiplier = 75;
     e.squadSpeed = 8;
@@ -340,11 +340,11 @@ TEST(rev23_legacy_missileHitRadius_and_missileDamageRatio_lines_are_ignored) {
     CHECK(def.find("missileDamageRatio") == std::string::npos);
 }
 
-TEST(rev23_squad_moves_faster_than_the_top_fleet_speed_by_default) {
+TEST(rev23_squad_moves_as_fast_as_the_top_fleet_speed_by_default) {
     double flag4 = flagStepAtLevel(4);
-    double squad = squadStepWithSpeed(5);  // 既定の 5
+    double squad = squadStepWithSpeed(4);  // 既定の 4（段階 133。艦隊の最速と同じ）
     CHECK(flag4 > 0.0);
-    CHECK(squad > flag4 + 1e-9);
+    CHECK(near(squad, flag4, 1e-9));
     BattleConfig c = fastConfig();         // 何も指定しない既定の調整値でも同じ
     Battle b = neutralBattle(c);
     int sq = addSquadAt(b, 0, Vec2{2500.0, 2500.0});
@@ -780,7 +780,7 @@ TEST(rev23_formatTuneLines_has_every_item_as_tune_name_equals_value) {
 TEST(rev23_formatTuneLines_default_values) {
     std::string s = formatTuneLines(defaultWeaponTuning(), 0);
     CHECK(hasLine(s, "tune.laserRange=900"));
-    CHECK(hasLine(s, "tune.squadSpeed=5"));
+    CHECK(hasLine(s, "tune.squadSpeed=4"));
     CHECK(hasLine(s, "tune.missileInterval=0"));
     CHECK(s.find("missileHitRadius") == std::string::npos);
     CHECK(s.find("missileDamageRatio") == std::string::npos);

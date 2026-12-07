@@ -41,7 +41,7 @@ TEST(rev48_game_defaults_follow_the_tuned_values) {
     CHECK_EQ(t.fleetSearchRadius, 200);
     CHECK_EQ(t.squadSearchRadius, 150);  // 段階 109: 直径 1.5 マス
     CHECK_EQ(t.lockSquadMax, 2);
-    CHECK_EQ(t.squadSpeed, 5);
+    CHECK_EQ(t.squadSpeed, 4);
 }
 
 TEST(rev48_speed_5_and_6_actions_were_removed_in_108) {
@@ -57,7 +57,7 @@ TEST(rev48_old_key_settings_are_shifted_past_the_removed_speed_actions) {
     CHECK_EQ(r.keys[static_cast<int>(Action::SquadronLaunch)], 88);
     const Settings n = parseSettings("format=9\nkey.9=88\nkey.10=89\nkey.11=90\n");
     CHECK_EQ(n.keys[static_cast<int>(Action::SquadronLaunch)], 90);
-    CHECK(serializeSettings(defaultSettings()).rfind("format=13\n", 0) == 0);
+    CHECK(serializeSettings(defaultSettings()).rfind("format=14\n", 0) == 0);
 }
 
 TEST(rev48_save_14_and_older_saves_are_rejected) {

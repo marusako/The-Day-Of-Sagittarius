@@ -48,9 +48,9 @@ TEST(rules28_squadron_setSpeed_is_rejected_and_fleet_setSpeed_still_works) {
     CHECK(!b.setSpeed(2, 3));
     CHECK_EQ(F(b, 2).speedLevel, 0);
     CHECK(b.setDestination(2, Vec2{F(b, 2).pos.x, F(b, 2).pos.y - 300.0}));
-    CHECK_EQ(F(b, 2).speedLevel, 5);
+    CHECK_EQ(F(b, 2).speedLevel, 4);
     CHECK(!b.setSpeed(2, 1));
-    CHECK_EQ(F(b, 2).speedLevel, 5);
+    CHECK_EQ(F(b, 2).speedLevel, 4);
     CHECK(b.setSpeed(0, 2));
     CHECK_EQ(F(b, 0).speedLevel, 2);
 }
@@ -62,7 +62,7 @@ TEST(rules28_squadron_speed_5_while_moving_0_on_arrival) {
     for (int i = 0; i < 3; ++i) {
         b.tick();
         CHECK(F(b, 2).hasDest);
-        CHECK_EQ(F(b, 2).speedLevel, 5);  // 段階 49: 分隊は tune.squadSpeed（既定 5）
+        CHECK_EQ(F(b, 2).speedLevel, 4);  // 段階 49: 分隊は tune.squadSpeed（既定 4。段階 133）
     }
     for (int i = 0; i < 60 * kTicksPerSec && F(b, 2).hasDest; ++i) b.tick();
     CHECK(!F(b, 2).hasDest);
@@ -75,9 +75,9 @@ TEST(rules28_squadron_speed_6_while_gathering) {
     CHECK(b.warpFleet(2, Vec2{F(b, 0).pos.x, F(b, 0).pos.y - 600.0}));
     CHECK_EQ(F(b, 2).speedLevel, 0);
     CHECK(b.orderGather(2));
-    CHECK_EQ(F(b, 2).speedLevel, 6);
+    CHECK_EQ(F(b, 2).speedLevel, 5);
     b.tick();
-    CHECK_EQ(F(b, 2).speedLevel, 6);
+    CHECK_EQ(F(b, 2).speedLevel, 5);
 }
 
 TEST(rules28_firepower) {
