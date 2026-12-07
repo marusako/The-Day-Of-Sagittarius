@@ -45,3 +45,49 @@
 ## テスト方針
 - core（コマンドの直列化・ターン管理・チェックサム・メモリ上の 2 者対戦）は、この PC のテストで確認する。
 - Winsock・ONLINE タブ・参加者の視点は Windows 専用で、この PC では確認できない。CI のビルド成功と、実機の確認項目で補う。
+
+---
+
+## 段階 137 の詳細（tester・implementer に渡す形）
+
+### 外から見える形（新規 `src/core/command.h` / `command.cpp`、名前空間 `tdos`）
+```cpp
+enum class CommandType : unsigned char { Move = 1, Speed, Torpid, Laser, StopCannon, Gather, CancelGather, Split };
+struct Command {
+    CommandType type = CommandType::Move;
+    std::vector<int> ids;      // 対象の艦隊 id（Split は ids[0] が親）
+    Vec2 dest{0.0, 0.0};       // Move の移動先
+    int value = 0;             // Speed の段階 / Split の分隊数
+    std::vector<int> locked;   // Torpid / Laser のロック済み id
+};
+constexpr size_t kMaxCommandIds = 40;      // ids・locked それぞれの上限
+
+// team の操作として実行する。ids のうち「team の生きている艦隊」以外（不正 id・死亡・相手の艦隊）は捨てる。
+// 捨てたあとの ids が空なら何もせず false。実行は既存の関数に任せる（挙動は同じ）:
+//   Move → orderMoveFor / Speed → setSpeedFor / Torpid → autoFireFor(b, {}, ids, locked)
+//   Laser → autoFireFor(b, ids, {}, locked) / StopCannon → 各 id へ stopCannon / Gather → orderGatherFor
+//   CancelGather → 各 id へ cancelGather / Split → splitSquadron(ids[0], value)（ids は 1 つだけ使う）
+// 戻り値: 受け付けて実行した（Split は splitSquadron の結果、ほかは対象が 1 つ以上残った）なら true。
+bool applyCommand(Battle& b, int team, const Command& c);
+
+// 直列化（リトルエンディアン）: u8 type / u16 idsの数 + i32 × n / f64 dest.x, dest.y（IEEE のビット列）/ i32 value / u16 lockedの数 + i32 × n。
+std::vector<unsigned char> encodeCommand(const Command& c);
+// bytes の pos から 1 つ復元して pos を進める。不正（未知の type、数が kMaxCommandIds 超、足りない、
+// dest が有限でない）なら false で out と pos は変えない。
+bool decodeCommand(const std::vector<unsigned char>& bytes, size_t& pos, Command& out);
+```
+
+### 受け入れ条件
+1. encode → decode で全フィールドが一致する（type ごと。負の id・大きな value・小数の dest を含む）。連続した 2 つを順に decode できる。
+2. decode は、切り詰めた入力・未知の type（0 と 9 以上）・数が上限超・dest が NaN/無限大を、false で拒否し、`pos` と `out` を変えない。
+3. applyCommand は、ビュー層の対応する関数を直接呼んだ戦闘と**同じ状態（`snapshot()`）**になる（Move・Speed・Torpid・Laser・Gather・Split、それぞれ同じ初期盤面 2 つで比べる）。StopCannon は beamTarget が -1 になる。CancelGather は集合中の分隊を戻す。
+4. 相手 team の艦隊の id・死亡した id・範囲外の id だけの命令は false で、`snapshot()` が変わらない。自分の id と相手の id が混ざっていれば、自分の分だけ実行される。
+5. Split で ids が空・親が自分の旗艦でない（分隊・相手）・枠が足りないときは false で状態は変わらない。
+6. applyCommand はテストのどの場合も、同じ入力から同じ結果になる（2 回やって `snapshot()` が一致）。
+
+### テスト
+- 新規 `tests/test_command.cpp`（`tests/sim_test_util.h` の `fastConfig()`・`withShips()` などを使う。既存テストは変えない）。
+- コマンド: `bash /var/tmp/claude-1001/s/563385454356/scratchpad/run.sh`（g++ で全テストをビルドして走らせる。結果は同じフォルダの `t/out.txt`、終了コード 0 で全通過）。
+
+### 範囲外（本体が行う）
+- `src/win/app.cpp` の呼び出しを `applyCommand` 経由にする付け替え（Windows 専用で、この PC ではビルドできない）。
