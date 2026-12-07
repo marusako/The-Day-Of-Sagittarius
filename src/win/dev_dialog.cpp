@@ -105,7 +105,7 @@ struct TuneRow {
 const TuneRow kTuneRows[kTuneItems] = {
     {L"レーザー火力の倍率（×）", &WeaponTuning::laserMultiplier, 1, 100, 10, TuneUnit::Times},
     {L"レーザー射程（直径・マス）", &WeaponTuning::laserRange, 300, 2500, 4, TuneUnit::Cells},
-    {L"TORPID射程（直径・マス）", &WeaponTuning::missileRange, 300, 2500, 4, TuneUnit::Cells},
+    {L"TORPID射程（直径・マス）", &WeaponTuning::missileRange, 250, 2500, 4, TuneUnit::Cells},
     {L"TORPID速度", &WeaponTuning::missileSpeed, 50, 1000, 50},
     {L"艦隊円（直径・マス）", &WeaponTuning::fleetCircleRadius, 50, 400, 2, TuneUnit::Cells},
     {L"艦隊視界円（直径・マス）", &WeaponTuning::fleetSearchRadius, 100, 1000, 2, TuneUnit::Cells},

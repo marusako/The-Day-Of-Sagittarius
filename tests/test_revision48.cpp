@@ -36,7 +36,7 @@ TEST(rev48_speed_levels_0_to_4_and_top_speed_is_about_0_15_cells_per_second) {  
 TEST(rev48_game_defaults_follow_the_tuned_values) {
     const WeaponTuning t = gameDefaultTuning();
     CHECK_EQ(t.laserRange, 1000);
-    CHECK_EQ(t.missileRange, 300);
+    CHECK_EQ(t.missileRange, 250);
     CHECK_EQ(t.fleetCircleRadius, 150);
     CHECK_EQ(t.fleetSearchRadius, 200);
     CHECK_EQ(t.squadSearchRadius, 150);  // 段階 109: 直径 1.5 マス
@@ -57,7 +57,7 @@ TEST(rev48_old_key_settings_are_shifted_past_the_removed_speed_actions) {
     CHECK_EQ(r.keys[static_cast<int>(Action::SquadronLaunch)], 88);
     const Settings n = parseSettings("format=9\nkey.9=88\nkey.10=89\nkey.11=90\n");
     CHECK_EQ(n.keys[static_cast<int>(Action::SquadronLaunch)], 90);
-    CHECK(serializeSettings(defaultSettings()).rfind("format=12\n", 0) == 0);
+    CHECK(serializeSettings(defaultSettings()).rfind("format=13\n", 0) == 0);
 }
 
 TEST(rev48_save_14_and_older_saves_are_rejected) {

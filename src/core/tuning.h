@@ -71,7 +71,7 @@ inline WeaponTuning defaultWeaponTuning() { return WeaponTuning{}; }
 inline WeaponTuning gameDefaultTuning() {
     WeaponTuning t;
     t.laserRange = 1000;  // 直径 10 マス
-    t.missileRange = 300;  // 直径 3 マス
+    t.missileRange = 250;  // 直径 2.5 マス（段階 129。それまでは直径 3 マス）
     t.missileSpeed = 150;
     t.fleetSearchRadius = 200;  // 直径 2 マス
     t.squadSearchRadius = 150;  // 直径 1.5 マス

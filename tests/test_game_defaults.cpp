@@ -8,7 +8,7 @@ TEST(game_default_tuning_values) {
     const WeaponTuning t = gameDefaultTuning();
     CHECK_EQ(t.laserMultiplier, 10);
     CHECK_EQ(t.laserRange, 1000);       // 直径 10 マス
-    CHECK_EQ(t.missileRange, 300);      // 直径 3 マス
+    CHECK_EQ(t.missileRange, 250);      // 直径 2.5 マス
     CHECK_EQ(t.missileSpeed, 150);
     CHECK_EQ(t.fleetCircleRadius, 150);
     CHECK_EQ(t.fleetSearchRadius, 200);
