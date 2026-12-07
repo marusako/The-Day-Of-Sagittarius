@@ -30,7 +30,9 @@ jobs:
         run: |
           $exe = Get-ChildItem -Path build -Recurse -Filter TDOS-alpha.exe | Select-Object -First 1
           if (-not $exe) { throw "TDOS-alpha.exe not found" }
-          Compress-Archive -Path $exe.FullName -DestinationPath TDOS-alpha.zip -Force
+          # 配布物の中のファイル名は TDOS-α.exe（ビルドの出力は ASCII 名なので、ここで付け替える）
+          Copy-Item $exe.FullName "TDOS-α.exe"
+          Compress-Archive -Path "TDOS-α.exe" -DestinationPath TDOS-alpha.zip -Force
           $hash = (Get-FileHash TDOS-alpha.zip -Algorithm SHA256).Hash.ToLower()
           "$hash  TDOS-alpha.zip" | Out-File -FilePath TDOS-alpha.zip.sha256 -Encoding ascii
           "$env:GITHUB_SHA" | Out-File -FilePath build-id.txt -Encoding ascii
@@ -40,7 +42,7 @@ jobs:
         run: |
           $assets = "TDOS-alpha.zip", "TDOS-alpha.zip.sha256", "build-id.txt"
           $title = "α版"
-          $notes = "TDOS-alpha.zip をダウンロードして、中の TDOS-alpha.exe を起動してください。"
+          $notes = "TDOS-alpha.zip をダウンロードして、中の TDOS-α.exe を起動してください。"
           gh release view alpha *> $null
           if ($LASTEXITCODE -ne 0) {
             gh release create alpha $assets --prerelease --target $env:GITHUB_SHA --title $title --notes $notes

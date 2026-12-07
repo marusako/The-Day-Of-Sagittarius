@@ -1,0 +1,68 @@
+name: release
+
+# 友達向けの正式な release（β版）を作る。push では動かない。GitHub の Actions 画面の「Run workflow」で、
+# タグ名（v + ゲームの版数。例 v0.2.1）を入れて手動で実行したときだけ作る。開発中の alpha は build.yml が別に更新する。
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "release のタグ名（v + ゲームの版数。例 v0.2.1）"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches the game version
+        shell: pwsh
+        run: |
+          # タグ名は「v + ゲームの版数」（src/core/version.h の kVersionString）。版数を上げてから実行する。
+          $m = Select-String -Path src/core/version.h -Pattern 'kVersionString = "([0-9]+\.[0-9]+\.[0-9]+)"'
+          if (-not $m) { throw "kVersionString not found" }
+          $ver = $m.Matches[0].Groups[1].Value
+          if ($env:TAG -ne "v$ver") { throw "tag $env:TAG does not match the game version v$ver (bump kVersionString first)" }
+
+      - name: Configure (beta, no dev features)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTDOS_CHANNEL=beta -DTDOS_DEV_FEATURES=OFF -DTDOS_BUILD_ID=${{ github.sha }}
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path build -Recurse -Filter TDOS.exe | Select-Object -First 1
+          if (-not $exe) { throw "TDOS.exe not found" }
+          # 配布物の中のファイル名は TDOS-β.exe（ビルドの出力は ASCII 名なので、ここで付け替える）
+          Copy-Item $exe.FullName "TDOS-β.exe"
+          Compress-Archive -Path "TDOS-β.exe" -DestinationPath TDOS-beta.zip -Force
+          $hash = (Get-FileHash TDOS-beta.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  TDOS-beta.zip" | Out-File -FilePath TDOS-beta.zip.sha256 -Encoding ascii
+          "$env:GITHUB_SHA" | Out-File -FilePath build-id.txt -Encoding ascii
+
+      - name: Publish release
+        shell: pwsh
+        run: |
+          $tag = $env:TAG
+          # ファイル名は ASCII（GitHub が日本語の名前を置き換えるため）。zip の名前に beta を入れて、ダウンロードしても分かるようにする
+          $assets = "TDOS-beta.zip", "TDOS-beta.zip.sha256", "build-id.txt"
+          $notes = @"
+          TDOS-β版です。TDOS-beta.zip をダウンロードして、中の TDOS-β.exe を起動してください。
+
+          遊んでみて、次の点の感想を特に聞かせてください: 効果音・音楽 / 円（視界・射程）や見た目 / 火力 / 速度 / 操作 / CPU の強さ。
+          感想はメニューの「ヘルプ」→「感想・意見を送る...」から送れます（GitHub のアカウントが必要です）。
+          非公式のファンメイド作品です。
+          "@
+          gh release create $tag $assets --target $env:GITHUB_SHA --title "TDOS-β版 $tag" --notes $notes --latest

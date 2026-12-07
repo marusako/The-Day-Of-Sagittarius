@@ -168,7 +168,7 @@ int pickEnemyFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos,
     int best = -1;
     double bestDist = 0.0;
     for (const Fleet& f : b.fleets()) {
-        if (!f.alive || f.team == team || !b.isVisible(team, f.id)) continue;
+        if (!f.alive || f.team == team || !isFlagship(f.index) || !b.isVisible(team, f.id)) continue;  // 敵の分隊はクリックの対象ではない
         Vec2 s = worldToScreen(cam, f.pos);
         double d = std::hypot(s.x - screenPos.x, s.y - screenPos.y);
         if (d > radiusPx) continue;
@@ -181,25 +181,23 @@ int pickEnemyFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos,
 }
 
 bool orderTorpidAt(Battle& b, int fleetId, const std::vector<int>& locked) {
-    // ロックした分隊のうち撃てるものには全部に撃つ。撃てるロックが無ければ、射程内の見える敵分隊の近い順に最大 kMissileUnlockedTargets つ。
+    // ロックした分隊のうち撃てるものには全部に撃つ。撃てるロックが無ければ、射程内の見える敵分隊すべてに 1 発ずつ（段階 128。それまでは近い 2 つまで）。
+    // プレイヤーは敵の分隊をロックできないので（段階 124）、ふつうは後者になる。
     std::vector<int> targets = locked;
     const std::vector<Fleet>& fs = b.fleets();
     if (fleetId < 0 || fleetId >= static_cast<int>(fs.size()) || !fs[static_cast<size_t>(fleetId)].alive) return false;
     const Fleet& me = fs[static_cast<size_t>(fleetId)];
     bool anyLocked = false;
-    std::vector<std::pair<double, int>> near;
+    std::vector<int> inRange;
     for (const Fleet& e : fs) {
         if (!e.alive || e.team == me.team || e.index < 2 || !b.isVisible(me.team, e.id)) continue;
         const double d = std::hypot(me.pos.x - e.pos.x, me.pos.y - e.pos.y);
         if (d > b.tune().missileRange) continue;
         if (std::find(locked.begin(), locked.end(), e.id) != locked.end()) anyLocked = true;
         // 自分の旗艦の視界の円の中の分隊は迎撃で TORPID が消えるので、自動で選ぶ候補に入れない（ロックした分隊は、選んだとおり撃つ）
-        if (!b.inOwnFleetCircle(e.id)) near.push_back({d, e.id});
+        if (!b.inOwnFleetCircle(e.id)) inRange.push_back(e.id);
     }
-    if (!anyLocked) {
-        std::sort(near.begin(), near.end());
-        for (size_t i = 0; i < near.size() && i < static_cast<size_t>(kMissileUnlockedTargets); ++i) targets.push_back(near[i].second);
-    }
+    if (!anyLocked) targets.insert(targets.end(), inRange.begin(), inRange.end());
     return b.fireMissileVolley(fleetId, targets) > 0;
 }
 
@@ -298,12 +296,6 @@ void followFleet(Camera& cam, const Battle& b, int fleetId) {
 void orderMoveFor(Battle& b, const std::vector<int>& fleetIds, Vec2 dest) {
     for (int id : fleetIds) {
         if (b.setDestination(id, dest)) b.setOrdered(id, true);
-    }
-}
-
-void orderFollowFor(Battle& b, const std::vector<int>& fleetIds, int targetId) {
-    for (int id : fleetIds) {
-        if (b.orderFollow(id, targetId)) b.setOrdered(id, true);
     }
 }
 

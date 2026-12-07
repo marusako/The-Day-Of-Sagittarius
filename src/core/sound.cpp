@@ -93,7 +93,7 @@ SoundTune clampSoundTune(const SoundTune& t) {
 SoundTune defaultSoundTune(SoundId s) {
     SoundTune t;
     // 開発画面で調整した値
-    if (s == SoundId::MissileFired) t.volume = 50;
+    if (s == SoundId::MissileFired || s == SoundId::Destroyed) t.volume = 50;  // 分隊撃破の振幅は 50（段階 126）
     if (s == SoundId::CannonFired) {
         t.wavelength = 90;
         t.volume = 60;

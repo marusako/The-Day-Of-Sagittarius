@@ -1,5 +1,8 @@
-// 修正 56: 味方の旗艦どうしが並んで止まらない、レーザーは同じ tick に同時に当たる。仕様は docs/plans/68-revision56.md。
+// 段階 123: 分隊は、止まっている分隊どうしだけが重ならない。動いている分隊は、ほかの分隊と重なって通り抜ける（よけない・押し合わない）。
+#include <algorithm>
+
 #include "core/sim.h"
+#include "core/tuning.h"
 #include "sim_test_util.h"
 #include "test_main.h"
 
@@ -7,69 +10,72 @@ using namespace tdos;
 using namespace simtest;
 
 namespace {
-int flagshipOf56(const Battle& b, int team, int player) {
-    for (const Fleet& f : b.fleets())
-        if (f.team == team && f.player == player && f.index == 1) return f.id;
-    return -1;
+Battle scene() {
+    Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{0, 0, 100}));
+    CHECK(b.warpFleet(0, Vec2{2500.0, 4200.0}));
+    CHECK(b.warpFleet(1, Vec2{2500.0, 800.0}));
+    return b;
+}
+
+int addSquad(Battle& b, int mainId, Vec2 p) {
+    CHECK(b.splitSquadron(mainId, 1));
+    const int id = b.fleets().back().id;
+    CHECK(b.warpFleet(id, p));
+    return id;
 }
 }  // namespace
 
-// 同じチームの同速の旗艦 2 隻が、触れる手前から並んで同じ遠くの点へ向かっても、止まらずに進む。
-TEST(rev56_allied_flagships_side_by_side_keep_moving_to_the_same_point) {
-    BattleConfig c = makeConfig(3, StatusAllocation{34, 33, 33}, StatusAllocation{34, 33, 33});
-    Battle b(c);
-    const int a = flagshipOf56(b, 0, 1), d = flagshipOf56(b, 0, 2);
-    CHECK(a >= 0 && d >= 0);
-    const double r = 2.0 * kFleetRadius;
-    const Vec2 p{4000.0, 10000.0};
-    CHECK(b.warpFleet(a, p));
-    CHECK(b.warpFleet(d, Vec2{p.x + r + 1.0, p.y}));
-    CHECK(b.setSpeed(a, 2));
-    CHECK(b.setSpeed(d, 2));
-    const Vec2 goal{p.x + r / 2.0, p.y - 3000.0};
-    CHECK(b.setDestination(a, goal));
-    CHECK(b.setDestination(d, goal));
-    runSeconds(b, 60.0);
-    // 2 隻とも、目標へ向かって大きく進んでいる（止まっていれば y は変わらない）
-    CHECK(F(b, a).pos.y < p.y - 500.0);
-    CHECK(F(b, d).pos.y < p.y - 500.0);
-}
-
-// 敵どうしの同速の旗艦は、従来どおり触れたら移動前の位置に戻る（段階 48 の決まりは敵どうしに残る）。
-TEST(rev56_enemy_flagships_of_equal_speed_still_stop_on_contact) {
-    BattleConfig c = makeConfig(1, StatusAllocation{34, 33, 33}, StatusAllocation{34, 33, 33});
-    Battle b(c);
-    const int a = flagshipOf56(b, 0, 1), e = flagshipOf56(b, 1, 1);
-    const double r = 2.0 * kFleetRadius;
-    const Vec2 p{2500.0, 5000.0};
-    CHECK(b.warpFleet(a, p));
-    CHECK(b.warpFleet(e, Vec2{p.x, p.y - r - 0.5}));
-    CHECK(b.setSpeed(a, 2));
-    CHECK(b.setSpeed(e, 2));
-    const Vec2 a0 = F(b, a).pos, e0 = F(b, e).pos;
-    CHECK(b.setDestination(a, Vec2{p.x, p.y - 3000.0}));
-    CHECK(b.setDestination(e, Vec2{p.x, p.y + 3000.0}));
-    for (int i = 0; i < 30; ++i) b.tick();
-    CHECK(near(F(b, a).pos.y, a0.y) && near(F(b, e).pos.y, e0.y));
-}
-
-// 同じ条件の旗艦どうしの撃ち合いは、同じ tick に両方沈む（並び順で先に撃った側が勝たない）。相打ちは team 0 の勝ち。
-TEST(rev56_mirror_laser_duel_sinks_both_in_the_same_tick) {
-    BattleConfig c = makeConfig(1, StatusAllocation{34, 33, 33}, StatusAllocation{34, 33, 33});
-    widenSight(c, 900);
-    Battle b(c);
-    const int a = flagshipOf56(b, 0, 1), e = flagshipOf56(b, 1, 1);
-    CHECK(b.warpFleet(a, Vec2{2500.0, 5300.0}));
-    CHECK(b.warpFleet(e, Vec2{2500.0, 4700.0}));
-    CHECK(b.fireCannon(a, e));
-    CHECK(b.fireCannon(e, a));
-    int guard = 0;
-    while (b.winner() < 0 && guard++ < 3600 * kTicksPerSec) {
-        // 決着までは両方とも同じ隻数で減る
-        CHECK_EQ(F(b, a).ships, F(b, e).ships);
+TEST(rev56_moving_squad_passes_through_a_stopped_squad_and_does_not_push_it) {
+    Battle b = scene();
+    const Vec2 parked{2500.0, 2800.0};
+    const int still = addSquad(b, 0, parked);
+    const int mover = addSquad(b, 0, Vec2{2500.0, 3100.0});
+    CHECK(b.setDestination(mover, Vec2{2500.0, 2500.0}));
+    double minGap = 1e9;
+    for (int i = 0; i < 60 * kTicksPerSec && F(b, mover).hasDest; ++i) {
         b.tick();
+        minGap = std::min(minGap, dist(F(b, mover).pos, F(b, still).pos));
     }
-    CHECK(!F(b, a).alive);
-    CHECK(!F(b, e).alive);
-    CHECK_EQ(b.winner(), 0);
+    CHECK(minGap < kSquadRadius);  // 中心が近くまで重なって通り抜けた（よけて回り込んでいない）
+    CHECK(!F(b, mover).hasDest);
+    CHECK(dist(F(b, mover).pos, Vec2{2500.0, 2500.0}) < 1.0);
+    CHECK(dist(F(b, still).pos, parked) < 1e-6);  // 止まっている側は押されない
+}
+
+TEST(rev56_two_moving_squads_pass_through_each_other_head_on) {
+    Battle b = scene();
+    const int a = addSquad(b, 0, Vec2{2500.0, 2500.0});
+    const int c = addSquad(b, 0, Vec2{2500.0, 3000.0});
+    CHECK(b.setDestination(a, Vec2{2500.0, 3000.0}));
+    CHECK(b.setDestination(c, Vec2{2500.0, 2500.0}));
+    double minGap = 1e9, maxSide = 0.0;
+    for (int i = 0; i < 60 * kTicksPerSec && (F(b, a).hasDest || F(b, c).hasDest); ++i) {
+        b.tick();
+        minGap = std::min(minGap, dist(F(b, a).pos, F(b, c).pos));
+        maxSide = std::max(maxSide, std::max(std::abs(F(b, a).pos.x - 2500.0), std::abs(F(b, c).pos.x - 2500.0)));
+    }
+    CHECK(minGap < kSquadRadius);  // すれ違いで重なる
+    CHECK(maxSide < 1.0);          // 横によけない
+    CHECK(dist(F(b, a).pos, Vec2{2500.0, 3000.0}) < 1.0);
+    CHECK(dist(F(b, c).pos, Vec2{2500.0, 2500.0}) < 1.0);
+}
+
+TEST(rev56_stopped_squads_still_do_not_overlap) {
+    Battle b = scene();
+    const int a = addSquad(b, 0, Vec2{2500.0, 2500.0});
+    const int c = addSquad(b, 0, Vec2{2500.0, 3000.0});
+    CHECK(b.warpFleet(c, F(b, a).pos));  // 同じ位置に止まっている
+    b.tick();
+    CHECK(dist(F(b, a).pos, F(b, c).pos) >= 2.0 * kSquadRadius - 1e-6);
+}
+
+TEST(rev56_squads_ending_at_the_same_point_do_not_end_up_overlapping) {
+    Battle b = scene();
+    const int a = addSquad(b, 0, Vec2{2300.0, 3000.0});
+    const int c = addSquad(b, 0, Vec2{2700.0, 3000.0});
+    CHECK(b.setDestination(a, Vec2{2500.0, 2500.0}));
+    CHECK(b.setDestination(c, Vec2{2500.0, 2500.0}));
+    for (int i = 0; i < 120 * kTicksPerSec; ++i) b.tick();
+    CHECK(!F(b, a).hasDest && !F(b, c).hasDest);
+    CHECK(dist(F(b, a).pos, F(b, c).pos) >= 2.0 * kSquadRadius - 1e-6);  // 着いて止まれば離れる
 }

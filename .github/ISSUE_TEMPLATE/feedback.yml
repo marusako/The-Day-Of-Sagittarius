@@ -1,0 +1,35 @@
+name: 感想・意見
+description: TDOS を遊んで気づいたことを教えてください
+title: "[感想] "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        遊んでくれてありがとうございます。気づいたことを自由に書いてください。
+        名前・学校・メールアドレスなどの個人情報は書かないでください。
+  - type: checkboxes
+    id: topics
+    attributes:
+      label: どれについての意見ですか（いくつでも）
+      options:
+        - label: 効果音・音楽
+        - label: 円（視界・射程・艦隊円）や見た目
+        - label: 火力（レーザー・TORPID）
+        - label: 速度・移動
+        - label: 操作（キー・マウス・分隊の操作）
+        - label: CPU の強さ・動き
+        - label: 不具合（動かない・固まる）
+        - label: その他
+  - type: textarea
+    id: body
+    attributes:
+      label: 内容
+      description: どんな場面で、何がよかった・困った・こうしたい、を書いてください。
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 遊んだ版
+      description: ゲームの「バージョン情報」に出る名前と版数（例 TDOS-β版 0.3.0）。

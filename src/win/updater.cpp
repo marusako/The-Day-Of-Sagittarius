@@ -23,13 +23,22 @@ namespace {
 
 constexpr const char* kBuildId = TDOS_BUILD_ID;
 
-// URL と配布物の名前は ASCII なので、1 文字ずつ広げる。
+// URL と zip の名前は ASCII なので、1 文字ずつ広げる。
 std::wstring ascii(const char* s) { return std::wstring(s, s + std::char_traits<char>::length(s)); }
+// zip の中の実行ファイルの名前は日本語（TDOS-α.exe・TDOS-β.exe）を含むので、UTF-8 から変換する。
+std::wstring fromUtf8(const char* s) {
+    const int len = static_cast<int>(std::char_traits<char>::length(s));
+    if (len == 0) return std::wstring();
+    const int n = MultiByteToWideChar(CP_UTF8, 0, s, len, nullptr, 0);
+    std::wstring w(static_cast<size_t>(n), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s, len, &w[0], n);
+    return w;
+}
 
 const std::wstring kBaseUrl = ascii(kUpdateBaseUrl);
 const wchar_t kMsgTitle[] = L"アップデート";
 const std::wstring kZipName = ascii(kUpdateZipName);   // 配布物の名前
-const std::wstring kExeInZip = ascii(kUpdateExeName);  // 配布物の中の実行ファイル
+const std::wstring kExeInZip = fromUtf8(kUpdateExeName);  // 配布物の中の実行ファイル
 const wchar_t kDownloadName[] = L"tdos_update.zip";         // 取得した配布物の一時保存先（利用者の zip と重ならない名前）
 // 旧版（tdos.exe・win.zip）が残しうる一時ファイル。
 const wchar_t* const kLegacyLeftovers[] = {L"win.zip", L"tdos.new.exe"};
@@ -263,6 +272,19 @@ bool deleteTree(const std::wstring& dir) {
     return RemoveDirectoryW(dir.c_str()) != 0;
 }
 
+// 展開したフォルダの中の実行ファイルのパス。決まった名前のファイルがあればそれ、なければ（展開で名前の文字が崩れた場合の備え）
+// 最初に見つかった .exe。なければ空。
+std::wstring findExtractedExe(const std::wstring& dir) {
+    const std::wstring expected = dir + L"\\" + kExeInZip;
+    if (GetFileAttributesW(expected.c_str()) != INVALID_FILE_ATTRIBUTES) return expected;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"\\*.exe").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return std::wstring();
+    const std::wstring found = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ? std::wstring() : dir + L"\\" + fd.cFileName;
+    FindClose(h);
+    return found;
+}
+
 // tar.exe -xf zip -C dest（ウィンドウなし）。成功で true。
 bool extractZip(const std::wstring& zip, const std::wstring& dest) {
     wchar_t sys[MAX_PATH] = {};
@@ -325,7 +347,8 @@ DownloadResult downloadAndPrepare(const std::wstring& folder, const std::wstring
         return res;
     }
     DeleteFileW(newExe.c_str());
-    const bool moved = MoveFileExW((tmpDir + L"\\" + kExeInZip).c_str(), newExe.c_str(), 0) != 0;
+    const std::wstring extracted = findExtractedExe(tmpDir);
+    const bool moved = !extracted.empty() && MoveFileExW(extracted.c_str(), newExe.c_str(), 0) != 0;
     deleteTree(tmpDir);
     DeleteFileW(zipPath.c_str());
     if (!moved) {

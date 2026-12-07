@@ -685,7 +685,7 @@ TEST(game_screen_is_4_3) {
 TEST(zoom_constants) {
     CHECK(near(kZoomMin, kZoomStep, 1e-12));
     CHECK(near(kZoomStep, kDefaultZoom / 2.0, 1e-12));
-    CHECK(near(kZoomMax, 4.0 * kZoomStep, 1e-12));
+    CHECK(near(kZoomMax, 5.0 * kZoomStep, 1e-12));
 }
 
 TEST(zoom_steps_change_zoom_by_step) {
@@ -694,8 +694,8 @@ TEST(zoom_steps_change_zoom_by_step) {
     CHECK(near(c.zoom, 3 * kZoomStep, 1e-12));
     zoomCamera(c, -2, Vec2{400.0, 300.0});
     CHECK(near(c.zoom, 1 * kZoomStep, 1e-12));
-    zoomCamera(c, 3, Vec2{400.0, 300.0});
-    CHECK(near(c.zoom, 4 * kZoomStep, 1e-12));
+    zoomCamera(c, 4, Vec2{400.0, 300.0});
+    CHECK(near(c.zoom, 5 * kZoomStep, 1e-12));
 }
 
 TEST(zoom_rounds_non_multiple_start_to_step) {
@@ -760,7 +760,7 @@ TEST(zoom_anchor_world_point_stays_under_cursor) {
         for (int s : steps) {
             Camera c = makeCam(Vec2{1000.0, 2000.0}, 2 * kZoomStep);
             Vec2 before = screenToWorld(c, a);
-            double newZoom = std::max(1, std::min(4, 2 + s)) * kZoomStep;  // 開始は 2 段目（段は 1〜4）
+            double newZoom = std::max(1, std::min(5, 2 + s)) * kZoomStep;  // 開始は 2 段目（段は 1〜5）
             // ズーム後に anchor を動かさないために必要な center
             Vec2 need{before.x - (a.x - 400.0) / newZoom, before.y - (a.y - 300.0) / newZoom};
             Vec2 expected{clampAxis(need.x, 400.0 / newZoom, testMapW(1)), clampAxis(need.y, 300.0 / newZoom, testMapH(1))};
@@ -908,8 +908,8 @@ TEST(pickEnemy_excludes_dead_enemy) {
     CHECK_EQ(pickEnemyFleet(b, 1, cam, worldToScreen(cam, F(b, 3).pos)), -1);
 }
 
-TEST(pickEnemy_picks_nearest_of_several) {
-    // 敵（team 1）から見て、味方 id 0 と分隊 id 2 が 40 離れて並ぶ。
+TEST(pickEnemy_picks_only_the_flagship_even_if_a_squad_is_closer) {
+    // 敵（team 1）から見て、味方 id 0 と分隊 id 2 が 40 離れて並ぶ。段階 125 から、分隊はクリックの対象ではない。
     Battle b(fastConfig());
     CHECK(moveTo(b, 0, Vec2{2500.0, 1200.0}));
     CHECK(b.splitSquadron(0, 1));  // id 2
@@ -920,10 +920,9 @@ TEST(pickEnemy_picks_nearest_of_several) {
     Vec2 p0 = worldToScreen(cam, F(b, 0).pos);
     Vec2 p2 = worldToScreen(cam, F(b, 2).pos);
     CHECK_EQ(pickEnemyFleet(b, 1, cam, p0), 0);
-    CHECK_EQ(pickEnemyFleet(b, 1, cam, p2), 2);
-    // 2 つの半径が重なる中間でも、近いほう
+    CHECK_EQ(pickEnemyFleet(b, 1, cam, p2), -1);  // 分隊の真上は対象外
     CHECK_EQ(pickEnemyFleet(b, 1, cam, Vec2{p0.x + 8.0, p0.y}, 30.0), 0);
-    CHECK_EQ(pickEnemyFleet(b, 1, cam, Vec2{p2.x - 8.0, p2.y}, 30.0), 2);
+    CHECK_EQ(pickEnemyFleet(b, 1, cam, Vec2{p2.x - 8.0, p2.y}, 30.0), 0);  // 分隊の近くでも旗艦が半径内なら旗艦
 }
 
 TEST(pickEnemy_returns_minus1_when_nothing_near) {

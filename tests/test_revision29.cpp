@@ -129,8 +129,8 @@ const Vec2 kDirs[] = {{0.0, -1.0}, {1.0, 0.0}, {-1.0, 0.0}, {-kDiag, -kDiag}, {0
 
 // =============================== 1. ズーム ===============================
 
-TEST(rev29_zoom_max_is_four_steps) {  // 段階 108: 最小 1 段・最大 4 段
-    CHECK(near(kZoomMax, 4.0 * kZoomStep, 1e-12));
+TEST(rev29_zoom_max_is_five_steps) {  // 段階 119: 最小 1 段・最大 5 段
+    CHECK(near(kZoomMax, 5.0 * kZoomStep, 1e-12));
     CHECK(near(kZoomMin, kZoomStep, 1e-12));
     CHECK(near(kDefaultZoom, 2.0 * kZoomStep, 1e-12));
 }

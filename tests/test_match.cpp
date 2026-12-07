@@ -106,7 +106,7 @@ TEST(match_decided_match_has_consistent_result) {
             } else {
                 ++decided;
                 CHECK_EQ(r.flagshipsAlive[1 - r.winner], 0);
-                // 相打ち（両方の旗艦が同じ tick に沈む。修正 56）は、決まりどおり team 0 の勝ち。
+                // 相打ち（両方の旗艦が同じ tick に沈む。ML1）は、決まりどおり team 0 の勝ち。
                 CHECK(r.flagshipsAlive[r.winner] >= 1 || (r.winner == 0 && r.flagshipsAlive[0] == 0));
                 // 決着の 1 tick 手前で打ち切ると引き分けになる。
                 MatchSpec cut = s;

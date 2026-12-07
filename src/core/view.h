@@ -38,7 +38,7 @@ void zoomCamera(Camera& cam, int steps, Vec2 anchorScreen);
 std::string zoomLabel(double zoom);
 
 
-// team から見える（isVisible）敵艦隊のうち screenPos に最も近く radiusPx 以内のものの id。なければ -1。
+// team から見える（isVisible）敵の艦隊（旗艦だけ。敵の分隊はクリックの対象にしない）のうち screenPos に最も近く radiusPx 以内のものの id。なければ -1。
 int pickEnemyFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos, double radiusPx = 16.0);
 
 // team の生きている艦隊のうち screenPos に最も近く radiusPx 以内のものの id。なければ -1。
@@ -86,8 +86,6 @@ void followFleet(Camera& cam, const Battle& b, int fleetId);
 
 // 複数の艦隊への一括命令（それぞれ単体版を各艦隊へ適用する）。
 void orderMoveFor(Battle& b, const std::vector<int>& fleetIds, Vec2 dest);
-// fleetIds の艦隊に、見えている敵艦隊 targetId を追従させる（orderMoveFor と同じ形。成功した艦隊だけ指示済みにする）。
-void orderFollowFor(Battle& b, const std::vector<int>& fleetIds, int targetId);
 void setSpeedFor(Battle& b, const std::vector<int>& fleetIds, int level);
 void orderTorpidFor(Battle& b, const std::vector<int>& fleetIds);
 // 攻撃 ON の艦隊に撃たせる（毎 tick 呼ぶ）。ロック済みが撃てなければ種類が合う最寄りの見える敵。撃てない艦隊は何もしない。
@@ -112,7 +110,7 @@ bool hasAllyFlagships(const Battle& b, int selectedId);
 std::vector<int> conditionIds(const Battle& b, int selectedId, const std::vector<int>& lockIds);
 
 // レーザーの状態（0 = OFF、1 = ON、2 = 固定 ON）。Q（lock=false）は ON/OFF の切り替えで、固定も OFF にする。
-// Shift+Q（lock=true）はどの状態からでも固定 ON にする。
+// Shift+右クリック（lock=true）はどの状態からでも固定 ON にする。
 int toggledLaserState(int current, bool lock);
 // 敵の旗艦が見えなくなったとき、自動で OFF にしてよい状態か（通常の ON だけ。固定は OFF にしない）。
 bool laserAutoOffAllowed(int state);

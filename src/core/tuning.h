@@ -22,7 +22,6 @@ inline double laserSpeedFactor(int speedLevel) { return 1.0 - 0.05 * (speedLevel
 // 旗艦が沈んだ艦隊の分隊は、kOrphanSinkIntervalTicks ごとに kOrphanSinkPerStep 隻ずつ連鎖して沈む（0.5 秒ごとに 2 隻）。
 constexpr int kOrphanSinkIntervalTicks = 15;
 constexpr int kOrphanSinkPerStep = 2;
-constexpr int kMissileUnlockedTargets = 2;  // ロックしていないとき、TORPID を一度に撃つ分隊の最大数
 constexpr double kSearchRadius = 300.0;
 // 旗艦の 1 レベルの速さにかける係数。速度配分 30・レベル 6 で約 44/秒（0.22 マス/秒）。マップ・距離の縮尺（原作のマス）に合わせた値
 constexpr double kSpeedScale = 0.46;
@@ -32,9 +31,9 @@ constexpr int kMapViewWidth = 518;  // MAP の描画幅（px）。win の comput
 // 拡大（1 ワールド単位あたりの px）。表示の ×1.0 は、段階 106 までの ×1.0（1v1 の横幅の 2 倍の拡大）の 0.875 倍（段階 111。段階 107 で 1.75 倍にし、段階 111 でその半分にした）。
 constexpr double kZoomReferenceWidth = 3600.0;  // 拡大の基準の幅（段階 109 までの 1v1 の幅。マップの幅が変わっても ×1 の大きさを変えない）
 constexpr double kDefaultZoom = 0.875 * 2.0 * kMapViewWidth / kZoomReferenceWidth;  // 表示 ×1.0（1 マス ≈ 50px。段階 111 で、直前の ×0.5 を新しい ×1 にした）
-constexpr double kZoomStep = kDefaultZoom / 2;  // ホイール 1 ノッチ（表示の 0.5 ぶん）。段は ×0.5・×1・×1.5・×2.0 の 4 つ（段階 108）
+constexpr double kZoomStep = kDefaultZoom / 2;  // ホイール 1 ノッチ（表示の 0.5 ぶん）。段は ×0.5・×1・×1.5・×2.0・×2.5 の 5 つ（段階 108 で 4 つ、段階 119 で ×2.5 を追加）
 constexpr double kZoomMin = kZoomStep;          // 表示 ×0.5
-constexpr double kZoomMax = 4 * kZoomStep;      // 表示 ×2.0
+constexpr double kZoomMax = 5 * kZoomStep;      // 表示 ×2.5
 constexpr int kLostMarkTicks = 3 * kTicksPerSec;  // 見失った敵の記録が残る時間
 constexpr double kLaserRange = 900.0;  // レーザーの射程（半径。直径 9 マス）。旗艦だけを撃つ
 constexpr int kDefaultLaserMultiplier = 10;  // レーザー火力の倍率（整数）。毎秒の火力 = 攻撃の配分値 × これ × (200 − 防御) / 200
@@ -77,7 +76,7 @@ inline WeaponTuning gameDefaultTuning() {
     t.fleetSearchRadius = 200;  // 直径 2 マス
     t.squadSearchRadius = 150;  // 直径 1.5 マス
     t.lockSquadMax = 2;
-    t.fleetCircleRadius = 100;  // 直径 1 マス
+    t.fleetCircleRadius = 150;  // 直径 1.5 マス（段階 127。それまでは直径 1 マス）
     return t;
 }
 

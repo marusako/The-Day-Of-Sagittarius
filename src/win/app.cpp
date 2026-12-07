@@ -3,6 +3,7 @@
 
 #include <windowsx.h>
 #include <mmsystem.h>
+#include <shellapi.h>
 
 #include <algorithm>
 #include <cmath>
@@ -30,7 +31,7 @@ namespace win {
 namespace {
 
 const wchar_t kClassName[] = L"TdosMainWindow";
-const wchar_t kTitle[] = L"TDOS-α版";
+const wchar_t* const kTitle = kGameTitleW;  // 版のチャンネルごとの名前（α版 / β版）
 constexpr UINT_PTR kTimerId = 1;
 constexpr UINT kTimerMs = 33;
 constexpr UINT_PTR kPanTimerId = 2;           // 視点移動だけの短い周期（戦闘の進行より細かく動かして滑らかにする）
@@ -54,6 +55,9 @@ HMENU createMainMenu() {
     AppendMenuW(save, MF_STRING, kMenuSave, L"セーブ");
     AppendMenuW(save, MF_STRING, kMenuLoad, L"ロード");
     AppendMenuW(help, MF_STRING, kMenuAbout, L"バージョン情報...");
+#ifdef TDOS_CHANNEL_BETA
+    AppendMenuW(help, MF_STRING, kMenuFeedback, L"感想・意見を送る...");  // β版だけ（alpha には入れない）
+#endif
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(menu), L"メニュー");
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(play), L"プレイ");
     AppendMenuW(bar, MF_STRING, kMenuSettings, L"設定");     // 直接ダイアログを開く
@@ -276,8 +280,8 @@ void setSpeed(App& app, int level) { setSpeedFor(app.battle, fleetTargetsOf(app)
 // 武装の操作対象の艦隊 id。操作中の艦隊（分隊なら親）。味方 CPU の艦隊でも、操作中は自分の艦隊として操作できる（CPU は撃たない）。
 std::vector<int> weaponTargetsOf(const App& app) { return fleetTargetsOf(app); }
 
-// レーザーの操作。通常（Q）は、全員 ON（固定を含む）なら OFF に、そうでなければ ON に。
-// lock（Shift + Q）は全員を固定 ON にする（ON 状態でも固定にする。固定の解除は通常の Q）。
+// レーザーの操作。通常（右クリック。キーの G でも）は、全員 ON（固定を含む）なら OFF に、そうでなければ ON に。
+// lock（Shift + 右クリック）は全員を固定 ON にする（ON 状態でも固定にする。固定の解除は通常の操作）。
 void cannon(App& app, bool lock) {
     const std::vector<int> ids = weaponTargetsOf(app);
     if (ids.empty()) return;
@@ -304,7 +308,7 @@ bool missileButtonDisabled(const App& app) {
     return parentId >= 0 && app.battle.fleets()[static_cast<size_t>(parentId)].missileCooldown > 0;
 }
 
-// 押すたびに、ロック中の撃てる分隊すべてへ 1 発ずつ（なければ最寄りの視界内の敵分隊へ 1 発）撃つ（間隔は core が見る）。
+// 押すたびに、射程内の見える敵分隊すべてへ 1 発ずつ撃つ（敵分隊はロックオンできない。間隔は core が見る）。
 void torpid(App& app) {
     const std::vector<int> ids = weaponTargetsOf(app);
     if (ids.empty()) return;
@@ -330,7 +334,7 @@ void autoFireHuman(App& app) {
         if (hasVisibleEnemyFlagship(app.battle, *it)) {
             app.laserSeen[id] = 1;
             ++it;
-        } else if (app.laserSeen[id] && laserAutoOffAllowed(app.laserOn[id])) {  // 固定（Shift+Q）は見えなくなっても OFF にしない
+        } else if (app.laserSeen[id] && laserAutoOffAllowed(app.laserOn[id])) {  // 固定（Shift+右クリック）は見えなくなっても OFF にしない
             app.laserOn[id] = 0;
             app.laserSeen[id] = 0;
             app.battle.stopCannon(*it);
@@ -382,56 +386,29 @@ void applyBattleSettings(App& app) {
     app.battle.setMissileIntervalTicks(app.config.missileIntervalTicks);
 }
 
-// ロックできる敵分隊の数の上限。
-int lockSquadLimit(const App& app) { return activeTune(app).lockSquadMax; }
-
 // id が艦隊（旗艦）か。範囲外は false。
 bool isFlagshipId(const App& app, int id) {
     const std::vector<Fleet>& fs = app.battle.fleets();
     return id >= 0 && id < static_cast<int>(fs.size()) && isFlagship(fs[static_cast<size_t>(id)].index);
 }
 
-// 分隊ロックが上限を超えていたら、古いものから外す。
-void trimSquadLocks(App& app) {
-    const int limit = lockSquadLimit(app);
-    for (;;) {
-        int squads = 0;
-        auto oldest = app.lockIds.end();
-        for (auto it = app.lockIds.begin(); it != app.lockIds.end(); ++it) {
-            if (isFlagshipId(app, *it)) continue;
-            ++squads;
-            if (oldest == app.lockIds.end()) oldest = it;
-        }
-        if (squads <= limit) return;
-        app.lockIds.erase(oldest);
-    }
-}
-
-// ロックが死亡・不可視になったら外す。分隊ロックが上限を超えていたら古いものから外す。
+// ロックが死亡・不可視になったら外す。
 void fixTarget(App& app) {
     app.lockIds.erase(std::remove_if(app.lockIds.begin(), app.lockIds.end(),
                                      [&](int id) { return !app.battle.isVisible(kHumanTeam, id); }),  // 死亡・範囲外の id も不可視として扱われる
                       app.lockIds.end());
-    trimSquadLocks(app);
 }
 
-// 敵のロックオンの切り替え。旗艦（艦隊ロック）は常に 1 つまで、分隊は上限まで。すでに入っていれば解除する。
+// 敵艦隊のロックオンの切り替え（常に 1 つまで。敵の分隊はロックオンできない）。すでに入っていれば解除する。
 void toggleLock(App& app, int enemyId) {
     auto it = std::find(app.lockIds.begin(), app.lockIds.end(), enemyId);
     if (it != app.lockIds.end()) {
         app.lockIds.erase(it);
         return;
     }
-    if (isFlagshipId(app, enemyId)) {
-        app.lockIds.erase(std::remove_if(app.lockIds.begin(), app.lockIds.end(),
-                                         [&](int id) { return isFlagshipId(app, id); }),
-                          app.lockIds.end());  // 別の旗艦をロックしていたら入れ替える
-        app.lockIds.push_back(enemyId);
-        return;
-    }
-    if (lockSquadLimit(app) <= 0) return;
+    if (!isFlagshipId(app, enemyId)) return;  // 分隊はロックしない
+    app.lockIds.clear();                      // 別の旗艦をロックしていたら入れ替える
     app.lockIds.push_back(enemyId);
-    trimSquadLocks(app);
 }
 
 // 選択中の艦隊（分隊）から、分隊設定で選んだ数の分隊を出す。残りの枠が足りなければ入る数だけ。
@@ -474,9 +451,6 @@ void releaseAfterOrder(App& app) {
 
 // 操作中の艦隊（主選択 + グループ）の移動先を決める。
 void orderMove(App& app, Vec2 dest) { orderMoveFor(app.battle, targetsOf(app), dest); }
-
-// 操作中の艦隊（主選択 + グループ）に、見えている敵 enemyId を追従させる。
-void orderFollow(App& app, int enemyId) { orderFollowFor(app.battle, targetsOf(app), enemyId); }
 
 // マップ上のクライアント座標 (x, y) をマップ内の座標へ。
 Vec2 mapPoint(const Layout& lay, int x, int y) {
@@ -571,7 +545,7 @@ void openSquadWindow(HWND hwnd, App& app) {
     InvalidateRect(hwnd, nullptr, FALSE);
 }
 
-// 左クリックの処理。空き地で移動を指定したとき（長押しで追従を始めてよいとき）だけ true。
+// 左クリックの処理。空き地で移動を指定したとき（ドラッグで移動地点を更新してよいとき）だけ true。
 bool onLeftClick(App& app, const Layout& lay, int x, int y) {
     // WAY は視点を動かすだけなので、一時停止中も使える
     for (int i = 0; i < 4; ++i) {
@@ -590,17 +564,17 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
     if (app.paused) return false;
     if (inRect(lay.map, x, y)) {
         Vec2 p = mapPoint(lay, x, y);
-        const int enemy = pickEnemyFleet(app.battle, kHumanTeam, app.cam, p);
-        if (enemy >= 0) {
-            if ((GetKeyState(VK_SHIFT) & 0x8000) != 0) {
-                toggleLock(app, enemy);  // Shift + 敵の上の左クリックはロックオンの切り替え（移動命令にはしない）
-            } else {
-                orderFollow(app, enemy);  // 敵の上の左クリックは追従（移動地点を敵にするのと同じ感覚）
-                releaseAfterOrder(app);
-            }
+        const int enemy = pickEnemyFleet(app.battle, kHumanTeam, app.cam, p);  // 敵の艦隊だけ（敵の分隊はクリックを無視する）
+        const int id = pickFleet(app.battle, kHumanTeam, app.cam, p);
+        // 敵の艦隊と味方が重なっていたら、クリックに近いほうを選ぶ
+        auto screenDist = [&](int fid) {
+            const Vec2 sp = worldToScreen(app.cam, app.battle.fleets()[static_cast<size_t>(fid)].pos);
+            return std::hypot(sp.x - p.x, sp.y - p.y);
+        };
+        if (enemy >= 0 && (id < 0 || screenDist(enemy) < screenDist(id))) {
+            toggleLock(app, enemy);  // 敵艦隊の上の左クリックはロックオンの切り替え（移動命令にはしない）
             return false;
         }
-        int id = pickFleet(app.battle, kHumanTeam, app.cam, p);
         if (id >= 0) {
             // Shift + 左クリックは、分隊を複数操作に加える・外す（艦隊は加えられない。命令を 1 つ出したら解除）
             if ((GetKeyState(VK_SHIFT) & 0x8000) != 0 && app.selected >= 0)
@@ -950,6 +924,12 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
         case kMenuLoad:
             loadGame(hwnd, app);
             return;
+#ifdef TDOS_CHANNEL_BETA
+        case kMenuFeedback:
+            // 外部のブラウザで GitHub の Issue 投稿ページを開く（ゲームからは何も送らない。β版だけ）
+            ShellExecuteW(hwnd, L"open", widen(kFeedbackUrl).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            return;
+#endif
         case kMenuAbout: {
             std::wstring t = widen(kGameTitle) + L"\nバージョン " + widen(kVersionString) +
                              L"\n\n非公式のファンメイド作品です";
@@ -1246,7 +1226,11 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 startBattle(hwnd, *app);  // 終了後の右クリック: 同じ出撃設定で再戦
                 return 0;
             }
-            return 0;  // 右クリックは対戦の終了後の再戦だけ（CONDITION の右クリックによるグループ追加は廃止）
+            if (app && app->screen == Screen::Battle && !app->paused) {
+                cannon(*app, shiftHeld());  // 右クリックはレーザーの切り替え、Shift + 右クリックは固定（段階 124）
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            return 0;  // （CONDITION の右クリックによるグループ追加は廃止）
         case WM_KEYDOWN:
             if (app && app->screen == Screen::Battle) {
                 onKey(hwnd, *app, wp, lp);

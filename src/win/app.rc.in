@@ -1,0 +1,2 @@
+// Application icon (resource id 1)。CMake が版のチャンネルに合わせて @TDOS_ICON_PATH@ を決める（alpha は右下に α、beta は β のバッジ）。
+1 ICON "@TDOS_ICON_PATH@"
