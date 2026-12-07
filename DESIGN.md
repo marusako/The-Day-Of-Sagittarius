@@ -366,3 +366,7 @@ docs/plans/ 段階ごとのプラン
 - 友達向けの release は `.github/workflows/release.yml`（workflow_dispatch。タグ名を入力）だけで作る。開発機能 OFF・チャンネル beta でビルドし、正式 release（latest）にする。手順は `docs/release.md`。
 - タイトルの右下に「感想・意見」ボタン（`kIdFeedback`。ふつうのボタン）、ヘルプメニューにも同じ項目。`ShellExecuteW` で GitHub の Issue 投稿ページ（`kFeedbackUrl`、テンプレート `.github/ISSUE_TEMPLATE/feedback.yml`）を外部のブラウザで開く。ゲームからは何も送らない。
 - AI（CPU の強化・深層学習 Lv5）は別セッションで行う。
+
+## 段階 119: ズーム ×2.5・敵クリックの入れ替え
+- 拡大は ×0.5・×1・×1.5・×2.0・×2.5 の 5 段（`kZoomMax` = 5 × `kZoomStep`）。
+- 敵の左クリックはロックオンの切り替え、Shift + 左クリックは追従（段階 109 の「左クリック = 追従、Shift = ロック」を入れ替え）。味方の分隊の Shift + 左クリック（複数操作）は変わらない。

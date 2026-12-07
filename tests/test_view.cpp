@@ -685,7 +685,7 @@ TEST(game_screen_is_4_3) {
 TEST(zoom_constants) {
     CHECK(near(kZoomMin, kZoomStep, 1e-12));
     CHECK(near(kZoomStep, kDefaultZoom / 2.0, 1e-12));
-    CHECK(near(kZoomMax, 4.0 * kZoomStep, 1e-12));
+    CHECK(near(kZoomMax, 5.0 * kZoomStep, 1e-12));
 }
 
 TEST(zoom_steps_change_zoom_by_step) {
@@ -694,8 +694,8 @@ TEST(zoom_steps_change_zoom_by_step) {
     CHECK(near(c.zoom, 3 * kZoomStep, 1e-12));
     zoomCamera(c, -2, Vec2{400.0, 300.0});
     CHECK(near(c.zoom, 1 * kZoomStep, 1e-12));
-    zoomCamera(c, 3, Vec2{400.0, 300.0});
-    CHECK(near(c.zoom, 4 * kZoomStep, 1e-12));
+    zoomCamera(c, 4, Vec2{400.0, 300.0});
+    CHECK(near(c.zoom, 5 * kZoomStep, 1e-12));
 }
 
 TEST(zoom_rounds_non_multiple_start_to_step) {
@@ -760,7 +760,7 @@ TEST(zoom_anchor_world_point_stays_under_cursor) {
         for (int s : steps) {
             Camera c = makeCam(Vec2{1000.0, 2000.0}, 2 * kZoomStep);
             Vec2 before = screenToWorld(c, a);
-            double newZoom = std::max(1, std::min(4, 2 + s)) * kZoomStep;  // 開始は 2 段目（段は 1〜4）
+            double newZoom = std::max(1, std::min(5, 2 + s)) * kZoomStep;  // 開始は 2 段目（段は 1〜5）
             // ズーム後に anchor を動かさないために必要な center
             Vec2 need{before.x - (a.x - 400.0) / newZoom, before.y - (a.y - 300.0) / newZoom};
             Vec2 expected{clampAxis(need.x, 400.0 / newZoom, testMapW(1)), clampAxis(need.y, 300.0 / newZoom, testMapH(1))};

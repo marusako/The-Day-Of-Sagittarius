@@ -595,10 +595,10 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
         const int enemy = pickEnemyFleet(app.battle, kHumanTeam, app.cam, p);
         if (enemy >= 0) {
             if ((GetKeyState(VK_SHIFT) & 0x8000) != 0) {
-                toggleLock(app, enemy);  // Shift + 敵の上の左クリックはロックオンの切り替え（移動命令にはしない）
-            } else {
-                orderFollow(app, enemy);  // 敵の上の左クリックは追従（移動地点を敵にするのと同じ感覚）
+                orderFollow(app, enemy);  // Shift + 敵の上の左クリックは追従（移動地点を敵にするのと同じ感覚）
                 releaseAfterOrder(app);
+            } else {
+                toggleLock(app, enemy);  // 敵の上の左クリックはロックオンの切り替え（移動命令にはしない）
             }
             return false;
         }

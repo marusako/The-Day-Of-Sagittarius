@@ -98,7 +98,7 @@ TEST(rev28_zoom_constants) {
     CHECK(near(kDefaultZoom, 0.875 * 2.0 * 518.0 / kZoomReferenceWidth, 1e-12));  // 段階 111: 以前の ×0.5 が新しい ×1.0
     CHECK(near(kZoomStep, kDefaultZoom / 2.0, 1e-12));  // 段階 108: 0.5 刻み
     CHECK(near(kZoomMin, kZoomStep, 1e-12));
-    CHECK(near(kZoomMax, 4.0 * kZoomStep, 1e-12));
+    CHECK(near(kZoomMax, 5.0 * kZoomStep, 1e-12));
 }
 
 TEST(rev28_zoom_min_shows_whole_1v1_width) {  // 段階 107 の最小 ×0.25 は、横幅より少し広く映る
@@ -108,15 +108,15 @@ TEST(rev28_zoom_min_shows_whole_1v1_width) {  // 段階 107 の最小 ×0.25 は
     CHECK(near(worldToScreen(c, Vec2{mapWidthFor(1), 5000.0}).x, 518.0, 1e-6));
 }
 
-TEST(rev28_zoom_label_four_steps) {  // 段階 108: ×0.5〜×2.0 の 4 段階
-    const char* want[] = {"0.5", "1.0", "1.5", "2.0"};
-    for (int i = 0; i < 4; ++i) CHECK_EQ(zoomLabel(kZoomStep * (i + 1)), kTimes + want[i]);
+TEST(rev28_zoom_label_five_steps) {  // 段階 119: ×0.5〜×2.5 の 5 段階
+    const char* want[] = {"0.5", "1.0", "1.5", "2.0", "2.5"};
+    for (int i = 0; i < 5; ++i) CHECK_EQ(zoomLabel(kZoomStep * (i + 1)), kTimes + want[i]);
     CHECK_EQ(zoomLabel(kDefaultZoom), kTimes + "1.0");
 }
 
-TEST(rev28_zoom_camera_walks_four_levels_and_clamps) {
+TEST(rev28_zoom_camera_walks_five_levels_and_clamps) {
     Camera c{Vec2{2500.0, 5000.0}, kZoomMin, kMapViewWidth, 580};
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 5; ++i) {
         CHECK(near(c.zoom, kZoomStep * (i + 1), 1e-12));
         zoomCamera(c, 1, Vec2{259.0, 290.0});
     }
