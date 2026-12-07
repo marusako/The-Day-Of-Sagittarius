@@ -60,9 +60,9 @@ TEST(rev50_fleet_speed_is_0_to_4_and_squad_speed_is_5_and_6) {
     CHECK_EQ(F(b, 0).speedLevel, 4);
     CHECK(b.splitSquadron(0, 1));  // id 2
     CHECK(b.setDestination(2, Vec2{2500.0, 4000.0}));
-    CHECK_EQ(F(b, 2).speedLevel, 5);  // 分隊の移動
+    CHECK_EQ(F(b, 2).speedLevel, 4);  // 分隊の移動
     CHECK(b.orderGather(2));
-    CHECK_EQ(F(b, 2).speedLevel, 6);  // 集合
+    CHECK_EQ(F(b, 2).speedLevel, 5);  // 集合
 }
 
 TEST(rev50_hasVisibleEnemyFlagship) {

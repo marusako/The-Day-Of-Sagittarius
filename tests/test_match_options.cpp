@@ -202,7 +202,7 @@ TEST(matchopt_leader_standoff_keeps_leader_destination_away_from_known_enemy_fla
     o.leaderStandoffRatio = 1.6;
     int checked = 0;
     int violations = 0;
-    play(1, 5400, &o, &def, [&](const Battle& b, AiRunner&) {
+    play(1, 12000, &o, &def, [&](const Battle& b, AiRunner&) {
         // 判断した tick（update を呼ぶ前の tickCount が kAiIntervalTicks の倍数）の、update の直後だけ見る。
         if (b.tickCount() % kAiIntervalTicks != 0) return;
         const double range = b.tune().laserRange;

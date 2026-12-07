@@ -590,7 +590,7 @@ TEST(autoFire_fires_one_missile_per_fleet_in_range_and_does_not_move) {
     CHECK(near(F(b, 0).pos.x, f0.pos.x) && near(F(b, 0).pos.y, f0.pos.y));
     CHECK(F(b, kAllySquad).hasDest == f2.hasDest);
     CHECK(near(F(b, kAllySquad).dest.x, f2.dest.x) && near(F(b, kAllySquad).dest.y, f2.dest.y));
-    CHECK_EQ(F(b, kAllySquad).speedLevel, 5);  // 目的地ありの分隊は tune.squadSpeed（既定 5）
+    CHECK_EQ(F(b, kAllySquad).speedLevel, 4);  // 目的地ありの分隊は tune.squadSpeed（既定 4）
     // 敵側は触らない
     CHECK_EQ(F(b, 1).missileCooldown, e.missileCooldown);
     CHECK_EQ(F(b, 0).missileCooldown, 60);

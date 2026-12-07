@@ -63,7 +63,7 @@ TEST(rev16_default_tune_matches_old_behaviour) {
     CHECK_EQ(c.tune.laserRange, 900);
     CHECK_EQ(c.tune.missileRange, 900);
     CHECK_EQ(c.tune.laserMultiplier, 10);
-    CHECK_EQ(c.tune.squadSpeed, 5);
+    CHECK_EQ(c.tune.squadSpeed, 4);
     Battle b(c);
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     int before = F(b, 1).ships;

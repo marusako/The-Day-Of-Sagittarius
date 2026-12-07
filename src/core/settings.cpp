@@ -286,7 +286,7 @@ std::string formatSoundLines(const SoundTune (&sound)[kSoundKinds]) {
 }
 
 std::string serializeSettings(const Settings& s) {
-    std::string t = "format=13\n";
+    std::string t = "format=14\n";
     for (int i = 0; i < kActionCount; ++i)
         t += "key." + std::to_string(i) + "=" + std::to_string(s.keys[i]) + "\n";
     t += "volume.master=" + std::to_string(s.masterVolume) + "\n";
@@ -333,7 +333,7 @@ Settings parseSettings(const std::string& text) {
         std::string value = line.substr(eq + 1);
         int v = 0;
         if (name == "format") {
-            if (parseInt(value, v)) format5 = v >= 5 && v <= 13, format = v;
+            if (parseInt(value, v)) format5 = v >= 5 && v <= 14, format = v;
         } else if (name.compare(0, 4, "key.") == 0) {
             int idx = 0;
             std::string num = name.substr(4);
@@ -372,7 +372,7 @@ Settings parseSettings(const std::string& text) {
         } else if (name.compare(0, 5, "tune.") == 0) {
             std::string item = name.substr(5);
             for (const TuneItem& it : kTuneItems)
-                if (item == it.name && (format == 0 || format >= 12 || item != "fleetCircleRadius") && (format == 0 || format >= 13 || item != "missileRange") && parseInt(value, v)) r.tune.*it.field = clampInt(v, it.lo, it.hi);
+                if (item == it.name && (format == 0 || format >= 12 || item != "fleetCircleRadius") && (format == 0 || format >= 13 || item != "missileRange") && (format == 0 || format >= 14 || item != "squadSpeed") && parseInt(value, v)) r.tune.*it.field = clampInt(v, it.lo, it.hi);
         } else if (name.compare(0, 4, "snd.") == 0) {  // 前の版の se.*・sample.*・sound.*・synth.*・tone.* の行は読み捨てる
             for (int k = 0; k < kSoundKinds; ++k)
                 for (const SoundItem& it : kSoundItems)

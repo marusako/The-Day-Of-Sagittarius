@@ -13,7 +13,7 @@ TEST(game_default_tuning_values) {
     CHECK_EQ(t.fleetCircleRadius, 150);
     CHECK_EQ(t.fleetSearchRadius, 200);
     CHECK_EQ(t.squadSearchRadius, 150);  // 段階 109: 直径 1.5 マス
-    CHECK_EQ(t.squadSpeed, 5);
+    CHECK_EQ(t.squadSpeed, 4);
     CHECK_EQ(t.lockSquadMax, 2);
 }
 
