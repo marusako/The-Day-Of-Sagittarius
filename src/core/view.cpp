@@ -301,12 +301,6 @@ void orderMoveFor(Battle& b, const std::vector<int>& fleetIds, Vec2 dest) {
     }
 }
 
-void orderFollowFor(Battle& b, const std::vector<int>& fleetIds, int targetId) {
-    for (int id : fleetIds) {
-        if (b.orderFollow(id, targetId)) b.setOrdered(id, true);
-    }
-}
-
 void setSpeedFor(Battle& b, const std::vector<int>& fleetIds, int level) {
     for (int id : fleetIds) b.setSpeed(id, level);
 }

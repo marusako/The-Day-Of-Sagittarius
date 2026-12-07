@@ -479,9 +479,6 @@ void releaseAfterOrder(App& app) {
 // 操作中の艦隊（主選択 + グループ）の移動先を決める。
 void orderMove(App& app, Vec2 dest) { orderMoveFor(app.battle, targetsOf(app), dest); }
 
-// 操作中の艦隊（主選択 + グループ）に、見えている敵 enemyId を追従させる。
-void orderFollow(App& app, int enemyId) { orderFollowFor(app.battle, targetsOf(app), enemyId); }
-
 // マップ上のクライアント座標 (x, y) をマップ内の座標へ。
 Vec2 mapPoint(const Layout& lay, int x, int y) {
     return Vec2{static_cast<double>(x - lay.map.left), static_cast<double>(y - lay.map.top)};
@@ -575,7 +572,7 @@ void openSquadWindow(HWND hwnd, App& app) {
     InvalidateRect(hwnd, nullptr, FALSE);
 }
 
-// 左クリックの処理。空き地で移動を指定したとき（長押しで追従を始めてよいとき）だけ true。
+// 左クリックの処理。空き地で移動を指定したとき（ドラッグで移動地点を更新してよいとき）だけ true。
 bool onLeftClick(App& app, const Layout& lay, int x, int y) {
     // WAY は視点を動かすだけなので、一時停止中も使える
     for (int i = 0; i < 4; ++i) {
@@ -596,12 +593,7 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
         Vec2 p = mapPoint(lay, x, y);
         const int enemy = pickEnemyFleet(app.battle, kHumanTeam, app.cam, p);
         if (enemy >= 0) {
-            if ((GetKeyState(VK_SHIFT) & 0x8000) != 0) {
-                orderFollow(app, enemy);  // Shift + 敵の上の左クリックは追従（移動地点を敵にするのと同じ感覚）
-                releaseAfterOrder(app);
-            } else {
-                toggleLock(app, enemy);  // 敵の上の左クリックはロックオンの切り替え（移動命令にはしない）
-            }
+            toggleLock(app, enemy);  // 敵の上の左クリックはロックオンの切り替え（移動命令にはしない。プレイヤーの追従は段階 122 で廃止）
             return false;
         }
         int id = pickFleet(app.battle, kHumanTeam, app.cam, p);

@@ -118,13 +118,12 @@ TEST(rev51_when_the_target_is_lost_go_to_the_last_seen_place_and_stop) {
     CHECK(near(F(b, 0).pos.x, last.x, 1.0) && near(F(b, 0).pos.y, last.y, 1.0));
 }
 
-TEST(rev51_squads_can_follow_too_and_orderFollowFor_applies_to_every_listed_fleet) {
+TEST(rev51_squads_can_follow_too) {
     Battle b = chaseScene();
     CHECK(b.splitSquadron(0, 2));  // id 2, 3
-    orderFollowFor(b, std::vector<int>{0, 2, 3}, 1);
     for (int id : {0, 2, 3}) {
+        CHECK(b.orderFollow(id, 1));
         CHECK_EQ(F(b, id).followTarget, 1);
-        CHECK(F(b, id).ordered);
     }
 }
 
