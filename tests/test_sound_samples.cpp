@@ -189,7 +189,7 @@ TEST(sample_waveform_peaks_share_one_time_axis) {
 TEST(sample_default_tunes_keep_the_original_sound) {
     for (SoundId id : {SoundId::MissileFired, SoundId::CannonFired, SoundId::Destroyed, SoundId::FleetDestroyed}) {
         SoundTune expected;
-        // ユーザーが開発画面で調整した値（段階 85）
+        if (id == SoundId::MissileFired || id == SoundId::Destroyed) expected.volume = 50;  // 分隊撃破の振幅は段階 126 で 50
         if (id == SoundId::MissileFired) expected.volume = 50;
         if (id == SoundId::CannonFired) {
             expected.wavelength = 90;
@@ -208,6 +208,6 @@ TEST(sample_old_lines_do_not_override_new_defaults) {
     const Settings r = parseSettings("format=5\nse.missile.pitch=75\nsample.missile.length=30\nsample.destroyed.pitch=70\nsound.missile.pitch=70\nsound.missile.volume=30\nsynth.hit.volume=40\nsynth.missile.wavelength=170\ntone.laser.volume=80\n");
     CHECK(r.sound[0] == defaultSoundTune(SoundId::MissileFired));
     CHECK(r.sound[1] == defaultSoundTune(SoundId::CannonFired));
-    CHECK(r.sound[2] == SoundTune{});
+    CHECK(r.sound[2] == defaultSoundTune(SoundId::Destroyed));
 }
 
