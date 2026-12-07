@@ -344,8 +344,9 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
 
     if (!flagshipHuman) {  // 旗艦をユーザーが操作中は、速度・武器を CPU は決めない
         if (!fleetOf(b, flagId).ordered) {
-            record(log_, b, flagId, AiCommandKind::Speed, Vec2{0.0, 0.0}, kFlagshipSpeed);
-            b.setSpeed(flagId, kFlagshipSpeed);
+            const int fs = options_[team].flagshipSpeed >= 1 ? std::min(kMaxSpeed, options_[team].flagshipSpeed) : kFlagshipSpeed;
+            record(log_, b, flagId, AiCommandKind::Speed, Vec2{0.0, 0.0}, fs);
+            b.setSpeed(flagId, fs);
         }
         fireMissiles(b, flagId, options_[team], log_);
         fireLaser(b, flagId, log_);

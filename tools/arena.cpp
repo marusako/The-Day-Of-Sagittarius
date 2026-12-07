@@ -43,6 +43,7 @@ bool parseOptions(const std::string& text, CpuOptions& out) {
         if (name == "unitLimit") out.unitLimit = static_cast<int>(v);
         else if (name == "torpidMinTargets") out.torpidMinTargets = static_cast<int>(v);
         else if (name == "torpidTargetCap") out.torpidTargetCap = static_cast<int>(v);
+        else if (name == "flagshipSpeed") out.flagshipSpeed = static_cast<int>(v);
         else if (name == "leaderStandoff") out.leaderStandoffRatio = v;
         else return false;
     }

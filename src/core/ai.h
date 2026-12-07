@@ -39,6 +39,7 @@ struct CpuOptions {
     double leaderStandoffRatio = 0.0;  // 0 なら無効。>0 のとき、3v3・5v5 の大将（player 1）の旗艦は、ほかの味方の旗艦が
                                        // 生きている間、狙う敵旗艦へレーザー射程 × この値の距離を保つ（近ければ下がる）
     int torpidMinTargets = 0;          // 射程内（ふだんの迎撃の範囲）の敵分隊がこの数に満たないとき、TORPID を撃たない。0 と 1 は 1 隻でもいれば撃つ
+    int flagshipSpeed = 0;             // 旗艦の速さのレベル（1〜4）。0 なら既定（2）。試験用
     int torpidTargetCap = 0;           // 1 回の発動で撃つ敵分隊の最大数。0 ならロック上限（lockSquadMax）。1 以上ならその数（kMaxFleets まで）
 };
 
