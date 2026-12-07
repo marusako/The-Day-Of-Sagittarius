@@ -6,7 +6,7 @@ using namespace tdos;
 
 TEST(game_default_tuning_values) {
     const WeaponTuning t = gameDefaultTuning();
-    CHECK_EQ(t.laserMultiplier, 10);
+    CHECK_EQ(t.laserMultiplier, 15);  // 段階 142: 旧式と同じ均等どうしの毎秒火力 283 を保つため 15
     CHECK_EQ(t.laserRange, 1000);       // 直径 10 マス
     CHECK_EQ(t.missileRange, 250);      // 直径 2.5 マス
     CHECK_EQ(t.missileSpeed, 150);

@@ -185,8 +185,8 @@ TEST(events_cut_beam_adds_nothing) {
 }
 
 TEST(events_beam_destroyed_follows_hit) {
-    // 段階 41: レーザーは旗艦だけ。敵旗艦を 100 隻にする（毎秒 1000 = 1 tick 33〜34 で 3 tick 目に沈む（33+33+34=100））。
-    Battle b = withShips(duel(), 1, 100);
+    // 段階 41: レーザーは旗艦だけ。敵旗艦を 50 隻にする（段階 142: 毎秒 500 = 1 tick 16〜17 で 3 tick 目に沈む（16+17+17=50））。
+    Battle b = withShips(duel(), 1, 50);
     b.takeEvents();
     CHECK(b.fireCannon(0, 1));
     std::vector<BattleEvent> all = b.takeEvents();

@@ -83,7 +83,7 @@ TEST(rules28_squadron_speed_6_while_gathering) {
 TEST(rules28_firepower) {
     WeaponTuning t;
     CHECK_EQ(t.laserMultiplier, 10);  // レーザー火力の整数倍。既定 ×10
-    CHECK_EQ(beamDps(40, 30), 340);  // レーザーの毎秒（配分込み）40 × 10 × (200 − 30) / 200
+    CHECK_EQ(beamDps(40, 30), 224);  // レーザーの毎秒（配分込み）40 × (200 − 40) × 10 × 700 / 200000（段階 142）
     CHECK(near(kLaserRange, kMissileRange));  // どちらも 900
 }
 

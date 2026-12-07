@@ -54,10 +54,10 @@ TEST(tune_default_values) {
 
 TEST(tune_serialize_default_lines_and_format_unchanged) {
     std::string s = serializeSettings(defaultSettings());
-    CHECK(s.rfind("format=15\n", 0) == 0);
+    CHECK(s.rfind("format=16\n", 0) == 0);
     CHECK(has(s, "tune.laserRange=1000"));
     CHECK(has(s, "tune.missileRange=250"));
-    CHECK(has(s, "tune.laserMultiplier=10"));
+    CHECK(has(s, "tune.laserMultiplier=15"));
     CHECK(s.find("tune.laserPercent") == std::string::npos);  // 旧項目は書かない
     CHECK(s.find("tune.laserDamage") == std::string::npos);  // 旧項目は書かない
     CHECK(has(s, "tune.squadSpeed=4"));
@@ -101,14 +101,14 @@ TEST(tune_roundtrip_default_and_modified) {
 
 TEST(tune_parse_reads_lines) {
     Settings r = parseSettings(
-        "format=15\ntune.laserRange=1000\ntune.missileRange=2000\ntune.laserMultiplier=75\ntune.squadSpeed=8\n"
+        "format=16\ntune.laserRange=1000\ntune.missileRange=2000\ntune.laserMultiplier=75\ntune.squadSpeed=8\n"
         "tune.missileSpeed=300\ntune.missilesPerFullFleet=30\n"
         "tune.fleetCircleRadius=150\ntune.fleetSearchRadius=250\ntune.squadSearchRadius=450\ntune.lockSquadMax=3\n");
     CHECK(sameTune(r.tune, distinct()));
 }
 
 TEST(tune_parse_missing_lines_keep_defaults_per_item) {
-    Settings r = parseSettings("format=5\ntune.laserMultiplier=75\n");
+    Settings r = parseSettings("format=16\ntune.laserMultiplier=75\n");
     WeaponTuning e = gameDefaultTuning();
     e.laserMultiplier = 75;
     CHECK(sameTune(r.tune, e));
@@ -116,7 +116,7 @@ TEST(tune_parse_missing_lines_keep_defaults_per_item) {
 
 TEST(tune_parse_non_numeric_keeps_default_only_that_item) {
     Settings r = parseSettings(
-        "format=5\ntune.laserRange=abc\ntune.missileRange=\ntune.laserMultiplier=9x\ntune.squadSpeed=1.5\n"
+        "format=16\ntune.laserRange=abc\ntune.missileRange=\ntune.laserMultiplier=9x\ntune.squadSpeed=1.5\n"
         "tune.missileSpeed=300\n");
     WeaponTuning e = gameDefaultTuning();
     e.missileSpeed = 300;
@@ -212,7 +212,7 @@ TEST(tune_does_not_disturb_other_settings) {
 }
 
 TEST(tune_parse_crlf) {
-    Settings r = parseSettings("format=5\r\ntune.laserMultiplier=77\r\ntune.lockSquadMax=2\r\n");
+    Settings r = parseSettings("format=16\r\ntune.laserMultiplier=77\r\ntune.lockSquadMax=2\r\n");
     CHECK_EQ(r.tune.laserMultiplier, 77);
     CHECK_EQ(r.tune.lockSquadMax, 2);
 }
@@ -221,7 +221,7 @@ TEST(tune_parse_crlf) {
 
 TEST(tune_legacy_laserInterval_and_missileDamage_lines_are_ignored) {
     Settings r = parseSettings(
-        "format=5\ntune.laserInterval=20\ntune.missileDamage=900\ntune.laserMultiplier=75\n"
+        "format=16\ntune.laserInterval=20\ntune.missileDamage=900\ntune.laserMultiplier=75\n"
         "tune.lockSquadMax=2\nvolume.bgm=3\n");
     WeaponTuning e = gameDefaultTuning();
     e.laserMultiplier = 75;
@@ -250,10 +250,10 @@ TEST(tune_legacy_laserDamage_and_laserPercent_lines_are_ignored) {
     WeaponTuning e = gameDefaultTuning();
     e.lockSquadMax = 2;
     CHECK(sameTune(r.tune, e));  // 旧行は laserMultiplier にも他の項目にも影響しない
-    CHECK_EQ(r.tune.laserMultiplier, 10);
+    CHECK_EQ(r.tune.laserMultiplier, 15);
     CHECK_EQ(r.bgmVolume, 3);
     // 旧行と新行が両方あれば新行だけが効く
-    Settings m = parseSettings("format=5\ntune.laserPercent=500\ntune.laserMultiplier=5\n");
+    Settings m = parseSettings("format=16\ntune.laserPercent=500\ntune.laserMultiplier=5\n");
     CHECK_EQ(m.tune.laserMultiplier, 5);
     // 旧行だけなら既定のまま
     CHECK(sameTune(parseSettings("format=5\ntune.laserPercent=1000\n").tune, gameDefaultTuning()));
@@ -261,7 +261,7 @@ TEST(tune_legacy_laserDamage_and_laserPercent_lines_are_ignored) {
     std::string t = serializeSettings(r);
     CHECK(t.find("tune.laserDamage") == std::string::npos);
     CHECK(t.find("tune.laserPercent") == std::string::npos);
-    CHECK(has(t, "tune.laserMultiplier=10"));
+    CHECK(has(t, "tune.laserMultiplier=15"));
 }
 
 TEST(tune_laserMultiplier_roundtrip_and_clamp_on_serialize) {

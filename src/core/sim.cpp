@@ -19,8 +19,16 @@ double fleetSpeed(int speedLevel, int speedStat) {
     return clampSpeed(speedLevel) * (10.0 + speedStat * 0.2) * kSpeedScale;
 }
 
+int defenseFactorPermille(int defense) {
+    const int d = std::min(200, std::max(0, defense));
+    const int k = d / 50;
+    const int lo = 1000 >> k;
+    const int hi = 1000 >> (k + 1);
+    return lo - (lo - hi) * (d % 50) / 50;
+}
+
 int laserPerSecond(int attack, int defense, int multiplier) {
-    return static_cast<int>(static_cast<long long>(attack) * multiplier * std::max(0, 200 - std::max(0, defense)) / 200);
+    return static_cast<int>(static_cast<long long>(attack) * std::max(0, 200 - attack) * multiplier * defenseFactorPermille(defense) / 200000);
 }
 
 namespace {

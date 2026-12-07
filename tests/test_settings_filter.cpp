@@ -61,7 +61,7 @@ TEST(filter_effective_strength_pure_function) {
 
 TEST(filter_serialize_default_lines_and_format_unchanged) {
     std::string t = serializeSettings(defaultSettings());
-    CHECK(t.rfind("format=15\n", 0) == 0);
+    CHECK(t.rfind("format=16\n", 0) == 0);
     for (const char* scr : {"title", "battle"}) {
         std::string p = std::string("filter.") + scr + ".";
         CHECK(has(t, p + "enabled=1"));
