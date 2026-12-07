@@ -360,3 +360,9 @@ docs/plans/ 段階ごとのプラン
 ## 段階 117: CPU の分隊が敵の分隊を追従する（原理 ⑪）
 - CPU の攻撃用の分隊のうち、見張りなどで手がふさがっていないものが、見えている敵の分隊（自分に最も近い 1 隻。1 隻の敵分隊に追従するのは 1 隻まで）を `orderFollow` で追従する。敵の視界を把握するための動き。敵旗艦が優先で、3v3・5v5 では旗艦の見張りを先に決めてから余る攻撃用が追い、1v1 は敵旗艦が分かっている間は旗艦を囲む動きが先で追わない。見えなくなったらふだんの動きに戻る。Lv1〜3 の行き先の制約（`canRedirect`）は追従の開始にも効く。
 - 「自分の分隊が自動追従 ON/OFF」の要望は取り消し（ユーザーの返事）。
+
+## 段階 118: β版の仕組み
+- 版のチャンネル: `core/version.h` に `kAlphaChannel`（開発中。`releases/download/alpha/`、`TDOS-alpha.zip`、"TDOS-α版"）と `kBetaChannel`（友達向け。`releases/latest/download/`、`TDOS.zip`、`TDOS.exe`、"TDOS-β版"）を持ち、CMake の `TDOS_CHANNEL=beta`（`TDOS_CHANNEL_BETA` を定義）で `kChannel` が beta になる。
+- 友達向けの release は `.github/workflows/release.yml`（workflow_dispatch。タグ名を入力）だけで作る。開発機能 OFF・チャンネル beta でビルドし、正式 release（latest）にする。手順は `docs/release.md`。
+- タイトルの右下に「感想・意見」ボタン（`kIdFeedback`。ふつうのボタン）、ヘルプメニューにも同じ項目。`ShellExecuteW` で GitHub の Issue 投稿ページ（`kFeedbackUrl`、テンプレート `.github/ISSUE_TEMPLATE/feedback.yml`）を外部のブラウザで開く。ゲームからは何も送らない。
+- AI（CPU の強化・深層学習 Lv5）は別セッションで行う。

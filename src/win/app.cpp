@@ -3,6 +3,7 @@
 
 #include <windowsx.h>
 #include <mmsystem.h>
+#include <shellapi.h>
 
 #include <algorithm>
 #include <cmath>
@@ -54,6 +55,7 @@ HMENU createMainMenu() {
     AppendMenuW(save, MF_STRING, kMenuSave, L"セーブ");
     AppendMenuW(save, MF_STRING, kMenuLoad, L"ロード");
     AppendMenuW(help, MF_STRING, kMenuAbout, L"バージョン情報...");
+    AppendMenuW(help, MF_STRING, kMenuFeedback, L"感想・意見を送る...");
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(menu), L"メニュー");
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(play), L"プレイ");
     AppendMenuW(bar, MF_STRING, kMenuSettings, L"設定");     // 直接ダイアログを開く
@@ -949,6 +951,11 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
             return;
         case kMenuLoad:
             loadGame(hwnd, app);
+            return;
+        case kMenuFeedback:
+        case kIdFeedback:
+            // 外部のブラウザで GitHub の Issue 投稿ページを開く（ゲームからは何も送らない）
+            ShellExecuteW(hwnd, L"open", widen(kFeedbackUrl).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
             return;
         case kMenuAbout: {
             std::wstring t = widen(kGameTitle) + L"\nバージョン " + widen(kVersionString) +

@@ -1,0 +1,56 @@
+name: release
+
+# 友達向けの正式な release（β版）を作る。push では動かない。GitHub の Actions 画面の「Run workflow」で、
+# タグ名（例 v0.3.0-beta.1）を入れて手動で実行したときだけ作る。開発中の alpha は build.yml が別に更新する。
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "release のタグ名（例 v0.3.0-beta.1）"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (beta, no dev features)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTDOS_CHANNEL=beta -DTDOS_DEV_FEATURES=OFF -DTDOS_BUILD_ID=${{ github.sha }}
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path build -Recurse -Filter TDOS.exe | Select-Object -First 1
+          if (-not $exe) { throw "TDOS.exe not found" }
+          Compress-Archive -Path $exe.FullName -DestinationPath TDOS.zip -Force
+          $hash = (Get-FileHash TDOS.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  TDOS.zip" | Out-File -FilePath TDOS.zip.sha256 -Encoding ascii
+          "$env:GITHUB_SHA" | Out-File -FilePath build-id.txt -Encoding ascii
+
+      - name: Publish release
+        shell: pwsh
+        run: |
+          $tag = $env:TAG
+          $assets = "TDOS.zip", "TDOS.zip.sha256", "build-id.txt"
+          $notes = @"
+          TDOS-β版です。TDOS.zip をダウンロードして、中の TDOS.exe を起動してください。
+
+          遊んでみて、次の点の感想を特に聞かせてください: 効果音・音楽 / 円（視界・射程）や見た目 / 火力 / 速度 / 操作 / CPU の強さ。
+          感想はタイトル画面の「感想・意見」ボタンから送れます（GitHub のアカウントが必要です）。
+          非公式のファンメイド作品です。
+          "@
+          gh release create $tag $assets --target $env:GITHUB_SHA --title "TDOS-β版 $tag" --notes $notes --latest

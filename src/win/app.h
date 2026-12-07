@@ -40,12 +40,14 @@ constexpr int kMenuRestart = 107;  // 対戦中のみ有効
 constexpr int kMenuSave = 109;
 constexpr int kMenuLoad = 110;
 constexpr int kMenuAbout = 111;
+constexpr int kMenuFeedback = 113;  // 感想・意見（GitHub の Issue を開く）
 constexpr int kMenuDev = 112;       // 「開発」ウィンドウ（上帯の直接コマンド。開発版だけ）
 
 // タイトル・出撃準備の部品の ID（出撃ボタンは IDOK）。
 constexpr int kIdStart = 301;
 constexpr int kIdLoad = 302;
 constexpr int kIdExit = 304;
+constexpr int kIdFeedback = 305;  // タイトル右下の「感想・意見」ボタン
 constexpr int kIdPlayers0 = 311;  // 311..313 が 1v1 / 3v3 / 5v5
 constexpr int kIdCpuAi = 315;  // 敵味方共通の CPU レベル
 constexpr int kIdResetAlloc = 325;  // 配分を初期値に戻す

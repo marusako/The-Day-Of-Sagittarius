@@ -52,3 +52,32 @@ TEST(update_source_is_alpha_release) {
     CHECK_EQ(S(kUpdateZipName), S("TDOS-alpha.zip"));
     CHECK_EQ(S(kUpdateExeName), S("TDOS-alpha.exe"));
 }
+
+// 段階 118: β版（友達向けの release）の配布先と名前。GitHub の「最新の正式 release」を見る（alpha は pre-release なので選ばれない）。
+TEST(update_source_of_beta_is_the_latest_release) {
+    const std::string url = S(kBetaChannel.updateBaseUrl);
+    CHECK_EQ(url.substr(0, 8), S("https://"));
+    CHECK(url.size() > 25);
+    CHECK_EQ(url.substr(url.size() - 26), S("/releases/latest/download/"));
+    CHECK_EQ(S(kBetaChannel.zipName), S("TDOS.zip"));
+    CHECK_EQ(S(kBetaChannel.exeName), S("TDOS.exe"));
+    CHECK_EQ(S(kBetaChannel.title), S("TDOS-β版"));
+}
+
+TEST(channels_do_not_share_download_names) {
+    CHECK(S(kAlphaChannel.zipName) != S(kBetaChannel.zipName));
+    CHECK(S(kAlphaChannel.exeName) != S(kBetaChannel.exeName));
+    CHECK(S(kAlphaChannel.updateBaseUrl) != S(kBetaChannel.updateBaseUrl));
+    for (const ChannelInfo* c : {&kAlphaChannel, &kBetaChannel}) {
+        for (const char* s : {c->zipName, c->exeName}) {
+            for (const char* p = s; *p; ++p) CHECK(static_cast<unsigned char>(*p) < 0x80);  // ファイル名は ASCII
+        }
+    }
+}
+
+TEST(feedback_url_is_https_and_points_to_the_issue_template) {
+    const std::string u = S(kFeedbackUrl);
+    CHECK_EQ(u.substr(0, 8), S("https://"));
+    CHECK(u.find("/issues/new") != std::string::npos);
+    CHECK(u.find("template=feedback.yml") != std::string::npos);
+}

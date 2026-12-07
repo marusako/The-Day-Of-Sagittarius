@@ -300,6 +300,9 @@ void createTitleControls(HWND hwnd, App& app) {
         makeChild(hwnd, app, L"BUTTON", labels[i], style, br.left, br.top, br.right - br.left, br.bottom - br.top,
                   ids[i], app.midFont);
     }
+    // 右下の小さな「感想・意見」ボタン（原作寄せの 3 つのボタンの配置は動かさない）
+    makeChild(hwnd, app, L"BUTTON", L"感想・意見", BS_PUSHBUTTON | WS_TABSTOP, kGameScreenWidth - 124, kGameScreenHeight - 34, 112, 24,
+              kIdFeedback, app.font);
 }
 
 namespace {
