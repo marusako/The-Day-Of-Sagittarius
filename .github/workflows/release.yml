@@ -56,9 +56,10 @@ jobs:
         shell: pwsh
         run: |
           $tag = $env:TAG
-          $assets = "TDOS.zip", "TDOS.zip.sha256", "build-id.txt"
+          # ファイル名は ASCII（GitHub が日本語の名前を置き換えるため）。リリースページの表示名（ラベル）を TDOS-β.zip にする（#の後ろ）
+          $assets = "TDOS.zip#TDOS-β.zip", "TDOS.zip.sha256#TDOS-β.zip.sha256", "build-id.txt"
           $notes = @"
-          TDOS-β版です。TDOS.zip をダウンロードして、中の TDOS-β.exe を起動してください。
+          TDOS-β版です。TDOS-β.zip をダウンロードして、中の TDOS-β.exe を起動してください。
 
           遊んでみて、次の点の感想を特に聞かせてください: 効果音・音楽 / 円（視界・射程）や見た目 / 火力 / 速度 / 操作 / CPU の強さ。
           感想はタイトル画面の「感想・意見」ボタンから送れます（GitHub のアカウントが必要です）。
