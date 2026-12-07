@@ -388,7 +388,7 @@ TEST(save_fromSnapshot_rejects_invalid_and_leaves_out_untouched) {
         s.fleets[0].beamTarget = static_cast<int>(s.fleets.size());
     });
     expectRejected("beamTarget が大きすぎる", [](BattleSnapshot& s) { s.fleets[1].beamTarget = 4242; });
-    expectRejected("winner が 2", [](BattleSnapshot& s) { s.winner = 2; });
+    expectRejected("winner が 3", [](BattleSnapshot& s) { s.winner = 3; });  // 2 は引き分け（段階 131）
     expectRejected("winner が -2", [](BattleSnapshot& s) { s.winner = -2; });
     expectRejected("tickCount が負", [](BattleSnapshot& s) { s.tickCount = -1; });
     expectRejected("playersPerTeam が 0", [](BattleSnapshot& s) { s.config.playersPerTeam = 0; });

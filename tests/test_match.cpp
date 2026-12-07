@@ -198,3 +198,17 @@ TEST(match_pairing_all_truncated_are_draws) {
     CHECK_EQ(r.draws, 8);
     CHECK_EQ(r.totalTicks, 8LL * 200);
 }
+
+// 段階 131 の時間制限（10 分）を取り込んだあと: runMatch の winner は 0 / 1 / -1（引き分け）だけで、
+// Battle の引き分け（kDrawWinner = 2）は -1 として返す。試合は制限時間を超えない。
+TEST(match_time_limit_draw_is_reported_as_minus_one) {
+    for (unsigned seed = 0; seed < 8; ++seed) {
+        MatchSpec s;
+        s.playersChoice = 1;
+        s.maxTicks = 20 * 60 * kTicksPerSec;
+        s.routeSeed = seed;
+        const MatchResult r = runMatch(s);
+        CHECK(r.winner == -1 || r.winner == 0 || r.winner == 1);
+        CHECK(r.ticks <= kTimeLimitSeconds * kTicksPerSec + 1);
+    }
+}

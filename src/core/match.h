@@ -18,7 +18,7 @@ struct MatchSpec {
 };
 
 struct MatchResult {
-    int winner = -1;  // 0 / 1 / -1（打ち切りの引き分け）
+    int winner = -1;  // 0 / 1 / -1（引き分け: maxTicks の打ち切りか、制限時間切れの同数）
     int ticks = 0;    // 決着した、または打ち切った時点の tick 数
     int flagshipsAlive[2] = {0, 0};  // 終了時に生きている旗艦の数（team ごと）
 };

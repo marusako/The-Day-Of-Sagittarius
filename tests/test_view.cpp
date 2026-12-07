@@ -631,7 +631,7 @@ TEST(view_splitFailureReason_fleet_cap_reached) {
 TEST(view_splitFailureReason_dead_fleet) {
     Battle b(killConfig());
     CHECK(b.splitSquadron(0, 1));  // id 2
-    CHECK(splitFailureReason(b, 2, 1).empty());  // 生きていれば分隊からも発艦できる（段階 109）
+    CHECK(!splitFailureReason(b, 2, 1).empty());  // 分隊からは発艦できない（段階 130）
     CHECK(killSquadron(b, 2));
     CHECK(!splitFailureReason(b, 2, 1).empty());
     CHECK(!b.splitSquadron(2, 1));

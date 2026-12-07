@@ -361,6 +361,7 @@ int launchLimit(const Battle& b, int fleetId) {
     const std::vector<Fleet>& fs = b.fleets();
     if (fleetId < 0 || fleetId >= static_cast<int>(fs.size()) || !fs[static_cast<size_t>(fleetId)].alive) return 0;
     const Fleet& parent = fs[static_cast<size_t>(fleetId)];
+    if (!isFlagship(parent.index)) return 0;  // 分隊から分隊は出せない（段階 130）
     int aliveCount = 0;
     for (const Fleet& f : fs)
         if (f.alive && f.team == parent.team && f.player == parent.player) ++aliveCount;
@@ -373,6 +374,7 @@ std::string splitFailureReason(const Battle& b, int fleetId, int count) {
         return "分隊を出す艦隊がありません";
     if (count < 1) return "分隊の数は 1 以上にしてください";
     const Fleet& parent = fs[static_cast<size_t>(fleetId)];
+    if (!isFlagship(parent.index)) return "分隊からは分隊を出せません（艦隊から出してください）";
     int aliveCount = 0;
     for (const Fleet& f : fs)
         if (f.alive && f.team == parent.team && f.player == parent.player) ++aliveCount;

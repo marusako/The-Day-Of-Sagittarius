@@ -40,7 +40,8 @@ MatchResult runMatch(const MatchSpec& spec) {
     }
 
     MatchResult r;
-    r.winner = b.winner() < 0 ? -1 : b.winner();
+    const int w = b.winner();
+    r.winner = (w == 0 || w == 1) ? w : -1;  // 続行中（打ち切り）と時間切れの引き分け（kDrawWinner）は -1
     r.ticks = b.tickCount();
     for (const Fleet& f : b.fleets())
         if (f.alive && f.index == 1 && (f.team == 0 || f.team == 1)) ++r.flagshipsAlive[f.team];
