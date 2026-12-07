@@ -629,13 +629,20 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         for (const Fleet& f : app.battle.fleets()) {
             if (f.alive && f.team == sel.team && f.player == sel.player) ++alive;
         }
-        text(dc, 8, 6, widen(zoomLabel(app.cam.zoom)), kWhite);
+        const std::wstring zoomText = widen(zoomLabel(app.cam.zoom));
+        text(dc, 8, 6, zoomText, kWhite);
+        if (isFlagship(sel.index)) {  // 艦隊を操縦中は、艦隊が画面に映っていなくても分かるように、ズームの右に「＊」
+            SIZE zs = {0, 0};
+            GetTextExtentPoint32W(dc, zoomText.c_str(), static_cast<int>(zoomText.size()), &zs);
+            text(dc, 8 + zs.cx + 4, 6, L"＊", kWhite);
+        }
         text(dc, 8, 24, L"経過 " + widen(elapsedText(app.battle.elapsedSeconds())), kWhite);
         text(dc, 8, 42, std::to_wstring(alive) + L" / " + std::to_wstring(kMaxFleets), kWhite);
     }
     // 視点固定・SCAN・warp の今の状態だけを、左上の情報（3 行）の下に黄色で出す（「長門」の文字は出さない）
     int stateY = 60;
     if (app.lockMain) { text(dc, 8, stateY, L"視点固定", kYellow); stateY += 18; }
+    if (laserLocked(app.laserOn, parentFleetId(app.battle, app.selected))) { text(dc, 8, stateY, L"レーザー固定", kYellow); stateY += 18; }
     if (app.scan) { text(dc, 8, stateY, L"SCAN", kYellow); stateY += 18; }
     if (app.warpPending) { text(dc, 8, stateY, L"warp", kYellow); stateY += 18; }
     if (!app.notice.empty()) text(dc, 8, all.bottom - 26, app.notice, kYellow);

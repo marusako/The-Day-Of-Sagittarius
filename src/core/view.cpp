@@ -423,6 +423,13 @@ Selection shiftClickSelect(const Battle& b, const Selection& cur, int clickedId)
     return r;
 }
 
+int toggledLaserState(int current, bool lock) {
+    if (lock) return 2;
+    return current != 0 ? 0 : 1;
+}
+
+bool laserAutoOffAllowed(int state) { return state == 1; }
+
 int releaseTarget(const Battle& b, int selected) { return parentFleetId(b, selected); }
 
 bool hasAllyFlagships(const Battle& b, int selectedId) {

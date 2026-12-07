@@ -276,8 +276,9 @@ void setSpeed(App& app, int level) { setSpeedFor(app.battle, fleetTargetsOf(app)
 // 武装の操作対象の艦隊 id。操作中の艦隊（分隊なら親）。味方 CPU の艦隊でも、操作中は自分の艦隊として操作できる（CPU は撃たない）。
 std::vector<int> weaponTargetsOf(const App& app) { return fleetTargetsOf(app); }
 
-// レーザーの ON/OFF を切り替える。全員 ON なら OFF に、そうでなければ ON に。
-void cannon(App& app) {
+// レーザーの操作。通常（Q）は、全員 ON（固定を含む）なら OFF に、そうでなければ ON に。
+// lock（Shift + Q）は全員を固定 ON にする（ON 状態でも固定にする。固定の解除は通常の Q）。
+void cannon(App& app, bool lock) {
     const std::vector<int> ids = weaponTargetsOf(app);
     if (ids.empty()) return;
     std::vector<char>& on = app.laserOn;
@@ -286,11 +287,14 @@ void cannon(App& app) {
     if (on.size() < app.battle.fleets().size()) on.resize(app.battle.fleets().size(), 0);
     for (int id : ids)
         if (id >= 0 && id < static_cast<int>(on.size())) {
-            on[static_cast<size_t>(id)] = allOn ? 0 : 1;
+            const int next = lock ? toggledLaserState(0, true) : toggledLaserState(allOn ? 1 : 0, false);
+            on[static_cast<size_t>(id)] = static_cast<char>(next);
             if (static_cast<size_t>(id) < app.laserSeen.size()) app.laserSeen[static_cast<size_t>(id)] = 0;  // ON にし直したら見えた記録は付け直す
-            if (allOn) app.battle.stopCannon(id);  // OFF にしたらレーザーも止める
+            if (next == 0) app.battle.stopCannon(id);  // OFF にしたらレーザーも止める
         }
 }
+
+bool shiftHeld() { return (GetKeyState(VK_SHIFT) & 0x8000) != 0; }
 
 void showNotice(App& app, const std::wstring& text);
 
@@ -326,7 +330,7 @@ void autoFireHuman(App& app) {
         if (hasVisibleEnemyFlagship(app.battle, *it)) {
             app.laserSeen[id] = 1;
             ++it;
-        } else if (app.laserSeen[id]) {
+        } else if (app.laserSeen[id] && laserAutoOffAllowed(app.laserOn[id])) {  // 固定（Shift+Q）は見えなくなっても OFF にしない
             app.laserOn[id] = 0;
             app.laserSeen[id] = 0;
             app.battle.stopCannon(*it);
@@ -622,7 +626,7 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
         }
     }
     if (inRect(lay.laserButton, x, y)) {
-        cannon(app);
+        cannon(app, shiftHeld());
         return false;
     }
     if (inRect(lay.torpidButton, x, y)) {
@@ -691,7 +695,7 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
         case Action::Speed3: setSpeed(app, 3); break;
         case Action::Speed4: setSpeed(app, 4); break;
         case Action::Torpid: torpid(app); break;
-        case Action::Cannon: cannon(app); break;
+        case Action::Cannon: cannon(app, shiftHeld()); break;
         case Action::SquadronGather:
             if (!repeat) {
                 toggleGatherFor(app.battle, targetsOf(app));  // もう一度押すとキャンセル
@@ -1085,7 +1089,8 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     const std::vector<BattleEvent> events = app->battle.takeEvents();
                     for (const BattleEvent& e : events) {
                         // 目標が視界から外れた艦隊のレーザーは OFF にする
-                        if (e.type == BattleEventType::BeamLost && e.team == kHumanTeam && weaponOn(app->laserOn, e.fleetId))
+                        if (e.type == BattleEventType::BeamLost && e.team == kHumanTeam && e.fleetId >= 0 &&
+                            e.fleetId < static_cast<int>(app->laserOn.size()) && laserAutoOffAllowed(app->laserOn[static_cast<size_t>(e.fleetId)]))
                             app->laserOn[static_cast<size_t>(e.fleetId)] = 0;
                     }
                     const int seVolume = effectiveVolumePercent(app->settings.masterVolume, app->settings.seVolume);

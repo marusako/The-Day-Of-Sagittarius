@@ -111,6 +111,12 @@ bool hasAllyFlagships(const Battle& b, int selectedId);
 // selectedId が不正なら空。
 std::vector<int> conditionIds(const Battle& b, int selectedId, const std::vector<int>& lockIds);
 
+// レーザーの状態（0 = OFF、1 = ON、2 = 固定 ON）。Q（lock=false）は ON/OFF の切り替えで、固定も OFF にする。
+// Shift+Q（lock=true）はどの状態からでも固定 ON にする。
+int toggledLaserState(int current, bool lock);
+// 敵の旗艦が見えなくなったとき、自動で OFF にしてよい状態か（通常の ON だけ。固定は OFF にしない）。
+bool laserAutoOffAllowed(int state);
+
 // 艦隊用の命令の向かう先。id が index 1 ならそのまま、分隊なら同じ team・player の生きている index 1 の id。無効・親が死亡なら -1。
 int parentFleetId(const Battle& b, int id);
 
