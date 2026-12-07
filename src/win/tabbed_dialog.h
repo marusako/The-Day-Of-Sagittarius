@@ -28,10 +28,6 @@ void showPage(TabbedDialog& d, int page);
 // タブの切り替え（WM_NOTIFY から）。
 void onTabNotify(TabbedDialog& d, LPARAM lp);
 
-// ミサイル間隔のスライダー。値は 10 分の 1 秒単位（0..100）、位置は 0.5 秒単位（0..20）。0 は「なし」。
-int intervalFromPos(int pos);
-void refreshIntervalSlider(HWND track, HWND label, int tenths);
-
 // 部品 0 個のテンプレートを作ってモーダルで開く。lp は WM_INITDIALOG に渡る。
 INT_PTR runTabbedDialog(HWND owner, const wchar_t* title, DLGPROC proc, LPARAM lp);
 

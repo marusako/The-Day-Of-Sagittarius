@@ -60,8 +60,6 @@ double Battle::searchRadiusOf(int fleetId) const {
 
 void Battle::setTune(const WeaponTuning& t) { config_.tune = t; }
 
-void Battle::setMissileIntervalTicks(int ticks) { config_.missileIntervalTicks = ticks; }
-
 Battle::Battle(const BattleConfig& config) : config_(config) {
     config_.playersPerTeam = std::max(1, std::min(5, config_.playersPerTeam));
     const int n = config_.playersPerTeam;
@@ -83,6 +81,7 @@ Battle::Battle(const BattleConfig& config) : config_(config) {
             f.hasDest = false;
             f.speedLevel = config_.startSpeed < 0 ? kMaxSpeed : clampSpeed(config_.startSpeed);
             f.alive = true;
+            f.torpidLeft = config_.tune.torpidCount;
             fleets_.push_back(f);
         }
     }
@@ -116,7 +115,7 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
         const int maxSpeed = f.index >= 2 ? kMaxSquadSpeed : kMaxSpeed;
         if (f.speedLevel < kMinSpeed || f.speedLevel > maxSpeed) return false;
         if (f.alive && f.ships == 0) return false;
-        if (f.missileCooldown < 0 || f.beamCarry < 0) return false;
+        if (f.torpidLeft < 0 || f.beamCarry < 0) return false;
         if (f.beamTarget < -1 || f.beamTarget >= count) return false;
         if (f.followTarget < -1 || f.followTarget >= count) return false;
         if (!std::isfinite(f.followLastSeen.x) || !std::isfinite(f.followLastSeen.y)) return false;
@@ -153,10 +152,6 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
 void Battle::tick() {
     if (winner_ != -1) return;
     ++tickCount_;
-    for (Fleet& f : fleets_) {
-        if (!f.alive) continue;
-        f.missileCooldown = std::max(0, f.missileCooldown - 1);
-    }
     moveFleets();
     moveMissiles();
     processBeams();
@@ -655,7 +650,7 @@ int Battle::nearestVisibleEnemy(int fleetId) const {
 bool Battle::canFireMissile(int fleetId) const {
     if (!aliveId(fleetId)) return false;
     const Fleet& me = fleets_[static_cast<size_t>(fleetId)];
-    return me.index < 2 && me.missileCooldown <= 0;
+    return me.index < 2 && me.torpidLeft > 0;
 }
 
 bool Battle::isMissileTarget(const Fleet& me, int targetFleetId) const {
@@ -679,7 +674,7 @@ bool Battle::fireMissile(int fleetId, int targetFleetId) {
     Fleet& me = fleets_[static_cast<size_t>(fleetId)];
     if (!isMissileTarget(me, targetFleetId)) return false;
     launchMissile(me, targetFleetId);
-    me.missileCooldown = std::max(0, config_.missileIntervalTicks);
+    --me.torpidLeft;
     return true;
 }
 
@@ -692,7 +687,7 @@ int Battle::fireMissileVolley(int fleetId, const std::vector<int>& targets) {
         launchMissile(me, *it);
         ++fired;
     }
-    if (fired > 0) me.missileCooldown = std::max(0, config_.missileIntervalTicks);
+    if (fired > 0) --me.torpidLeft;  // 何隻に撃っても消費は 1 回（段階 134）
     return fired;
 }
 
@@ -791,6 +786,7 @@ bool Battle::splitSquadron(int fleetId, int count) {
         s.id = static_cast<int>(fleets_.size());
         s.index = maxIndex + 1 + i;
         s.ships = 1;
+        s.torpidLeft = 0;  // 分隊は TORPID を撃たない
         s.hasDest = false;
         s.gathering = false;
         s.ordered = false;

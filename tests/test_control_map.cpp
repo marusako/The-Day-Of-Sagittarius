@@ -199,7 +199,7 @@ TEST(save4_first_line_and_ordered_roundtrip) {
     CHECK(s.fleets[6].ordered);
     CHECK(!s.fleets[0].ordered);
     std::string t = serializeSave(mk(s));
-    CHECK(t.rfind("TDOS-SAVE 17\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 18\n", 0) == 0);
     SaveData p;
     std::string err;
     CHECK(parseSave(t, p, &err));

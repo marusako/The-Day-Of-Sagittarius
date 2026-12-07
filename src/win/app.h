@@ -159,10 +159,10 @@ bool showSettingsDialog(HWND owner, Settings& settings, int initialTab = 0);
 #ifdef TDOS_DEV_FEATURES
 // --- dev_dialog.cpp ---
 // 「開発」ウィンドウ（フィルター・武装の調整）。OK で settings の該当項目へ書き込んでファイルへ保存する。OK で true。
-// live は武装タブ（ミサイル間隔を含む）の調整のたびに呼ぶ（開発モードの対戦へ即反映する用。間隔は 10 分の 1 秒単位）。
+// live は武装タブの調整のたびに呼ぶ（開発モードの対戦へ即反映する用）。
 // キャンセル時は開く前の値で呼んで戻す。
 bool showDevDialog(HWND owner, Settings& settings,
-                   std::function<void(const WeaponTuning&, int missileIntervalTenths)> live);
+                   std::function<void(const WeaponTuning&)> live);
 #endif
 
 // 「ウィンドウ」ダイアログ（フルスクリーン / 標準ウィンドウ）。OK で true（fullscreen に選択結果）。

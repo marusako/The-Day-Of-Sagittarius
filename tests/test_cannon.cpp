@@ -17,7 +17,6 @@ namespace {
 // 発射間隔はテストごとに決める（makeConfig の既定は 0 = 間隔なし）。
 Battle duel(int missileInterval = 0, StatusAllocation a0 = StatusAllocation{0, 0, 100}, StatusAllocation a1 = StatusAllocation{100, 0, 0}) {
     BattleConfig c = makeConfig(1, a0, a1);
-    c.missileIntervalTicks = missileInterval;
     Battle b(c);
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     return b;
@@ -46,7 +45,7 @@ bool vecNear(Vec2 a, double x, double y, double eps = 1e-6) { return near(a.x, x
 bool sameFleetState(const Fleet& a, const Fleet& b) {
     return a.id == b.id && a.ships == b.ships && near(a.pos.x, b.pos.x) && near(a.pos.y, b.pos.y) &&
            a.hasDest == b.hasDest && near(a.dest.x, b.dest.x) && near(a.dest.y, b.dest.y) &&
-           a.missileCooldown == b.missileCooldown && a.beamCarry == b.beamCarry;
+           a.torpidLeft == b.torpidLeft && a.beamCarry == b.beamCarry;
 }
 
 int totalMissilesOf(const Battle& b, int team, int player) {
@@ -61,7 +60,6 @@ int totalMissilesOf(const Battle& b, int team, int player) {
 TEST(cannon_tuning_constants) {
     CHECK(near(kLaserRange, 900.0));
     CHECK_EQ(kDefaultLaserMultiplier, 10);  // レーザー火力の整数倍
-    CHECK_EQ(kDefaultMissileIntervalTicks, 60);
 }
 
 // ---- レーザーの毎秒火力（配分で増減する）----
@@ -131,102 +129,6 @@ TEST(laser_damage_increases_with_attack_and_decreases_with_defense) {
 
 // ---- ミサイルの発射間隔 ----
 
-TEST(missileInterval_config_default_and_fleet_initial_cooldowns) {
-    BattleConfig c;
-    CHECK_EQ(c.missileIntervalTicks, kDefaultMissileIntervalTicks);
-    Battle b(c);
-    for (const Fleet& f : b.fleets()) {
-        CHECK_EQ(f.missileCooldown, 0);
-        CHECK_EQ(f.beamCarry, 0);
-    }
-    for (const Fleet& f : b.fleets()) CHECK_EQ(f.beamTarget, -1);
-}
-
-TEST(missileCooldown_blocks_second_shot_until_interval_has_passed) {
-    Battle b = duelSq(60);
-    CHECK(b.splitSquadron(1, 1));  // 1 発目で目標が沈むので、次の目標 id 4
-    CHECK(b.warpFleet(4, Vec2{2370.0, 1030.0}));
-    CHECK(b.fireMissile(0, kEnemySquad));
-    CHECK_EQ(F(b, 0).missileCooldown, 60);
-    const size_t ammo = b.missiles().size();
-    size_t n = b.missiles().size();
-    CHECK(!b.fireMissile(0, 4));  // 失敗は何も変えない
-    CHECK_EQ(b.missiles().size(), ammo);
-    CHECK_EQ(b.missiles().size(), n);
-    CHECK_EQ(F(b, 0).missileCooldown, 60);
-    tickN(b, 59);
-    CHECK_EQ(F(b, 0).missileCooldown, 1);
-    CHECK(!b.fireMissile(0, 4));
-    b.tick();
-    CHECK_EQ(F(b, 0).missileCooldown, 0);
-    CHECK(b.fireMissile(0, 4));
-    CHECK_EQ(F(b, 0).missileCooldown, 60);
-}
-
-TEST(missileCooldown_counts_down_one_per_tick_and_stops_at_zero) {
-    Battle b = duelSq(5);
-    CHECK(b.fireMissile(0, kEnemySquad));
-    for (int expect = 4; expect >= 0; --expect) {
-        b.tick();
-        CHECK_EQ(F(b, 0).missileCooldown, expect);
-    }
-    tickN(b, 10);
-    CHECK_EQ(F(b, 0).missileCooldown, 0);  // 負にならない
-}
-
-TEST(missileInterval_zero_or_negative_means_no_interval) {
-    for (int interval : {0, -1, -100}) {
-        Battle b = duelSq(interval);
-        CHECK(b.fireMissile(0, kEnemySquad));
-        CHECK_EQ(F(b, 0).missileCooldown, 0);
-        CHECK(b.fireMissile(0, kEnemySquad));
-        CHECK(b.fireMissile(0, kEnemySquad));
-    }
-}
-
-TEST(missileCooldown_is_per_fleet) {
-    Battle b = duelSq(60);
-    CHECK(b.fireMissile(0, kEnemySquad));
-    CHECK(!b.fireMissile(0, kEnemySquad));
-    CHECK_EQ(F(b, 0).missileCooldown, 60);
-    CHECK(b.fireMissile(1, kAllySquad));  // 敵側の旗艦は自分のクールタイムで撃てる
-    CHECK_EQ(F(b, 1).missileCooldown, 60);
-}
-
-TEST(missileCooldown_not_set_when_firing_fails_for_other_reasons) {
-    Battle b(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
-    CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
-    CHECK(b.warpFleet(2, Vec2{2630.0, 1030.0}));
-    b.fireMissile(0, 2);  // 遠くて見えない（既定のこの設定は間隔 0）
-    CHECK_EQ(F(b, 0).missileCooldown, 0);
-    BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
-    c.missileIntervalTicks = 60;
-    Battle d(c);
-    CHECK(d.splitSquadron(1, 1));
-    CHECK(d.warpFleet(2, Vec2{2630.0, 1030.0}));
-    CHECK(!d.fireMissile(0, 2));
-    CHECK_EQ(F(d, 0).missileCooldown, 0);
-    CHECK(!d.fireMissile(0, 1));  // 旗艦へは撃てない（段階 41）。失敗はクールタイムを動かさない
-    CHECK_EQ(F(d, 0).missileCooldown, 0);
-    CHECK(d.warpFleet(0, Vec2{2500.0, 1250.0}));
-    CHECK(d.fireMissile(0, 2));  // 失敗のあとでも撃てる
-}
-
-TEST(missileCooldown_other_team_has_its_own_cooldown) {
-    BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{0, 0, 100});
-    c.missileIntervalTicks = 60;
-    Battle b(c);
-    CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
-    CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
-    CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 3
-    CHECK(b.warpFleet(2, Vec2{2630.0, 1030.0}));
-    CHECK(b.warpFleet(3, Vec2{2630.0, 1220.0}));
-    CHECK(b.fireMissile(0, 2));
-    CHECK(b.fireMissile(1, 3));
-    CHECK(!b.fireMissile(0, 2));
-    CHECK(!b.fireMissile(1, 3));
-}
-
 // ---- fireCannon（線方式）----
 // duel(): 味方 id 0（攻撃 100）が敵旗艦 id 1（防御 0）の 250 下。毎秒の火力は laserPerSecond(100, 0, 10) = 1000。
 // fireCannon は線をつなぐだけで、ダメージは次の tick から入る。
@@ -267,13 +169,16 @@ TEST(fireCannon_has_no_cooldown_and_can_be_called_repeatedly) {
     CHECK(b.fireCannon(0, 1));
 }
 
-TEST(fireCannon_is_independent_of_missile_cooldown) {
-    Battle b = duelSq(60);
+TEST(fireCannon_is_independent_of_torpid_ammo) {
+    Battle b = duelSq(0);
     CHECK(b.fireMissile(0, kEnemySquad));
     CHECK(b.fireCannon(0, 1));
-    CHECK_EQ(F(b, 0).missileCooldown, 60);
-    CHECK(!b.fireMissile(0, kEnemySquad));  // ミサイルは間隔で止まる
-    CHECK(b.fireCannon(0, 1));              // レーザーは止まらない
+    BattleSnapshot s = b.snapshot();
+    s.fleets[0].torpidLeft = 0;
+    Battle empty(BattleConfig{});
+    CHECK(Battle::fromSnapshot(s, empty));
+    CHECK(!empty.fireMissile(0, kEnemySquad));  // 弾がないので撃てない
+    CHECK(empty.fireCannon(0, 1));  // 弾が尽きていても、レーザーは撃てる
 }
 
 TEST(fireCannon_range_boundary_900_inclusive) {
@@ -544,23 +449,21 @@ TEST(stopCannon_cuts_only_the_given_fleets_beam) {
 
 // ---- snapshot ----
 
-TEST(beam_snapshot_keeps_beamTarget_beamCarry_cooldowns_and_config) {
-    Battle b = duelSq(45, StatusAllocation{66, 0, 34}, StatusAllocation{67, 33, 0});  // 毎秒 283（端数が出る配分）
+TEST(beam_snapshot_keeps_beamTarget_beamCarry_and_torpid_ammo) {
+    Battle b = duelSq(0, StatusAllocation{66, 0, 34}, StatusAllocation{67, 33, 0});  // 毎秒 283（端数が出る配分）
     CHECK(b.fireMissile(0, kEnemySquad));
     CHECK(b.fireCannon(0, 1));
     tickN(b, 3);
     BattleSnapshot s = b.snapshot();
     CHECK_EQ(s.fleets[0].beamTarget, 1);
     CHECK_EQ(s.fleets[1].beamTarget, -1);
-    CHECK_EQ(s.config.missileIntervalTicks, 45);
-    CHECK_EQ(s.fleets[0].missileCooldown, 42);
+    CHECK_EQ(s.fleets[0].torpidLeft, F(b, 0).torpidLeft);
     CHECK_EQ(s.fleets[0].beamCarry, 9);  // 毎秒 283 の 3 tick 目: 余り 9（13, 26, 9）
     Battle r(BattleConfig{});
     CHECK(Battle::fromSnapshot(s, r));
     CHECK_EQ(F(r, 0).beamTarget, 1);
-    CHECK_EQ(F(r, 0).missileCooldown, 42);
+    CHECK_EQ(F(r, 0).torpidLeft, F(b, 0).torpidLeft);
     CHECK_EQ(F(r, 0).beamCarry, 9);
-    CHECK_EQ(r.snapshot().config.missileIntervalTicks, 45);
     tickN(b, 30);
     tickN(r, 30);
     CHECK_EQ(F(r, 1).ships, F(b, 1).ships);
@@ -592,8 +495,8 @@ TEST(autoFire_fires_one_missile_per_fleet_in_range_and_does_not_move) {
     CHECK(near(F(b, kAllySquad).dest.x, f2.dest.x) && near(F(b, kAllySquad).dest.y, f2.dest.y));
     CHECK_EQ(F(b, kAllySquad).speedLevel, 4);  // 目的地ありの分隊は tune.squadSpeed（既定 4）
     // 敵側は触らない
-    CHECK_EQ(F(b, 1).missileCooldown, e.missileCooldown);
-    CHECK_EQ(F(b, 0).missileCooldown, 60);
+    CHECK_EQ(F(b, 1).torpidLeft, e.torpidLeft);
+    CHECK_EQ(F(b, 0).torpidLeft, f0.torpidLeft - 1);  // 1 回の発動で 1 減る
     CHECK_EQ(b.fleets().size(), 4u);  // 分隊の切り出しなどはしない
 }
 

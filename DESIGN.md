@@ -430,3 +430,10 @@ docs/plans/ 段階ごとのプラン
 ## 段階 133: 分隊の速度は通常 4・集合 5
 - 分隊の通常の速度レベル（`squadSpeed`）の既定を 5 → 4 にした。艦隊の最速（レベル 4）と同じ速さで、集合中は通常より 1 速い（レベル 5。艦隊最速の 1.25 倍）。それまでは通常 5（1.25 倍）・集合 6（1.5 倍）。
 - 設定ファイルは版 14。分隊の速度は版 14 以降の行だけ読む（保存済みの 5 が新しい既定を隠さないため）。CPU の分隊も同じ値を使う。
+
+## 段階 134: TORPID は発動回数（弾数）
+- クールタイム（`missileCooldown`・`missileIntervalTicks`・設定の攻撃間隔スライダー・`combat.missileInterval`）を削除し、`Fleet::torpidLeft`（残り発動回数。旗艦だけ）に置き換えた。最初は `WeaponTuning::torpidCount`（既定 10、開発画面で 0〜100）。補充なし。1 回の発動（E・TORPID ボタン）で、射程内の見える敵分隊すべてへ 1 発ずつ撃っても消費は 1 回。撃てる対象がなかった発動は減らない。弾が尽きたら撃てない（「TORPID の残りがありません」）。
+- 画面: COMMAND の TORPID ボタンに「TORPID 10」のように残り回数を出す（0 で無効の見た目）。
+- セーブは `TDOS-SAVE 18`（fleet 行の列を `torpidLeft` に替え、`config.missileIntervalTicks` の行を削除）。設定ファイルは版 15（`torpidCount` は版 15 以降だけ読む。古い `combat.missileInterval` の行は無視）。
+- テストの `makeConfig` は `torpidCount` を 1000 にして、既存のテストが弾数を気にしないようにした。
+- 開発画面の武装の行数（`kTuneItems` = 10）は、これまで 9 行しか定義がなく 1 行ぶん足りなかった。TORPID 発動回数の行で 10 行になった。

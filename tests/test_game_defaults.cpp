@@ -19,7 +19,7 @@ TEST(game_default_tuning_values) {
 
 TEST(game_default_settings_use_game_tuning) {
     const Settings s = defaultSettings();
-    CHECK_EQ(formatTuneLines(s.tune, s.missileInterval), formatTuneLines(gameDefaultTuning(), 100));
+    CHECK_EQ(formatTuneLines(s.tune), formatTuneLines(gameDefaultTuning()));
 }
 
 TEST(game_default_filters) {

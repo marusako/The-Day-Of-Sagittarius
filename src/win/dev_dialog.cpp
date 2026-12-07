@@ -15,7 +15,6 @@ namespace win {
 
 namespace {
 
-constexpr int kIdInterval = 432;
 constexpr int kIdFilterCheck0 = 440;  // 440 = タイトル、441 = 戦闘の ON/OFF
 constexpr int kIdFilterReset0 = 442;  // 442 = タイトル、443 = 戦闘の初期値ボタン
 constexpr int kIdTuneTrack0 = 470;    // 470..480 が 武装の調整 11 項目
@@ -54,18 +53,15 @@ constexpr int kTunePage = 2;
 
 struct DevState : TabbedDialog {
     Settings* target = nullptr;
-    Settings work;  // このダイアログが書き戻すのはフィルター・武装の調整値・ミサイル間隔だけ
+    Settings work;  // このダイアログが書き戻すのはフィルター・武装の調整値だけ
     FilterSet savedFilter[kFilterScreens];  // 開いたときのフィルター設定。キャンセルで戻す
     WeaponTuning savedTune;        // 開いたときの調整値。キャンセルで live に渡して戻す
-    int savedMissileInterval = 0;  // 同じく開いたときのミサイル間隔（10 分の 1 秒）
-    std::function<void(const WeaponTuning&, int)> live;  // 武装・間隔の調整のたびに呼ぶ（なければ空）
+    std::function<void(const WeaponTuning&)> live;  // 武装の調整のたびに呼ぶ（なければ空）
     HWND filterCheck[kFilterScreens] = {};
     HWND filterTrack[kFilterScreens][kFilterRows] = {};  // 0 番目が「全体」
     HWND filterValue[kFilterScreens][kFilterRows] = {};
     HWND tuneTrack[kTuneItems] = {};
     HWND tuneValue[kTuneItems] = {};
-    HWND intervalTrack = nullptr;
-    HWND intervalLabel = nullptr;
     HWND soundKind = nullptr;
     HWND soundWave = nullptr;
     HWND soundTrack[kSoundSliders] = {};
@@ -112,6 +108,7 @@ const TuneRow kTuneRows[kTuneItems] = {
     {L"分隊視界円（直径・マス）", &WeaponTuning::squadSearchRadius, 100, 1000, 2, TuneUnit::Cells},
     {L"分隊の速力", &WeaponTuning::squadSpeed, 1, kMaxSquadSpeed, 1},
     {L"最大ロック分隊数", &WeaponTuning::lockSquadMax, 0, 5, 1},
+    {L"TORPID発動回数", &WeaponTuning::torpidCount, 0, 100, 5},
 };
 
 // 内部値とスライダー位置の変換（Cells は 0.5 マス刻み = 位置はマス × 2）。
@@ -140,11 +137,10 @@ void refreshTune(DevState& st) {
             SendMessageW(st.tuneTrack[i], TBM_SETPOS, TRUE, pos);
         SetWindowTextW(st.tuneValue[i], tuneText(kTuneRows[i], v).c_str());
     }
-    refreshIntervalSlider(st.intervalTrack, st.intervalLabel, st.work.missileInterval);
 }
 
 void pushTune(DevState& st) {
-    if (st.live) st.live(st.work.tune, st.work.missileInterval);
+    if (st.live) st.live(st.work.tune);
 }
 
 void refreshFilter(DevState& st, int scr) {
@@ -199,7 +195,7 @@ bool copyToClipboard(HWND owner, const std::string& text) {
 
 // 現在の調整値を、既定値にするための行としてコピーする（設定は変えない）。
 void exportTune(HWND dlg, const DevState& st) {
-    if (copyToClipboard(dlg, formatTuneLines(st.work.tune, st.work.missileInterval)))
+    if (copyToClipboard(dlg, formatTuneLines(st.work.tune)))
         MessageBoxW(dlg, L"コピーしました", L"開発", MB_OK | MB_ICONINFORMATION);
     else
         MessageBoxW(dlg, L"クリップボードへコピーできませんでした。", L"開発", MB_OK | MB_ICONWARNING);
@@ -262,13 +258,12 @@ void applyDev(HWND dlg, DevState& st) {
     st.target->titleFilter = st.work.titleFilter;
     st.target->battleFilter = st.work.battleFilter;
     st.target->tune = st.work.tune;
-    st.target->missileInterval = st.work.missileInterval;
     if (!saveSettings(*st.target)) {
         MessageBoxW(dlg, L"設定ファイルを保存できませんでした。", L"開発", MB_OK | MB_ICONWARNING);
     }
 }
 
-// すぐ反映していたフィルター・調整値・間隔を、開いたときの値へ戻す。
+// すぐ反映していたフィルター・調整値を、開いたときの値へ戻す。
 void revertDev(HWND dlg, DevState& st) {
     if (!filterEqual(st.target->titleFilter, st.savedFilter[0]) ||
         !filterEqual(st.target->battleFilter, st.savedFilter[1])) {
@@ -276,7 +271,7 @@ void revertDev(HWND dlg, DevState& st) {
         st.target->battleFilter = st.savedFilter[1];
         redrawOwner(dlg);
     }
-    if (st.live) st.live(st.savedTune, st.savedMissileInterval);
+    if (st.live) st.live(st.savedTune);
 }
 
 void buildDialog(HWND dlg, DevState& st) {
@@ -321,15 +316,6 @@ void buildDialog(HWND dlg, DevState& st) {
                               tunePosFromValue(kTuneRows[i], kTuneRows[i].hi)));
         SendMessageW(st.tuneTrack[i], TBM_SETPAGESIZE, 0, kTuneRows[i].page);
         st.tuneValue[i] = mk(dlg, st, kTunePage, L"STATIC", L"", SS_LEFT, px + pw - 60, y + 3, 56, 18, 0);
-    }
-    {  // 最後の行: ミサイルの攻撃間隔（Settings::missileInterval は tune の外なので専用の行）
-        const int y = py + 4 + kTuneItems * 22;
-        mk(dlg, st, kTunePage, L"STATIC", L"TORPIDの攻撃間隔", SS_LEFT, px + 10, y + 3, 225, 18, 0);
-        st.intervalTrack = mk(dlg, st, kTunePage, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, px + 240,
-                              y, pw - 240 - 66, 20, kIdInterval);
-        SendMessageW(st.intervalTrack, TBM_SETRANGE, TRUE, MAKELONG(0, 40));
-        SendMessageW(st.intervalTrack, TBM_SETPAGESIZE, 0, 2);
-        st.intervalLabel = mk(dlg, st, kTunePage, L"STATIC", L"", SS_LEFT, px + pw - 60, y + 3, 56, 18, 0);
     }
     mk(dlg, st, kTunePage, L"STATIC", L"開発モードの対戦中は動かすとすぐ反映（OK で保存・反映）", SS_LEFT, px + 10,
        py + ph - 60, pw - 20, 20, 0);
@@ -396,11 +382,6 @@ INT_PTR CALLBACK devProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                     refreshSound(*st);
                 }
             }
-            if (src == st->intervalTrack) {
-                st->work.missileInterval = intervalFromPos(pos);
-                refreshTune(*st);
-                pushTune(*st);
-            }
             for (int i = 0; i < kTuneItems; ++i) {
                 if (src == st->tuneTrack[i]) {
                     st->work.tune.*kTuneRows[i].field = tuneValueFromPos(kTuneRows[i], pos);
@@ -444,7 +425,6 @@ INT_PTR CALLBACK devProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                 pushFilter(dlg, *st);
             } else if (id == kIdTuneReset) {
                 st->work.tune = gameDefaultTuning();
-                st->work.missileInterval = defaultSettings().missileInterval;
                 refreshTune(*st);
                 pushTune(*st);
             } else if (id == kIdSoundKind && HIWORD(wp) == CBN_SELCHANGE) {
@@ -475,7 +455,7 @@ INT_PTR CALLBACK devProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
 }  // namespace
 
 bool showDevDialog(HWND owner, Settings& settings,
-                   std::function<void(const WeaponTuning&, int missileIntervalTenths)> live) {
+                   std::function<void(const WeaponTuning&)> live) {
     DevState st;
     st.target = &settings;
     st.work = settings;
@@ -483,7 +463,6 @@ bool showDevDialog(HWND owner, Settings& settings,
     st.savedFilter[0] = settings.titleFilter;
     st.savedFilter[1] = settings.battleFilter;
     st.savedTune = settings.tune;
-    st.savedMissileInterval = settings.missileInterval;
     return runTabbedDialog(owner, L"開発", devProc, reinterpret_cast<LPARAM>(&st)) == IDOK;
 }
 

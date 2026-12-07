@@ -42,7 +42,6 @@ TEST(rev43_circle_default_is_two_cells_and_old_value_is_ignored) {
     CHECK_EQ(defaultSettings().tune.fleetCircleRadius, 150);
     const Settings r = parseSettings("format=6\ntune.fleetCircleRadius=250\n");
     CHECK_EQ(r.tune.fleetCircleRadius, 150);
-    CHECK_EQ(parseSettings("format=8\ncombat.missileInterval=80\n").missileInterval, 80);
     Settings s = defaultSettings();
     s.tune.fleetCircleRadius = 150;
     CHECK_EQ(parseSettings(serializeSettings(s)).tune.fleetCircleRadius, 150);

@@ -302,21 +302,21 @@ bool shiftHeld() { return (GetKeyState(VK_SHIFT) & 0x8000) != 0; }
 
 void showNotice(App& app, const std::wstring& text);
 
-// MISSILE ボタンが無効（操作対象、分隊なら親の艦隊のミサイルが間隔待ち）か。
+// TORPID ボタンが無効（操作対象、分隊なら親の艦隊の発動回数が尽きた）か。
 bool missileButtonDisabled(const App& app) {
     const int parentId = parentFleetId(app.battle, app.selected);
-    return parentId >= 0 && app.battle.fleets()[static_cast<size_t>(parentId)].missileCooldown > 0;
+    return parentId >= 0 && app.battle.fleets()[static_cast<size_t>(parentId)].torpidLeft <= 0;
 }
 
-// 押すたびに、射程内の見える敵分隊すべてへ 1 発ずつ撃つ（敵分隊はロックオンできない。間隔は core が見る）。
+// 押すたびに、射程内の見える敵分隊すべてへ 1 発ずつ撃つ（敵分隊はロックオンできない）。発動 1 回で、残りの回数が 1 減る。
 void torpid(App& app) {
     const std::vector<int> ids = weaponTargetsOf(app);
     if (ids.empty()) return;
     const size_t before = app.battle.missiles().size();
     autoFireFor(app.battle, {}, ids, app.lockIds);
-    // 撃てなかったのが間隔待ちでなければ、理由を知らせる（射程内に撃てる分隊がいない）
-    if (app.battle.missiles().size() == before && !missileButtonDisabled(app))
-        showNotice(app, L"射程内に敵の分隊がいません");
+    // 撃てなかったときは理由を知らせる（発動回数が尽きた／射程内に撃てる分隊がいない）
+    if (app.battle.missiles().size() == before)
+        showNotice(app, missileButtonDisabled(app) ? L"TORPID の残りがありません" : L"射程内に敵の分隊がいません");
 }
 
 // レーザー ON の味方艦隊に撃たせる（毎 tick）。
@@ -377,13 +377,11 @@ WeaponTuning activeTune(const App& app) {
 #endif
 }
 
-// 対戦中なら、保存した調整値・ミサイル間隔を開発モードに関係なく戦闘へ反映する。
+// 対戦中なら、保存した調整値を開発モードに関係なく戦闘へ反映する。
 void applyBattleSettings(App& app) {
     if (app.screen != Screen::Battle) return;
     app.config.tune = activeTune(app);
-    app.config.missileIntervalTicks = app.settings.missileInterval * kTicksPerSec / 10;
     app.battle.setTune(app.config.tune);
-    app.battle.setMissileIntervalTicks(app.config.missileIntervalTicks);
 }
 
 // id が艦隊（旗艦）か。範囲外は false。
@@ -604,7 +602,7 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
         return false;
     }
     if (inRect(lay.torpidButton, x, y)) {
-        if (!missileButtonDisabled(app)) torpid(app);
+        torpid(app);  // 回数が尽きていれば、その旨を知らせる
         return false;
     }
     if (inRect(lay.deployButton, x, y)) {
@@ -777,7 +775,6 @@ void showScreen(HWND hwnd, App& app, Screen next) {
 
 void startBattle(HWND hwnd, App& app) {
     app.config = toBattleConfig(app.setup);
-    app.config.missileIntervalTicks = app.settings.missileInterval * kTicksPerSec / 10;
     app.config.tune = activeTune(app);
     app.battle = Battle(app.config);
     app.laserOn.clear();
@@ -900,15 +897,12 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
             return;
 #ifdef TDOS_DEV_FEATURES
         case kMenuDev:
-            showDevDialog(hwnd, app.settings, [&app](const WeaponTuning& t, int missileIntervalTenths) {
-                // 開発モードの対戦中だけ、動かした調整値・間隔をすぐ戦闘へ反映する（ロック数は activeTune 経由で settings.tune を読む）
+            showDevDialog(hwnd, app.settings, [&app](const WeaponTuning& t) {
+                // 開発モードの対戦中だけ、動かした調整値をすぐ戦闘へ反映する（ロック数は activeTune 経由で settings.tune を読む）
                 if (app.screen != Screen::Battle || !app.setup.devMode) return;
                 app.settings.tune = t;
-                app.settings.missileInterval = missileIntervalTenths;
                 app.config.tune = t;
-                app.config.missileIntervalTicks = missileIntervalTenths * kTicksPerSec / 10;
                 app.battle.setTune(t);
-                app.battle.setMissileIntervalTicks(app.config.missileIntervalTicks);
             });
             applyBattleSettings(app);
             // フィルターの設定が変わっていても映るように、タイトルのボタンごと描き直す

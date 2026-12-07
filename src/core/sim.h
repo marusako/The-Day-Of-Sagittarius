@@ -22,7 +22,7 @@ struct Fleet {
     bool hasDest;
     int speedLevel;
     bool alive;
-    int missileCooldown;  // 次にミサイルを撃てるまでの tick 数
+    int torpidLeft;       // TORPID の残り発動回数（旗艦だけ。分隊は 0）
     double heading;       // 向き（ラジアン）。(cos, sin) が画面座標の向き（y は下向き正）
     bool gathering;       // 分隊が主艦隊へ集合中
     bool ordered;         // 人間が味方 CPU へ出した移動・集合の指示の最中（CPU は移動を止める）
@@ -70,7 +70,6 @@ struct LostMark {
 struct BattleConfig {
     int playersPerTeam = 1;
     StatusAllocation allocation[2] = {{34, 33, 33}, {34, 33, 33}};
-    int missileIntervalTicks = kDefaultMissileIntervalTicks;  // 0 以下は間隔なし
     WeaponTuning tune;  // 武装・視界・速度の調整値（既定値なら従来と同じ挙動）
     // マップの大きさ。0 なら編成の人数から決める（mapWidthFor・mapHeightFor）。テストが決まった広さの盤面を使うための指定で、
     // ゲームでは使わない。セーブには入る。
@@ -107,7 +106,6 @@ public:
     int speedStat(int team) const { return config_.allocation[team].speed; }
     // 実行中の戦闘の調整値を差し替える（クランプはしない。呼び出し側が範囲内の値を渡す）。
     void setTune(const WeaponTuning& t);
-    void setMissileIntervalTicks(int ticks);
     const std::vector<Fleet>& fleets() const { return fleets_; }
     const std::vector<Missile>& missiles() const { return missiles_; }
     // 見えなくなった敵の記録（1 敵 1 件、kLostMarkTicks の間だけ残る。再び見えるか撃破されたら消える）。

@@ -142,7 +142,6 @@ TEST(rev15_fireMissile_fails_at_flagship_and_changes_nothing) {
     CHECK(!b.fireMissile(0, 1));
     CHECK_EQ(b.missiles().size(), m0);
     CHECK_EQ(b.missiles().size(), 0u);
-    CHECK_EQ(F(b, 0).missileCooldown, 0);
 }
 
 TEST(rev15_fireMissile_succeeds_at_squadron) {

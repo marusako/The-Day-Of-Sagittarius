@@ -41,12 +41,3 @@ TEST(rev59_torpid_skips_squads_out_of_range_or_unseen) {
     CHECK_EQ(b.missiles().size(), before + 1);
 }
 
-TEST(rev59_torpid_does_not_fire_again_during_the_interval) {
-    Battle b = scene59();
-    b.setMissileIntervalTicks(100);
-    for (int i = 0; i < 3; ++i) addEnemySquad(b, Vec2{2450.0 + 50.0 * i, 2900.0});
-    CHECK(orderTorpidAt(b, 0, std::vector<int>{}));
-    const size_t after = b.missiles().size();
-    CHECK(!orderTorpidAt(b, 0, std::vector<int>{}));  // 間隔待ち
-    CHECK_EQ(b.missiles().size(), after);
-}

@@ -54,7 +54,7 @@ TEST(tune_default_values) {
 
 TEST(tune_serialize_default_lines_and_format_unchanged) {
     std::string s = serializeSettings(defaultSettings());
-    CHECK(s.rfind("format=14\n", 0) == 0);
+    CHECK(s.rfind("format=15\n", 0) == 0);
     CHECK(has(s, "tune.laserRange=1000"));
     CHECK(has(s, "tune.missileRange=250"));
     CHECK(has(s, "tune.laserMultiplier=10"));
@@ -101,7 +101,7 @@ TEST(tune_roundtrip_default_and_modified) {
 
 TEST(tune_parse_reads_lines) {
     Settings r = parseSettings(
-        "format=14\ntune.laserRange=1000\ntune.missileRange=2000\ntune.laserMultiplier=75\ntune.squadSpeed=8\n"
+        "format=15\ntune.laserRange=1000\ntune.missileRange=2000\ntune.laserMultiplier=75\ntune.squadSpeed=8\n"
         "tune.missileSpeed=300\ntune.missilesPerFullFleet=30\n"
         "tune.fleetCircleRadius=150\ntune.fleetSearchRadius=250\ntune.squadSearchRadius=450\ntune.lockSquadMax=3\n");
     CHECK(sameTune(r.tune, distinct()));
@@ -196,22 +196,19 @@ TEST(tune_parse_ignores_old_fleet_search_min_max_lines) {
 TEST(tune_does_not_disturb_other_settings) {
     Settings r = parseSettings(
         "format=8\nkey.0=90\nvolume.bgm=3\ntune.laserRange=abc\ntune.lockSquadMax=2\nfilter.title.blur=12\n"
-        "combat.missileInterval=50\n");
+        "combat.missileInterval=50\n");  // 古い行（段階 134 で廃止）は無視する
     CHECK_EQ(r.keys[0], 90);
     CHECK_EQ(r.bgmVolume, 3);
     CHECK_EQ(r.titleFilter.blur, 12);
-    CHECK_EQ(r.missileInterval, 50);
     CHECK_EQ(r.tune.lockSquadMax, 2);
     CHECK_EQ(r.tune.laserRange, 1000);
 
     Settings s = defaultSettings();
     s.tune.lockSquadMax = 4;
     s.titleFilter.highlight = 33;
-    s.missileInterval = 77;
     Settings q = parseSettings(serializeSettings(s));
     CHECK_EQ(q.tune.lockSquadMax, 4);
     CHECK_EQ(q.titleFilter.highlight, 33);
-    CHECK_EQ(q.missileInterval, 77);
 }
 
 TEST(tune_parse_crlf) {
@@ -241,7 +238,7 @@ TEST(tune_legacy_laserInterval_and_missileDamage_lines_are_ignored) {
 }
 
 TEST(tune_old_saved_range_1800_is_kept_within_new_range) {
-    Settings r = parseSettings("format=14\ntune.laserRange=1800\ntune.missileRange=1800\n");
+    Settings r = parseSettings("format=15\ntune.laserRange=1800\ntune.missileRange=1800\n");
     CHECK_EQ(r.tune.laserRange, 1800);  // 保存値は範囲の内側ならそのまま読む（TORPID 射程は版 13 以降の行だけ読む）
     CHECK_EQ(r.tune.missileRange, 1800);
 }
