@@ -2,6 +2,7 @@
 #include <vector>
 
 #include "core/ai.h"
+#include "core/policy.h"
 #include "core/rules.h"
 #include "core/sim.h"
 
@@ -15,6 +16,7 @@ struct MatchSpec {
     CpuOptions options[2];  // team ごとの CPU の試し用の設定（既定なら今の CPU）
     int maxTicks = 25 * 60 * kTicksPerSec;  // これを過ぎたら引き分けで打ち切る
     unsigned routeSeed = 0;  // CPU の遠回りの道の種（AiRunner::setRouteSeed）
+    const Policy* policy[2] = {nullptr, nullptr};  // team ごとの方策（nullptr なら今の CPU のまま。呼び出し側が持ち続ける）
 };
 
 struct MatchResult {
@@ -35,6 +37,7 @@ struct PairingResult {
 struct Contender {
     int level = 3;       // 0 = Lv1 … 3 = Lv4
     CpuOptions options;  // 既定なら今の CPU
+    const Policy* policy = nullptr;  // 方策（nullptr なら今の CPU のまま）
 };
 
 // levelA と levelB を、allocations の全組み合わせ（A の配分 × B の配分）× 陣地の入れ替え（A が team 0 / team 1）で戦わせる。

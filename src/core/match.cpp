@@ -33,6 +33,8 @@ MatchResult runMatch(const MatchSpec& spec) {
     runner.setRouteSeed(spec.routeSeed);
     runner.setTeamOptions(0, spec.options[0]);
     runner.setTeamOptions(1, spec.options[1]);
+    runner.setPolicy(0, spec.policy[0]);
+    runner.setPolicy(1, spec.policy[1]);
     while (b.winner() < 0 && b.tickCount() < spec.maxTicks) {
         runner.update(b);
         b.tick();
@@ -69,6 +71,8 @@ PairingResult runPairing(int playersChoice, const Contender& a, const Contender&
                     s.level[1 - aTeam] = b.level;
                     s.options[aTeam] = a.options;
                     s.options[1 - aTeam] = b.options;
+                    s.policy[aTeam] = a.policy;
+                    s.policy[1 - aTeam] = b.policy;
                     s.allocation[aTeam] = allocA;
                     s.allocation[1 - aTeam] = allocB;
                     s.maxTicks = maxTicks;
