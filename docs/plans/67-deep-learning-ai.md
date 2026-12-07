@@ -396,3 +396,50 @@ main の規則変更で、今の CPU は次の 2 つが困る。測定（3v3 の
 - 7 種の命令（Destination・Speed・Pace・Follow・Missile・Cannon・Split）が、CPU どうしの試合で全部出ることを確かめた。
 - 決めたこと: `Pace` の value は、行き先に着いているときに既存の挙動が 0 を渡すので、0 以上 1 以下とし、そのまま記録する（挙動は変えない）。
 - 次は P2（記録した観測と命令から学ぶ）。学ぶ前に、PyTorch を入れる前に C++ のパラメータ探索（進化的手法）で足りるかを検討して、ユーザーに提示する。
+
+## P2: 方策（小さな MLP）と C++ の進化的探索（2026-12-07、ユーザーが選択。PyTorch は使わない）
+
+設計の柱 1 の「学習は Python」を、**学習も C++**（進化的探索 = ES）に変える。理由: この PC に PyTorch・GPU がなく、試合のシミュレーションが C++ にあるため。重みのファイルと推論は元の計画のまま。模倣学習は、Lv1〜4 に強さの差がなく真似る価値がないため行わない（最初から勝敗を報酬にする）。
+
+### 方策の役割
+分隊 1 隻ごとに、行動の型（モード）を 1 つ選ぶ。選ぶのは共有の 1 つの MLP。
+- モード 0: 今の CPU の判断のまま（何も上書きしない）
+- モード 1: 見えている敵分隊のうち、いちばん近いものを追従する（`orderFollow`）
+- モード 2: 敵旗艦へ向かう（見えていればその位置、見えなければ最後に見えた位置。どちらも分からなければ上書きしない）
+- モード 3: 自旗艦の近くへ戻る（旗艦の位置を行き先にする）
+上書きは、CPU が分隊に指示を出したあとに、その分隊へ 1 回だけ行う。ユーザーが指示中（`ordered`）の分隊、旗艦には上書きしない。
+
+### 外から見える形（`src/core/policy.h`・`policy.cpp`）
+```cpp
+constexpr int kSquadFeatures = 4;  // 分隊の特徴: 旗艦との差(dx/mapW, dy/mapH)、いちばん近い見えている敵分隊との差(dx/mapW, dy/mapH。見えなければ 0, 0)
+constexpr int kPolicyInput = kObservationSize + kSquadFeatures;  // 125
+constexpr int kPolicyModes = 4;
+struct Policy { std::vector<int> layers; std::vector<double> weights; };  // layers = {kPolicyInput, 中間層..., kPolicyModes}
+int policyWeightCount(const std::vector<int>& hidden);                  // 重みとバイアスの総数
+Policy makePolicy(const std::vector<int>& hidden, const std::vector<double>& weights);  // 数が合わなければ、足りない分は 0、余りは捨てる
+std::vector<double> policyForward(const Policy&, const std::vector<double>& input);    // 中間層は tanh、出力は線形。入力の長さが違えば 0 で埋める/切る
+int policyMode(const Policy&, const std::vector<double>& input);        // 出力の最大の添字。同点なら小さい方
+bool savePolicy(const std::string& path, const Policy&);
+bool loadPolicy(const std::string& path, Policy&);                      // 壊れた/短い/層が合わないファイルは false で、引数を変えない
+// AiRunner
+void setPolicy(int team, const Policy* p);   // nullptr（既定）なら今までどおり。p は呼び出し側が持ち続ける
+```
+- 重みの並び: 層ごとに「出力 × 入力」の行列（行優先）、続けて出力のバイアス。
+- ファイル: 先頭に 4 バイトの印 `TDPL`、層の数、各層の大きさ、重み（double、リトルエンディアン）。
+- 分隊の特徴は `observe()` と同じ視点（チームから見える情報だけ）で作る。
+
+### 受け入れ条件
+1. 重みがすべて 0 の方策は、方策なしと全く同じ試合になる（モード 0 の同点）。
+2. `policyForward` は決定的で、重みと入力が同じなら同じ出力。中間層なし（直結）と 1 層の手計算と一致する。
+3. `savePolicy`→`loadPolicy` で重みが完全に同じになる。壊れたファイルは false で、引数は変わらない。
+4. 出力のバイアスでモードを固定した方策（例: モード 1 のバイアスだけ大きい）をつけると、`Follow` の命令が増える（記録で確かめる）。モード 3 では、分隊の行き先が自旗艦の位置になる。
+5. 方策をつけた試合も決定的（同じ条件で同じ結果）。方策を team 0 にだけつけても、team 1 の動きの仕組みは変わらない。
+6. 既存の全テストが通る。
+
+### 探索の道具（`tools/evolve.cpp`、テストの外）
+- 進化戦略（ES）: 重みの平均 μ を持ち、ノイズ ε_i（i=1..N、対称にして ±）を足した方策を、固定の相手（Lv4 と、Lv4 の別の遠回りの種）と対戦させ、勝ち=1・引き分け=0.5・負け=0 の平均を適応度とする。適応度の順位で μ を更新する。16 スレッドで並列。
+- 使い方: `evolve <1v1|3v3> <世代数> <集団の大きさ> <出力ファイル> [中間層の大きさ=16]`。
+- 結果は `arena` と同じ物差し（種 16・512 試合）で、Lv4 との勝率を測る。**採用は P4 の条件（Lv4 に 60% 以上）**。
+
+### テスト
+`tests/test_policy.cpp`（`policy_` で始まる名前）。コマンドは今までと同じ。
