@@ -76,7 +76,7 @@ int flagshipOf(const Battle& b, int team, int player) {
 }
 
 // ⑤ 旗艦の視界の 6 割より内側に入った敵分隊だけを、近い順にロック上限の数まで撃つ。
-void fireMissiles(Battle& b, int id) {
+void fireMissiles(Battle& b, int id, const CpuOptions& opt = CpuOptions{}) {
     const Fleet& me = fleetOf(b, id);
     const double reach = b.searchRadiusOf(id) * kInterceptViewRatio;
     std::vector<std::pair<double, int>> found;
@@ -85,10 +85,12 @@ void fireMissiles(Battle& b, int id) {
         const double d = distance(me.pos, e.pos);
         if (d <= reach && d <= b.tune().missileRange) found.emplace_back(d, e.id);
     }
+    if (opt.torpidMinTargets >= 2 && static_cast<int>(found.size()) < opt.torpidMinTargets) return;
     std::sort(found.begin(), found.end());
+    const int cap = opt.torpidTargetCap >= 1 ? std::min(kMaxFleets, opt.torpidTargetCap) : b.tune().lockSquadMax;
     std::vector<int> targets;
     for (const auto& t : found) {
-        if (static_cast<int>(targets.size()) >= b.tune().lockSquadMax) break;
+        if (static_cast<int>(targets.size()) >= cap) break;
         targets.push_back(t.second);
     }
     if (!targets.empty()) b.fireMissileVolley(id, targets);
@@ -307,7 +309,10 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
     int alive = 0;
     for (const Fleet& f : b.fleets())
         if (f.alive && f.team == team && f.player == player) ++alive;
-    if (!flagshipHuman && alive < limit) b.splitSquadron(flagId, limit - alive);
+    if (!flagshipHuman) {
+        const int n = std::min(limit - alive, kMaxFleets - alive - b.pendingSlots(team, player));
+        if (n >= 1) b.splitSquadron(flagId, n);
+    }
 
     std::vector<int> squads;
     for (const Fleet& f : b.fleets())
@@ -320,7 +325,7 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
 
     if (!flagshipHuman) {  // 旗艦をユーザーが操作中は、速度・武器を CPU は決めない
         if (!fleetOf(b, flagId).ordered) b.setSpeed(flagId, kFlagshipSpeed);
-        fireMissiles(b, flagId);
+        fireMissiles(b, flagId, options_[team]);
         fireLaser(b, flagId);
     }
 

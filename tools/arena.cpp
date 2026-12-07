@@ -2,7 +2,7 @@
 // 使い方: arena <1v1|3v3|5v5> [maxMinutes] [seeds]
 //         arena duel <1v1|3v3|5v5> <Lv 1〜4> <A の設定> <B の設定> [maxMinutes] [seeds]
 //   seeds は道の種の数（既定 4）。種 0〜seeds-1 ごとに総当たりを回す。
-//   設定は unitLimit=10,leaderStandoff=1.6 のような「名前=値」のカンマ区切り。- なら既定。
+//   設定は unitLimit=10,leaderStandoff=1.6,torpidMinTargets=2,torpidTargetCap=1 のような「名前=値」のカンマ区切り。- なら既定。
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -41,6 +41,8 @@ bool parseOptions(const std::string& text, CpuOptions& out) {
         const double v = std::strtod(value.c_str(), &tail);
         if (*tail != '\0') return false;
         if (name == "unitLimit") out.unitLimit = static_cast<int>(v);
+        else if (name == "torpidMinTargets") out.torpidMinTargets = static_cast<int>(v);
+        else if (name == "torpidTargetCap") out.torpidTargetCap = static_cast<int>(v);
         else if (name == "leaderStandoff") out.leaderStandoffRatio = v;
         else return false;
     }
