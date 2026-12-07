@@ -77,7 +77,7 @@ inline WeaponTuning gameDefaultTuning() {
     t.fleetSearchRadius = 200;  // 直径 2 マス
     t.squadSearchRadius = 150;  // 直径 1.5 マス
     t.lockSquadMax = 2;
-    t.fleetCircleRadius = 100;  // 直径 1 マス
+    t.fleetCircleRadius = 150;  // 直径 1.5 マス（段階 127。それまでは直径 1 マス）
     return t;
 }
 

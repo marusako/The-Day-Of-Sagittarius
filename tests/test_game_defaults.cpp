@@ -10,7 +10,7 @@ TEST(game_default_tuning_values) {
     CHECK_EQ(t.laserRange, 1000);       // 直径 10 マス
     CHECK_EQ(t.missileRange, 300);      // 直径 3 マス
     CHECK_EQ(t.missileSpeed, 150);
-    CHECK_EQ(t.fleetCircleRadius, 100);
+    CHECK_EQ(t.fleetCircleRadius, 150);
     CHECK_EQ(t.fleetSearchRadius, 200);
     CHECK_EQ(t.squadSearchRadius, 150);  // 段階 109: 直径 1.5 マス
     CHECK_EQ(t.squadSpeed, 5);
