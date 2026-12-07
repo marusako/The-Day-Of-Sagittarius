@@ -401,17 +401,27 @@ Battle zoneScene(double off, int enemySpeed) {
 
 }  // namespace
 
-TEST(rev24_safe_zone_is_flagship_sight_radius_at_any_speed) {
+TEST(rev24_squad_in_sight_but_outside_fleet_circle_is_not_protected_at_any_speed) {
+    // 段階 139c: 迎撃は艦隊円（既定 100）だけ。旗艦の視界の中でも、艦隊円の外の分隊は撃破される。
     for (int speed : {0, kMaxSpeed}) {
         Battle probe = zoneScene(200.0, speed);
         const double r = probe.searchRadiusOf(1);
         CHECK(near(r, 300.0));
-        for (double off : {101.0, 200.0, r}) {  // 艦隊円の外・視界の中（境界を含む）
+        for (double off : {110.0, 200.0, r}) {  // 艦隊円の外・視界の中（境界を含む）
             Battle b = zoneScene(off, speed);
             CHECK(b.inOwnFleetCircle(2));
-            CHECK(b.fireMissile(0, 2));  // 安全圏内でも発射はできる
+            CHECK(b.fireMissile(0, 2));
             CHECK_EQ(aliveMissiles(b), 1);
             b.tick();
+            CHECK_EQ(aliveMissiles(b), 1);
+            runSeconds(b, 3.0);
+            CHECK_EQ(aliveMissiles(b), 0);
+            CHECK(!F(b, 2).alive);  // 撃破された
+        }
+        {
+            Battle b = zoneScene(50.0, speed);  // 艦隊円の中は、円の縁で消える
+            CHECK(b.fireMissile(0, 2));
+            runSeconds(b, 3.0);
             CHECK_EQ(aliveMissiles(b), 0);
             CHECK(F(b, 2).alive);
         }
@@ -432,19 +442,20 @@ TEST(rev24_safe_zone_spends_ammo_when_firing_inside) {
     CHECK_EQ(b.missiles().size(), m0 + 1);
 }
 
-TEST(rev24_safe_zone_removes_missile_when_squad_enters_sight) {
+TEST(rev24_missile_is_removed_when_squad_enters_fleet_circle_during_flight) {
     Battle b = zoneScene(600.0, kMaxSpeed);
     CHECK(b.fireMissile(0, 2));
     for (int i = 0; i < 3; ++i) b.tick();
     CHECK_EQ(aliveMissiles(b), 1);
-    CHECK(b.warpFleet(2, Vec2{2500.0, 2250.0}));
-    b.tick();
+    CHECK(b.warpFleet(2, Vec2{2500.0, 2060.0}));  // 段階 139c: 艦隊円の中（旗艦から 60）
+    runSeconds(b, 5.0);
     CHECK_EQ(aliveMissiles(b), 0);
     CHECK(F(b, 2).alive);
 }
 
-TEST(rev24_safe_zone_applies_to_ally_squads_and_only_own_flagship) {
-    for (double off : {200.0, 350.0}) {
+TEST(rev24_fleet_circle_protects_ally_squads_too_and_inOwnFleetCircle_is_unchanged) {
+    // 段階 139c: 味方分隊も、味方旗艦の艦隊円（既定 100）の中でだけ守られる（視界の円では守られない）。
+    for (double off : {50.0, 200.0}) {
         Battle b = neutral24();
         int sq = addSquad24(b, 0, Vec2{2500.0, 4200.0 - off});
         CHECK(b.warpFleet(1, Vec2{2500.0, 4200.0 - off - 250.0}));
@@ -452,7 +463,11 @@ TEST(rev24_safe_zone_applies_to_ally_squads_and_only_own_flagship) {
         CHECK(b.isVisible(1, sq));
         CHECK(b.fireMissile(1, sq));
         b.tick();
-        CHECK_EQ(aliveMissiles(b), off <= r ? 0 : 1);
+        CHECK_EQ(aliveMissiles(b), 1);
+        runSeconds(b, 3.0);
+        CHECK_EQ(aliveMissiles(b), 0);
+        CHECK_EQ(F(b, sq).alive, off <= 100.0);
+        (void)r;
     }
     // 敵の旗艦の視界の中でも、自軍の旗艦から遠ければ守られない。
     Battle b = neutral24();

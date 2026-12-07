@@ -115,8 +115,8 @@ TEST(rev20_setTune_flagship_sight_changes_inside_outside) {
     CHECK(!c.inOwnFleetCircle(3));  // 狭めたので外
 }
 
-TEST(rev20_setTune_flagship_sight_enlarged_during_flight_intercepts_missile) {
-    // 視界の外の敵分隊（旗艦から 450）に撃ったミサイルが、飛行中に視界を広げると迎撃されて、分隊は無傷になる。
+TEST(rev20_setTune_fleet_circle_enlarged_during_flight_intercepts_missile) {
+    // 段階 139c: 艦隊円の外の敵分隊（旗艦から 450）に撃ったミサイルが、飛行中に艦隊円を広げると迎撃されて、分隊は無傷になる。
     // 比較対象（setTune しない）では当たる。
     Battle control = squadCircleScene(450.0);
     CHECK(control.fireMissile(0, 3));
@@ -129,7 +129,7 @@ TEST(rev20_setTune_flagship_sight_enlarged_during_flight_intercepts_missile) {
     for (int i = 0; i < 5; ++i) b.tick();
     CHECK(aliveMissiles(b) == 1);
     WeaponTuning big = defaultWeaponTuning();
-    big.fleetSearchRadius = 500;
+    big.fleetCircleRadius = 500;
     b.setTune(big);
     CHECK(ticksUntilMissileGone(b) > 0);
     CHECK_EQ(F(b, 3).ships, 15000);  // 迎撃された

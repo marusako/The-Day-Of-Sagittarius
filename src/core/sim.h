@@ -51,7 +51,7 @@ struct Missile {
     int shooterId = -1;      // 撃った艦
 };
 
-enum class BattleEventType { MissileFired, CannonFired, Hit, Destroyed, BeamLost };  // BeamLost はレーザーが視界外で切れた
+enum class BattleEventType { MissileFired, CannonFired, Hit, Destroyed, BeamLost, MissileIntercepted };  // BeamLost はレーザーが視界外で切れた。MissileIntercepted はミサイルが敵旗艦の艦隊円に入って消えた
 
 // 戦闘中に起きた出来事（効果音などの通知用。snapshot には含めない）。
 struct BattleEvent {
@@ -59,6 +59,7 @@ struct BattleEvent {
     int team;     // 発射と BeamLost は撃った側、Hit/Destroyed は被弾側の team
     int fleetId;  // 同上の艦隊
     bool squad = false;             // 撃破されたのが分隊の Destroyed
+    Vec2 pos{0.0, 0.0};             // MissileIntercepted でミサイルが消えた位置（team=撃った側、fleetId=迎撃した敵旗艦）
 };
 
 // team 0 から見えなくなった敵の記録（画面の「？」用。snapshot には含めない）。
@@ -131,7 +132,6 @@ public:
     bool scanCheat() const { return scanCheat_; }
     int nearestVisibleEnemy(int fleetId) const;
     // 分隊が、自分と同じ team・player の生きている旗艦の視界半径（searchRadiusOf）以下（境界含む）にいるか。無効 id・旗艦・死亡は false。
-    // この中の分隊を狙うミサイルは迎撃されて消える。
     bool inOwnFleetCircle(int fleetId) const;
     bool fireMissile(int fleetId, int targetFleetId);
     // targets のうち撃てる敵分隊へ、順に 1 発ずつ（重複は 1 回）同時に撃つ。クールダウンは全体で 1 回。戻り値は発射数。

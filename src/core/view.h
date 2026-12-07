@@ -80,7 +80,7 @@ int destroyEffectTicks(bool flagship);  // 表示する tick 数（分隊は短�
 DestroyPhase destroyEffectPhase(int age, bool flagship);
 bool orderTorpid(Battle& b, int fleetId);
 // ミサイルは分隊だけを撃つ。ロック済み（locked）のうち撃てる分隊の最寄り、無ければ見える敵分隊の最寄り。無ければ撃たず false。
-bool orderTorpidAt(Battle& b, int fleetId, const std::vector<int>& locked);  // ロックなしの自動選びは、迎撃される（敵旗艦の視界の円の中の）分隊を外す
+bool orderTorpidAt(Battle& b, int fleetId, const std::vector<int>& locked);  // ロックなしの自動選びは、射程内の見える敵分隊すべて
 // レーザーは旗艦だけを撃つ。ロック済みのうち射程内の旗艦の最寄り、無ければ射程内の見える敵旗艦の最寄り。無ければ false。
 // fleetId の team から見える（isVisible）敵の旗艦が 1 つでもいるか。射程は問わない。レーザー ON の自動解除に使う。
 bool hasVisibleEnemyFlagship(const Battle& b, int fleetId);

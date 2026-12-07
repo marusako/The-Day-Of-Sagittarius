@@ -403,8 +403,8 @@ void drawDestroyEffects(HDC dc, const App& app) {
         if (phase == DestroyPhase::None) continue;
         const Vec2 s = worldToScreen(app.cam, fx.pos);
         const int x = roundi(s.x), y = roundi(s.y);
-        const int r = fx.flagship ? 24 : 12;
-        const int width = fx.flagship ? 6 : 3;
+        const int r = fx.flagship ? 24 : (fx.small ? 8 : 12);  // 迎撃は分隊（12）より一回り小さい
+        const int width = fx.flagship ? 6 : (fx.small ? 2 : 3);
         const int arm = r * 3 / 4, half = fx.flagship ? 2 : 1;  // 最初の「＋」は細く短い
         if (phase == DestroyPhase::Cross) {
             const RECT h = {x - arm, y - half, x + arm, y + half};

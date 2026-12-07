@@ -202,8 +202,9 @@ TEST(rev15_inOwnFleetCircle_false_for_invalid_ids_and_dead_parent) {
 
 // ---- 迎撃（moveMissiles の先頭）----
 
-TEST(rev15_missile_at_squad_inside_enemy_fleet_circle_is_removed_next_tick) {
-    for (double off : {100.0, 50.0}) {  // 境界も含む
+TEST(rev15_missile_at_squad_inside_enemy_fleet_circle_is_removed_at_the_circle_edge) {
+    // 段階 139c: 迎撃は「ミサイルが敵旗艦の艦隊円（既定 100）に入った tick」。撃った直後には消えず、円の縁で消える。
+    for (double off : {80.0, 50.0}) {
         Battle b(cfg());
         CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
         Vec2 e = F(b, 1).pos;
@@ -212,8 +213,11 @@ TEST(rev15_missile_at_squad_inside_enemy_fleet_circle_is_removed_next_tick) {
         CHECK(b.fireMissile(0, 2));
         CHECK_EQ(aliveMissiles(b), 1);
         b.tick();
+        CHECK_EQ(aliveMissiles(b), 1);  // まだ円の外を飛んでいる
+        runSeconds(b, 3.0);
         CHECK_EQ(aliveMissiles(b), 0);
         CHECK_EQ(F(b, 2).ships, 1);
+        CHECK(F(b, 2).alive);
     }
 }
 
@@ -231,12 +235,12 @@ TEST(rev15_missile_at_squad_outside_circle_keeps_flying_and_hits) {
     CHECK(F(b, 2).ships < 1 || !F(b, 2).alive);  // 当たって沈んだ
 }
 
-TEST(rev15_intercept_happens_before_hit_check) {
-    // 発射位置を円内の分隊の 40 手前に置く。迎撃が無ければ数 tick で命中する距離。
+TEST(rev15_intercept_happens_before_reaching_the_squad) {
+    // 段階 139c: 円の中の分隊（旗艦から 60）に、円の外（140）から撃つ。円の縁（100）で消えるので、分隊（80 先）には届かない。
     Battle b(cfg());
     CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
     Vec2 e = F(b, 1).pos;
-    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 100.0}));
+    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 60.0}));
     CHECK(b.warpFleet(0, Vec2{e.x, e.y + 140.0}));
     CHECK(b.fireMissile(0, 2));
     for (int i = 0; i < 15; ++i) b.tick();
@@ -245,7 +249,7 @@ TEST(rev15_intercept_happens_before_hit_check) {
     CHECK(F(b, 2).alive);
 }
 
-TEST(rev15_missile_in_flight_is_removed_when_squad_enters_circle) {
+TEST(rev15_missile_in_flight_is_removed_when_it_reaches_the_circle_the_squad_entered) {
     Battle b(cfg());
     CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2
     Vec2 e = F(b, 1).pos;
@@ -254,14 +258,17 @@ TEST(rev15_missile_in_flight_is_removed_when_squad_enters_circle) {
     CHECK(b.fireMissile(0, 2));
     for (int i = 0; i < 3; ++i) b.tick();
     CHECK_EQ(aliveMissiles(b), 1);  // まだ飛んでいる
-    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 100.0}));  // 円に入る
+    CHECK(b.warpFleet(2, Vec2{e.x, e.y + 60.0}));  // 円に入る
     CHECK(b.inOwnFleetCircle(2));
     b.tick();
+    CHECK_EQ(aliveMissiles(b), 1);  // 段階 139c: 分隊が円に入っただけでは消えない。ミサイルが円の縁に着いたときに消える
+    runSeconds(b, 5.0);
     CHECK_EQ(aliveMissiles(b), 0);
     CHECK_EQ(F(b, 2).ships, 1);
+    CHECK(F(b, 2).alive);
 }
 
-TEST(rev15_intercept_only_affects_missiles_aimed_at_the_squad_in_the_circle) {
+TEST(rev15_only_the_missile_that_enters_the_circle_is_removed) {
     Battle b(cfg());
     CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2（円の中）
     CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 3（円の外）
@@ -274,29 +281,30 @@ TEST(rev15_intercept_only_affects_missiles_aimed_at_the_squad_in_the_circle) {
     CHECK(b.fireMissile(0, 2));
     CHECK(b.fireMissile(0, 3));
     CHECK_EQ(aliveMissiles(b), 2);
-    b.tick();
-    CHECK_EQ(aliveMissiles(b), 1);
-    for (const Missile& m : b.missiles()) {
-        if (m.targetFleetId == 2) CHECK(!m.alive);
-        if (m.targetFleetId == 3) CHECK(m.alive);
-    }
+    // 段階 139c: 2 へのミサイルは円の縁で消え（分隊は無傷）、3 へのミサイルは円に入らず届いて撃破する。
+    runSeconds(b, 3.0);
+    CHECK_EQ(aliveMissiles(b), 0);
+    CHECK(F(b, 2).alive);
+    CHECK_EQ(F(b, 2).ships, 1);
+    CHECK(!F(b, 3).alive);
 }
 
-TEST(rev15_enemy_missile_at_ally_squad_inside_ally_circle_is_removed) {
+TEST(rev15_enemy_missile_at_ally_squad_is_removed_by_the_ally_flagship_circle) {
+    // 段階 139c: 敵のミサイルも、味方旗艦の艦隊円（既定 100）に入ると消える。円の外の分隊は届いて撃破される。
     BattleConfig c = cfg();
-    const double r = Battle(c).searchRadiusOf(0);
-    for (double off : {r, r + 1.0}) {
+    for (double off : {60.0, 250.0}) {
         Battle b(c);
         CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2
         Vec2 a = F(b, 0).pos;
         CHECK(b.warpFleet(2, Vec2{a.x, a.y + off}));
-        CHECK(b.warpFleet(1, Vec2{a.x, a.y - r - 200.0}));
+        CHECK(b.warpFleet(1, Vec2{a.x + 400.0, a.y + off}));  // 敵旗艦は味方分隊の真横。ミサイルは横から来る
         CHECK(b.splitSquadron(1, 1));  // 敵の分隊を味方分隊のすぐ横に置き、その視界で味方分隊を見る
         CHECK(b.warpFleet(b.fleets().back().id, Vec2{a.x + 30.0, a.y + off}));
         CHECK(b.isVisible(1, 2));
         CHECK(b.fireMissile(1, 2));
-        b.tick();
-        CHECK_EQ(aliveMissiles(b), off <= r ? 0 : 1);
+        runSeconds(b, 4.0);
+        CHECK_EQ(aliveMissiles(b), 0);
+        CHECK_EQ(F(b, 2).alive, off > 100.0 ? false : true);
     }
 }
 
@@ -336,7 +344,7 @@ TEST(rev15_view_missile_empty_lock_uses_nearest_squad) {
 TEST(rev15_view_missile_ignores_flagship_in_lock_and_falls_back_to_squad) {
     Battle b = squadScene();
     autoFireFor(b, Ids{}, Ids{0}, Ids{1});
-    CHECK_EQ(aliveMissiles(b), 2);  // 段階 108: ロックなしは最寄りの 2 分隊
+    CHECK_EQ(aliveMissiles(b), 3);  // 段階 139c: ロックなしは射程内の見える敵分隊すべて（旗艦の円の中の分隊 2 も外さない）
     CHECK_EQ(b.missiles().front().targetFleetId, 2);
 }
 

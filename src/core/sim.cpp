@@ -473,7 +473,7 @@ void Battle::moveMissiles() {
     const double step = config_.tune.missileSpeed / static_cast<double>(kTicksPerSec);
     for (Missile& m : missiles_) {
         if (!m.alive) continue;
-        if (!aliveId(m.targetFleetId) || inOwnFleetCircle(m.targetFleetId)) {  // 目標が死亡、または自分の旗艦の視界に入った（迎撃）
+        if (!aliveId(m.targetFleetId)) {  // 目標が死亡
             m.alive = false;
             continue;
         }
@@ -504,6 +504,18 @@ void Battle::moveMissiles() {
             m.pos.y += (t.pos.y - m.pos.y) / d * step;
         }
         m.travelled += step;
+        // 迎撃: 撃った側から見た敵の生きている旗艦の艦隊円に入ったら消える
+        bool intercepted = false;
+        for (const Fleet& f : fleets_) {
+            if (!f.alive || f.team == m.team || !isFlagship(f.index)) continue;
+            if (distance(m.pos, f.pos) <= config_.tune.fleetCircleRadius) {
+                m.alive = false;
+                events_.push_back(BattleEvent{BattleEventType::MissileIntercepted, m.team, f.id, false, m.pos});
+                intercepted = true;
+                break;
+            }
+        }
+        if (intercepted) continue;
         if (m.lost && m.travelled > config_.tune.missileRange + 10.0) m.alive = false;  // 誘導が弱まったミサイルだけ、飛距離の上限で消える
     }
 }

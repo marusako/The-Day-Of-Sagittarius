@@ -15,6 +15,13 @@ namespace {
 BattleEvent ev(BattleEventType t) { return BattleEvent{t, 0, 0}; }
 }  // namespace
 
+TEST(sound_intercepted_missile_sounds_like_a_squad_destroyed) {
+    BattleEvent squad = ev(BattleEventType::Destroyed);
+    squad.squad = true;
+    CHECK(soundForEvent(ev(BattleEventType::MissileIntercepted)) == soundForEvent(squad));
+    CHECK(soundForEvent(ev(BattleEventType::MissileIntercepted)) == SoundId::Destroyed);
+}
+
 TEST(sound_forEvent_maps_each_type) {
     CHECK(soundForEvent(ev(BattleEventType::MissileFired)) == SoundId::MissileFired);
     CHECK(soundForEvent(ev(BattleEventType::CannonFired)) == SoundId::CannonFired);

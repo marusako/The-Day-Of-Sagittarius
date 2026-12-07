@@ -1131,6 +1131,13 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                                                       [](const DestroyEffect& fx) { return fx.age >= destroyEffectTicks(fx.flagship); }),
                                        app->effects.end());
                     for (const BattleEvent& e : events) {
+                        if (e.type == BattleEventType::MissileIntercepted) {
+                            // 迎撃されたミサイルの位置に、小さな撃破エフェクト（味方の視界内、SCAN 中は全部）
+                            const Fleet& shield = app->battle.fleets()[static_cast<size_t>(e.fleetId)];
+                            if (shield.team == kHumanTeam || e.team == kHumanTeam || app->scan || app->battle.isPointVisible(kHumanTeam, e.pos))
+                                app->effects.push_back(DestroyEffect{e.pos, 0, false, true});
+                            continue;
+                        }
                         if (e.type != BattleEventType::Destroyed) continue;
                         // 味方の撃破と、味方の視界内（SCAN 中は全部）の敵の撃破を見せる
                         const Fleet& f = app->battle.fleets()[static_cast<size_t>(e.fleetId)];

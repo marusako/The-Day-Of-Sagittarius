@@ -49,6 +49,7 @@ SoundId soundForEvent(const BattleEvent& e) {
         case BattleEventType::Hit: return SoundId::None;
         case BattleEventType::Destroyed: return e.squad ? SoundId::Destroyed : SoundId::FleetDestroyed;
         case BattleEventType::BeamLost: return SoundId::None;
+        case BattleEventType::MissileIntercepted: return SoundId::Destroyed;  // 迎撃されたミサイルの音は分隊の撃破と同じ（段階 139c）
     }
     return SoundId::None;
 }

@@ -194,8 +194,7 @@ bool orderTorpidAt(Battle& b, int fleetId, const std::vector<int>& locked) {
         const double d = std::hypot(me.pos.x - e.pos.x, me.pos.y - e.pos.y);
         if (d > b.tune().missileRange) continue;
         if (std::find(locked.begin(), locked.end(), e.id) != locked.end()) anyLocked = true;
-        // 自分の旗艦の視界の円の中の分隊は迎撃で TORPID が消えるので、自動で選ぶ候補に入れない（ロックした分隊は、選んだとおり撃つ）
-        if (!b.inOwnFleetCircle(e.id)) inRange.push_back(e.id);
+        inRange.push_back(e.id);
     }
     if (!anyLocked) targets.insert(targets.end(), inRange.begin(), inRange.end());
     return b.fireMissileVolley(fleetId, targets) > 0;
