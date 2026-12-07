@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/policy.h"
 #include "core/rules.h"
 
 namespace tdos {
@@ -551,6 +552,8 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
         }
     }
 
+    if (policy_[team]) applyPolicy(b, team, player, known, target);
+
     // Lv4: 分隊は、次の判断でちょうど行き先に着く速さにする（先に着いて止まり、また動くのを繰り返さない）
     if (classic) {
         const double reachPerDecision = b.tune().squadSpeed * fleetSpeed(1, b.speedStat(team)) * kAiIntervalTicks / kTicksPerSec;
@@ -561,6 +564,51 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
                 record(log_, b, f.id, AiCommandKind::Pace, Vec2{0.0, 0.0}, 0, pace);
                 b.setPace(f.id, pace);
             }
+    }
+}
+
+// 方策による上書き。CPU の指示が終わったあとに、旗艦と ordered でない各分隊へ 1 回だけ行う。
+void AiRunner::applyPolicy(Battle& b, int team, int player, bool known, Vec2 target) {
+    const int flagId = flagshipOf(b, team, player);
+    if (flagId < 0) return;
+    const Policy& policy = *policy_[team];
+    const std::vector<double> base = tdos::observe(b, team, player);
+    const Vec2 flagPos = fleetOf(b, flagId).pos;
+    std::vector<int> squads;
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.team == team && f.player == player && !isFlagship(f.index) && !f.ordered) squads.push_back(f.id);
+    for (int id : squads) {
+        const Fleet& me = fleetOf(b, id);
+        int nearest = -1;  // いちばん近い、見えている敵分隊
+        for (const Fleet& e : b.fleets()) {
+            if (!e.alive || e.team == team || isFlagship(e.index) || !b.isVisible(team, e.id)) continue;
+            if (nearest < 0 || distance(me.pos, e.pos) < distance(me.pos, fleetOf(b, nearest).pos)) nearest = e.id;
+        }
+        std::vector<double> input = base;
+        input.push_back((flagPos.x - me.pos.x) / b.mapW());
+        input.push_back((flagPos.y - me.pos.y) / b.mapH());
+        input.push_back(nearest >= 0 ? (fleetOf(b, nearest).pos.x - me.pos.x) / b.mapW() : 0.0);
+        input.push_back(nearest >= 0 ? (fleetOf(b, nearest).pos.y - me.pos.y) / b.mapH() : 0.0);
+        switch (policyMode(policy, input)) {
+            case 1:
+                if (nearest >= 0) {
+                    record(log_, b, id, AiCommandKind::Follow, Vec2{0.0, 0.0}, nearest);
+                    b.orderFollow(id, nearest);
+                }
+                break;
+            case 2:
+                if (known) {
+                    record(log_, b, id, AiCommandKind::Destination, target);
+                    b.setDestination(id, target);
+                }
+                break;
+            case 3:
+                record(log_, b, id, AiCommandKind::Destination, flagPos);
+                b.setDestination(id, flagPos);
+                break;
+            default:
+                break;
+        }
     }
 }
 

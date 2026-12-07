@@ -8,6 +8,8 @@
 
 namespace tdos {
 
+struct Policy;
+
 // AiRunner が Battle へ出した命令の記録（学習の材料）。
 enum class AiCommandKind { Destination, Speed, Pace, Follow, Missile, Cannon, Split };
 struct AiCommand {
@@ -62,6 +64,12 @@ public:
     // 出した命令を log の末尾へ足す。nullptr（既定）なら記録しない。
     void setCommandLog(std::vector<AiCommand>* log) { log_ = log; }
 
+    // team（0 か 1。範囲外は無視）の分隊へ、方策（docs/plans/67-deep-learning-ai.md の P2）で行動を上書きする。
+    // nullptr（既定）なら今までどおり。p は呼び出し側が持ち続ける。
+    void setPolicy(int team, const Policy* p) {
+        if (team == 0 || team == 1) policy_[team] = p;
+    }
+
     // 遠回りの道の種。既定 0（ゲームは 0 のまま）。対戦の評価で種を変えると、道の当たり外れが変わる。
     void setRouteSeed(unsigned seed) { routeSeed_ = seed; }
 
@@ -108,6 +116,7 @@ private:
     void assignWatchers(const Battle& b, int team);
     void act(Battle& b, int team, int player, bool flagshipHuman = false);
     void assignRoles(const Battle& b, CpuMemory& mem, const std::vector<int>& squads, int attackCount) const;
+    void applyPolicy(Battle& b, int team, int player, bool known, Vec2 target);
     Vec2 routeGoal(const Battle& b, CpuMemory& mem, const Fleet& flag) const;
 
     SetupConfig config_;
@@ -116,6 +125,7 @@ private:
     unsigned routeSeed_ = 0;
     std::vector<AiCommand>* log_ = nullptr;
     CpuOptions options_[2];
+    const Policy* policy_[2] = {nullptr, nullptr};
     TeamMemory teams_[2];
     std::map<int, CpuMemory> cpus_;  // 旗艦の id ごと
 };

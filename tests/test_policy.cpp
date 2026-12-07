@@ -242,6 +242,7 @@ TEST(policy_forward_one_hidden_layer_matches_hand_calculation) {
     CHECK(policyForward(p, x) == y);
     // 出力は線形（tanh をかけない）: 大きな入力でも 1 を超えうる
     x[0] = 100.0;
+    x[1] = -100.0;  // h0 = h1 = 1 なので y0 = 1 + 2 + 0.3
     CHECK(policyForward(p, x)[0] > 1.5);
 }
 
