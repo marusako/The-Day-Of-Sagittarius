@@ -56,8 +56,8 @@ jobs:
         shell: pwsh
         run: |
           $tag = $env:TAG
-          # ファイル名は ASCII（GitHub が日本語の名前を置き換えるため）。zip の名前に beta を入れて、ダウンロードしても分かるようにする
-          $assets = "TDOS-beta.zip", "TDOS-beta.zip.sha256", "build-id.txt"
+          # ファイル名は ASCII（GitHub が日本語の名前を置き換えるため）。リリースページの表示名（#のあと）は TDOS-β.zip
+          $assets = "TDOS-beta.zip#TDOS-β.zip", "TDOS-beta.zip.sha256#TDOS-β.zip.sha256", "build-id.txt"
           $notes = @"
           TDOS-β版です。TDOS-beta.zip をダウンロードして、中の TDOS-β.exe を起動してください。
 
