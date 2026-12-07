@@ -26,7 +26,6 @@ MatchResult runMatch(const MatchSpec& spec) {
     cfg.allocation[0] = validAllocation(spec.allocation[0]);
     cfg.allocation[1] = validAllocation(spec.allocation[1]);
     cfg.tune = gameDefaultTuning();
-    cfg.missileIntervalTicks = defaultSettings().missileInterval * kTicksPerSec / 10;
 
     Battle b(cfg);
     AiRunner runner(sc);

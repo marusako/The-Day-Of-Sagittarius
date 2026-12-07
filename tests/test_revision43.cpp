@@ -18,10 +18,10 @@ TEST(rev43_gathering_squad_is_one_level_faster) {
     CHECK_EQ(F(b, sq).speedLevel, 4);
     b.tick();
     CHECK(b.orderGather(sq));
-    CHECK_EQ(F(b, sq).speedLevel, 5);
+    CHECK_EQ(F(b, sq).speedLevel, 6);
     const Vec2 before = F(b, sq).pos;
     b.tick();
-    CHECK(near(dist(before, F(b, sq).pos), 5.0 * fleetSpeed(1, b.speedStat(0)) / kTicksPerSec, 1e-6));
+    CHECK(near(dist(before, F(b, sq).pos), 6.0 * fleetSpeed(1, b.speedStat(0)) / kTicksPerSec, 1e-6));
     CHECK(b.setDestination(sq, Vec2{p.x, p.y - 1500.0}));  // 移動の指示に戻せば通常の速さ
     CHECK_EQ(F(b, sq).speedLevel, 4);
 }
@@ -42,7 +42,6 @@ TEST(rev43_circle_default_is_two_cells_and_old_value_is_ignored) {
     CHECK_EQ(defaultSettings().tune.fleetCircleRadius, 150);
     const Settings r = parseSettings("format=6\ntune.fleetCircleRadius=250\n");
     CHECK_EQ(r.tune.fleetCircleRadius, 150);
-    CHECK_EQ(parseSettings("format=8\ncombat.missileInterval=80\n").missileInterval, 80);
     Settings s = defaultSettings();
     s.tune.fleetCircleRadius = 150;
     CHECK_EQ(parseSettings(serializeSettings(s)).tune.fleetCircleRadius, 150);

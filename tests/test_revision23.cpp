@@ -589,30 +589,15 @@ TEST(rev23_volley_with_only_invalid_targets_fires_nothing) {
     CHECK_EQ(b.missiles().size(), ammo);
 }
 
-TEST(rev23_volley_respects_cooldown_and_sets_it_once_after_all_shots) {
+TEST(rev23_volley_costs_one_activation_and_nothing_when_nothing_was_fired) {
     BattleConfig c = attackerConfig();
-    c.missileIntervalTicks = 60;
+    c.tune.torpidCount = 3;
     Battle b = volleyScene(c);
-    const size_t ammo = b.missiles().size();
-    CHECK_EQ(F(b, 0).missileCooldown, 0);
+    CHECK_EQ(F(b, 0).torpidLeft, 3);
+    CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{1, 4, 5}), 0);  // 無効だけの試み
+    CHECK_EQ(F(b, 0).torpidLeft, 3);                                  // 減らない
     CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{2, 3}), 2);
-    CHECK_EQ(F(b, 0).missileCooldown, 60);   // 2 発撃っても 1 回分（120 ではない）
-    CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{2, 3}), 0);   // クールダウン中
-    CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{2}), 0);
-    CHECK_EQ(aliveMissiles(b), 2);
-    CHECK_EQ(b.missiles().size(), ammo + 2);
-    CHECK_EQ(F(b, 0).missileCooldown, 60);
-    for (int i = 0; i < 10; ++i) b.tick();
-    CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{2, 3}), 0);   // まだ
-}
-
-TEST(rev23_volley_cooldown_is_not_set_when_nothing_was_fired) {
-    BattleConfig c = attackerConfig();
-    c.missileIntervalTicks = 60;
-    Battle b = volleyScene(c);
-    CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{1, 4, 5}), 0);
-    CHECK_EQ(F(b, 0).missileCooldown, 0);
-    CHECK_EQ(b.fireMissileVolley(0, std::vector<int>{2}), 1);       // 無効だけの試みが次の発射を邪魔しない
+    CHECK_EQ(F(b, 0).torpidLeft, 2);                                  // 2 発撃っても 1 回分
 }
 
 TEST(rev23_volley_without_interval_can_be_repeated_at_once) {
@@ -761,7 +746,7 @@ TEST(rev23_formatTuneLines_has_every_item_as_tune_name_equals_value) {
     t.squadSearchRadius = 450;
     t.lockSquadMax = 3;
     t.squadSpeed = 8;
-    std::string s = formatTuneLines(t, 25);
+    std::string s = formatTuneLines(t);
     CHECK(hasLine(s, "tune.laserRange=1000"));
     CHECK(hasLine(s, "tune.missileRange=2000"));
     CHECK(hasLine(s, "tune.laserMultiplier=75"));
@@ -771,17 +756,16 @@ TEST(rev23_formatTuneLines_has_every_item_as_tune_name_equals_value) {
     CHECK(hasLine(s, "tune.squadSearchRadius=450"));
     CHECK(hasLine(s, "tune.lockSquadMax=3"));
     CHECK(hasLine(s, "tune.squadSpeed=8"));
-    CHECK(hasLine(s, "tune.missileInterval=25"));  // ミサイル間隔（10 分の 1 秒）
-    CHECK_EQ(countNonEmptyLines(s), 10);           // 武装 9 + 間隔 1。余計な行は無い
+    CHECK(hasLine(s, "tune.torpidCount=10"));      // TORPID の発動回数（段階 134）
+    CHECK_EQ(countNonEmptyLines(s), 10);           // 武装 9 + 発動回数 1。余計な行は無い
     CHECK(s.find("missileHitRadius") == std::string::npos);
     CHECK(s.find("missileDamageRatio") == std::string::npos);
 }
 
 TEST(rev23_formatTuneLines_default_values) {
-    std::string s = formatTuneLines(defaultWeaponTuning(), 0);
+    std::string s = formatTuneLines(defaultWeaponTuning());
     CHECK(hasLine(s, "tune.laserRange=900"));
     CHECK(hasLine(s, "tune.squadSpeed=4"));
-    CHECK(hasLine(s, "tune.missileInterval=0"));
     CHECK(s.find("missileHitRadius") == std::string::npos);
     CHECK(s.find("missileDamageRatio") == std::string::npos);
     CHECK(s.find("\r") == std::string::npos);
@@ -792,7 +776,7 @@ TEST(rev23_formatTuneLines_every_line_is_tune_prefixed_and_parses_back_as_settin
     t.laserMultiplier = 33;
     t.squadSpeed = 9;
     t.fleetSearchRadius = 320;
-    std::string s = formatTuneLines(t, 40);
+    std::string s = formatTuneLines(t);
     size_t pos = 0;
     while (pos < s.size()) {
         size_t eol = s.find('\n', pos);

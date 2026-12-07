@@ -118,6 +118,14 @@ bool laserAutoOffAllowed(int state);
 // 艦隊用の命令の向かう先。id が index 1 ならそのまま、分隊なら同じ team・player の生きている index 1 の id。無効・親が死亡なら -1。
 int parentFleetId(const Battle& b, int id);
 
+// 左上の「(発艦中)/(発艦中 + 発艦可能)」用の数（段階 135）。fleetId の艦隊（分隊なら親の艦隊）の team・player で数える。
+// deployed = 生きている艦隊 + 分隊（旗艦を含む）、available = launchLimit（撃破の直後で戻っていない枠は含まない）。fleetId が不正なら両方 0。
+struct SlotCounts {
+    int deployed;
+    int available;
+};
+SlotCounts slotCounts(const Battle& b, int fleetId);
+
 // 操作中の艦隊（主選択 + 複数操作の追加分）。group が空でなければ複数操作。複数操作の対象は分隊だけで、艦隊と同時には操作しない。
 struct Selection {
     int main = -1;

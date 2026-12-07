@@ -33,9 +33,9 @@ Battle farDuel(double d) {
 }
 
 // 味方 id 0 (1000,650) と分隊 id 2, 3（1000 隻 = 2 発、同じ位置）。敵旗艦 id 1 (1000,400)。
-Battle squads(int interval = 0) {
+Battle squads(int torpidCount = 1000) {
     BattleConfig c = cfg();
-    c.missileIntervalTicks = interval;
+    c.tune.torpidCount = torpidCount;
     Battle b(c);
     CHECK(b.splitSquadron(0, 2));
     for (int id : {0, 2, 3}) CHECK(b.warpFleet(id, Vec2{2500.0, 1250.0}));
@@ -156,28 +156,6 @@ TEST(autoFireFor_unshootable_target_falls_back_to_nearest) {
     CHECK_EQ(b.missiles().back().targetFleetId, 2);
 }
 
-TEST(autoFireFor_respects_missile_cooldown_but_laser_has_none) {
-    Battle b = squads(60);
-    CHECK(b.splitSquadron(1, 1));  // 1 発目で分隊 4 が沈むので、次の目標（分隊 4 より少し遠い）
-    CHECK(b.warpFleet(b.fleets().back().id, Vec2{2440.0, 1000.0}));
-    autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));
-    CHECK_EQ(F(b, 0).beamTarget, 1);
-    CHECK_EQ(aliveMissiles(b), 2);  // 段階 108: ロックしていない分隊は最寄りの 2 つへ
-    const size_t m0 = b.missiles().size();
-    autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));
-    autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));
-    CHECK_EQ(F(b, 0).beamTarget, 1);
-    CHECK_EQ(aliveMissiles(b), 2);  // 段階 108: ロックしていない分隊は最寄りの 2 つへ
-    CHECK_EQ(b.missiles().size(), m0);
-    for (int i = 0; i < 8; ++i) b.tick();
-    autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));  // レーザーに間隔は無い。ミサイルはまだ間隔の中
-    CHECK_EQ(F(b, 0).beamTarget, 1);
-    CHECK_EQ(aliveMissiles(b), 2);  // 段階 108: ロックしていない分隊は最寄りの 2 つへ
-    CHECK_EQ(b.missiles().size(), m0);
-    for (int i = 0; i < 60; ++i) b.tick();
-    CHECK_EQ(F(b, 0).missileCooldown, 0);  // 間隔が明けた（2 つの分隊はもう沈んでいて、撃つ相手はいない）
-}
-
 TEST(autoFireFor_ignores_dead_and_invalid_ids) {
     Battle b = squads();
     BattleSnapshot s = b.snapshot();
@@ -201,4 +179,15 @@ TEST(autoFireFor_no_visible_enemy_fires_nothing) {
     autoFireFor(b, Ids{0}, Ids{0}, simtest::L(-1));
     CHECK(noBeams(b));
     CHECK_EQ(aliveMissiles(b), 0);
+}
+
+TEST(autoFireFor_stops_firing_missiles_when_ammo_is_empty_but_laser_keeps_going) {
+    Battle b = squads(1);  // 発動回数 1
+    autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));
+    CHECK_EQ(F(b, 0).beamTarget, 1);
+    CHECK_EQ(F(b, 0).torpidLeft, 0);
+    const size_t m0 = b.missiles().size();
+    autoFireFor(b, Ids{0}, Ids{0}, simtest::L(1));  // 弾が尽きた。ミサイルは出ない
+    CHECK_EQ(b.missiles().size(), m0);
+    CHECK_EQ(F(b, 0).beamTarget, 1);                // レーザーは続く
 }

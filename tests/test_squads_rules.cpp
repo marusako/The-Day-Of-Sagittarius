@@ -75,9 +75,9 @@ TEST(rules28_squadron_speed_6_while_gathering) {
     CHECK(b.warpFleet(2, Vec2{F(b, 0).pos.x, F(b, 0).pos.y - 600.0}));
     CHECK_EQ(F(b, 2).speedLevel, 0);
     CHECK(b.orderGather(2));
-    CHECK_EQ(F(b, 2).speedLevel, 5);
+    CHECK_EQ(F(b, 2).speedLevel, 6);
     b.tick();
-    CHECK_EQ(F(b, 2).speedLevel, 5);
+    CHECK_EQ(F(b, 2).speedLevel, 6);
 }
 
 TEST(rules28_firepower) {

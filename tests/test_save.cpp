@@ -37,7 +37,7 @@ bool missileEq(const Missile& a, const Missile& b) {
 }
 
 bool configEq(const BattleConfig& a, const BattleConfig& b) {
-    if (a.playersPerTeam != b.playersPerTeam || a.missileIntervalTicks != b.missileIntervalTicks)
+    if (a.playersPerTeam != b.playersPerTeam)
         return false;
     for (int t = 0; t < 2; ++t) {
         if (a.allocation[t].speed != b.allocation[t].speed || a.allocation[t].defense != b.allocation[t].defense ||
@@ -100,7 +100,6 @@ SaveData mkSave(const BattleSnapshot& snap) {
 BattleConfig bloodyConfig() {
     // 毎 tick 撃ち合う状況づくりのため、発射間隔なし（段階 16 の既定は 60 tick）。
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{0, 0, 100});
-    c.missileIntervalTicks = 0;
     return c;
 }
 
@@ -212,7 +211,6 @@ Battle makeFinished() {
 Battle makeWithBeam() {
     BattleConfig c = fastConfig();
     c.allocation[0] = StatusAllocation{66, 0, 34};  // 段階 45: 攻撃 0 ではレーザーが当たらない。端数が出る配分（毎秒 113）
-    c.missileIntervalTicks = 45;
     Battle b(c);
     CHECK_EQ(squadInPlaceOf(b, 1, 150.0), 2);  // 敵分隊 (1000,400)、敵旗艦はその 150 横
     CHECK(b.warpFleet(0, Vec2{testMapW(1) / 2.0, testEnemyBaseY(1) + 200.0}));  // 敵分隊まで 200、敵旗艦まで 250
@@ -221,7 +219,7 @@ Battle makeWithBeam() {
     b.tick();
     b.tick();
     CHECK_EQ(F(b, 0).beamTarget, 1);
-    CHECK(F(b, 0).missileCooldown > 0);
+    CHECK(F(b, 0).torpidLeft < 1000);
     CHECK(F(b, 0).beamCarry > 0);  // 線が続いていて、端数が繰り越されている
     return b;
 }
@@ -298,8 +296,7 @@ TEST(save_snapshot_roundtrip_with_beam_and_cooldowns) {
     Battle a = makeWithBeam();
     BattleSnapshot s = a.snapshot();
     CHECK_EQ(s.fleets[0].beamTarget, 1);
-    CHECK_EQ(s.config.missileIntervalTicks, 45);
-    CHECK_EQ(s.fleets[0].missileCooldown, F(a, 0).missileCooldown);
+    CHECK_EQ(s.fleets[0].torpidLeft, F(a, 0).torpidLeft);
     CHECK_EQ(s.fleets[0].beamCarry, F(a, 0).beamCarry);
     expectRoundTrip(a);
 }
@@ -381,7 +378,7 @@ TEST(save_fromSnapshot_rejects_invalid_and_leaves_out_untouched) {
     expectRejected("missile の位置が NaN", [](BattleSnapshot& s) {
         s.missiles.push_back(Missile{0, Vec2{std::numeric_limits<double>::quiet_NaN(), 1}, 1, true});
     });
-    expectRejected("missileCooldown が負", [](BattleSnapshot& s) { s.fleets[0].missileCooldown = -1; });
+    expectRejected("torpidLeft が負", [](BattleSnapshot& s) { s.fleets[0].torpidLeft = -1; });
     expectRejected("beamCarry が負", [](BattleSnapshot& s) { s.fleets[1].beamCarry = -1; });
     expectRejected("beamTarget が -2", [](BattleSnapshot& s) { s.fleets[0].beamTarget = -2; });
     expectRejected("beamTarget が艦隊数と同じ（範囲外）", [](BattleSnapshot& s) {
@@ -408,7 +405,7 @@ TEST(save_fromSnapshot_accepts_valid_beamTarget_and_zero_cooldowns) {
     BattleSnapshot s = src.snapshot();
     s.fleets[0].beamTarget = 1;
     s.fleets[1].beamTarget = -1;
-    s.fleets[0].missileCooldown = 0;
+    s.fleets[0].torpidLeft = 0;
     s.fleets[0].beamCarry = 0;
     Battle out(BattleConfig{});
     CHECK(Battle::fromSnapshot(s, out));
@@ -569,7 +566,7 @@ TEST(save_parse_rejects_wrong_first_line) {
     expectParseFails("先頭行が空", restAfterFirstLine(f.text));
     expectParseFails("先頭行を削った", restAfterFirstLine(f.text).substr(1));
     expectParseFails("設定ファイルの内容", "format=2\nvolume.master=5\n");
-    CHECK(firstLine(f.text) == "TDOS-SAVE 17" || firstLine(f.text) == "TDOS-SAVE 17\r");
+    CHECK(firstLine(f.text) == "TDOS-SAVE 19" || firstLine(f.text) == "TDOS-SAVE 19\r");
 }
 
 TEST(save_parse_rejects_other_version) {
@@ -653,7 +650,7 @@ TEST(save_parse_rejects_contradictory_content) {
     bad("missile の目標が存在しない", [](BattleSnapshot& s) {
         s.missiles.push_back(Missile{0, Vec2{1, 1}, 4242, true});
     });
-    bad("missileCooldown が負", [](BattleSnapshot& s) { s.fleets[0].missileCooldown = -1; });
+    bad("torpidLeft が負", [](BattleSnapshot& s) { s.fleets[0].torpidLeft = -1; });
     bad("beamTarget が範囲外", [](BattleSnapshot& s) { s.fleets[0].beamTarget = 4242; });
     bad("winner が範囲外", [](BattleSnapshot& s) { s.winner = 5; });
     bad("tickCount が負", [](BattleSnapshot& s) { s.tickCount = -3; });
@@ -735,7 +732,7 @@ TEST(save_parse_failure_then_success_overwrites_out) {
 TEST(save_first_line_is_version_8) {
     Battle a = makeFought();
     std::string t = serializeSave(mkSave(a.snapshot()));
-    CHECK(t.rfind("TDOS-SAVE 17\n", 0) == 0);
+    CHECK(t.rfind("TDOS-SAVE 19\n", 0) == 0);
 }
 
 TEST(save_version7_is_rejected_with_old_format_message) {
@@ -858,7 +855,6 @@ TEST(save_text_roundtrip_with_beam_cooldowns_and_interval_is_identical_string) {
     CHECK(parseSave(t1, p, &err));
     CHECK(saveEq(d, p));
     CHECK_EQ(p.battle.fleets[0].beamTarget, 1);
-    CHECK_EQ(p.battle.config.missileIntervalTicks, 45);
     CHECK_EQ(serializeSave(p), t1);
 }
 
@@ -867,7 +863,7 @@ TEST(save_text_beamTarget_roundtrip_exactly) {
     BattleSnapshot s = a.snapshot();
     s.fleets[0].beamTarget = 1;
     s.fleets[1].beamTarget = 0;
-    s.fleets[0].missileCooldown = 17;
+    s.fleets[0].torpidLeft = 17;
     s.fleets[0].beamCarry = 9;
     SaveData d = mkSave(s);
     SaveData p;

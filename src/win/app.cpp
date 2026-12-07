@@ -40,7 +40,6 @@ constexpr double kPanPixelsPerSec = 600.0;    // 視点移動の速さ（画面�
 constexpr double kMaxPanStepSec = 0.05;       // 処理が遅れても一度に飛ばない上限
 constexpr int kToggleLinesKey = 'X';          // 分隊の移動線の表示切り替え（固定キー）
 constexpr int kAppIconId = 1;                 // app.rc のアイコン
-constexpr int kNoticeTicks = 90;
 
 HMENU createMainMenu() {
     HMENU bar = CreateMenu();
@@ -300,23 +299,17 @@ void cannon(App& app, bool lock) {
 
 bool shiftHeld() { return (GetKeyState(VK_SHIFT) & 0x8000) != 0; }
 
-void showNotice(App& app, const std::wstring& text);
-
-// MISSILE ボタンが無効（操作対象、分隊なら親の艦隊のミサイルが間隔待ち）か。
+// TORPID ボタンが無効（操作対象、分隊なら親の艦隊の発動回数が尽きた）か。
 bool missileButtonDisabled(const App& app) {
     const int parentId = parentFleetId(app.battle, app.selected);
-    return parentId >= 0 && app.battle.fleets()[static_cast<size_t>(parentId)].missileCooldown > 0;
+    return parentId >= 0 && app.battle.fleets()[static_cast<size_t>(parentId)].torpidLeft <= 0;
 }
 
-// 押すたびに、射程内の見える敵分隊すべてへ 1 発ずつ撃つ（敵分隊はロックオンできない。間隔は core が見る）。
+// 押すたびに、射程内の見える敵分隊すべてへ 1 発ずつ撃つ（敵分隊はロックオンできない）。発動 1 回で、残りの回数が 1 減る。
 void torpid(App& app) {
     const std::vector<int> ids = weaponTargetsOf(app);
     if (ids.empty()) return;
-    const size_t before = app.battle.missiles().size();
-    autoFireFor(app.battle, {}, ids, app.lockIds);
-    // 撃てなかったのが間隔待ちでなければ、理由を知らせる（射程内に撃てる分隊がいない）
-    if (app.battle.missiles().size() == before && !missileButtonDisabled(app))
-        showNotice(app, L"射程内に敵の分隊がいません");
+    autoFireFor(app.battle, {}, ids, app.lockIds);  // 撃てないとき（回数切れ・射程内に分隊なし）は何も出さない（画面の文字は左上の情報だけ。段階 135）
 }
 
 // レーザー ON の味方艦隊に撃たせる（毎 tick）。
@@ -362,11 +355,6 @@ void autoFireHuman(App& app) {
     autoFireFor(app.battle, lasers, {}, app.lockIds);
 }
 
-void showNotice(App& app, const std::wstring& text) {
-    app.notice = text;
-    app.noticeTicks = kNoticeTicks;
-}
-
 // 戦闘に使う武装の調整値。開発版なら設定の値（開発モードかどうかは問わない）、それ以外は既定値に固定する。
 WeaponTuning activeTune(const App& app) {
 #ifdef TDOS_DEV_FEATURES
@@ -377,13 +365,11 @@ WeaponTuning activeTune(const App& app) {
 #endif
 }
 
-// 対戦中なら、保存した調整値・ミサイル間隔を開発モードに関係なく戦闘へ反映する。
+// 対戦中なら、保存した調整値を開発モードに関係なく戦闘へ反映する。
 void applyBattleSettings(App& app) {
     if (app.screen != Screen::Battle) return;
     app.config.tune = activeTune(app);
-    app.config.missileIntervalTicks = app.settings.missileInterval * kTicksPerSec / 10;
     app.battle.setTune(app.config.tune);
-    app.battle.setMissileIntervalTicks(app.config.missileIntervalTicks);
 }
 
 // id が艦隊（旗艦）か。範囲外は false。
@@ -418,11 +404,7 @@ void squadronLaunch(App& app) {
     if (parentId < 0) return;
     const Fleet parent = app.battle.fleets()[static_cast<size_t>(parentId)];
     const int n = std::min(std::max(1, app.launchCount), launchLimit(app.battle, parentId));
-    std::string why = splitFailureReason(app.battle, parentId, std::max(1, n));
-    if (n < 1 || !why.empty()) {
-        showNotice(app, widen(why.empty() ? std::string("艦隊の数が上限を超えます") : why));
-        return;
-    }
+    if (n < 1 || !splitFailureReason(app.battle, parentId, std::max(1, n)).empty()) return;  // 出せないときは何も出さない
     const size_t before = app.battle.fleets().size();
     if (!app.battle.splitSquadron(parentId, n)) return;
     app.launchCount = 1;  // 分隊設定は「次の 1 回」だけ。出したら 1 に戻る
@@ -531,10 +513,7 @@ void openSquadWindow(HWND hwnd, App& app) {
     app.wantSquadWindow = false;
     if (app.selected < 0) return;
     const int limit = launchLimit(app.battle, app.selected);
-    if (limit < 1) {
-        showNotice(app, widen(splitFailureReason(app.battle, app.selected, 1)));
-        return;
-    }
+    if (limit < 1) return;
     app.cheatOpen = true;
     clearMouseState(app);
     if (GetCapture() == hwnd) ReleaseCapture();
@@ -604,7 +583,7 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
         return false;
     }
     if (inRect(lay.torpidButton, x, y)) {
-        if (!missileButtonDisabled(app)) torpid(app);
+        torpid(app);
         return false;
     }
     if (inRect(lay.deployButton, x, y)) {
@@ -668,7 +647,9 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
         case Action::Speed2: setSpeed(app, 2); break;
         case Action::Speed3: setSpeed(app, 3); break;
         case Action::Speed4: setSpeed(app, 4); break;
-        case Action::Torpid: torpid(app); break;
+        case Action::Torpid:
+            if (!repeat) torpid(app);  // 長押し（キーの自動リピート）では撃たない。連打は使える（段階 135）
+            break;
         case Action::Cannon: cannon(app, shiftHeld()); break;
         case Action::SquadronGather:
             if (!repeat) {
@@ -777,7 +758,6 @@ void showScreen(HWND hwnd, App& app, Screen next) {
 
 void startBattle(HWND hwnd, App& app) {
     app.config = toBattleConfig(app.setup);
-    app.config.missileIntervalTicks = app.settings.missileInterval * kTicksPerSec / 10;
     app.config.tune = activeTune(app);
     app.battle = Battle(app.config);
     app.laserOn.clear();
@@ -788,8 +768,6 @@ void startBattle(HWND hwnd, App& app) {
     app.launchCount = 1;
     app.wantSquadWindow = false;
     app.lockMain = false;
-    app.notice.clear();
-    app.noticeTicks = 0;
     app.effects.clear();
     selectFleet(app, nextPlayerFleetId(app.battle, kHumanTeam, kHumanPlayer, -1));
     app.cam.mapW = app.battle.mapW();
@@ -860,8 +838,6 @@ void loadGame(HWND hwnd, App& app, bool fromTitle = false) {
     app.launchCount = 1;
     app.wantSquadWindow = false;
     app.lockMain = d.cameraLocked;
-    app.notice.clear();
-    app.noticeTicks = 0;
     app.effects.clear();
     app.cam.mapW = app.battle.mapW();
     app.cam.mapH = app.battle.mapH();
@@ -900,15 +876,12 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
             return;
 #ifdef TDOS_DEV_FEATURES
         case kMenuDev:
-            showDevDialog(hwnd, app.settings, [&app](const WeaponTuning& t, int missileIntervalTenths) {
-                // 開発モードの対戦中だけ、動かした調整値・間隔をすぐ戦闘へ反映する（ロック数は activeTune 経由で settings.tune を読む）
-                if (app.screen != Screen::Battle || !app.setup.devMode) return;
+            showDevDialog(hwnd, app.settings, [&app](const WeaponTuning& t) {
+                // 対戦中は、動かした調整値をすぐ戦闘へ反映する（開発版は常に開発モード）（ロック数は activeTune 経由で settings.tune を読む）
+                if (app.screen != Screen::Battle) return;
                 app.settings.tune = t;
-                app.settings.missileInterval = missileIntervalTenths;
                 app.config.tune = t;
-                app.config.missileIntervalTicks = missileIntervalTenths * kTicksPerSec / 10;
                 app.battle.setTune(t);
-                app.battle.setMissileIntervalTicks(app.config.missileIntervalTicks);
             });
             applyBattleSettings(app);
             // フィルターの設定が変わっていても映るように、タイトルのボタンごと描き直す
@@ -1098,7 +1071,6 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     fixSelection(*app);
                     pruneGroup(*app);
                     fixTarget(*app);
-                    if (app->noticeTicks > 0 && --app->noticeTicks == 0) app->notice.clear();
                 } else {
                     setBeamSound(false, 0, SoundTune{});
                 }

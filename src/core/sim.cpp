@@ -44,10 +44,10 @@ Vec2 spawnInCircle(Vec2 center, double radius, int tick, int parentId, int squad
     return Vec2{center.x + r * std::cos(angle), center.y + r * std::sin(angle)};
 }
 
-// 分隊の速度は移動先ありなら squadSpeed、集合中はそれより 1 速く、停止中は 0。
+// 分隊の速度は移動先ありなら squadSpeed、集合中は kSquadGatherSpeed（6。squadSpeed + 1 のほうが大きければそちら）、停止中は 0。
 void applySquadSpeed(Fleet& f, int squadSpeed) {
     if (f.index >= 2)
-        f.speedLevel = f.gathering ? std::min(squadSpeed + 1, kMaxSquadSpeed) : f.hasDest ? squadSpeed : 0;
+        f.speedLevel = f.gathering ? std::min(std::max(kSquadGatherSpeed, squadSpeed + 1), kMaxSquadSpeed) : f.hasDest ? squadSpeed : 0;
 }
 }  // namespace
 
@@ -59,8 +59,6 @@ double Battle::searchRadiusOf(int fleetId) const {
 }
 
 void Battle::setTune(const WeaponTuning& t) { config_.tune = t; }
-
-void Battle::setMissileIntervalTicks(int ticks) { config_.missileIntervalTicks = ticks; }
 
 Battle::Battle(const BattleConfig& config) : config_(config) {
     config_.playersPerTeam = std::max(1, std::min(5, config_.playersPerTeam));
@@ -83,6 +81,7 @@ Battle::Battle(const BattleConfig& config) : config_(config) {
             f.hasDest = false;
             f.speedLevel = config_.startSpeed < 0 ? kMaxSpeed : clampSpeed(config_.startSpeed);
             f.alive = true;
+            f.torpidLeft = config_.tune.torpidCount;
             fleets_.push_back(f);
         }
     }
@@ -116,7 +115,7 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
         const int maxSpeed = f.index >= 2 ? kMaxSquadSpeed : kMaxSpeed;
         if (f.speedLevel < kMinSpeed || f.speedLevel > maxSpeed) return false;
         if (f.alive && f.ships == 0) return false;
-        if (f.missileCooldown < 0 || f.beamCarry < 0) return false;
+        if (f.torpidLeft < 0 || f.beamCarry < 0 || f.relaunchAt < 0) return false;
         if (f.beamTarget < -1 || f.beamTarget >= count) return false;
         if (f.followTarget < -1 || f.followTarget >= count) return false;
         if (!std::isfinite(f.followLastSeen.x) || !std::isfinite(f.followLastSeen.y)) return false;
@@ -153,10 +152,6 @@ bool Battle::fromSnapshot(const BattleSnapshot& s, Battle& out) {
 void Battle::tick() {
     if (winner_ != -1) return;
     ++tickCount_;
-    for (Fleet& f : fleets_) {
-        if (!f.alive) continue;
-        f.missileCooldown = std::max(0, f.missileCooldown - 1);
-    }
     moveFleets();
     moveMissiles();
     processBeams();
@@ -491,6 +486,7 @@ void Battle::moveMissiles() {
             m.alive = false;
             t.ships = 0;
             t.alive = false;
+            t.relaunchAt = tickCount_ + kSquadRelaunchSeconds * kTicksPerSec;  // 撃破された枠は 20 秒、再発艦に使えない
             recordHit(t);
             continue;
         }
@@ -667,7 +663,7 @@ int Battle::nearestVisibleEnemy(int fleetId) const {
 bool Battle::canFireMissile(int fleetId) const {
     if (!aliveId(fleetId)) return false;
     const Fleet& me = fleets_[static_cast<size_t>(fleetId)];
-    return me.index < 2 && me.missileCooldown <= 0;
+    return me.index < 2 && me.torpidLeft > 0;
 }
 
 bool Battle::isMissileTarget(const Fleet& me, int targetFleetId) const {
@@ -691,7 +687,7 @@ bool Battle::fireMissile(int fleetId, int targetFleetId) {
     Fleet& me = fleets_[static_cast<size_t>(fleetId)];
     if (!isMissileTarget(me, targetFleetId)) return false;
     launchMissile(me, targetFleetId);
-    me.missileCooldown = std::max(0, config_.missileIntervalTicks);
+    --me.torpidLeft;
     return true;
 }
 
@@ -704,7 +700,7 @@ int Battle::fireMissileVolley(int fleetId, const std::vector<int>& targets) {
         launchMissile(me, *it);
         ++fired;
     }
-    if (fired > 0) me.missileCooldown = std::max(0, config_.missileIntervalTicks);
+    if (fired > 0) --me.torpidLeft;  // 何隻に撃っても消費は 1 回（段階 134）
     return fired;
 }
 
@@ -784,6 +780,13 @@ bool Battle::cancelGather(int fleetId) {
     return true;
 }
 
+int Battle::pendingSlots(int team, int player) const {
+    int n = 0;
+    for (const Fleet& f : fleets_)
+        if (!f.alive && f.team == team && f.player == player && f.relaunchAt > tickCount_) ++n;
+    return n;
+}
+
 bool Battle::splitSquadron(int fleetId, int count) {
     if (!aliveId(fleetId) || count < 1) return false;
     const Fleet parent = fleets_[static_cast<size_t>(fleetId)];
@@ -796,13 +799,15 @@ bool Battle::splitSquadron(int fleetId, int count) {
         if (f.alive) ++aliveCount;
         maxIndex = std::max(maxIndex, f.index);
     }
-    if (aliveCount + count > kMaxFleets) return false;
+    if (aliveCount + pendingSlots(parent.team, parent.player) + count > kMaxFleets) return false;
 
     for (int i = 0; i < count; ++i) {
         Fleet s = parent;
         s.id = static_cast<int>(fleets_.size());
         s.index = maxIndex + 1 + i;
         s.ships = 1;
+        s.torpidLeft = 0;  // 分隊は TORPID を撃たない
+        s.relaunchAt = 0;
         s.hasDest = false;
         s.gathering = false;
         s.ordered = false;

@@ -81,9 +81,9 @@ TEST(events_missile_fire_failure_adds_nothing) {
     CHECK(b.takeEvents().empty());
 }
 
-TEST(events_missile_fire_blocked_by_interval_adds_nothing) {
+TEST(events_missile_fire_blocked_by_empty_ammo_adds_nothing) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
-    c.missileIntervalTicks = 60;
+    c.tune.torpidCount = 1;
     Battle b(c);
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     CHECK(b.splitSquadron(1, 1));  // 敵分隊 id 2（旗艦の艦隊円の外）
@@ -206,7 +206,6 @@ TEST(events_beam_destroyed_follows_hit) {
 
 TEST(events_destroyed_follows_hit) {
     BattleConfig c = makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0});
-    c.missileIntervalTicks = 0;
     Battle b(c);
     CHECK(b.splitSquadron(1, 1));  // 敵の分隊 id 2
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));

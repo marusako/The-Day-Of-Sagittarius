@@ -31,9 +31,7 @@ inline BattleConfig makeConfig(int n, StatusAllocation a0, StatusAllocation a1) 
     c.playersPerTeam = n;
     c.allocation[0] = a0;
     c.allocation[1] = a1;
-    // 段階 16: 既定の発射間隔（60 tick）だと連射する既存テストの意味が変わるので、ここでは間隔なしにする。
-    // 間隔を確かめるテストは missileIntervalTicks を自分で設定する。
-    c.missileIntervalTicks = 0;
+    c.tune.torpidCount = 1000;  // 段階 134: 既存のテストは弾数を気にしないので多めにする（弾数を確かめるテストは自分で設定する）
     // 段階 106: 多くのテストは、旧マップ（1 チーム 1・3・5 人で 5000×10000・8000×14000・12000×18000）の座標で書かれているので、
     // その広さの盤面を使う。ゲームの大きさ（mapWidthFor）は test_revision48.cpp で確かめる。
     c.mapWidth = testMapW(n);

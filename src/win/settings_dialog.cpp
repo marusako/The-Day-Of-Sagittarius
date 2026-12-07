@@ -17,7 +17,6 @@ constexpr int kIdName = 430;
 constexpr int kIdUpdate = 431;
 constexpr int kIdArmy = 433;
 #ifndef TDOS_DEV_FEATURES
-constexpr int kIdInterval = 432;
 #endif
 constexpr int kPageCount = 4;
 
@@ -33,7 +32,7 @@ const wchar_t kGameDescription[] =
     L"・艦隊: 自分の本体（旗艦）です。レーザーとTORPIDを撃てます。艦隊を操縦中は、MAP左上のズームの右に「＊」が付きます。\r\n"
     L"・分隊: 艦隊から出す小さな偵察部隊です。武器はありません。\r\n"
     L"・視界（索敵）: 艦隊と分隊のまわりの明るい範囲です。敵は味方の視界の中にいるときだけ見えます。\r\n"
-    L"・速度: 艦隊は0〜4の5段階です（0は停止）。速いほどレーザーの火力が少し下がります（0が1.0倍、4が0.8倍）。分隊の速度は決まっていて、ふだんは艦隊の最速と同じ、集合中だけ少し速くなります。\r\n"
+    L"・速度: 艦隊は0〜4の5段階です（0は停止）。速いほどレーザーの火力が少し下がります（0が1.0倍、4が0.8倍）。分隊の速度は決まっていて、ふだんは艦隊の最速と同じ、集合中は1.5倍になります。\r\n"
     L"・能力配分: 出撃前に、速度・防御・攻撃へポイントを割り振ります。\r\n"
     L"・ロックオン: 狙う敵を決めることです。\r\n"
     L"・？: 敵を見失った位置に、しばらく表示されます。\r\n"
@@ -41,12 +40,12 @@ const wchar_t kGameDescription[] =
     L"\r\n"
     L"【攻撃】\r\n"
     L"・レーザー（右クリック）: 敵の艦隊を撃ちます。ONにすると、射程内の見える敵艦隊を自動で撃ちます（最初はOFF）。当てている間、隻数が減り続けます。見えていた敵の艦隊がすべて視界から外れるとOFFに戻ります。Shift+右クリックで「固定」ONになり、見えなくなってもOFFに戻らず、敵が見えたら自動で撃ち直します（ONの状態でShift+右クリックでも固定になります）。ONも固定も、解除は右クリックです。キーのGでも同じ操作ができます。\r\n"
-    L"・TORPID（E）: 敵の分隊を撃ち、当たると撃破します。射程内の見える敵分隊すべてへ、1発ずつ飛びます（分隊はロックオンできません）。撃つと、次に撃てるまで時間がかかります。\r\n"
+    L"・TORPID（E）: 敵の分隊を撃ち、当たると撃破します。射程内の見える敵分隊すべてへ、1発ずつ飛びます（分隊はロックオンできません）。発動できる回数は決まっていて（最初は10回）、補充はありません。残りの回数は、COMMANDのTORPIDボタンに出ます。\r\n"
     L"・迎撃: 分隊が味方の艦隊の視界の中にいると、その分隊を狙うTORPIDは消えます。\r\n"
     L"\r\n"
     L"【分隊の操作】\r\n"
     L"・R（CHANGE）: 分隊設定のウィンドウを開き、次に発艦する分隊の数を選びます。\r\n"
-    L"・F（DEPLOY）: 分隊設定で選んだ数の分隊を発艦して、操作をその分隊に移します（2つ以上のときは同時操作）。分隊を操作中に押したときは、その分隊の艦隊から発艦します。\r\n"
+    L"・F（DEPLOY）: 分隊設定で選んだ数の分隊を発艦して、操作をその分隊に移します（2つ以上のときは同時操作）。分隊を操作中に押したときは、その分隊の艦隊から発艦します。撃破された分隊の枠は、20秒たつまで発艦に使えません（MAP左上の「発艦中/発艦中+発艦可能」で分かります）。\r\n"
     L"・Tab: 艦隊と分隊を切り替えます。\r\n"
     L"・Q: 分隊を艦隊へ集合させます。集合中は少し速くなります。集合中の分隊（艦隊を選んでいるときはその全分隊）にもう一度押すとキャンセルして、集合前の指示・行動に戻ります。\r\n"
     L"\r\n"
@@ -74,8 +73,6 @@ struct DlgState : TabbedDialog {
     HWND armyEdit = nullptr;
     HWND nameEdit = nullptr;
 #ifndef TDOS_DEV_FEATURES
-    HWND intervalTrack = nullptr;  // ミサイルの攻撃間隔（開発版は「開発」ウィンドウの武装タブにある）
-    HWND intervalLabel = nullptr;
 #endif
     HWND mouseNote = nullptr;  // キー配置ページの灰色の説明行
 };
@@ -317,20 +314,8 @@ void buildDialog(HWND dlg, DlgState& st) {
     // 10 文字がすべてサロゲートペアでも入る長さ。文字数の丸めは OK のときに行う
     SendMessageW(st.armyEdit, EM_LIMITTEXT, 20, 0);
     SendMessageW(st.nameEdit, EM_LIMITTEXT, 20, 0);
-#ifndef TDOS_DEV_FEATURES
-    mk(dlg, st, 2, L"STATIC", L"TORPIDの攻撃間隔", SS_LEFT, px + 10, py + 80, 130, 20, 0);
-    st.intervalTrack = mk(dlg, st, 2, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, px + 145, py + 72,
-                          pw - 145 - 80, 32, kIdInterval);
-    SendMessageW(st.intervalTrack, TBM_SETRANGE, TRUE, MAKELONG(0, 40));
-    SendMessageW(st.intervalTrack, TBM_SETTICFREQ, 4, 0);
-    st.intervalLabel = mk(dlg, st, 2, L"STATIC", L"", SS_LEFT, px + pw - 70, py + 80, 60, 20, 0);
-#endif
     // 長いので、スクロールできる読み取り専用の欄にする
-#ifdef TDOS_DEV_FEATURES
-    const int aboutTop = py + 74;
-#else
-    const int aboutTop = py + 108;
-#endif
+    const int aboutTop = py + 74;  // 攻撃間隔のスライダーは段階 134 で廃止（TORPID は発動回数制）
     mk(dlg, st, 2, L"STATIC", L"ゲームの説明", SS_LEFT, px + 10, aboutTop, 120, 18, 0);
     mk(dlg, st, 2, L"EDIT", kGameDescription, WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY, px + 10, aboutTop + 20,
        pw - 20, py + ph - 74 - (aboutTop + 20), 0);
@@ -360,9 +345,6 @@ void buildDialog(HWND dlg, DlgState& st) {
     SetWindowTextW(st.nameEdit, widen(st.work.fleetName).c_str());
     refreshKeyList(st);
     refreshVolume(st);
-#ifndef TDOS_DEV_FEATURES
-    refreshIntervalSlider(st.intervalTrack, st.intervalLabel, st.work.missileInterval);
-#endif
     const int tab = std::max(0, std::min(kPageCount - 1, st.initialTab));
     TabCtrl_SetCurSel(st.tab, tab);
     showPage(st, tab);
@@ -389,12 +371,6 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_HSCROLL: {
             if (!st) return FALSE;
             HWND src = reinterpret_cast<HWND>(lp);
-#ifndef TDOS_DEV_FEATURES
-            if (src == st->intervalTrack) {
-                st->work.missileInterval = intervalFromPos(static_cast<int>(SendMessageW(src, TBM_GETPOS, 0, 0)));
-                refreshIntervalSlider(st->intervalTrack, st->intervalLabel, st->work.missileInterval);
-            }
-#endif
             for (int i = 0; i < 3; ++i) {
                 if (src == st->trackbar[i]) {
                     int pos = static_cast<int>(SendMessageW(src, TBM_GETPOS, 0, 0));

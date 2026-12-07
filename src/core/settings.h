@@ -58,7 +58,6 @@ struct Settings {
     std::string fleetName;  // UTF-8
     std::string armyName;   // UTF-8。空欄可（STATUS には艦隊名だけを出す）
     bool fullscreen;        // true ならフルスクリーンで起動
-    int missileInterval;    // ミサイルの攻撃間隔（10 分の 1 秒単位、0..200）
     FilterSet titleFilter;   // タイトル画面
     FilterSet battleFilter;  // 戦闘画面
     WeaponTuning tune;  // 武装・視界・速度の調整値（開発タブ）
@@ -83,10 +82,10 @@ std::string clampFleetName(const std::string& utf8);
 std::string serializeSettings(const Settings& s);
 Settings parseSettings(const std::string& text);
 
-// 調整値を既定値として書き出すための行（tune.<名前>=値 と tune.missileInterval=10 分の 1 秒）。値は範囲内に丸める。
+// 調整値を既定値として書き出すための行（tune.<名前>=値）。値は範囲内に丸める。
 // 効果音の調整値を既定値にするための行（snd.<音>.<名前>=値）。
 std::string formatSoundLines(const SoundTune (&sound)[kSoundKinds]);
 
-std::string formatTuneLines(const WeaponTuning& tune, int missileIntervalTenths);
+std::string formatTuneLines(const WeaponTuning& tune);
 
 }  // namespace tdos

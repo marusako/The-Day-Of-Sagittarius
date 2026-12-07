@@ -365,7 +365,7 @@ int launchLimit(const Battle& b, int fleetId) {
     int aliveCount = 0;
     for (const Fleet& f : fs)
         if (f.alive && f.team == parent.team && f.player == parent.player) ++aliveCount;
-    return std::max(0, kMaxFleets - aliveCount);
+    return std::max(0, kMaxFleets - aliveCount - b.pendingSlots(parent.team, parent.player));  // 撃破の直後の枠は戻るまで数える（段階 135）
 }
 
 std::string splitFailureReason(const Battle& b, int fleetId, int count) {
@@ -378,8 +378,22 @@ std::string splitFailureReason(const Battle& b, int fleetId, int count) {
     int aliveCount = 0;
     for (const Fleet& f : fs)
         if (f.alive && f.team == parent.team && f.player == parent.player) ++aliveCount;
-    if (aliveCount + count > kMaxFleets) return "艦隊の数が上限（" + std::to_string(kMaxFleets) + "）を超えます";
+    if (aliveCount + b.pendingSlots(parent.team, parent.player) + count > kMaxFleets)
+        return "艦隊の数が上限（" + std::to_string(kMaxFleets) + "）を超えます";
     return "";
+}
+
+SlotCounts slotCounts(const Battle& b, int fleetId) {
+    SlotCounts c{0, 0};
+    const int parent = parentFleetId(b, fleetId);
+    const std::vector<Fleet>& fs = b.fleets();
+    const int base = parent >= 0 ? parent : fleetId;
+    if (base < 0 || base >= static_cast<int>(fs.size())) return c;
+    const Fleet& me = fs[static_cast<size_t>(base)];
+    for (const Fleet& f : fs)
+        if (f.alive && f.team == me.team && f.player == me.player) ++c.deployed;
+    c.available = parent >= 0 ? launchLimit(b, parent) : 0;
+    return c;
 }
 
 int parentFleetId(const Battle& b, int id) {

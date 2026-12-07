@@ -50,7 +50,6 @@ constexpr int kIdExit = 304;
 constexpr int kIdPlayers0 = 311;  // 311..313 が 1v1 / 3v3 / 5v5
 constexpr int kIdCpuAi = 315;  // 敵味方共通の CPU レベル
 constexpr int kIdResetAlloc = 325;  // 配分を初期値に戻す
-constexpr int kIdDevMode = 342;     // 出撃準備の「開発モード」チェック（開発版のみ）
 constexpr int kIdSetupTab = 340;    // 出撃準備のタブ（OFFLINE / ONLINE）
 constexpr int kIdOnlineText = 341;  // ONLINE ページの「準備中」表示
 
@@ -92,9 +91,7 @@ struct App {
     CheatKeyBuffer cheatBuf;     // 対戦中の入力文字（"yuki" の検出用）
     bool updateOffer = false;    // 新しい版の通知を受けたが、対戦中のため確認を後回しにしている
     bool skipCloseConfirm = false;  // true なら終了確認を出さずに閉じる（更新後の再起動用）
-    std::wstring notice;         // 画面に出す短い通知
     std::vector<DestroyEffect> effects;  // 撃破エフェクト（対戦中だけ）
-    int noticeTicks = 0;         // 通知の残り tick
     HFONT font = nullptr;
     HFONT midFont = nullptr;
     HFONT bigFont = nullptr;
@@ -159,10 +156,10 @@ bool showSettingsDialog(HWND owner, Settings& settings, int initialTab = 0);
 #ifdef TDOS_DEV_FEATURES
 // --- dev_dialog.cpp ---
 // 「開発」ウィンドウ（フィルター・武装の調整）。OK で settings の該当項目へ書き込んでファイルへ保存する。OK で true。
-// live は武装タブ（ミサイル間隔を含む）の調整のたびに呼ぶ（開発モードの対戦へ即反映する用。間隔は 10 分の 1 秒単位）。
+// live は武装タブの調整のたびに呼ぶ（開発モードの対戦へ即反映する用）。
 // キャンセル時は開く前の値で呼んで戻す。
 bool showDevDialog(HWND owner, Settings& settings,
-                   std::function<void(const WeaponTuning&, int missileIntervalTenths)> live);
+                   std::function<void(const WeaponTuning&)> live);
 #endif
 
 // 「ウィンドウ」ダイアログ（フルスクリーン / 標準ウィンドウ）。OK で true（fullscreen に選択結果）。

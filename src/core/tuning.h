@@ -39,7 +39,6 @@ constexpr double kZoomMax = 5 * kZoomStep;      // 表示 ×2.5
 constexpr int kLostMarkTicks = 3 * kTicksPerSec;  // 見失った敵の記録が残る時間
 constexpr double kLaserRange = 900.0;  // レーザーの射程（半径。直径 9 マス）。旗艦だけを撃つ
 constexpr int kDefaultLaserMultiplier = 10;  // レーザー火力の倍率（整数）。毎秒の火力 = 攻撃の配分値 × これ × (200 − 防御) / 200
-constexpr int kDefaultMissileIntervalTicks = 60;
 constexpr int kAiIntervalTicks = 10;
 constexpr double kGridStep = 200.0;           // グリッドの 1 マス（ワールド座標）。円の大きさはマス数で決める
 constexpr double kMissileLostTurnRate = 1.0;  // 視界を外れたミサイルが回れる角速度（rad/秒）。速度 2 は当たり、速度 4 で横へ動く目標は外れる（仮。tests の rev8_ の場面で調整）
@@ -47,6 +46,8 @@ constexpr double kMissileMaxTravel = kMissileRange + 10.0;   // 誘導が弱ま�
 constexpr double kFleetRadius = 20.0;   // 旗艦の本体の大きさ（他人の旗艦・分隊はこれより重ならない）
 constexpr double kSquadRadius = 6.0;    // 分隊の大きさ（分隊どうしはこの 2 倍より近づけない）
 constexpr int kDefaultSquadSpeed = 4;   // 分隊の移動中の速度レベル（段階 133。艦隊の最速と同じ。集合中はこれより 1 速い。それまでは 5）
+constexpr int kSquadGatherSpeed = 6;   // 集合中の分隊の速度レベル（段階 135。艦隊最速の 1.5 倍。squadSpeed + 1 のほうが大きければそちら）
+constexpr int kSquadRelaunchSeconds = 20;  // ミサイルで撃破された分隊の枠が、再発艦に使えるようになるまでの時間（段階 135）
 constexpr int kMaxSquadSpeed = 10;      // 分隊の速度レベルの上限（旗艦の上限は rules.h の kMaxSpeed）
 constexpr double kFleetCircleRadius = 100.0;  // 艦隊円の半径。分隊はこの中に出現し、集合した分隊がここに入ると合体する
 
@@ -55,6 +56,7 @@ struct WeaponTuning {
     int laserMultiplier = kDefaultLaserMultiplier;  // 攻撃の配分値に掛ける整数倍（1〜100）。laserPerSecond を参照
     int laserRange = static_cast<int>(kLaserRange);
     int missileRange = static_cast<int>(kMissileRange);
+    int torpidCount = 10;                                   // TORPID を発動できる回数（旗艦ごと。補充なし。段階 134。クールタイムは無い）
     int missileSpeed = static_cast<int>(kMissileSpeed);
     int fleetCircleRadius = static_cast<int>(kFleetCircleRadius);
     int fleetSearchRadius = static_cast<int>(kSearchRadius);  // 艦隊の視界円の半径（速度に関係なく固定）

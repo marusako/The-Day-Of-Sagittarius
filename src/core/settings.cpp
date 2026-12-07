@@ -10,9 +10,6 @@ const char* const kDefaultFleetName = "第1艦隊";
 constexpr size_t kMaxNameChars = 10;
 const char kWideSpace[] = "\xE3\x80\x80";  // U+3000
 
-constexpr int kDefaultMissileInterval = 100;
-constexpr int kMinMissileInterval = 0;
-constexpr int kMaxMissileInterval = 200;
 
 int clampInt(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
@@ -127,6 +124,7 @@ const TuneItem kTuneItems[] = {
     {"laserMultiplier", &WeaponTuning::laserMultiplier, 1, 100},
     {"laserRange", &WeaponTuning::laserRange, 300, 2500},
     {"missileRange", &WeaponTuning::missileRange, 250, 2500},
+    {"torpidCount", &WeaponTuning::torpidCount, 0, 100},
     {"missileSpeed", &WeaponTuning::missileSpeed, 50, 1000},
     {"fleetCircleRadius", &WeaponTuning::fleetCircleRadius, 50, 400},
     {"fleetSearchRadius", &WeaponTuning::fleetSearchRadius, 100, 1000},
@@ -200,7 +198,6 @@ Settings defaultSettings() {
     s.fleetName = kDefaultFleetName;
     s.armyName = "";
     s.fullscreen = false;
-    s.missileInterval = kDefaultMissileInterval;
     s.titleFilter = defaultTitleFilter();
     s.battleFilter = defaultBattleFilter();
     s.tune = gameDefaultTuning();
@@ -286,7 +283,7 @@ std::string formatSoundLines(const SoundTune (&sound)[kSoundKinds]) {
 }
 
 std::string serializeSettings(const Settings& s) {
-    std::string t = "format=14\n";
+    std::string t = "format=15\n";
     for (int i = 0; i < kActionCount; ++i)
         t += "key." + std::to_string(i) + "=" + std::to_string(s.keys[i]) + "\n";
     t += "volume.master=" + std::to_string(s.masterVolume) + "\n";
@@ -295,7 +292,6 @@ std::string serializeSettings(const Settings& s) {
     t += "fleetName=" + clampFleetName(s.fleetName) + "\n";
     t += "armyName=" + clampArmyName(s.armyName) + "\n";
     t += std::string("display.fullscreen=") + (s.fullscreen ? "1" : "0") + "\n";
-    t += "combat.missileInterval=" + std::to_string(clampInt(s.missileInterval, kMinMissileInterval, kMaxMissileInterval)) + "\n";
     appendFilterSet(t, "title", s.titleFilter);
     appendFilterSet(t, "battle", s.battleFilter);
     appendTuneLines(t, s.tune);
@@ -303,10 +299,9 @@ std::string serializeSettings(const Settings& s) {
     return t;
 }
 
-std::string formatTuneLines(const WeaponTuning& tune, int missileIntervalTenths) {
+std::string formatTuneLines(const WeaponTuning& tune) {
     std::string t;
     appendTuneLines(t, tune);
-    t += "tune.missileInterval=" + std::to_string(clampInt(missileIntervalTenths, kMinMissileInterval, kMaxMissileInterval)) + "\n";
     return t;
 }
 
@@ -333,7 +328,7 @@ Settings parseSettings(const std::string& text) {
         std::string value = line.substr(eq + 1);
         int v = 0;
         if (name == "format") {
-            if (parseInt(value, v)) format5 = v >= 5 && v <= 14, format = v;
+            if (parseInt(value, v)) format5 = v >= 5 && v <= 15, format = v;
         } else if (name.compare(0, 4, "key.") == 0) {
             int idx = 0;
             std::string num = name.substr(4);
@@ -355,8 +350,6 @@ Settings parseSettings(const std::string& text) {
         } else if (name == "display.fullscreen") {
             if (value == "0") r.fullscreen = false;
             if (value == "1") r.fullscreen = true;
-        } else if (name == "combat.missileInterval") {
-            if ((format == 0 || format >= 8) && parseInt(value, v)) r.missileInterval = clampInt(v, kMinMissileInterval, kMaxMissileInterval);
         } else if (name.compare(0, 13, "filter.title.") == 0) {
             readFilterField(newFields[0], name.substr(13), value);
         } else if (name.compare(0, 14, "filter.battle.") == 0) {
@@ -372,7 +365,7 @@ Settings parseSettings(const std::string& text) {
         } else if (name.compare(0, 5, "tune.") == 0) {
             std::string item = name.substr(5);
             for (const TuneItem& it : kTuneItems)
-                if (item == it.name && (format == 0 || format >= 12 || item != "fleetCircleRadius") && (format == 0 || format >= 13 || item != "missileRange") && (format == 0 || format >= 14 || item != "squadSpeed") && parseInt(value, v)) r.tune.*it.field = clampInt(v, it.lo, it.hi);
+                if (item == it.name && (format == 0 || format >= 12 || item != "fleetCircleRadius") && (format == 0 || format >= 13 || item != "missileRange") && (format == 0 || format >= 14 || item != "squadSpeed") && (format == 0 || format >= 15 || item != "torpidCount") && parseInt(value, v)) r.tune.*it.field = clampInt(v, it.lo, it.hi);
         } else if (name.compare(0, 4, "snd.") == 0) {  // 前の版の se.*・sample.*・sound.*・synth.*・tone.* の行は読み捨てる
             for (int k = 0; k < kSoundKinds; ++k)
                 for (const SoundItem& it : kSoundItems)
