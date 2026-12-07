@@ -96,3 +96,80 @@ bool decodeCommand(const std::vector<unsigned char>& bytes, size_t& pos, Command
 - `command.h/.cpp` と `tests/test_command.cpp`（32 本）を追加。全体 1056 本通過。`app.cpp` の移動・速度・TORPID・レーザー（発射・停止）・発艦は `issue()`（= `applyCommand`）経由に付け替えた。Windows のビルドは CI で確認する。
 - **持ち越し（段階 138）**: 集合のトグル（`toggleGatherFor`。全員集合中ならキャンセル）は、状態を見て決めるため `app.cpp` から直接呼んだまま。ONLINE では送れないので、`ToggleGather` を足して「適用時に判断する」形にする（`test_command.cpp` の「type 9 は未知」のテストも合わせて直す）。
 - **持ち越し（段階 140）**: 発艦の直後に「出た分隊を選択する」処理（`squadronLaunch`）は、結果の id をその場で使う。ONLINE では 0.2 秒遅れて出るため、出現を検知して選択する形に直す。
+
+---
+
+## 段階 138 の詳細（tester・implementer に渡す形）
+
+### 1. ToggleGather（`command.h/.cpp` の変更）
+- `CommandType` に `ToggleGather = 9` を足す。適用時に、team の生きている ids を絞ったうえで `toggleGatherFor(b, ids)` を呼ぶ（全員集合中ならキャンセル、そうでなければ集合）。対象が残れば true。
+- `decodeCommand` は type 1〜9 を受理し、0 と 10 以上を拒否する（`test_command.cpp` の「9 は未知」のテストを、「10 は未知」に直す）。
+- `app.cpp` の `toggleGatherFor` 直呼び（Action::SquadronGather）は、本体が `issue(app, CommandType::ToggleGather, targetsOf(app))` に付け替える（Windows 専用なので本体が行う）。
+
+### 2. 状態のチェックサム（新規 `src/core/lockstep.h/.cpp`、名前空間 `tdos`）
+```cpp
+// Battle の状態（snapshot の tickCount・winner・全 Fleet・全 Missile・config の主な値）から作る 64 ビットの要約（FNV-1a）。
+// double はビット列（memcpy）で混ぜる。同じ状態なら同じ値、1 隻・1 座標・1 tick でも違えば（実用上）違う値。
+uint64_t battleChecksum(const Battle& b);
+```
+
+### 3. 通信の抽象とメモリ上の実装
+```cpp
+// メッセージ単位の順序保証つきの双方向の通り道（TCP の上に載せる想定）。
+class Transport {
+public:
+    virtual ~Transport() = default;
+    virtual void send(const std::vector<unsigned char>& message) = 0;
+    // 届いているメッセージがあれば 1 つ取り出して true（なければ false）。
+    virtual bool receive(std::vector<unsigned char>& message) = 0;
+};
+// テスト用: 互いにつながった 2 つの Transport（a の send は b の receive に届く。順序は保つ）。
+// hold(true) の間は send されたメッセージを相手へ渡さずためておき、hold(false) でまとめて渡す（遅延のテスト用）。
+class MemoryLink {
+public:
+    MemoryLink();
+    Transport& a();
+    Transport& b();
+    void hold(bool on);   // 両方向とも
+};
+```
+
+### 4. ロックステップのセッション
+```cpp
+constexpr int kTurnTicks = 3;          // 1 ターン = 3 tick（0.1 秒）
+constexpr int kInputDelayTurns = 2;    // 操作は 2 ターン先に実行
+constexpr int kChecksumEveryTurns = 10;  // 10 ターン（1 秒）ごとに要約を交換
+
+class LockstepSession {
+public:
+    // battle・transport は呼び出し側が持ち、セッションより長く生きる。myTeam は 0 か 1。両者の Battle は同じ BattleConfig から作る。
+    LockstepSession(Battle& battle, int myTeam, Transport& transport);
+    // 自分の操作を予約する。実行は「予約したときの次に閉じるターン + kInputDelayTurns」。
+    void queue(const Command& c);
+    // 進められるだけ進めて、進めたターン数を返す（1 回の呼び出しで最大 maxTurns。既定 1）。
+    // 相手のそのターンの操作が届いていなければ進めず 0 を返す（待つ）。勝敗が決まったあと・失敗後は 0。
+    int update(int maxTurns = 1);
+    int turn() const;           // 実行を終えたターンの数
+    bool waiting() const;       // 直近の update が、相手待ちで止まった
+    bool desynced() const;      // 要約が食い違った
+    bool failed() const;        // 壊れた・順序の合わないメッセージを受けた（以後は進めない）
+};
+```
+- 動き: 最初の update で、自分のターン 0〜kInputDelayTurns-1 分の（空の）操作を相手へ送る。ターン T を実行するときは、(1) ターン T+kInputDelayTurns の自分の操作（queue のたまり）を送り、queue を空にする。(2) 相手のターン T の操作が届いていなければ待つ。(3) ターン T の操作を team 0 → team 1 の順に `applyCommand` で適用し（同じ team 内は届いた順）、(4) `battle.tick()` を kTurnTicks 回。(5) 実行済みターン数が kChecksumEveryTurns の倍数になったら、要約を送る。相手の同じターンの要約と比べて違えば `desynced()`（両側が検出する）。
+- メッセージ形式（内部。テストはメッセージの中身を前提にしない）: 種別 1 = 操作（ターン番号・操作の数・各コマンドの encode）、種別 2 = 要約（ターン番号・64 ビット値）。ターン番号は連続でなければ `failed()`。
+
+### 受け入れ条件
+1. `battleChecksum`: 同じ設定から作った 2 つの Battle は同じ値。1 つの艦隊の座標や隻数を変える・tick を 1 進めると値が変わる。snapshot からの復元後も同じ値。
+2. ToggleGather: 全員集合中でなければ集合させ（`toggleGatherFor` と同じ snapshot）、集合中なら戻す。相手 team の id は無視。decode の type 範囲は 1〜9。
+3. 2 つのセッション（team 0 と team 1、MemoryLink で接続）を交互に `update()` で進めると、操作なしで 300 ターン進めたあと、両方の `battle.tickCount()` が `300 * kTurnTicks`、`battleChecksum` が一致し、`desynced()`・`failed()` は false。
+4. 操作を `queue` した場合: 両セッションが相手の操作を含めて同じ順に適用し、tick 数が同じとき両 Battle の `snapshot()` が一致する（Move・Speed・Split・Torpid・Gather を含む 1000 tick 分のスクリプト操作で）。操作は queue してから少なくとも kInputDelayTurns ターンあとに効く（queue した直後のターンでは効かない）。
+5. 待ち: `hold(true)` の間、相手のメッセージが届かないため、遅れる側は kInputDelayTurns ターン以上は先へ進めない（`update` が 0 を返し `waiting()` が true）。`hold(false)` のあとに再開して、最終的に両者の状態が一致する。
+6. ずれの検出: 片方の Battle にだけ、セッションを通さない変更（`warpFleet` など）を入れると、次の要約の交換（最大 kChecksumEveryTurns ターンあと）までに**両方**の `desynced()` が true になる。ずれがなければ一度も true にならない（1000 ターン）。
+7. 壊れたメッセージ（空・未知の種別・途中で切れた・ターン番号が飛ぶ）を受け取ると `failed()` が true になり、以後 `update` は 0 を返し、Battle は変わらない。
+8. 勝敗が決まったら（`battle.winner() != -1`）`update` は 0 を返す。両者の Battle は同じ結果で止まる。
+
+### テスト
+- 新規 `tests/test_lockstep.cpp`（ToggleGather と decode の範囲は `tests/test_command.cpp` を直す）。`sim_test_util.h` の `fastConfig()` などを使う。コマンドは `bash /var/tmp/claude-1001/s/563385454356/scratchpad/run.sh`（終了コード 0・`t/out.txt` に全通過）。
+
+### 範囲外（本体が行う）
+- `app.cpp` の ToggleGather 付け替え。
