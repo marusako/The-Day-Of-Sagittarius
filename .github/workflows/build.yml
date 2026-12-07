@@ -40,7 +40,7 @@ jobs:
       - name: Publish alpha pre-release
         shell: pwsh
         run: |
-          $assets = "TDOS-alpha.zip", "TDOS-alpha.zip.sha256", "build-id.txt"
+          $assets = "TDOS-alpha.zip#TDOS-α.zip", "TDOS-alpha.zip.sha256#TDOS-α.zip.sha256", "build-id.txt"
           $title = "α版"
           $notes = "TDOS-alpha.zip をダウンロードして、中の TDOS-α.exe を起動してください。"
           gh release view alpha *> $null
