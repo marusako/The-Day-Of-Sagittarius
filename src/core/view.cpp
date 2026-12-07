@@ -383,6 +383,30 @@ std::string splitFailureReason(const Battle& b, int fleetId, int count) {
     return "";
 }
 
+MapClick resolveMapClick(const Battle& b, int team, const Camera& cam, Vec2 screenPos, double radiusPx) {
+    const int enemy = pickEnemyFleet(b, team, cam, screenPos, radiusPx);  // 敵の艦隊だけ
+    const int ally = pickFleet(b, team, cam, screenPos, radiusPx);
+    auto screenDist = [&](int id) {
+        const Vec2 sp = worldToScreen(cam, b.fleets()[static_cast<size_t>(id)].pos);
+        return std::hypot(sp.x - screenPos.x, sp.y - screenPos.y);
+    };
+    if (enemy >= 0 && (ally < 0 || screenDist(enemy) < screenDist(ally))) return MapClick{MapClickKind::LockEnemy, enemy};
+    if (ally >= 0) return MapClick{MapClickKind::SelectAlly, ally};
+    return MapClick{MapClickKind::Move, -1};
+}
+
+std::vector<int> toggledLockIds(const Battle& b, const std::vector<int>& lockIds, int enemyId) {
+    std::vector<int> out = lockIds;
+    auto it = std::find(out.begin(), out.end(), enemyId);
+    if (it != out.end()) {
+        out.erase(it);
+        return out;
+    }
+    const std::vector<Fleet>& fs = b.fleets();
+    if (enemyId < 0 || enemyId >= static_cast<int>(fs.size()) || !isFlagship(fs[static_cast<size_t>(enemyId)].index)) return out;
+    return std::vector<int>{enemyId};
+}
+
 SlotCounts slotCounts(const Battle& b, int fleetId) {
     SlotCounts c{0, 0};
     const int parent = parentFleetId(b, fleetId);

@@ -372,12 +372,6 @@ void applyBattleSettings(App& app) {
     app.battle.setTune(app.config.tune);
 }
 
-// id が艦隊（旗艦）か。範囲外は false。
-bool isFlagshipId(const App& app, int id) {
-    const std::vector<Fleet>& fs = app.battle.fleets();
-    return id >= 0 && id < static_cast<int>(fs.size()) && isFlagship(fs[static_cast<size_t>(id)].index);
-}
-
 // ロックが死亡・不可視になったら外す。
 void fixTarget(App& app) {
     app.lockIds.erase(std::remove_if(app.lockIds.begin(), app.lockIds.end(),
@@ -385,17 +379,8 @@ void fixTarget(App& app) {
                       app.lockIds.end());
 }
 
-// 敵艦隊のロックオンの切り替え（常に 1 つまで。敵の分隊はロックオンできない）。すでに入っていれば解除する。
-void toggleLock(App& app, int enemyId) {
-    auto it = std::find(app.lockIds.begin(), app.lockIds.end(), enemyId);
-    if (it != app.lockIds.end()) {
-        app.lockIds.erase(it);
-        return;
-    }
-    if (!isFlagshipId(app, enemyId)) return;  // 分隊はロックしない
-    app.lockIds.clear();                      // 別の旗艦をロックしていたら入れ替える
-    app.lockIds.push_back(enemyId);
-}
+// 敵艦隊のロックオンの切り替え（常に 1 つまで。敵の分隊はロックオンできない。判断は core の toggledLockIds）。
+void toggleLock(App& app, int enemyId) { app.lockIds = toggledLockIds(app.battle, app.lockIds, enemyId); }
 
 // 選択中の艦隊から、分隊設定で選んだ数の分隊を出す（分隊を操作中は、その親の艦隊から出す。段階 131）。残りの枠が足りなければ入る数だけ。
 // 出したら分隊設定は 1 に戻る。出した分隊が複数なら、すべてを同時操作（最新が主選択、残りがグループ）にする。発艦直後の分隊として覚える。
@@ -543,18 +528,13 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
     if (app.paused) return false;
     if (inRect(lay.map, x, y)) {
         Vec2 p = mapPoint(lay, x, y);
-        const int enemy = pickEnemyFleet(app.battle, kHumanTeam, app.cam, p);  // 敵の艦隊だけ（敵の分隊はクリックを無視する）
-        const int id = pickFleet(app.battle, kHumanTeam, app.cam, p);
-        // 敵の艦隊と味方が重なっていたら、クリックに近いほうを選ぶ
-        auto screenDist = [&](int fid) {
-            const Vec2 sp = worldToScreen(app.cam, app.battle.fleets()[static_cast<size_t>(fid)].pos);
-            return std::hypot(sp.x - p.x, sp.y - p.y);
-        };
-        if (enemy >= 0 && (id < 0 || screenDist(enemy) < screenDist(id))) {
-            toggleLock(app, enemy);  // 敵艦隊の上の左クリックはロックオンの切り替え（移動命令にはしない）
+        const MapClick click = resolveMapClick(app.battle, kHumanTeam, app.cam, p);  // 判断は core（敵の分隊は無視・近いほうを選ぶ）
+        if (click.kind == MapClickKind::LockEnemy) {
+            toggleLock(app, click.id);  // 敵艦隊の上の左クリックはロックオンの切り替え（移動命令にはしない）
             return false;
         }
-        if (id >= 0) {
+        if (click.kind == MapClickKind::SelectAlly) {
+            const int id = click.id;
             // Shift + 左クリックは、分隊を複数操作に加える・外す（艦隊は加えられない。命令を 1 つ出したら解除）
             if ((GetKeyState(VK_SHIFT) & 0x8000) != 0 && app.selected >= 0)
                 shiftSelect(app, id);

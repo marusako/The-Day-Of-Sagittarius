@@ -13,6 +13,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -28,8 +29,12 @@ constexpr int kBufferCount = 4;
 constexpr double kBufferSeconds = 0.25;
 constexpr DWORD kMaxFileBytes = 256u * 1024u * 1024u;
 
-std::thread g_thread;
-std::atomic<bool> g_stop{false};
+// 再生スレッド 1 本ぶんの状態。stopBgm は止めるのを待たずに返れるように（読み込み中は止まらない）、スレッドごとに持つ。
+struct Job {
+    std::atomic<bool> stop{false};
+    std::atomic<bool> done{false};  // スレッドの処理が終わった（装置も閉じた）
+};
+std::shared_ptr<Job> g_job;
 std::atomic<int> g_volume{100};
 
 std::wstring bgmPath() {
@@ -62,10 +67,19 @@ bool readFile(const std::wstring& path, std::vector<unsigned char>& out) {
     return ok;
 }
 
-void playLoop(int initialPercent) {
+struct DoneGuard {
+    Job& job;
+    ~DoneGuard() { job.done = true; }
+};
+
+void playLoop(std::shared_ptr<Job> jobPtr, int initialPercent) {
+    Job& job = *jobPtr;
+    DoneGuard guard{job};
+    // 大きな bgm.wav の読み込み・加工で CPU を使い切って、操作を受け付ける側（メイン）を遅らせないようにする
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     g_volume = initialPercent;
     std::vector<unsigned char> bytes;
-    if (!readFile(bgmPath(), bytes) || g_stop) return;
+    if (!readFile(bgmPath(), bytes) || job.stop) return;
     WavData w;
     if (!parseWav(bytes, w, nullptr)) return;
     bytes = std::vector<unsigned char>();
@@ -73,7 +87,7 @@ void playLoop(int initialPercent) {
     double gain = peakGain(w, 0.7);  // 約 -3dB
     for (float& s : w.samples) s = static_cast<float>(s * gain);
     makeLoopable(w, 1.5);
-    if (w.samples.empty() || g_stop) return;
+    if (w.samples.empty() || job.stop) return;
 
     std::vector<int16_t> pcm(w.samples.size());
     for (size_t i = 0; i < pcm.size(); ++i) {
@@ -118,7 +132,7 @@ void playLoop(int initialPercent) {
 
     bool ok = true;
     for (int i = 0; i < kBufferCount && ok; ++i) ok = fill(i);
-    while (ok && !g_stop) {
+    while (ok && !job.stop) {
         for (int i = 0; i < kBufferCount && ok; ++i)
             if (hdr[i].dwFlags & WHDR_DONE) ok = fill(i);
         Sleep(20);
@@ -133,15 +147,18 @@ void playLoop(int initialPercent) {
 }  // namespace
 
 void startBgm(int percent) {
-    if (g_thread.joinable()) return;  // 再生中（読み込み中を含む）は何もしない
-    g_stop = false;
-    g_thread = std::thread(playLoop, percent);
+    if (g_job && !g_job->stop) return;  // 再生中（読み込み中を含む）は何もしない
+    g_job = std::make_shared<Job>();
+    std::thread(playLoop, g_job, percent).detach();
 }
 
+// 止める合図を出して、少しだけ（普通の再生中なら十分な時間）終わるのを待つ。大きなファイルを読み込み中のときは待たずに返る
+// （待つと、出撃の直後に操作したとき、読み込みが終わるまで画面が固まる）。スレッドは自分で終わって装置を閉じる。
 void stopBgm() {
-    if (!g_thread.joinable()) return;
-    g_stop = true;
-    g_thread.join();
+    if (!g_job) return;
+    g_job->stop = true;
+    for (int i = 0; i < 40 && !g_job->done; ++i) Sleep(5);
+    g_job.reset();
 }
 
 void setBgmVolume(int percent) { g_volume = percent; }

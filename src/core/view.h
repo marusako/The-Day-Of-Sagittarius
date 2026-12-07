@@ -41,6 +41,20 @@ std::string zoomLabel(double zoom);
 // team から見える（isVisible）敵の艦隊（旗艦だけ。敵の分隊はクリックの対象にしない）のうち screenPos に最も近く radiusPx 以内のものの id。なければ -1。
 int pickEnemyFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos, double radiusPx = 16.0);
 
+// MAP の左クリックの意味（段階 136。Windows 側の判断を core に寄せた）。
+// 敵の艦隊（旗艦）と味方の艦隊・分隊が両方クリックの範囲に入っているときは、クリック位置に近いほう。敵の分隊は対象にしない。
+// kind = LockEnemy（id は敵旗艦）／SelectAlly（id は味方）／Move（id は -1。空き地への移動指示）。
+enum class MapClickKind { Move, LockEnemy, SelectAlly };
+struct MapClick {
+    MapClickKind kind;
+    int id;
+};
+MapClick resolveMapClick(const Battle& b, int team, const Camera& cam, Vec2 screenPos, double radiusPx = 16.0);
+
+// ロックの切り替え後の一覧。すでに入っていれば外す。入っていなければ、敵艦隊（旗艦）だけをロックし（1 つまで。入れ替える）、
+// 分隊・範囲外の id は一覧を変えない。
+std::vector<int> toggledLockIds(const Battle& b, const std::vector<int>& lockIds, int enemyId);
+
 // team の生きている艦隊のうち screenPos に最も近く radiusPx 以内のものの id。なければ -1。
 int pickFleet(const Battle& b, int team, const Camera& cam, Vec2 screenPos, double radiusPx = 16.0);
 
