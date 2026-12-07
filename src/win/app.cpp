@@ -411,10 +411,10 @@ void toggleLock(App& app, int enemyId) {
     app.lockIds.push_back(enemyId);
 }
 
-// 選択中の艦隊（分隊）から、分隊設定で選んだ数の分隊を出す。残りの枠が足りなければ入る数だけ。
+// 選択中の艦隊から、分隊設定で選んだ数の分隊を出す（分隊を操作中は、その親の艦隊から出す。段階 131）。残りの枠が足りなければ入る数だけ。
 // 出したら分隊設定は 1 に戻る。出した分隊が複数なら、すべてを同時操作（最新が主選択、残りがグループ）にする。発艦直後の分隊として覚える。
 void squadronLaunch(App& app) {
-    const int parentId = app.selected;  // 分隊を選んでいるときは、launchLimit・splitFailureReason が断る（段階 130）
+    const int parentId = parentFleetId(app.battle, app.selected);  // 分隊の操作中は親の艦隊から出す（分隊からは出せない。段階 130・132）
     if (parentId < 0) return;
     const Fleet parent = app.battle.fleets()[static_cast<size_t>(parentId)];
     const int n = std::min(std::max(1, app.launchCount), launchLimit(app.battle, parentId));

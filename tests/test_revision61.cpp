@@ -19,3 +19,14 @@ TEST(rev61_flagship_can_still_launch) {
     CHECK(launchLimit(b, 0) > 0);
     CHECK(splitFailureReason(b, 0, 1).empty());
 }
+
+TEST(rev61_launching_while_controlling_a_squad_uses_the_parent_flagship) {
+    Battle b(fastConfig());
+    CHECK(b.splitSquadron(0, 1));  // 味方分隊 id 2
+    const int src = parentFleetId(b, 2);  // 操作中が分隊でも、発艦元は親の艦隊
+    CHECK_EQ(src, 0);
+    CHECK(launchLimit(b, src) > 0);
+    CHECK(splitFailureReason(b, src, 1).empty());
+    CHECK(b.splitSquadron(src, 1));
+    CHECK_EQ(aliveFleets(b, 0, 1), 3);
+}
