@@ -161,7 +161,7 @@ void AiRunner::update(Battle& b, const std::set<int>& humanControlled) {
         assignWatchers(b, 0);
     }
     for (int p = 1; p <= players_; ++p) act(b, 1, p);
-    for (int p = 2; p <= players_; ++p) act(b, 0, p, humanControlled.count(p) > 0);
+    for (int p = allyLeadCpu_ ? 1 : 2; p <= players_; ++p) act(b, 0, p, humanControlled.count(p) > 0);
 }
 
 // チームで共有する記憶（敵旗艦の位置、怪しい地点、撃たれた向き）を更新する。
@@ -247,7 +247,7 @@ void AiRunner::assignWatchers(const Battle& b, int team) {
         while (list.size() < kWatchersPerFlagship) {
             int best = -1;
             for (const Fleet& f : b.fleets()) {
-                const bool cpu = team == 1 || f.player >= 2;
+                const bool cpu = team == 1 || allyLeadCpu_ || f.player >= 2;
                 if (!f.alive || f.team != team || !cpu || isFlagship(f.index) || f.ordered || busy.count(f.id)) continue;
                 if (best < 0 || distance(f.pos, s.second.pos) < distance(fleetOf(b, best).pos, s.second.pos)) best = f.id;
             }
@@ -422,8 +422,9 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
         aim(id, p);
     };
     // ③ 陣形用の格子は、同じチームの CPU で分け合う
-    const int cpuCount = team == 0 ? players_ - 1 : players_;
-    const int cpuOrder = team == 0 ? player - 2 : player - 1;
+    const bool leadIsHuman = team == 0 && !allyLeadCpu_;  // 味方の player 1 をユーザーの艦隊として飛ばすか
+    const int cpuCount = leadIsHuman ? players_ - 1 : players_;
+    const int cpuOrder = leadIsHuman ? player - 2 : player - 1;
     const int gridTotal = (squadTotal - attackCount) * cpuCount;
     // 初動は、敵旗艦を見つけるか、旗艦がマップ中央に着くおおよその時間が過ぎるまで
     const bool opening = !know.foundFlagship && b.tickCount() < cpuOpeningTicks(b, team);

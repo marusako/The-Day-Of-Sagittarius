@@ -23,6 +23,9 @@ public:
     // humanControlled: ユーザーが今操作している味方（team 0）の player 番号。その艦隊（旗艦）には何も判断しない
     // （移動・速度・武器・分隊の出し直し）。分隊は、ユーザーの指示（ordered）がない間は CPU が動かす。操作をやめたら旗艦も CPU に戻る。
     void update(Battle& b, const std::set<int>& humanControlled = {});
+    // true のとき、味方（team 0）の player 1 も CPU（allyAi の Lv）として判断する。既定は false（ユーザーの艦隊とみなして飛ばす）。
+    // humanControlled に 1 が入っていれば、旗艦には何もしない。
+    void setAllyLeadCpu(bool on) { allyLeadCpu_ = on; }
 
 private:
     struct Sighting {  // 敵の旗艦を最後に見た位置
@@ -71,6 +74,7 @@ private:
 
     SetupConfig config_;
     int players_;
+    bool allyLeadCpu_ = false;
     TeamMemory teams_[2];
     std::map<int, CpuMemory> cpus_;  // 旗艦の id ごと
 };

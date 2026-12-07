@@ -1,0 +1,36 @@
+#pragma once
+#include <vector>
+
+#include "core/rules.h"
+#include "core/sim.h"
+
+namespace tdos {
+
+// 画面なしの CPU 同士の対戦 1 試合の条件。
+struct MatchSpec {
+    int playersChoice = 0;  // 0:1v1 / 1:3v3 / 2:5v5
+    int level[2] = {3, 3};  // team ごとの CPU の Lv の番号（0 = Lv1 … 3 = Lv4。範囲外は丸める）
+    StatusAllocation allocation[2] = {{34, 33, 33}, {34, 33, 33}};  // team ごと。不正なら {34,33,33}
+    int maxTicks = 25 * 60 * kTicksPerSec;  // これを過ぎたら引き分けで打ち切る
+};
+
+struct MatchResult {
+    int winner = -1;  // 0 / 1 / -1（打ち切りの引き分け）
+    int ticks = 0;    // 決着した、または打ち切った時点の tick 数
+    int flagshipsAlive[2] = {0, 0};  // 終了時に生きている旗艦の数（team ごと）
+};
+
+MatchResult runMatch(const MatchSpec& spec);
+
+struct PairingResult {
+    int games = 0;
+    int winsA = 0, winsB = 0, draws = 0;
+    long long totalTicks = 0;  // 全試合の tick の合計
+};
+
+// levelA と levelB を、allocations の全組み合わせ（A の配分 × B の配分）× 陣地の入れ替え（A が team 0 / team 1）で戦わせる。
+// games = allocations.size()^2 × 2。
+PairingResult runPairing(int playersChoice, int levelA, int levelB, const std::vector<StatusAllocation>& allocations,
+                         int maxTicks);
+
+}  // namespace tdos

@@ -38,6 +38,125 @@ CPU Lv4（制約なしの従来の Lv3）より強い CPU Lv5 を、学習で作
 | P4 | 強化学習で改善し、採用条件を満たすまで繰り返す | 重みの更新と評価結果 |
 | P5 | `docs/cpu-principles.md` に Lv5 の節を追加し、β版の説明に反映 | 文書 |
 
+## P0 の詳細（対戦ハーネスと評価表）
+
+### 実測（2026-12-07、g++ -O2、Lv4 同士、味方の player 1 は動かない今の状態）
+| 編成 | 結果 | tick | 時間 |
+|---|---|---|---|
+| 1v1 | 敵の勝ち（味方の旗艦が動かないため） | 11,696 | 0.10 秒 |
+| 3v3 | 25 分で引き分け | 45,000 | 7.6 秒 |
+| 5v5 | 25 分で引き分け | 45,000 | 26.9 秒 |
+
+この PC は 16 コアなので、試合を並列に回せば評価表は数分で作れる。
+
+### 分かった問題
+`AiRunner::update` は味方（team 0）の player 1 を「人間」とみなして必ず飛ばす。このままでは 1v1 の CPU 同士の対戦ができず、3v3・5v5 でも味方が 1 人欠けた状態になる。これまでの「CPU 同士の対戦」も、この状態で測っていた可能性がある（推測。根拠: 今のテストのハーネスは `AiRunner::update(b)` を呼ぶだけ）。
+
+### 外から見える形
+1. **`AiRunner` に、味方の player 1 も CPU に任せる切り替えを足す**（`src/core/ai.h`）
+   - `void setAllyLeadCpu(bool on);`。既定は false で、ゲームの動きは変わらない。
+   - true のとき、`update` は team 0 の player 1 も、`allyAi` の Lv の CPU として判断する（team 0 の player 2 以降と同じ扱い）。`humanControlled` に 1 が入っていれば、今までどおり旗艦には何もしない。
+2. **対戦 1 試合を回す関数**（新しいファイル `src/core/match.h` / `match.cpp`）
+   ```cpp
+   struct MatchSpec {
+       int playersChoice = 0;  // 0:1v1 / 1:3v3 / 2:5v5
+       int level[2] = {3, 3};  // team ごとの CPU の Lv の番号（0 = Lv1 … 3 = Lv4。範囲外は丸める）
+       StatusAllocation allocation[2] = {{34, 33, 33}, {34, 33, 33}};  // team ごと。不正なら {34,33,33}
+       int maxTicks = 25 * 60 * kTicksPerSec;  // これを過ぎたら引き分けで打ち切る
+   };
+   struct MatchResult {
+       int winner = -1;   // 0 / 1 / -1（打ち切りの引き分け）
+       int ticks = 0;     // 決着した、または打ち切った時点の tick 数
+       int flagshipsAlive[2] = {0, 0};  // 終了時に生きている旗艦の数（team ごと）
+   };
+   MatchResult runMatch(const MatchSpec& spec);
+   ```
+   - 本番の対戦開始（`startBattle`）と同じ条件にする: 調整値は `gameDefaultTuning()`、ミサイル間隔は既定の設定の値（`defaultSettings().missileInterval * kTicksPerSec / 10`。いまは 10 秒 = 300 tick）。
+   - 両チームの全 player が CPU（`setAllyLeadCpu(true)`）。乱数を使わないので、同じ `MatchSpec` からは必ず同じ結果になる。
+3. **2 つの Lv の対戦成績を集める関数**（同じ `match.h`）
+   ```cpp
+   struct PairingResult {
+       int games = 0;
+       int winsA = 0, winsB = 0, draws = 0;
+       long long totalTicks = 0;  // 全試合の tick の合計（平均の決着時間に使う）
+   };
+   // levelA と levelB を、allocations の全組み合わせ（A の配分 × B の配分）× 陣地の入れ替え（A が team 0 / team 1）で戦わせる。
+   // games = allocations.size()^2 × 2。
+   PairingResult runPairing(int playersChoice, int levelA, int levelB,
+                            const std::vector<StatusAllocation>& allocations, int maxTicks);
+   ```
+4. **評価表のツール**（新しいファイル `tools/arena.cpp`。ゲームには入れない）
+   - `arena <1v1|3v3|5v5> [maxMinutes]`: Lv1〜4 の全組み合わせ（同じ Lv 同士を含む 10 通り）を `runPairing` で回し、表（A の Lv、B の Lv、試合数、A 勝、B 勝、引き分け、平均決着秒）を標準出力に Markdown の表で出す。
+   - 配分は 4 通り（`{34,33,33}`・`{30,30,40}`・`{20,30,50}`・`{40,40,20}`。並びは速度・防御・攻撃）。1 組あたり 4×4×2 = 32 試合。
+   - 組み合わせごとに `std::thread` で並列に回す（外部ライブラリは足さない）。
+   - CMake には別ターゲット `tdos_arena` として足す（Windows のゲームのビルドとは別）。
+
+### 受け入れ条件
+- `setAllyLeadCpu` を呼ばない `AiRunner` は、今と全く同じに動く（既存の 991 テストが全部通る）。
+- `setAllyLeadCpu(true)` のとき、1v1 で味方の旗艦にも CPU の命令（行き先）が出る。`humanControlled` に 1 を入れると出ない。
+- `runMatch` は同じ `MatchSpec` で 2 回呼ぶと同じ結果になる。
+- `runMatch` は `maxTicks` を超えて回らない（打ち切りなら `winner == -1` かつ `ticks == maxTicks`）。決着したら `winner` は 0 か 1、`flagshipsAlive` の負けた側は 0。
+- `runMatch` の `level` を入れ替えると、各 team に入れた Lv の CPU が動く（例: 片方を Lv1 にすると、その team の各 player の艦隊（旗艦を含む）の数は、どの時点でも Lv1 の上限 `cpuUnitLimit(1)` を超えない。もう片方を Lv4 にすると、その数を超える player が出る）。
+- `runPairing` の `games` は `allocations.size()^2 × 2` で、`winsA + winsB + draws == games`。同じ Lv 同士は、A と B を入れ替えても勝ち数が入れ替わるだけ。
+- 評価表（1v1・3v3）の結果を、このプランの「P0 の結果」に記録する。
+
+### 細かい決め（tester の質問への答え）
+- `runMatch` のループは「`winner < 0` かつ tick 数 < `maxTicks` の間、AI の判断 → `tick()`」。決着した tick がちょうど `maxTicks` なら決着を優先する。`ticks` は終わったときの `Battle::tickCount()`。
+- `maxTicks <= 0` なら 1 tick も進めず、`winner = -1`・`ticks = 0` を返す。
+- 不正な配分 = `isValidAllocation` が false のもの。`level` は 0〜`kAiCount-1` に丸める。
+- `flagshipsAlive` は `index == 1`（旗艦）で生きている艦隊の数。
+- 艦隊数の上限はテストの自前のループ（`SetupConfig` + `setAllyLeadCpu(true)`）で確かめてよい。`runMatch` に観測用のフックは足さない。
+- 「旗艦に命令が出る」= 判断のあとに `Fleet::hasDest` が true になること。
+
+### テストのコマンド
+```sh
+g++ -std=c++17 -O2 -Isrc src/core/*.cpp tests/*.cpp -o <scratchpad>/tdos_tests && <scratchpad>/tdos_tests
+```
+新しいテストは `tests/test_match.cpp`（名前は `match_` で始める）。この PC には cmake がないので g++ で直接ビルドする（CI は cmake）。
+
+## P0 の結果（2026-12-07）
+`arena 1v1`（11 秒）と `arena 3v3`（約 10 分）。配分 4 通り × 陣地の入れ替えで 1 組 32 試合。
+
+### 1v1
+| A の Lv | B の Lv | 試合数 | A 勝 | B 勝 | 引き分け | 平均決着秒 |
+|---|---|---|---|---|---|---|
+| Lv1 | Lv1 | 32 | 16 | 16 | 0 | 275.6 |
+| Lv1 | Lv2 | 32 | 3 | 29 | 0 | 301.9 |
+| Lv1 | Lv3 | 32 | 16 | 16 | 0 | 230.8 |
+| Lv1 | Lv4 | 32 | 9 | 23 | 0 | 247.9 |
+| Lv2 | Lv2 | 32 | 16 | 16 | 0 | 240.0 |
+| Lv2 | Lv3 | 32 | 11 | 21 | 0 | 239.9 |
+| Lv2 | Lv4 | 32 | 16 | 16 | 0 | 224.7 |
+| Lv3 | Lv3 | 32 | 16 | 16 | 0 | 228.5 |
+| Lv3 | Lv4 | 32 | 16 | 16 | 0 | 228.5 |
+| Lv4 | Lv4 | 32 | 16 | 16 | 0 | 226.2 |
+
+### 3v3
+| A の Lv | B の Lv | 試合数 | A 勝 | B 勝 | 引き分け | 平均決着秒 |
+|---|---|---|---|---|---|---|
+| Lv1 | Lv1 | 32 | 16 | 16 | 0 | 305.2 |
+| Lv1 | Lv2 | 32 | 32 | 0 | 0 | 293.5 |
+| Lv1 | Lv3 | 32 | 13 | 19 | 0 | 411.0 |
+| Lv1 | Lv4 | 32 | 12 | 4 | 16 | 947.7 |
+| Lv2 | Lv2 | 32 | 16 | 16 | 0 | 395.2 |
+| Lv2 | Lv3 | 32 | 9 | 23 | 0 | 328.0 |
+| Lv2 | Lv4 | 32 | 25 | 7 | 0 | 386.9 |
+| Lv3 | Lv3 | 32 | 0 | 0 | 32 | 1500.0 |
+| Lv3 | Lv4 | 32 | 3 | 14 | 15 | 919.5 |
+| Lv4 | Lv4 | 32 | 16 | 16 | 0 | 405.4 |
+
+### 読み取り
+- **1v1 は Lv がほとんど効かない。** Lv3 と Lv4 で勝敗が変わった試合は 0（決着の tick が数十〜100 ずれるだけ）。勝敗はほぼ配分と陣地で決まる。
+- **同じ Lv・同じ配分の 1v1 は 4 試合とも team 0 が勝つ**（陣地の有利不利。原因は未調査）。評価は陣地を入れ替えるので打ち消される。
+- **3v3 の膠着は Lv3 同士で起きる**（32 試合すべて引き分け）。Lv4 同士はすべて決着する。
+- **強さが Lv の順になっていない**（3v3 で Lv1 が Lv2 に全勝、Lv2 が Lv4 に 25 勝 7 敗）。Lv4 は最強ではない。
+- 学習の速さ: 1v1 は 1 試合 0.1 秒前後、3v3 は決着すれば数秒、引き分けは約 8 秒。
+
+### 次の判断への影響（案）
+- Lv5 の採用条件は「Lv4 に勝ち越す」でなく「**Lv1〜4 の全部に勝ち越す**」にする。
+- 学習と評価は、Lv が効く **3v3 を主**にする。1v1 は配分の影響が大きいので補助にする。
+- 模倣の手本を Lv4 だけにするかは、P1 の前に決める（Lv2 のほうが 3v3 では強い）。
+
 ## 決めておく点（案）
 - 重みファイルは `assets/` に置き、リポジトリにコミットする（数十〜数百 KB に収める）。
 - 学習の乱数はポリシーの探索ノイズだけ。ゲーム本体（`Battle`）には乱数を入れない（決定性を守る）。推論は決定的に（探索ノイズなし）。

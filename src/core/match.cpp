@@ -1,0 +1,75 @@
+#include "core/match.h"
+
+#include <algorithm>
+
+#include "core/ai.h"
+#include "core/settings.h"
+#include "core/setup.h"
+#include "core/tuning.h"
+
+namespace tdos {
+
+namespace {
+int clampLevel(int level) { return std::max(0, std::min(kAiCount - 1, level)); }
+StatusAllocation validAllocation(const StatusAllocation& a) {
+    return isValidAllocation(a) ? a : StatusAllocation{34, 33, 33};
+}
+}  // namespace
+
+MatchResult runMatch(const MatchSpec& spec) {
+    SetupConfig sc;
+    sc.playersChoice = spec.playersChoice;
+    sc.allyAi = clampLevel(spec.level[0]);
+    sc.enemyAi = clampLevel(spec.level[1]);
+
+    BattleConfig cfg = toBattleConfig(sc);
+    cfg.allocation[0] = validAllocation(spec.allocation[0]);
+    cfg.allocation[1] = validAllocation(spec.allocation[1]);
+    cfg.tune = gameDefaultTuning();
+    cfg.missileIntervalTicks = defaultSettings().missileInterval * kTicksPerSec / 10;
+
+    Battle b(cfg);
+    AiRunner runner(sc);
+    runner.setAllyLeadCpu(true);
+    while (b.winner() < 0 && b.tickCount() < spec.maxTicks) {
+        runner.update(b);
+        b.tick();
+    }
+
+    MatchResult r;
+    r.winner = b.winner() < 0 ? -1 : b.winner();
+    r.ticks = b.tickCount();
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.index == 1 && (f.team == 0 || f.team == 1)) ++r.flagshipsAlive[f.team];
+    return r;
+}
+
+PairingResult runPairing(int playersChoice, int levelA, int levelB, const std::vector<StatusAllocation>& allocations,
+                         int maxTicks) {
+    PairingResult out;
+    for (int aTeam = 0; aTeam < 2; ++aTeam) {
+        for (const StatusAllocation& allocA : allocations) {
+            for (const StatusAllocation& allocB : allocations) {
+                MatchSpec s;
+                s.playersChoice = playersChoice;
+                s.level[aTeam] = levelA;
+                s.level[1 - aTeam] = levelB;
+                s.allocation[aTeam] = allocA;
+                s.allocation[1 - aTeam] = allocB;
+                s.maxTicks = maxTicks;
+                const MatchResult r = runMatch(s);
+                ++out.games;
+                out.totalTicks += r.ticks;
+                if (r.winner < 0)
+                    ++out.draws;
+                else if (r.winner == aTeam)
+                    ++out.winsA;
+                else
+                    ++out.winsB;
+            }
+        }
+    }
+    return out;
+}
+
+}  // namespace tdos
