@@ -438,7 +438,7 @@ HRGN createSightRegion(const App& app, int w, int h) {
     };
     std::vector<Disc> discs;
     for (const Fleet& f : app.battle.fleets()) {
-        if (!f.alive || (f.team != kHumanTeam && !app.scan)) continue;
+        if (!f.alive || (f.team != app.humanTeam && !app.scan)) continue;
         const Vec2 s = worldToScreen(app.cam, f.pos);
         const Disc d = {roundi(s.x), roundi(s.y), roundi(app.battle.searchRadiusOf(f.id) * app.cam.zoom)};
         if (d.x + d.r < 0 || d.y + d.r < 0 || d.x - d.r > w || d.y - d.r > h) continue;
@@ -541,7 +541,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         HGDIOBJ oldSightPen = SelectObject(dc, sightPen);
         HGDIOBJ oldSightBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
         for (const Fleet& f : app.battle.fleets()) {
-            if (!f.alive || f.team == kHumanTeam) continue;
+            if (!f.alive || f.team == app.humanTeam) continue;
             Vec2 s = worldToScreen(app.cam, f.pos);
             circle(dc, roundi(s.x), roundi(s.y), roundi(app.battle.searchRadiusOf(f.id) * app.cam.zoom));
         }
@@ -553,11 +553,11 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     const int rangeFleetId = parentFleetId(app.battle, app.selected);
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive) continue;
-        if (f.team == 0) {
+        if (f.team == app.humanTeam) {
             const bool ownSquad = f.player == kHumanPlayer && !isFlagship(f.index);
             drawFleet(dc, app.cam, f, f.id == app.selected, inGroup(app, f.id), false, f.player == kHumanPlayer, false,
                       f.id == rangeFleetId, app.showSquadLines || !ownSquad, app.battle.tune(), app.smallFont, app.font, app.settings.fleetName);
-        } else if (app.scan || app.battle.isVisible(0, f.id)) {
+        } else if (app.scan || app.battle.isVisible(app.humanTeam, f.id)) {
             drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, false, app.battle.tune(), app.smallFont, app.font, app.settings.fleetName);
         }
     }
@@ -581,8 +581,8 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     const std::vector<char> overlapping = overlappingOpposingBeams(lines, teams, 4.0);
     for (size_t i = 0; i < lines.size(); ++i) {
         const int clipSaved = SaveDC(dc);
-        if (teams[i] != kHumanTeam) ExtSelectClipRgn(dc, sight, RGN_AND);  // sight は上でデバイス座標に直してある
-        SelectObject(dc, overlapping[i] ? beamYellow : (teams[i] == kHumanTeam ? beamGreen : beamRed));
+        if (teams[i] != app.humanTeam) ExtSelectClipRgn(dc, sight, RGN_AND);  // sight は上でデバイス座標に直してある
+        SelectObject(dc, overlapping[i] ? beamYellow : (teams[i] == app.humanTeam ? beamGreen : beamRed));
         MoveToEx(dc, roundi(lines[i].a.x), roundi(lines[i].a.y), nullptr);
         LineTo(dc, roundi(lines[i].b.x), roundi(lines[i].b.y));
         RestoreDC(dc, clipSaved);
@@ -592,11 +592,11 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     for (const Missile& ms : app.battle.missiles()) {
         if (!ms.alive) continue;
         // 敵のミサイルは味方の視界内にあるときだけ描く
-        if (ms.team != kHumanTeam && !app.scan && !app.battle.isPointVisible(kHumanTeam, ms.pos)) continue;
+        if (ms.team != app.humanTeam && !app.scan && !app.battle.isPointVisible(app.humanTeam, ms.pos)) continue;
         Vec2 s = worldToScreen(app.cam, ms.pos);
         int x = roundi(s.x);
         int y = roundi(s.y);
-        HBRUSH b = CreateSolidBrush(ms.team == 0 ? RGB(150, 255, 170) : RGB(255, 160, 160));
+        HBRUSH b = CreateSolidBrush(ms.team == app.humanTeam ? RGB(150, 255, 170) : RGB(255, 160, 160));
         RECT dot;
         dot.left = x - 2;
         dot.top = y - 2;
@@ -651,7 +651,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     if (w != -1) {
         SelectObject(dc, app.bigFont);
         RECT center = all;
-        textCentered(dc, center, w == kDrawWinner ? L"引き分け" : (w == 0 ? L"勝利" : L"敗北"), kYellow);
+        textCentered(dc, center, w == kDrawWinner ? L"引き分け" : (w == app.humanTeam ? L"勝利" : L"敗北"), kYellow);
         SelectObject(dc, app.font);
         RECT hint = all;
         hint.top = (all.top + all.bottom) / 2 + 40;
@@ -847,18 +847,18 @@ void drawLocation(HDC dc, const App& app, const Layout& lay) {
 
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive) continue;
-        if (f.team == 1 && !app.scan && !app.battle.isVisible(0, f.id)) continue;
+        if (f.team != app.humanTeam && !app.scan && !app.battle.isVisible(app.humanTeam, f.id)) continue;
         Vec2 p = worldToMinimap(f.pos, mw, mh, Vec2{app.cam.mapW, app.cam.mapH});
         int x = m.left + roundi(p.x);
         int y = m.top + roundi(p.y);
-        COLORREF col = f.team == 0 ? kAllyGreen : kRed;
+        COLORREF col = f.team == app.humanTeam ? kAllyGreen : kRed;
         HPEN pen = CreatePen(PS_SOLID, 1, f.id == app.selected ? kWhite : col);  // 操作中の艦は白い縁
         HBRUSH b = CreateSolidBrush(col);
         HGDIOBJ oldPen = SelectObject(dc, pen);
         HGDIOBJ oldBrush = SelectObject(dc, b);
         if (isFlagship(f.index)) {
             const double pi = 3.14159265358979323846;
-            cone(dc, x, y, 4, f.team == 0 ? -pi / 2 : pi / 2);  // ミニマップでは向きに関係なく、味方は上向き・敵は下向き固定
+            cone(dc, x, y, 4, f.team == app.humanTeam ? -pi / 2 : pi / 2);  // ミニマップでは向きに関係なく、味方は上向き・敵は下向き固定
         } else {
             circle(dc, x, y, 2);  // 分隊は点
         }

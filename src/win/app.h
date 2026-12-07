@@ -30,7 +30,7 @@ namespace tdos {
 namespace win {
 
 // 人間が操作するのは味方（team 0）の player 1 だけ。
-constexpr int kHumanTeam = 0;
+constexpr int kHumanTeam = 0;  // OFFLINE の人間の team。ONLINE の参加者は 1（App::humanTeam）
 constexpr int kHumanPlayer = 1;
 
 constexpr int kMenuTitle = 103;
@@ -100,6 +100,8 @@ struct App {
     bool scan = false;           // チート scan: 敵と敵の視界円を常に表示
     bool warpPending = false;    // チート warp: 次のマップ上のクリックで選択中の艦隊を移す
     std::unique_ptr<OnlineRuntime> online;  // ONLINE 対戦の通信と同期（OFFLINE の対戦では null）
+    int humanTeam = kHumanTeam;  // 自分が操作する team（OFFLINE は 0。ONLINE は主催 0・参加 1。対戦を始めるときに決める）
+    size_t onlineKnownFleets = 0;  // ONLINE: これまでに見た艦隊の数（増えた分から、出た自分の分隊を見つける）
     int onlineTickDebt = 0;      // ONLINE 中、まだ進めていない tick の数（3 たまるごとに 1 ターン進める）
     CheatKeyBuffer cheatBuf;     // 対戦中の入力文字（"yuki" の検出用）
     bool updateOffer = false;    // 新しい版の通知を受けたが、対戦中のため確認を後回しにしている

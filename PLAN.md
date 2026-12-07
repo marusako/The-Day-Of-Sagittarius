@@ -142,7 +142,7 @@
 | 139c | TORPID の迎撃を「ミサイルが敵の旗艦の艦隊円（直径 1.5 マス）に入ったら」に変更（撃つ前に分隊を外さない）。迎撃の位置に分隊より一回り小さい撃破エフェクト、音は分隊の撃破と同じ | 完了（Windows の見た目と音は実機確認待ち） | `docs/plans/68-online.md` |
 | 138 | ONLINE: ロックステップの核（ターン管理・チェックサム・ToggleGather。メモリ上の 2 者でテスト） | 完了 | `docs/plans/68-online.md` |
 | 139 | ONLINE: 通信の枠組み（core・テスト済み）／Winsock の通信と ONLINE タブ（主催・参加・握手・対戦開始）。TORPID ボタンの文字から残り回数を外す（左上の情報だけに出す） | 完了（Windows は CI のビルドのみ・実機確認待ち） | `docs/plans/68-online.md` |
-| 140 | ONLINE: 参加者の視点・切断・終了 | 計画 | - |
+| 140 | ONLINE: 参加者（team 1）の視点・選択・勝敗表示（`App::humanTeam`）、出た分隊の自動選択。切断・ずれ・終了の扱いは 139b で実装済み | 完了（Windows は CI のビルドのみ・実機確認待ち） | `docs/plans/68-online.md` |
 | 141 | ONLINE: 友達との実機確認と入力遅れの調整 | 計画 | - |
 
 全体の元プランは `docs/plans/00-overall.md`。
