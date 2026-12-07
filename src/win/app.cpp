@@ -16,6 +16,7 @@
 #include "se.h"
 #include "cheat_window.h"
 #include "squad_window.h"
+#include "core/command.h"
 #include "core/rules.h"
 #include "core/save.h"
 #include "core/version.h"
@@ -274,7 +275,19 @@ void centerOnSelected(App& app) {
     centerCamera(app.cam, app.battle.fleets()[static_cast<size_t>(app.selected)].pos);
 }
 
-void setSpeed(App& app, int level) { setSpeedFor(app.battle, fleetTargetsOf(app), level); }
+// 人間の操作は、すべてコマンドとして実行する（段階 137。ONLINE ではこのコマンドを相手へ送る）。
+bool issue(App& app, CommandType type, std::vector<int> ids, int value = 0, Vec2 dest = {0.0, 0.0},
+           std::vector<int> locked = {}) {
+    Command c;
+    c.type = type;
+    c.ids = std::move(ids);
+    c.value = value;
+    c.dest = dest;
+    c.locked = std::move(locked);
+    return applyCommand(app.battle, kHumanTeam, c);
+}
+
+void setSpeed(App& app, int level) { issue(app, CommandType::Speed, fleetTargetsOf(app), level); }
 
 // 武装の操作対象の艦隊 id。操作中の艦隊（分隊なら親）。味方 CPU の艦隊でも、操作中は自分の艦隊として操作できる（CPU は撃たない）。
 std::vector<int> weaponTargetsOf(const App& app) { return fleetTargetsOf(app); }
@@ -293,7 +306,7 @@ void cannon(App& app, bool lock) {
             const int next = lock ? toggledLaserState(0, true) : toggledLaserState(allOn ? 1 : 0, false);
             on[static_cast<size_t>(id)] = static_cast<char>(next);
             if (static_cast<size_t>(id) < app.laserSeen.size()) app.laserSeen[static_cast<size_t>(id)] = 0;  // ON にし直したら見えた記録は付け直す
-            if (next == 0) app.battle.stopCannon(id);  // OFF にしたらレーザーも止める
+            if (next == 0) issue(app, CommandType::StopCannon, {id});  // OFF にしたらレーザーも止める
         }
 }
 
@@ -309,7 +322,7 @@ bool missileButtonDisabled(const App& app) {
 void torpid(App& app) {
     const std::vector<int> ids = weaponTargetsOf(app);
     if (ids.empty()) return;
-    autoFireFor(app.battle, {}, ids, app.lockIds);  // 撃てないとき（回数切れ・射程内に分隊なし）は何も出さない（画面の文字は左上の情報だけ。段階 135）
+    issue(app, CommandType::Torpid, ids, 0, {0.0, 0.0}, app.lockIds);  // 撃てないとき（回数切れ・射程内に分隊なし）は何も出さない（画面の文字は左上の情報だけ。段階 135）
 }
 
 // レーザー ON の味方艦隊に撃たせる（毎 tick）。
@@ -330,7 +343,7 @@ void autoFireHuman(App& app) {
         } else if (app.laserSeen[id] && laserAutoOffAllowed(app.laserOn[id])) {  // 固定（Shift+右クリック）は見えなくなっても OFF にしない
             app.laserOn[id] = 0;
             app.laserSeen[id] = 0;
-            app.battle.stopCannon(*it);
+            issue(app, CommandType::StopCannon, {*it});
             it = lasers.erase(it);
         } else {
             ++it;
@@ -349,10 +362,10 @@ void autoFireHuman(App& app) {
         for (int id : lasers) {
             const int cur = app.battle.fleets()[static_cast<size_t>(id)].beamTarget;
             if (cur != -1 && std::find(app.lockIds.begin(), app.lockIds.end(), cur) == app.lockIds.end())
-                app.battle.stopCannon(id);
+                issue(app, CommandType::StopCannon, {id});
         }
     }
-    autoFireFor(app.battle, lasers, {}, app.lockIds);
+    issue(app, CommandType::Laser, lasers, 0, {0.0, 0.0}, app.lockIds);
 }
 
 // 戦闘に使う武装の調整値。開発版なら設定の値（開発モードかどうかは問わない）、それ以外は既定値に固定する。
@@ -391,7 +404,7 @@ void squadronLaunch(App& app) {
     const int n = std::min(std::max(1, app.launchCount), launchLimit(app.battle, parentId));
     if (n < 1 || !splitFailureReason(app.battle, parentId, std::max(1, n)).empty()) return;  // 出せないときは何も出さない
     const size_t before = app.battle.fleets().size();
-    if (!app.battle.splitSquadron(parentId, n)) return;
+    if (!issue(app, CommandType::Split, {parentId}, n)) return;
     app.launchCount = 1;  // 分隊設定は「次の 1 回」だけ。出したら 1 に戻る
     std::vector<int> launched;
     for (size_t i = before; i < app.battle.fleets().size(); ++i) launched.push_back(static_cast<int>(i));
@@ -417,7 +430,7 @@ void releaseAfterOrder(App& app) {
 }
 
 // 操作中の艦隊（主選択 + グループ）の移動先を決める。
-void orderMove(App& app, Vec2 dest) { orderMoveFor(app.battle, targetsOf(app), dest); }
+void orderMove(App& app, Vec2 dest) { issue(app, CommandType::Move, targetsOf(app), 0, dest); }
 
 // マップ上のクライアント座標 (x, y) をマップ内の座標へ。
 Vec2 mapPoint(const Layout& lay, int x, int y) {

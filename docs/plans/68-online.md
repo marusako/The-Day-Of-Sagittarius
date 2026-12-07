@@ -91,3 +91,8 @@ bool decodeCommand(const std::vector<unsigned char>& bytes, size_t& pos, Command
 
 ### 範囲外（本体が行う）
 - `src/win/app.cpp` の呼び出しを `applyCommand` 経由にする付け替え（Windows 専用で、この PC ではビルドできない）。
+
+### 段階 137 の結果と持ち越し
+- `command.h/.cpp` と `tests/test_command.cpp`（32 本）を追加。全体 1056 本通過。`app.cpp` の移動・速度・TORPID・レーザー（発射・停止）・発艦は `issue()`（= `applyCommand`）経由に付け替えた。Windows のビルドは CI で確認する。
+- **持ち越し（段階 138）**: 集合のトグル（`toggleGatherFor`。全員集合中ならキャンセル）は、状態を見て決めるため `app.cpp` から直接呼んだまま。ONLINE では送れないので、`ToggleGather` を足して「適用時に判断する」形にする（`test_command.cpp` の「type 9 は未知」のテストも合わせて直す）。
+- **持ち越し（段階 140）**: 発艦の直後に「出た分隊を選択する」処理（`squadronLaunch`）は、結果の id をその場で使う。ONLINE では 0.2 秒遅れて出るため、出現を検知して選択する形に直す。
