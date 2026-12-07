@@ -2,6 +2,8 @@
 // 仕様は docs/plans/65-revision54.md。
 #include <vector>
 
+#include "core/ai.h"
+#include "core/setup.h"
 #include "core/sim.h"
 #include "core/view.h"
 #include "sim_test_util.h"
@@ -180,4 +182,58 @@ TEST(rev54b_toggleGatherFor_gathers_again_when_only_some_are_gathering) {
     CHECK(b.orderGather(2));
     CHECK(toggleGatherFor(b, {2, 3}));  // 一部だけ集合中: キャンセルではなく、全員を集合
     CHECK(F(b, 2).gathering && F(b, 3).gathering);
+}
+
+// 段階 115: CPU の分隊は、敵旗艦の見張りを優先しつつ、手の空いている攻撃用の分隊が、見えている敵の分隊を追従して捕捉し続ける。
+namespace {
+// 1v1。初動を終わらせた時刻から、CPU（敵）の分隊を全員その場で止めた状態で始める。味方旗艦 id 0 は遠く（敵旗艦から見えない）。
+Battle cpuScene(AiRunner& r) {
+    Battle b(makeConfig(1, StatusAllocation{34, 33, 33}, StatusAllocation{34, 33, 33}));
+    r.update(b);  // CPU が分隊を出す
+    BattleSnapshot s = b.snapshot();
+    s.tickCount = 600 * kTicksPerSec - (600 * kTicksPerSec) % kAiIntervalTicks;
+    Battle later(BattleConfig{});
+    CHECK(Battle::fromSnapshot(s, later));
+    for (const Fleet& f : later.fleets())
+        if (f.alive && f.team == 1 && f.index >= 2) CHECK(later.warpFleet(f.id, f.pos));
+    return later;
+}
+int humanSquadNear(Battle& b, Vec2 where) {
+    CHECK(b.splitSquadron(0, 1));
+    const int id = b.fleets().back().id;
+    CHECK(b.warpFleet(id, where));
+    return id;
+}
+}  // namespace
+
+TEST(rev54b_cpu_attack_squad_follows_a_visible_enemy_squad_when_the_flagship_is_unknown) {
+    SetupConfig sc;
+    sc.enemyAi = 2;
+    AiRunner r(sc);
+    Battle b = cpuScene(r);
+    CHECK(b.warpFleet(0, Vec2{500.0, 6500.0}));  // 敵旗艦から遠い
+    const Vec2 cpu = F(b, 1).pos;
+    const int mine = humanSquadNear(b, Vec2{cpu.x, cpu.y + 250.0});  // CPU の旗艦の視界の外・分隊のどれかの視界の中
+    bool seen = false;
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.team == 1 && f.index >= 2 && b.isVisible(1, mine)) seen = true;
+    CHECK(seen);
+    r.update(b);
+    bool followed = false;
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.team == 1 && f.index >= 2 && f.followTarget == mine) followed = true;
+    CHECK(followed);
+}
+
+TEST(rev54b_cpu_squads_do_not_chase_squads_while_the_enemy_flagship_is_in_sight) {
+    SetupConfig sc;
+    sc.enemyAi = 2;
+    AiRunner r(sc);
+    Battle b = cpuScene(r);
+    const Vec2 cpu = F(b, 1).pos;
+    CHECK(b.warpFleet(0, Vec2{cpu.x, cpu.y + 150.0}));  // 敵旗艦が見えている（旗艦が優先）
+    humanSquadNear(b, Vec2{cpu.x + 60.0, cpu.y + 150.0});
+    r.update(b);
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.team == 1 && f.index >= 2) CHECK_EQ(f.followTarget, -1);
 }

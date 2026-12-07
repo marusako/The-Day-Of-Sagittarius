@@ -347,18 +347,21 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
     // live を別の分隊に替えるには kLiveSwitchTicks（人間の選び直し）だけ空ける。ほかの分隊は着く直前か、着いて止まってから次の行き先をもらう。
     bool tookLive = false;  // この判断で live を替えたか（同じ判断で 2 つ目を動かさない）
     const bool classic = (team == 0 ? config_.allyAi : config_.enemyAi) >= kConstrainedAiCount;
-    auto aim = [&](int id, Vec2 p) {
+    // 行き先を変えてよいか（Lv1〜3 の制約。変えてよいなら live の持ち主を更新する）
+    auto canRedirect = [&](int id) {
         const Fleet& f = fleetOf(b, id);
-        if (!classic && f.hasDest && !f.gathering && distance(f.pos, f.dest) > kPatrolArriveRadius) {
-            const bool holding = mem.live == id && b.tickCount() < mem.liveUntil;
-            if (!holding) {
-                const bool vacant = mem.live < 0 || !fleetOf(b, mem.live).alive || b.tickCount() >= mem.liveUntil;
-                if (!vacant || tookLive) return;
-                mem.live = id;
-                mem.liveUntil = b.tickCount() + kLiveSwitchTicks;
-                tookLive = true;
-            }
-        }
+        if (classic || !f.hasDest || f.gathering || distance(f.pos, f.dest) <= kPatrolArriveRadius) return true;
+        const bool holding = mem.live == id && b.tickCount() < mem.liveUntil;
+        if (holding) return true;
+        const bool vacant = mem.live < 0 || !fleetOf(b, mem.live).alive || b.tickCount() >= mem.liveUntil;
+        if (!vacant || tookLive) return false;
+        mem.live = id;
+        mem.liveUntil = b.tickCount() + kLiveSwitchTicks;
+        tookLive = true;
+        return true;
+    };
+    auto aim = [&](int id, Vec2 p) {
+        if (!canRedirect(id)) return;
         b.setDestination(id, p);
     };
     auto sendNearest = [&](Vec2 p, bool allowAttack, double standoff) {
@@ -429,6 +432,23 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
     const double depth = std::min(kBowlDepth, std::fabs(b.enemyBaseY() - b.allyBaseY()) * 0.5);
     const double advance = kBowlAdvanceRatio * b.tune().squadSpeed * fleetSpeed(1, b.speedStat(team)) *
                            b.tickCount() / kTicksPerSec;
+    // ⑪ 敵の視界を把握するため、見張りなどで手がふさがっていない攻撃用の分隊は、見えている敵の分隊を（敵旗艦が優先。旗艦が分かっている間は旗艦の見張りが先）
+    // 1 隻ずつ追従する。見えなくなったらふだんの動きに戻る。
+    std::set<int> chased;
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.team == team && f.index >= 2 && f.followTarget >= 0) chased.insert(f.followTarget);
+    auto chaseSquad = [&](int id) {
+        const Fleet& me = fleetOf(b, id);
+        if (me.followTarget >= 0 && fleetOf(b, me.followTarget).alive && b.isVisible(team, me.followTarget)) return true;  // 追従を続ける
+        int best = -1;
+        for (const Fleet& e : b.fleets()) {
+            if (!e.alive || e.team == team || e.index < 2 || chased.count(e.id) || !b.isVisible(team, e.id)) continue;
+            if (best < 0 || distance(me.pos, e.pos) < distance(me.pos, fleetOf(b, best).pos)) best = e.id;
+        }
+        if (best < 0 || !canRedirect(id) || !b.orderFollow(id, best)) return false;
+        chased.insert(best);
+        return true;
+    };
     for (int id : free) {
         const Role role = mem.roles[id];
         // ⑩ 初動: チームの分隊でお椀の内側を分け合い、形を保って前へ進む
@@ -442,6 +462,7 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
             aim(id, Vec2{b.mapW() * (0.5 + kBowlHalfWidthRatio * u), startY + forward * (advance + ahead)});
             continue;
         }
+        if (role.attack && (multi || !known) && chaseSquad(id)) continue;
         if (!role.attack) {
             patrol(id, (role.slot * cpuCount + cpuOrder) % gridTotal, gridTotal);
         } else if (multi && known) {  // 見張りでない攻撃用は索敵を続ける
@@ -492,7 +513,7 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
     if (classic) {
         const double reachPerDecision = b.tune().squadSpeed * fleetSpeed(1, b.speedStat(team)) * kAiIntervalTicks / kTicksPerSec;
         for (const Fleet& f : b.fleets())
-            if (f.alive && f.team == team && f.player == player && !isFlagship(f.index) && f.hasDest && !f.ordered && !f.gathering)
+            if (f.alive && f.team == team && f.player == player && !isFlagship(f.index) && f.hasDest && !f.ordered && !f.gathering && f.followTarget < 0)
                 b.setPace(f.id, distance(f.pos, f.dest) / reachPerDecision);
     }
 }
