@@ -444,3 +444,6 @@ docs/plans/ 段階ごとのプラン
 - 出撃準備の「開発モード」チェックと `SetupConfig::devMode` を削除。開発版（alpha）は常に開発モード（開発画面の調整は対戦中すぐ反映）。
 - TORPID は、キーの自動リピート（押しっぱなし）では撃たない（`onKey` の `repeat`）。連打は使える。
 - ミサイルで撃破された分隊の枠は、`kSquadRelaunchSeconds`（20 秒）の間、再発艦に使えない（`Fleet::relaunchAt`・`Battle::pendingSlots`）。生きている艦隊 + 戻っていない枠が 20 を超える発艦はできない（`splitSquadron`・`launchLimit`・`splitFailureReason`）。集合した分隊・旗艦が沈んだ沈没は対象外。左上の 3 行目は「発艦中/(発艦中 + 発艦可能)」（`slotCounts`）。セーブは `TDOS-SAVE 19`。
+
+## 版 0.4.0（段階 133〜135 をまとめた β版）
+- 分隊の速度（通常 4・集合 6）、TORPID の発動回数制（10 回・補充なし）、再発艦インターバル（20 秒）、画面の通知の廃止、TORPID の長押し対策。セーブは `TDOS-SAVE 19`（0.3.0 以前のセーブは読めない）、設定は版 15。
