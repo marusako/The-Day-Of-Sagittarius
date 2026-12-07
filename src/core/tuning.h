@@ -22,7 +22,6 @@ inline double laserSpeedFactor(int speedLevel) { return 1.0 - 0.05 * (speedLevel
 // 旗艦が沈んだ艦隊の分隊は、kOrphanSinkIntervalTicks ごとに kOrphanSinkPerStep 隻ずつ連鎖して沈む（0.5 秒ごとに 2 隻）。
 constexpr int kOrphanSinkIntervalTicks = 15;
 constexpr int kOrphanSinkPerStep = 2;
-constexpr int kMissileUnlockedTargets = 2;  // ロックしていないとき、TORPID を一度に撃つ分隊の最大数
 constexpr double kSearchRadius = 300.0;
 // 旗艦の 1 レベルの速さにかける係数。速度配分 30・レベル 6 で約 44/秒（0.22 マス/秒）。マップ・距離の縮尺（原作のマス）に合わせた値
 constexpr double kSpeedScale = 0.46;

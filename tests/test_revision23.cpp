@@ -656,17 +656,17 @@ TEST(rev23_orderTorpidAt_ignores_invalid_ones_in_the_lock_list) {
     CHECK(eq(liveMissileTargets(b), std::vector<int>{2}));
 }
 
-TEST(rev23_orderTorpidAt_without_valid_lock_fires_one_at_the_nearest) {
+TEST(rev23_orderTorpidAt_without_valid_lock_fires_at_every_squad_in_range) {
     Battle b = volleyScene(attackerConfig());
     const size_t ammo = b.missiles().size();
     CHECK(orderTorpidAt(b, 0, std::vector<int>{}));
-    CHECK_EQ(b.missiles().size(), ammo + 2);  // 段階 108: 最寄りから 2 発（B が先、次に A）
-    CHECK(eq(liveMissileTargets(b), std::vector<int>{3, 2}));
+    CHECK_EQ(b.missiles().size(), ammo + 2);  // 段階 128: 射程内の見える分隊すべてに（A=2 と B=3。id 順）
+    CHECK(eq(liveMissileTargets(b), std::vector<int>{2, 3}));
 
     Battle c = volleyScene(attackerConfig());
     CHECK(orderTorpidAt(c, 0, std::vector<int>{1, 4, 5}));  // ロックはあるが有効な分隊が 1 つも無い
     CHECK_EQ(c.missiles().size(), ammo + 2);
-    CHECK(eq(liveMissileTargets(c), std::vector<int>{3, 2}));
+    CHECK(eq(liveMissileTargets(c), std::vector<int>{2, 3}));
 }
 
 // =============================== 5. isPointVisible ===============================

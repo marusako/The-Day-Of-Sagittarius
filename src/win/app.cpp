@@ -308,7 +308,7 @@ bool missileButtonDisabled(const App& app) {
     return parentId >= 0 && app.battle.fleets()[static_cast<size_t>(parentId)].missileCooldown > 0;
 }
 
-// 押すたびに、射程内の見える敵分隊のうち最も近い 2 つへ撃つ（敵分隊はロックオンできない。間隔は core が見る）。
+// 押すたびに、射程内の見える敵分隊すべてへ 1 発ずつ撃つ（敵分隊はロックオンできない。間隔は core が見る）。
 void torpid(App& app) {
     const std::vector<int> ids = weaponTargetsOf(app);
     if (ids.empty()) return;

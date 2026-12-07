@@ -91,24 +91,20 @@ std::vector<int> placeEnemySquads(Battle& b, int n) {
 }
 }  // namespace
 
-TEST(rev50_torpid_without_lock_fires_at_the_nearest_two_squads) {
+TEST(rev50_torpid_without_lock_fires_at_every_squad_in_range) {
     BattleConfig c = makeConfig(1, StatusAllocation{34, 33, 33}, StatusAllocation{34, 33, 33});
     Battle b(c);
     const std::vector<int> ids = placeEnemySquads(b, 4);
     for (int id : ids) CHECK(b.isVisible(0, id));
     CHECK(orderTorpidAt(b, 0, std::vector<int>{}));
-    CHECK_EQ(aliveMissiles(b), 2);  // 3 つ以上いても 2 発まで
-    // 撃たれたのは最寄りの 2 つ
-    std::vector<std::pair<double, int>> byDist;
-    for (int id : ids) byDist.push_back({std::hypot(F(b, 0).pos.x - F(b, id).pos.x, F(b, 0).pos.y - F(b, id).pos.y), id});
-    std::sort(byDist.begin(), byDist.end());
+    CHECK_EQ(aliveMissiles(b), 4);  // 段階 128: 射程内の見える分隊すべてに 1 発ずつ
     std::vector<int> fired;
     for (const Missile& m : b.missiles())
         if (m.alive) fired.push_back(m.targetFleetId);
+    std::vector<int> all = ids;
     std::sort(fired.begin(), fired.end());
-    std::vector<int> nearestTwo = {byDist[0].second, byDist[1].second};
-    std::sort(nearestTwo.begin(), nearestTwo.end());
-    CHECK(fired == nearestTwo);
+    std::sort(all.begin(), all.end());
+    CHECK(fired == all);
 }
 
 TEST(rev50_torpid_with_a_usable_lock_fires_only_at_the_lock) {
