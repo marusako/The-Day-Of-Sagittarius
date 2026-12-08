@@ -582,3 +582,9 @@ struct MatchResult { ... int flagshipShips[2]; };  // 終了時に生きてい�
 ### 探索の道具（`tools/evolve.cpp`、テストの外）
 環境変数 `EVOLVE_RESIDUAL=1` で残差の方策を学ぶ。適応度 = 勝敗（勝ち 1・負け 0・引き分け 0.5）+ 0.5 ×（自分の旗艦の艦数 − 相手の旗艦の艦数）/（両者の合計 + 1）。
 テストは `tests/test_residual.cpp`（`residual_`）。
+
+### P2b の細かい決め（tester の質問への答え）
+- 旗艦が沈んだ player の分隊は、ずらさない。
+- 残差の方策は CPU の命令を変えたり消したりせず、`Destination`（`arg` = 0）の記録を足すだけ。Lv に関係なく効く。
+- 丸める範囲は `[0, mapW] × [0, mapH]`。CPU がずらした値と同じ値を命令し直した場合は「変えていない」とみなす。
+- 3v3 で player ごとに適用する場合、後の player の CPU の判断は、同じ回の先の player のずらしを受けてよい（今の方策の呼び方のまま）。テストと食い違うときは、implementer が止まって報告する。
