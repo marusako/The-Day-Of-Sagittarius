@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/policy.h"
 #include "core/rules.h"
 
 namespace tdos {
@@ -75,8 +76,19 @@ int flagshipOf(const Battle& b, int team, int player) {
     return -1;
 }
 
+void record(std::vector<AiCommand>* log, const Battle& b, int fleetId, AiCommandKind kind, Vec2 pos = Vec2{0.0, 0.0}, int arg = 0, double value = 0.0) {
+    if (!log) return;
+    const Fleet& f = fleetOf(b, fleetId);
+    AiCommand c{b.tickCount(), f.team, f.player, fleetId, kind};
+    c.x = pos.x;
+    c.y = pos.y;
+    c.arg = arg;
+    c.value = value;
+    log->push_back(c);
+}
+
 // ⑤ 旗艦の視界の 6 割より内側に入った敵分隊だけを、近い順にロック上限の数まで撃つ。
-void fireMissiles(Battle& b, int id) {
+void fireMissiles(Battle& b, int id, const CpuOptions& opt = CpuOptions{}, std::vector<AiCommand>* log = nullptr) {
     const Fleet& me = fleetOf(b, id);
     const double reach = b.searchRadiusOf(id) * kInterceptViewRatio;
     std::vector<std::pair<double, int>> found;
@@ -85,17 +97,21 @@ void fireMissiles(Battle& b, int id) {
         const double d = distance(me.pos, e.pos);
         if (d <= reach && d <= b.tune().missileRange) found.emplace_back(d, e.id);
     }
+    if (opt.torpidMinTargets >= 2 && static_cast<int>(found.size()) < opt.torpidMinTargets) return;
     std::sort(found.begin(), found.end());
+    const int cap = opt.torpidTargetCap >= 1 ? std::min(kMaxFleets, opt.torpidTargetCap) : b.tune().lockSquadMax;
     std::vector<int> targets;
     for (const auto& t : found) {
-        if (static_cast<int>(targets.size()) >= b.tune().lockSquadMax) break;
+        if (static_cast<int>(targets.size()) >= cap) break;
         targets.push_back(t.second);
     }
-    if (!targets.empty()) b.fireMissileVolley(id, targets);
+    if (targets.empty()) return;
+    record(log, b, id, AiCommandKind::Missile, Vec2{0.0, 0.0}, static_cast<int>(targets.size()));
+    b.fireMissileVolley(id, targets);
 }
 
 // レーザー: 射程内に見える最寄りの敵旗艦へ撃つ。
-void fireLaser(Battle& b, int id) {
+void fireLaser(Battle& b, int id, std::vector<AiCommand>* log = nullptr) {
     const Fleet& me = fleetOf(b, id);
     int target = -1;
     double targetDist = 0.0;
@@ -108,7 +124,9 @@ void fireLaser(Battle& b, int id) {
             targetDist = d;
         }
     }
-    if (target >= 0) b.fireCannon(id, target);
+    if (target < 0) return;
+    record(log, b, id, AiCommandKind::Cannon, Vec2{0.0, 0.0}, target);
+    b.fireCannon(id, target);
 }
 
 // ③ 格子の slot 番目（全 total 個）の、マスの中の step 番目の巡回点。
@@ -125,10 +143,10 @@ Vec2 gridPoint(const Battle& b, int slot, int total, int step) {
 }
 
 // ④ 遠回りの向きと量を決める値。開戦時の設定と艦隊の id から作る。
-unsigned detourSeed(const SetupConfig& c, int flagId) {
+unsigned detourSeed(const SetupConfig& c, int flagId, unsigned routeSeed) {
     unsigned h = 2166136261u;
-    for (int v : {c.playersChoice, c.allyAi, c.enemyAi, c.allocation.speed, c.allocation.defense,
-                  c.allocation.attack, flagId}) {
+    for (int v : {c.playersChoice, c.allocation.speed, c.allocation.defense, c.allocation.attack, flagId,
+                  static_cast<int>(routeSeed)}) {
         h ^= static_cast<unsigned>(v);
         h *= 16777619u;
         h ^= h >> 15;
@@ -161,7 +179,7 @@ void AiRunner::update(Battle& b, const std::set<int>& humanControlled) {
         assignWatchers(b, 0);
     }
     for (int p = 1; p <= players_; ++p) act(b, 1, p);
-    for (int p = 2; p <= players_; ++p) act(b, 0, p, humanControlled.count(p) > 0);
+    for (int p = allyLeadCpu_ ? 1 : 2; p <= players_; ++p) act(b, 0, p, humanControlled.count(p) > 0);
 }
 
 // チームで共有する記憶（敵旗艦の位置、怪しい地点、撃たれた向き）を更新する。
@@ -247,7 +265,7 @@ void AiRunner::assignWatchers(const Battle& b, int team) {
         while (list.size() < kWatchersPerFlagship) {
             int best = -1;
             for (const Fleet& f : b.fleets()) {
-                const bool cpu = team == 1 || f.player >= 2;
+                const bool cpu = team == 1 || allyLeadCpu_ || f.player >= 2;
                 if (!f.alive || f.team != team || !cpu || isFlagship(f.index) || f.ordered || busy.count(f.id)) continue;
                 if (best < 0 || distance(f.pos, s.second.pos) < distance(fleetOf(b, best).pos, s.second.pos)) best = f.id;
             }
@@ -285,7 +303,7 @@ Vec2 AiRunner::routeGoal(const Battle& b, CpuMemory& mem, const Fleet& flag) con
     const double enemyY = flag.team == 0 ? b.enemyBaseY() : b.allyBaseY();
     const double homeY = flag.team == 0 ? b.allyBaseY() : b.enemyBaseY();
     if (mem.route < 0) {
-        const unsigned seed = detourSeed(config_, flag.id);
+        const unsigned seed = detourSeed(config_, flag.id, routeSeed_);
         const double shift = b.mapW() * (kDetourMinRatio + kDetourSpreadRatio * ((seed >> 1) % 101) / 100.0);
         double x = flag.pos.x + ((seed & 1u) ? shift : -shift);
         if (x < 0.0 || x > b.mapW()) x = 2.0 * flag.pos.x - x;  // マップの外なら反対側へ
@@ -300,13 +318,20 @@ Vec2 AiRunner::routeGoal(const Battle& b, CpuMemory& mem, const Fleet& flag) con
 void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
     const int flagId = flagshipOf(b, team, player);
     if (flagId < 0) return;
-    const int limit = cpuUnitLimit((team == 0 ? config_.allyAi : config_.enemyAi) + 1);
+    int limit = cpuUnitLimit((team == 0 ? config_.allyAi : config_.enemyAi) + 1);
+    if (options_[team].unitLimit > 0) limit = std::min(kMaxFleets, options_[team].unitLimit);
 
     // 撃破された分隊は、合計の上限まで旗艦から出し直す（旗艦をユーザーが操作中は出さない）
     int alive = 0;
     for (const Fleet& f : b.fleets())
         if (f.alive && f.team == team && f.player == player) ++alive;
-    if (!flagshipHuman && alive < limit) b.splitSquadron(flagId, limit - alive);
+    if (!flagshipHuman) {
+        const int n = std::min(limit - alive, kMaxFleets - alive - b.pendingSlots(team, player));
+        if (n >= 1) {
+            record(log_, b, flagId, AiCommandKind::Split, Vec2{0.0, 0.0}, n);
+            b.splitSquadron(flagId, n);
+        }
+    }
 
     std::vector<int> squads;
     for (const Fleet& f : b.fleets())
@@ -318,9 +343,13 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
     assignRoles(b, mem, squads, attackCount);
 
     if (!flagshipHuman) {  // 旗艦をユーザーが操作中は、速度・武器を CPU は決めない
-        if (!fleetOf(b, flagId).ordered) b.setSpeed(flagId, kFlagshipSpeed);
-        fireMissiles(b, flagId);
-        fireLaser(b, flagId);
+        if (!fleetOf(b, flagId).ordered) {
+            const int fs = options_[team].flagshipSpeed >= 1 ? std::min(kMaxSpeed, options_[team].flagshipSpeed) : kFlagshipSpeed;
+            record(log_, b, flagId, AiCommandKind::Speed, Vec2{0.0, 0.0}, fs);
+            b.setSpeed(flagId, fs);
+        }
+        fireMissiles(b, flagId, options_[team], log_);
+        fireLaser(b, flagId, log_);
     }
 
     const TeamMemory& know = teams_[team];
@@ -362,6 +391,7 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
     };
     auto aim = [&](int id, Vec2 p) {
         if (!canRedirect(id)) return;
+        record(log_, b, id, AiCommandKind::Destination, p);
         b.setDestination(id, p);
     };
     auto sendNearest = [&](Vec2 p, bool allowAttack, double standoff) {
@@ -422,8 +452,9 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
         aim(id, p);
     };
     // ③ 陣形用の格子は、同じチームの CPU で分け合う
-    const int cpuCount = team == 0 ? players_ - 1 : players_;
-    const int cpuOrder = team == 0 ? player - 2 : player - 1;
+    const bool leadIsHuman = team == 0 && !allyLeadCpu_;  // 味方の player 1 をユーザーの艦隊として飛ばすか
+    const int cpuCount = leadIsHuman ? players_ - 1 : players_;
+    const int cpuOrder = leadIsHuman ? player - 2 : player - 1;
     const int gridTotal = (squadTotal - attackCount) * cpuCount;
     // 初動は、敵旗艦を見つけるか、旗艦がマップ中央に着くおおよその時間が過ぎるまで
     const bool opening = !know.foundFlagship && b.tickCount() < cpuOpeningTicks(b, team);
@@ -445,7 +476,9 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
             if (!e.alive || e.team == team || e.index < 2 || chased.count(e.id) || !b.isVisible(team, e.id)) continue;
             if (best < 0 || distance(me.pos, e.pos) < distance(me.pos, fleetOf(b, best).pos)) best = e.id;
         }
-        if (best < 0 || !canRedirect(id) || !b.orderFollow(id, best)) return false;
+        if (best < 0 || !canRedirect(id)) return false;
+        record(log_, b, id, AiCommandKind::Follow, Vec2{0.0, 0.0}, best);
+        if (!b.orderFollow(id, best)) return false;
         chased.insert(best);
         return true;
     };
@@ -483,8 +516,16 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
     if (!flagshipHuman && !flag.ordered) {
         Vec2 goal;
         if (known) {  // 敵旗艦の位置が分かれば、遠回りより接近を優先する
-            const double standoff = b.tune().laserRange * kLaserStandoffRatio;
-            goal = distance(flag.pos, target) > standoff ? pointToward(target, flag.pos, standoff) : flag.pos;
+            bool leaderKeepsAway = false;  // 試し用: 大将は、ほかの味方の旗艦が生きている間、距離を保つ
+            if (options_[team].leaderStandoffRatio > 0.0 && players_ > 1 && player == 1)
+                for (const Fleet& f : b.fleets())
+                    if (f.alive && f.team == team && f.player != 1 && isFlagship(f.index)) leaderKeepsAway = true;
+            if (leaderKeepsAway) {
+                goal = pointToward(target, flag.pos, b.tune().laserRange * options_[team].leaderStandoffRatio);
+            } else {
+                const double standoff = b.tune().laserRange * kLaserStandoffRatio;
+                goal = distance(flag.pos, target) > standoff ? pointToward(target, flag.pos, standoff) : flag.pos;
+            }
             mem.route = 1;
         } else {
             if (hit) {  // ⑨ 撃たれた向きへ近づいて、撃ち返す準備をする
@@ -498,6 +539,7 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
                 if (distance(goal, s.pos) < kSuspectFlagshipClearance)
                     goal = pointToward(s.pos, flag.pos, kSuspectFlagshipClearance);
         }
+        record(log_, b, flagId, AiCommandKind::Destination, goal);
         b.setDestination(flagId, goal);
     }
 
@@ -505,17 +547,109 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
     if (opening) for (const Fleet& f : b.fleets()) {
         if (!f.alive || f.team != team || f.player != player || !f.hasDest || f.ordered) continue;
         if ((f.dest.y - f.pos.y) * forward < 0.0) {
-            b.setDestination(f.id, Vec2{f.dest.x, f.pos.y});  // 行き先を後ろから手前へ直すだけ（追従ではない）
+            const Vec2 fixed{f.dest.x, f.pos.y};
+            record(log_, b, f.id, AiCommandKind::Destination, fixed);
+            b.setDestination(f.id, fixed);  // 行き先を後ろから手前へ直すだけ（追従ではない）
         }
     }
+
+    if (policy_[team]) applyPolicy(b, team, player, known, target);
 
     // Lv4: 分隊は、次の判断でちょうど行き先に着く速さにする（先に着いて止まり、また動くのを繰り返さない）
     if (classic) {
         const double reachPerDecision = b.tune().squadSpeed * fleetSpeed(1, b.speedStat(team)) * kAiIntervalTicks / kTicksPerSec;
         for (const Fleet& f : b.fleets())
             if (f.alive && f.team == team && f.player == player && !isFlagship(f.index) && f.hasDest && !f.ordered && !f.gathering && f.followTarget < 0)
-                b.setPace(f.id, distance(f.pos, f.dest) / reachPerDecision);
+            {
+                const double pace = std::min(1.0, distance(f.pos, f.dest) / reachPerDecision);  // Battle::setPace と同じ上限
+                record(log_, b, f.id, AiCommandKind::Pace, Vec2{0.0, 0.0}, 0, pace);
+                b.setPace(f.id, pace);
+            }
     }
+}
+
+// 方策による上書き。CPU の指示が終わったあとに、旗艦と ordered でない各分隊へ 1 回だけ行う。
+void AiRunner::applyPolicy(Battle& b, int team, int player, bool known, Vec2 target) {
+    const int flagId = flagshipOf(b, team, player);
+    if (flagId < 0) return;
+    const Policy& policy = *policy_[team];
+    const std::vector<double> base = tdos::observe(b, team, player);
+    const Vec2 flagPos = fleetOf(b, flagId).pos;
+    std::vector<int> squads;
+    for (const Fleet& f : b.fleets())
+        if (f.alive && f.team == team && f.player == player && !isFlagship(f.index) && !f.ordered) squads.push_back(f.id);
+    for (int id : squads) {
+        const Fleet& me = fleetOf(b, id);
+        int nearest = -1;  // いちばん近い、見えている敵分隊
+        for (const Fleet& e : b.fleets()) {
+            if (!e.alive || e.team == team || isFlagship(e.index) || !b.isVisible(team, e.id)) continue;
+            if (nearest < 0 || distance(me.pos, e.pos) < distance(me.pos, fleetOf(b, nearest).pos)) nearest = e.id;
+        }
+        std::vector<double> input = base;
+        input.push_back((flagPos.x - me.pos.x) / b.mapW());
+        input.push_back((flagPos.y - me.pos.y) / b.mapH());
+        input.push_back(nearest >= 0 ? (fleetOf(b, nearest).pos.x - me.pos.x) / b.mapW() : 0.0);
+        input.push_back(nearest >= 0 ? (fleetOf(b, nearest).pos.y - me.pos.y) / b.mapH() : 0.0);
+        switch (policyMode(policy, input)) {
+            case 1:
+                if (nearest >= 0) {
+                    record(log_, b, id, AiCommandKind::Follow, Vec2{0.0, 0.0}, nearest);
+                    b.orderFollow(id, nearest);
+                }
+                break;
+            case 2:
+                if (known) {
+                    record(log_, b, id, AiCommandKind::Destination, target);
+                    b.setDestination(id, target);
+                }
+                break;
+            case 3:
+                record(log_, b, id, AiCommandKind::Destination, flagPos);
+                b.setDestination(id, flagPos);
+                break;
+            default:
+                break;
+        }
+    }
+}
+
+std::vector<double> observe(const Battle& b, int team, int player) {
+    std::vector<double> o(kObservationSize, 0.0);
+    o[0] = static_cast<double>(b.tickCount()) / (static_cast<double>(kTimeLimitSeconds) * kTicksPerSec);
+    const int flagId = flagshipOf(b, team, player);
+    if (flagId < 0) return o;
+    const Fleet& me = fleetOf(b, flagId);
+    const double w = b.mapW(), h = b.mapH();
+    o[1] = me.pos.x / w;
+    o[2] = me.pos.y / h;
+    const int total = b.tune().torpidCount;
+    o[3] = total > 0 ? static_cast<double>(me.torpidLeft) / total : 0.0;
+
+    std::vector<std::pair<double, int>> squads, enemies;  // (旗艦からの距離, id)。id 昇順に走るので、同距離は id 順
+    for (const Fleet& f : b.fleets()) {
+        if (!f.alive) continue;
+        if (f.team == team) {
+            if (f.player == player && !isFlagship(f.index)) squads.emplace_back(distance(me.pos, f.pos), f.id);
+        } else if (b.isVisible(team, f.id)) {
+            enemies.emplace_back(distance(me.pos, f.pos), f.id);
+        }
+    }
+    std::stable_sort(squads.begin(), squads.end(), [](const auto& a, const auto& c) { return a.first < c.first; });
+    std::stable_sort(enemies.begin(), enemies.end(), [](const auto& a, const auto& c) { return a.first < c.first; });
+    for (int i = 0; i < kObsSquads && i < static_cast<int>(squads.size()); ++i) {
+        const Fleet& f = fleetOf(b, squads[static_cast<size_t>(i)].second);
+        o[static_cast<size_t>(4 + 3 * i)] = (f.pos.x - me.pos.x) / w;
+        o[static_cast<size_t>(5 + 3 * i)] = (f.pos.y - me.pos.y) / h;
+        o[static_cast<size_t>(6 + 3 * i)] = 1.0;
+    }
+    const int base = 4 + 3 * kObsSquads;
+    for (int i = 0; i < kObsEnemies && i < static_cast<int>(enemies.size()); ++i) {
+        const Fleet& f = fleetOf(b, enemies[static_cast<size_t>(i)].second);
+        o[static_cast<size_t>(base + 3 * i)] = (f.pos.x - me.pos.x) / w;
+        o[static_cast<size_t>(base + 1 + 3 * i)] = (f.pos.y - me.pos.y) / h;
+        o[static_cast<size_t>(base + 2 + 3 * i)] = isFlagship(f.index) ? 1.0 : 0.5;
+    }
+    return o;
 }
 
 }  // namespace tdos

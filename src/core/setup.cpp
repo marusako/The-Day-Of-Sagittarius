@@ -5,7 +5,7 @@
 namespace tdos {
 
 const char* aiName(int index) {
-    static const char* const kNames[kAiCount] = {"CPU Lv1", "CPU Lv2", "CPU Lv3", "CPU Lv4"};
+    static const char* const kNames[kAiCount] = {"CPU Lv1", "CPU Lv2", "CPU Lv3", "CPU Lv4", "CPU Lv5"};
     return index >= 0 && index < kAiCount ? kNames[index] : "CPU";
 }
 
@@ -21,7 +21,7 @@ BattleConfig toBattleConfig(const SetupConfig& c) {
     BattleConfig b;
     b.playersPerTeam = playersFromChoice(c.playersChoice);
     b.allocation[0] = isValidAllocation(c.allocation) ? c.allocation : StatusAllocation{34, 33, 33};
-    b.allocation[1] = StatusAllocation{34, 33, 33};
+    b.allocation[1] = c.enemyAi >= kAiCount - 1 ? kLv5Allocation : StatusAllocation{34, 33, 33};
     return b;
 }
 

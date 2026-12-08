@@ -24,10 +24,11 @@ Battle duel() { return Battle(BattleConfig{}); }
 }  // namespace
 
 TEST(rev33_three_cpu_levels_with_10_15_20_units) {
-    CHECK_EQ(kAiCount, 4);  // Lv4 は Lv3 と同じ数（段階 104）
+    CHECK_EQ(kAiCount, 5);  // Lv4 は Lv3 と同じ数（段階 104）。Lv5 を足した（ML3）
     CHECK_EQ(std::string(aiName(2)), std::string("CPU Lv3"));
     CHECK_EQ(std::string(aiName(3)), std::string("CPU Lv4"));
-    CHECK_EQ(std::string(aiName(4)), std::string("CPU"));
+    CHECK_EQ(std::string(aiName(4)), std::string("CPU Lv5"));
+    CHECK_EQ(std::string(aiName(5)), std::string("CPU"));
     CHECK_EQ(cpuUnitLimit(1), 10);
     CHECK_EQ(cpuUnitLimit(2), 15);
     CHECK_EQ(cpuUnitLimit(3), 20);
@@ -69,8 +70,8 @@ TEST(rev33_too_large_level_is_loaded_as_the_highest_level) {
     d.setup.enemyAi = 9;
     SaveData out;
     CHECK(parseSave(serializeSave(d), out, nullptr));
-    CHECK_EQ(out.setup.allyAi, 3);
-    CHECK_EQ(out.setup.enemyAi, 3);
+    CHECK_EQ(out.setup.allyAi, kAiCount - 1);
+    CHECK_EQ(out.setup.enemyAi, kAiCount - 1);
 }
 
 // 段階 68・69: 撃破エフェクトは「＋」→ 8 本の短い線 → 小さな点 → 消える。旗艦は 15 tick、分隊は 8 tick。

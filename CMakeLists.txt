@@ -20,6 +20,11 @@ target_include_directories(tdos_tests PRIVATE src)
 target_link_libraries(tdos_tests PRIVATE tdos_core)
 add_test(NAME tdos_tests COMMAND tdos_tests)
 
+# 評価表のツール（画面なしで CPU 同士を戦わせる）。ゲームには入れない。
+find_package(Threads REQUIRED)
+add_executable(tdos_arena tools/arena.cpp)
+target_link_libraries(tdos_arena PRIVATE tdos_core Threads::Threads)
+
 # 版の識別子。CI がコミット SHA を渡す。ローカルビルドは "dev"（更新確認をしない）。
 set(TDOS_BUILD_ID "dev" CACHE STRING "Build identifier used by the updater")
 # 開発版限定の機能（「開発」ウィンドウ）。正式版では OFF にする。
