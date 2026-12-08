@@ -146,6 +146,10 @@
 | 142 | 出撃配分のバランス: 防御の効きを強く・攻撃を頭打ち（`laserPerSecond` の式変更、ゲーム既定の倍率 15、設定の版 16）。ml の総当たり結果への対応 | 完了（遊んだ感覚と ml の再測定で確認待ち） | `docs/plans/68-online.md` |
 | 143 | 速度配分の効きを強くする: 移動の式を (10 + 配分×0.4)×0.33 に（配分 100 は 0 の 5 倍、34 は今と同じ速さ）。ml の総当たりで速度 0 が一択になったことへの対応 | 完了（遊んだ感覚と ml の再測定で確認待ち） | `docs/plans/68-online.md` |
 | 144 | ONLINE の見え方: 自分の PC の IP を ONLINE 画面に表示／参加者（team 1）の画面を 180 度回して自陣を手前（下）に見せる（`Camera::flipped`・ミニマップ・向き） | 完了（Windows は CI のビルドのみ・実機確認待ち） | `docs/plans/68-online.md` |
+| 145 | ONLINE: IPv6 の直接接続（待ち受けのデュアルスタック・IPv6 アドレスの入力と表示） | 計画（`docs/plans/70-p2p.md`） | - |
+| 146 | ONLINE: core — 信頼できる UDP の層（`ReliableChannel`）と接続コード | 計画 | - |
+| 147 | ONLINE: libjuice の取り込みと「かんたん接続」（ICE の穴あけ・接続コード） | 計画 | - |
+| 148 | ONLINE: 実機確認・マニュアル・版 0.6.0 | 計画 | - |
 | 138 | ONLINE: ロックステップの核（ターン管理・チェックサム・ToggleGather。メモリ上の 2 者でテスト） | 完了 | `docs/plans/68-online.md` |
 | 139 | ONLINE: 通信の枠組み（core・テスト済み）／Winsock の通信と ONLINE タブ（主催・参加・握手・対戦開始）。TORPID ボタンの文字から残り回数を外す（左上の情報だけに出す） | 完了（Windows は CI のビルドのみ・実機確認待ち） | `docs/plans/68-online.md` |
 | 140 | ONLINE: 参加者（team 1）の視点・選択・勝敗表示（`App::humanTeam`）、出た分隊の自動選択。切断・ずれ・終了の扱いは 139b で実装済み | 完了（Windows は CI のビルドのみ・実機確認待ち） | `docs/plans/68-online.md` |

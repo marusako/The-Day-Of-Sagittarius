@@ -1,3 +1,5 @@
+> **取りやめ（計画 70 `docs/plans/70-p2p.md` に置き換え）。** 中継サーバーを運営する方式をやめ、運営するサーバーを持たない方式（IPv6 の直接接続 + ICE の穴あけ・接続コード）にした。段階 145 の途中までの実装（合言葉・部屋の規則）は使わないので削除した。
+
 # 計画 69（段階 145〜147）: 中継サーバーでつなぐ ONLINE（合言葉で、Tailscale なし）
 
 ## 背景と方針
@@ -123,4 +125,4 @@ export class Room {
 
 ### テストの実行
 - C++: `bash /var/tmp/claude-1001/s/563385454356/scratchpad/run.sh`（結果は同フォルダ `t/out.txt`）。
-- JS: `cd /home/takeru/Claude/TDOS && node --test server/relay/test`（Node の標準テスト。npm の依存は足さない）。
+- JS: `cd /home/takeru/Claude/TDOS && node --test 'server/relay/test/*.test.js'`（Node の標準テスト。Node 22 ではディレクトリ指定が使えないのでファイルのパターンで指定する。npm の依存は足さない）。
