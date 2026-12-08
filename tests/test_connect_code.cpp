@@ -36,7 +36,7 @@ ConnectCode sample(size_t nCand) {
     ConnectCode c;
     c.ufrag = "aB3d";
     c.pwd = "Zx9Qw2Lk5Pv8Nr4Tm7Yh1c";  // 22 文字
-    for (size_t i = 0; i < nCand; ++i) c.candidates.push_back(pool[i]);
+    for (size_t i = 0; i < nCand; ++i) c.candidates.push_back(pool[i % 8]);
     return c;
 }
 
