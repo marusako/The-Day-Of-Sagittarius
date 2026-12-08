@@ -16,7 +16,7 @@ constexpr int kDefaultOnlinePort = 47000;
 // 実行ファイルのビルド ID（updater と同じ値。相手と同じビルドでないと接続を断る）。
 std::string onlineBuildId();
 
-// このPCのアドレス（相手に伝えるために画面へ出す）。IPv4 は最大 2 つ（127.* と 169.254.* を除く）、グローバルな IPv6 は 1 つ。
+// このPCのアドレス（相手に伝えるために画面へ出す）。IPv4 は最大 2 つ（127.* と 169.254.*、100.64.0.0/10 を除く）、グローバルな IPv6 は 1 つ。
 std::vector<std::string> localIpAddresses();
 
 // 切断を調べられる Transport（TCP の接続も、あとの ICE の接続も、これを実装する）。

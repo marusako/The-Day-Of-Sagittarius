@@ -9,6 +9,7 @@
 #include "net.h"
 
 #include <algorithm>
+#include <cstdio>
 
 #ifndef TDOS_BUILD_ID
 #define TDOS_BUILD_ID "dev"
@@ -71,6 +72,11 @@ std::vector<std::string> localIpAddresses() {
                 if (!inet_ntop(AF_INET, &in4->sin_addr, text, sizeof(text))) continue;
                 const std::string ip = text;
                 if (ip.compare(0, 4, "127.") == 0 || ip.compare(0, 8, "169.254.") == 0) continue;
+                {
+                    // 100.64.0.0/10（仮想LANなど）は、相手に伝えても使えないので出さない
+                    unsigned a = 0, b = 0;
+                    if (std::sscanf(ip.c_str(), "%u.%u", &a, &b) == 2 && a == 100 && b >= 64 && b <= 127) continue;
+                }
                 if (std::find(v4.begin(), v4.end(), ip) == v4.end()) v4.push_back(ip);
             } else if (sa->sa_family == AF_INET6) {
                 const sockaddr_in6* in6 = reinterpret_cast<const sockaddr_in6*>(sa);

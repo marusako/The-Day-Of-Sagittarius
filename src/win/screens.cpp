@@ -114,7 +114,7 @@ void setOnlineModeTexts(HWND dlg) {
     const bool code = IsDlgButtonChecked(dlg, kIdOnlineModeCode) == BST_CHECKED;
     SetDlgItemTextW(dlg, kIdOnlineInfo,
                     code ? L"コードを友達と送り合い、2人とも「つなぐ」を押します。コードにはあなたのIPアドレスが入っています。友達以外には見せないでください。"
-                         : L"同じWi-Fiの相手には家庭内のIPv4を、離れた相手にはIPv6（お互いに必要）を伝えます。");
+                         : L"同じWi-Fiの相手には「内部」を、離れた相手には「外部」（IPv6。お互いに必要）を伝えます。");
     SetDlgItemTextW(dlg, kIdOnlineText,
                     code ? L"主催する人は「主催する」、参加する人は「参加する」を押してください。編成は OFFLINE ページの値を使います。相手と同じバージョンが必要です。"
                          : L"主催する人は「主催する」を押して待ちます。参加する人は、相手のIPアドレスを入れて「参加する」を押します。");
@@ -135,12 +135,12 @@ void showSetupPage(HWND dlg, const App& app) {
 
 // アドレスの種類の表示（どれを相手に伝えればよいか分かるように）。
 std::wstring ipKindLabel(const std::string& ip) {
-    if (ip.find(':') != std::string::npos) return L"IPv6（外部）";
+    if (ip.find(':') != std::string::npos) return L"外部";
     char* rest = nullptr;
     const long a = std::strtol(ip.c_str(), &rest, 10);
     const long b = (rest && *rest == '.') ? std::strtol(rest + 1, nullptr, 10) : -1;
-    if (a == 10 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31)) return L"IPv4（家庭内）";
-    return L"IPv4（公開）";
+    if (a == 10 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31)) return L"内部（家庭内）";
+    return L"外部";
 }
 
 void createSetupControls(HWND dlg, App& app) {
