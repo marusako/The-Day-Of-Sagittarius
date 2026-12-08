@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <cwchar>
 #include <vector>
 #include <initializer_list>
@@ -12,6 +13,7 @@
 #include "core/tuning.h"
 #include "dialog_template.h"
 #include "filter.h"
+#include "ice.h"
 
 namespace tdos {
 namespace win {
@@ -97,6 +99,27 @@ void refreshAllocation(HWND dlg, const App& app) {
     EnableWindow(GetDlgItem(dlg, IDOK), (isValidAllocation(a) && offlinePage) ? TRUE : FALSE);
 }
 
+// ONLINE ページの部品のうち、今の接続方式（かんたん接続 / IPアドレスで直接）で出すもの。
+bool onlineControlShown(HWND dlg, int id) {
+    const bool code = IsDlgButtonChecked(dlg, kIdOnlineModeCode) == BST_CHECKED;
+    if (id >= kIdOnlineLabelMyCode && id <= kIdOnlineConnect) return code;
+    if (id == kIdOnlineAddr || id == kIdOnlinePort || id == kIdOnlineLabelAddr || id == kIdOnlineLabelPort ||
+        (id >= kIdOnlineLabelMine && id <= kIdOnlineMyIp + 4))
+        return !code;
+    return true;
+}
+
+// 接続方式に合わせた説明と、はじめの状況の文。
+void setOnlineModeTexts(HWND dlg) {
+    const bool code = IsDlgButtonChecked(dlg, kIdOnlineModeCode) == BST_CHECKED;
+    SetDlgItemTextW(dlg, kIdOnlineInfo,
+                    code ? L"コードを友達と送り合い、2人とも「つなぐ」を押します。コードにはあなたのIPアドレスが入っています。友達以外には見せないでください。"
+                         : L"同じWi-Fiの相手には家庭内のIPv4を、離れた相手にはIPv6（お互いに必要）を伝えます。");
+    SetDlgItemTextW(dlg, kIdOnlineText,
+                    code ? L"主催する人は「主催する」、参加する人は「参加する」を押してください。編成は OFFLINE ページの値を使います。相手と同じバージョンが必要です。"
+                         : L"主催する人は「主催する」を押して待ちます。参加する人は、相手のIPアドレスを入れて「参加する」を押します。");
+}
+
 // タブの選択に合わせて部品を出し分ける。OFFLINE ページ = タブと出撃ボタン以外の部品、ONLINE ページ = 準備中の文だけ。
 void showSetupPage(HWND dlg, const App& app) {
     HWND tab = GetDlgItem(dlg, kIdSetupTab);
@@ -104,7 +127,8 @@ void showSetupPage(HWND dlg, const App& app) {
     for (HWND c = GetWindow(dlg, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT)) {
         const int id = GetDlgCtrlID(c);
         if (id == kIdSetupTab || id == IDOK) continue;
-        ShowWindow(c, (id >= kIdOnlineText && id <= kIdOnlineLast) != offline ? SW_SHOW : SW_HIDE);
+        const bool onlineId = id >= kIdOnlineText && id <= kIdOnlineLast;
+        ShowWindow(c, (offline ? !onlineId : (onlineId && onlineControlShown(dlg, id))) ? SW_SHOW : SW_HIDE);
     }
     refreshAllocation(dlg, app);
 }
@@ -135,10 +159,18 @@ void createSetupControls(HWND dlg, App& app) {
             SendMessageW(tab, TCM_INSERTITEMW, static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(&item));
         }
     }
-    createChild(dlg, L"STATIC",
-                L"1v1 の対戦です。編成は OFFLINE ページで決めた値を使います。相手と同じバージョンが必要です。"
-                L"主催するときは、下のIPアドレスを相手に伝えます。同じWi-Fiの相手には家庭内のIPv4を、離れた相手にはIPv6（お互いに必要）を使います。",
-                SS_LEFT, ox + 10, oy + 8, kDlgContentW - 20, 56, kIdOnlineInfo, f);
+    createChild(dlg, L"BUTTON", L"かんたん接続（接続コード）", BS_RADIOBUTTON | WS_TABSTOP | WS_GROUP, ox + 20, oy + 4, 250, 22, kIdOnlineModeCode, f);
+    createChild(dlg, L"BUTTON", L"IPアドレスで直接", BS_RADIOBUTTON, ox + 290, oy + 4, 180, 22, kIdOnlineModeIp, f);
+    CheckRadioButton(dlg, kIdOnlineModeCode, kIdOnlineModeIp, kIdOnlineModeCode);
+    createChild(dlg, L"STATIC", L"", SS_LEFT, ox + 10, oy + 30, kDlgContentW - 20, 36, kIdOnlineInfo, f);
+    // かんたん接続の部品（自分のコード・相手のコード）
+    createChild(dlg, L"STATIC", L"あなたのコード", SS_LEFT, ox + 20, oy + 70, 200, 18, kIdOnlineLabelMyCode, f);
+    createChild(dlg, L"EDIT", L"", WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL, ox + 20, oy + 90, 340, 44, kIdOnlineMyCode, f);
+    createChild(dlg, L"BUTTON", L"コピー", BS_PUSHBUTTON | WS_TABSTOP, ox + 370, oy + 90, 90, 26, kIdOnlineCopy, f);
+    createChild(dlg, L"STATIC", L"相手のコード", SS_LEFT, ox + 20, oy + 140, 200, 18, kIdOnlineLabelPeerCode, f);
+    createChild(dlg, L"EDIT", L"", WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP, ox + 20, oy + 160, 340, 44, kIdOnlinePeerCode, f);
+    createChild(dlg, L"BUTTON", L"貼り付け", BS_PUSHBUTTON | WS_TABSTOP, ox + 370, oy + 158, 90, 24, kIdOnlinePaste, f);
+    createChild(dlg, L"BUTTON", L"つなぐ", BS_PUSHBUTTON | WS_TABSTOP, ox + 370, oy + 182, 90, 24, kIdOnlineConnect, f);
     {
         // このPCのアドレスを 1 行ずつ、左に種類・右にアドレス（読み取り専用の欄。選んでコピーできる）
         std::vector<std::string> ips = localIpAddresses();
@@ -163,6 +195,8 @@ void createSetupControls(HWND dlg, App& app) {
     createChild(dlg, L"BUTTON", L"やめる", BS_PUSHBUTTON | WS_TABSTOP, ox + 320, oy + 206, 140, 32, kIdOnlineStop, f);
     createChild(dlg, L"STATIC", L"", SS_LEFT, ox + 20, oy + 244, kDlgContentW - 40, 46, kIdOnlineText, f);
     EnableWindow(GetDlgItem(dlg, kIdOnlineStop), FALSE);
+    EnableWindow(GetDlgItem(dlg, kIdOnlineConnect), FALSE);
+    setOnlineModeTexts(dlg);
     const int sy = oy + 200 + kDevRowH;  // 枠「ステータス」の上端
 
     // 2 つの枠（先に作って、中の部品を上に重ねる）
@@ -227,12 +261,59 @@ void setOnlineBusy(HWND dlg, bool busy) {
     EnableWindow(GetDlgItem(dlg, kIdOnlineJoin), idle);
     EnableWindow(GetDlgItem(dlg, kIdOnlineAddr), idle);
     EnableWindow(GetDlgItem(dlg, kIdOnlinePort), idle);
+    EnableWindow(GetDlgItem(dlg, kIdOnlineModeCode), idle);
+    EnableWindow(GetDlgItem(dlg, kIdOnlineModeIp), idle);
     EnableWindow(GetDlgItem(dlg, kIdOnlineStop), busy ? TRUE : FALSE);
+    if (!busy) EnableWindow(GetDlgItem(dlg, kIdOnlineConnect), FALSE);  // 「つなぐ」は、自分のコードができてから
+}
+
+// クリップボードの文字（UTF-16）。なければ空。
+std::wstring clipboardText(HWND owner) {
+    std::wstring out;
+    if (!OpenClipboard(owner)) return out;
+    HANDLE h = GetClipboardData(CF_UNICODETEXT);
+    if (h) {
+        const wchar_t* p = static_cast<const wchar_t*>(GlobalLock(h));
+        if (p) {
+            out = p;
+            GlobalUnlock(h);
+        }
+    }
+    CloseClipboard();
+    return out;
+}
+
+bool setClipboardText(HWND owner, const std::wstring& text) {
+    if (!OpenClipboard(owner)) return false;
+    EmptyClipboard();
+    const size_t bytes = (text.size() + 1) * sizeof(wchar_t);
+    HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, bytes);
+    bool ok = false;
+    if (h) {
+        void* p = GlobalLock(h);
+        if (p) {
+            std::memcpy(p, text.c_str(), bytes);
+            GlobalUnlock(h);
+            ok = SetClipboardData(CF_UNICODETEXT, h) != nullptr;
+        }
+        if (!ok) GlobalFree(h);  // 渡せたときはクリップボードが持つ
+    }
+    CloseClipboard();
+    return ok;
+}
+
+std::wstring dlgText(HWND dlg, int id) {
+    const int n = GetWindowTextLengthW(GetDlgItem(dlg, id));
+    std::wstring s(static_cast<size_t>(n) + 1, L'\0');
+    GetDlgItemTextW(dlg, id, &s[0], n + 1);
+    s.resize(static_cast<size_t>(n));
+    return s;
 }
 
 void stopOnline(HWND dlg, App& app) {
     KillTimer(dlg, kOnlineTimerId);
     app.online.reset();
+    SetDlgItemTextW(dlg, kIdOnlineMyCode, L"");
     setOnlineBusy(dlg, false);
 }
 
@@ -255,9 +336,32 @@ bool readOnlinePort(HWND dlg, int& port) {
     return true;
 }
 
+// かんたん接続: 自分の接続情報（候補）を集め始める。コードができたら pollOnline が画面へ出す。
+void startOnlineCode(HWND dlg, App& app, bool host) {
+    auto on = std::make_unique<OnlineRuntime>();
+    auto ice = std::make_unique<IceTransport>();
+    std::string error;
+    if (!ice->start(kDefaultStunHost, kDefaultStunPort, error)) {
+        setOnlineStatus(dlg, widen(error));
+        return;
+    }
+    on->ice = ice.get();
+    on->link = std::move(ice);
+    on->myTeam = host ? 0 : 1;
+    app.online = std::move(on);
+    SetDlgItemTextW(dlg, kIdOnlineMyCode, L"");
+    setOnlineStatus(dlg, L"接続の準備をしています（数秒かかります）...");
+    setOnlineBusy(dlg, true);
+    SetTimer(dlg, kOnlineTimerId, 100, nullptr);
+}
+
 void startOnline(HWND dlg, App& app, bool host) {
     if (!isValidAllocation(app.setup.allocation)) {
         setOnlineStatus(dlg, L"OFFLINE ページで、ステータスの合計を 100 にしてください");
+        return;
+    }
+    if (IsDlgButtonChecked(dlg, kIdOnlineModeCode) == BST_CHECKED) {
+        startOnlineCode(dlg, app, host);
         return;
     }
     int port = 0;
@@ -336,6 +440,36 @@ void pollOnline(HWND dlg, App& app) {
             beginHandshake(dlg, app, *on);
         }
     }
+    if (on->ice) {
+        IceTransport& ice = *on->ice;
+        const IceTransport::Phase ph = ice.phase();
+        const int phi = static_cast<int>(ph);
+        const bool changed = phi != on->icePhaseShown;
+        on->icePhaseShown = phi;
+        if (ph == IceTransport::Phase::Failed) {
+            setOnlineStatus(dlg, widen(ice.failReason()));
+            stopOnline(dlg, app);
+            return;
+        }
+        if (ph == IceTransport::Phase::Ready && !on->codeShown) {
+            const std::string code = ice.localCode();
+            if (code.empty()) {
+                setOnlineStatus(dlg, L"自分のコードを作れませんでした（ネットワークにつながっているか確認してください）");
+                stopOnline(dlg, app);
+                return;
+            }
+            SetDlgItemTextW(dlg, kIdOnlineMyCode, widen(code).c_str());
+            on->codeShown = true;
+            EnableWindow(GetDlgItem(dlg, kIdOnlineConnect), TRUE);
+            setOnlineStatus(dlg, L"「コピー」で自分のコードを友達に送り、友達のコードを「相手のコード」に貼り付けて、2人とも「つなぐ」を押してください。");
+        } else if (changed && ph == IceTransport::Phase::Connecting) {
+            EnableWindow(GetDlgItem(dlg, kIdOnlineConnect), FALSE);
+            setOnlineStatus(dlg, L"接続を確認しています...（相手も「つなぐ」を押すと、つながります。最大45秒）");
+        } else if (ph == IceTransport::Phase::Connected && !on->handshake) {
+            on->ice = nullptr;  // 以後は link（IceTransport）を Transport として使う
+            beginHandshake(dlg, app, *on);
+        }
+    }
     if (on->link && on->handshake) {
         if (!on->handshake->done() && on->link->idleMs() > 15000) {  // 最後に相手から届いて 15 秒たっても握手が進まない（相手が別のものだった・止まっている）
             setOnlineStatus(dlg, L"相手から応答がありません（ゲームのバージョンが違う可能性があります）");
@@ -354,7 +488,7 @@ void pollOnline(HWND dlg, App& app) {
             return;
         }
     }
-    if (on->link && !on->link->alive()) {
+    if (on->link && on->handshake && !on->link->alive()) {
         setOnlineStatus(dlg, L"接続が切れました");
         stopOnline(dlg, app);
     }
@@ -367,6 +501,21 @@ void handleSetupCommand(HWND dlg, App& app, int id, int code, HWND src) {
     } else if (id == kIdResetAlloc && code == BN_CLICKED) {
         app.setup.allocation = SetupConfig().allocation;  // 速度30・防御30・攻撃40
         refreshAllocation(dlg, app);
+    } else if ((id == kIdOnlineModeCode || id == kIdOnlineModeIp) && code == BN_CLICKED) {
+        CheckRadioButton(dlg, kIdOnlineModeCode, kIdOnlineModeIp, id);
+        setOnlineModeTexts(dlg);
+        showSetupPage(dlg, app);
+    } else if (id == kIdOnlineCopy && code == BN_CLICKED) {
+        const std::wstring t = dlgText(dlg, kIdOnlineMyCode);
+        if (!t.empty()) setOnlineStatus(dlg, setClipboardText(dlg, t) ? L"コードをコピーしました。友達に送ってください。" : L"コピーできませんでした。コードを選んで Ctrl+C でコピーしてください。");
+    } else if (id == kIdOnlinePaste && code == BN_CLICKED) {
+        SetDlgItemTextW(dlg, kIdOnlinePeerCode, clipboardText(dlg).c_str());
+    } else if (id == kIdOnlineConnect && code == BN_CLICKED) {
+        OnlineRuntime* on = app.online.get();
+        if (on && on->ice) {
+            std::string error;
+            if (!on->ice->setRemoteCode(narrow(dlgText(dlg, kIdOnlinePeerCode)), error)) setOnlineStatus(dlg, widen(error));
+        }
     } else if (id == kIdOnlineHost && code == BN_CLICKED) {
         startOnline(dlg, app, true);
     } else if (id == kIdOnlineJoin && code == BN_CLICKED) {

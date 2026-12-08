@@ -8,11 +8,11 @@
 #include <vector>
 
 #include "core/lockstep.h"
+#include "core/netproto.h"  // kMaxFrameBytes（メッセージの大きさの上限）
 
 namespace tdos {
 
 constexpr size_t kMaxDatagramBytes = 1200;  // UDP 1 通の最大（ヘッダ込み）
-constexpr size_t kMaxFrameBytes = 65536;    // メッセージの大きさの上限
 
 // 順序・到達の保証がない、1 通ずつの通り道。
 class DatagramLink {

@@ -82,11 +82,16 @@ private:
     std::string error_;
 };
 
+class IceTransport;  // ice.h
+
 // ONLINE 対戦の実行時の状態（出撃準備で作り、対戦が終わる・タイトルへ戻ると破棄する）。
 struct OnlineRuntime {
     std::unique_ptr<TcpListener> listener;
     std::unique_ptr<TcpConnector> connector;
     std::unique_ptr<LinkTransport> link;
+    IceTransport* ice = nullptr;  // かんたん接続のとき、link の実体（link が持つ。つながって握手に入ったら使わない）
+    bool codeShown = false;       // 自分のコードを画面へ出した
+    int icePhaseShown = -1;       // 状況の文を出した段階（同じ文を毎回書き直さない）
     std::unique_ptr<OnlineHandshake> handshake;
     std::unique_ptr<LockstepSession> session;
     int myTeam = 0;

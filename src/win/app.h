@@ -63,7 +63,16 @@ constexpr int kIdOnlineLabelAddr = 348;  // 「相手のIPアドレス」のラ�
 constexpr int kIdOnlineLabelPort = 349;  // 「ポート」のラベル
 constexpr int kIdOnlineLabelMine = 350;  // このPCのアドレス 1 行目の種類のラベル（「IPv4（家庭内）」など）。2・3 行目は 352・354
 constexpr int kIdOnlineMyIp = 351;       // このPCのアドレス 1 行目（読み取り専用の欄）。2・3 行目は 353・355
-constexpr int kIdOnlineLast = 355;
+constexpr int kIdOnlineModeCode = 356;     // 「かんたん接続（接続コード）」のラジオ
+constexpr int kIdOnlineModeIp = 357;       // 「IPアドレスで直接」のラジオ
+constexpr int kIdOnlineLabelMyCode = 358;  // 「あなたのコード」のラベル
+constexpr int kIdOnlineMyCode = 359;       // 自分のコード（読み取り専用）
+constexpr int kIdOnlineCopy = 360;         // 「コピー」
+constexpr int kIdOnlineLabelPeerCode = 361;  // 「相手のコード」のラベル
+constexpr int kIdOnlinePeerCode = 362;     // 相手のコードの入力
+constexpr int kIdOnlinePaste = 363;        // 「貼り付け」
+constexpr int kIdOnlineConnect = 364;      // 「つなぐ」
+constexpr int kIdOnlineLast = 364;
 
 enum class Screen { Title, Battle };
 
