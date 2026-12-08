@@ -125,26 +125,26 @@ void createSetupControls(HWND dlg, App& app) {
         }
     }
     createChild(dlg, L"STATIC",
-                L"1v1 の対戦です。編成（ステータスの配分）は OFFLINE ページで決めた値を使います。相手と同じバージョンのゲームが必要です。"
-                L"主催するときは、下に出る自分のIPアドレスを相手に伝えてください（仮想LANのIPは 100. で始まります）。",
+                L"1v1 の対戦です。編成は OFFLINE ページで決めた値を使います。相手と同じバージョンが必要です。"
+                L"主催するときは、下のIPアドレス（仮想LANは100.、IPv6は2400:などで始まります）を相手に伝えます。",
                 SS_LEFT, ox + 10, oy + 8, kDlgContentW - 20, 56, kIdOnlineInfo, f);
     createChild(dlg, L"STATIC", L"このPCのIPアドレス", SS_LEFT, ox + 20, oy + 72, 130, 20, kIdOnlineLabelMine, f);
     {
         std::wstring mine;
-        for (const std::string& ip : localIpAddresses()) mine += (mine.empty() ? L"" : L", ") + widen(ip);
+        for (const std::string& ip : localIpAddresses()) mine += (mine.empty() ? L"" : L"\r\n") + widen(ip);  // 1 行に 1 つ（IPv6 は長いため）
         if (mine.empty()) mine = L"（取得できませんでした）";
-        createChild(dlg, L"EDIT", mine.c_str(), WS_BORDER | ES_AUTOHSCROLL | ES_READONLY | WS_TABSTOP, ox + 160, oy + 68, 300, 24,
+        createChild(dlg, L"EDIT", mine.c_str(), WS_BORDER | ES_MULTILINE | ES_READONLY | ES_AUTOHSCROLL | WS_TABSTOP, ox + 160, oy + 68, 300, 54,
                     kIdOnlineMyIp, f);
     }
-    createChild(dlg, L"STATIC", L"相手のIPアドレス", SS_LEFT, ox + 20, oy + 106, 130, 20, kIdOnlineLabelAddr, f);
-    createChild(dlg, L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, ox + 160, oy + 102, 200, 24, kIdOnlineAddr, f);
-    createChild(dlg, L"STATIC", L"ポート", SS_LEFT, ox + 20, oy + 140, 130, 20, kIdOnlineLabelPort, f);
+    createChild(dlg, L"STATIC", L"相手のIPアドレス", SS_LEFT, ox + 20, oy + 134, 130, 20, kIdOnlineLabelAddr, f);
+    createChild(dlg, L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, ox + 160, oy + 130, 300, 24, kIdOnlineAddr, f);
+    createChild(dlg, L"STATIC", L"ポート", SS_LEFT, ox + 20, oy + 168, 130, 20, kIdOnlineLabelPort, f);
     createChild(dlg, L"EDIT", std::to_wstring(kDefaultOnlinePort).c_str(), WS_BORDER | ES_AUTOHSCROLL | ES_NUMBER | WS_TABSTOP,
-                ox + 160, oy + 136, 80, 24, kIdOnlinePort, f);
-    createChild(dlg, L"BUTTON", L"主催する", BS_PUSHBUTTON | WS_TABSTOP, ox + 20, oy + 176, 140, 32, kIdOnlineHost, f);
-    createChild(dlg, L"BUTTON", L"参加する", BS_PUSHBUTTON | WS_TABSTOP, ox + 170, oy + 176, 140, 32, kIdOnlineJoin, f);
-    createChild(dlg, L"BUTTON", L"やめる", BS_PUSHBUTTON | WS_TABSTOP, ox + 320, oy + 176, 140, 32, kIdOnlineStop, f);
-    createChild(dlg, L"STATIC", L"", SS_LEFT, ox + 20, oy + 216, kDlgContentW - 40, 68, kIdOnlineText, f);
+                ox + 160, oy + 164, 80, 24, kIdOnlinePort, f);
+    createChild(dlg, L"BUTTON", L"主催する", BS_PUSHBUTTON | WS_TABSTOP, ox + 20, oy + 200, 140, 32, kIdOnlineHost, f);
+    createChild(dlg, L"BUTTON", L"参加する", BS_PUSHBUTTON | WS_TABSTOP, ox + 170, oy + 200, 140, 32, kIdOnlineJoin, f);
+    createChild(dlg, L"BUTTON", L"やめる", BS_PUSHBUTTON | WS_TABSTOP, ox + 320, oy + 200, 140, 32, kIdOnlineStop, f);
+    createChild(dlg, L"STATIC", L"", SS_LEFT, ox + 20, oy + 238, kDlgContentW - 40, 52, kIdOnlineText, f);
     EnableWindow(GetDlgItem(dlg, kIdOnlineStop), FALSE);
     const int sy = oy + 200 + kDevRowH;  // 枠「ステータス」の上端
 
@@ -265,6 +265,7 @@ void startOnline(HWND dlg, App& app, bool host) {
         std::string addr = narrow(buf);
         addr.erase(0, addr.find_first_not_of(" \t"));
         addr.erase(addr.find_last_not_of(" \t") + 1);
+        if (addr.size() >= 2 && addr.front() == '[' && addr.back() == ']') addr = addr.substr(1, addr.size() - 2);  // [2400:…] の形も受け付ける
         if (addr.empty()) {
             setOnlineStatus(dlg, L"相手のIPアドレスを入力してください");
             return;

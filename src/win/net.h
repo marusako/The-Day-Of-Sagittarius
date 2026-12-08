@@ -16,11 +16,17 @@ constexpr int kDefaultOnlinePort = 47000;
 // 実行ファイルのビルド ID（updater と同じ値。相手と同じビルドでないと接続を断る）。
 std::string onlineBuildId();
 
-// このPCの IPv4 アドレス（127.* と 169.254.* を除く。仮想 LAN の 100.* を先頭に）。相手に伝えるために画面へ出す。
+// このPCのアドレス（相手に伝えるために画面へ出す）。IPv4 は最大 2 つ（127.* と 169.254.* を除く。仮想 LAN の 100.* を先頭に）、グローバルな IPv6 は 1 つ。
 std::vector<std::string> localIpAddresses();
 
+// 切断を調べられる Transport（TCP の接続も、あとの ICE の接続も、これを実装する）。
+class LinkTransport : public Transport {
+public:
+    virtual bool alive() const = 0;
+};
+
 // つながった TCP を、メッセージ単位の Transport として使う（ノンブロッキング）。
-class TcpTransport : public Transport {
+class TcpTransport : public LinkTransport {
 public:
     explicit TcpTransport(uintptr_t sock);  // 所有する。ノンブロッキングにして TCP_NODELAY を付ける
     ~TcpTransport() override;
@@ -29,7 +35,7 @@ public:
 
     void send(const std::vector<unsigned char>& message) override;
     bool receive(std::vector<unsigned char>& message) override;
-    bool alive() const { return alive_; }
+    bool alive() const override { return alive_; }
 
 private:
     void pump();  // 送れるだけ送り、読めるだけ読む
@@ -76,7 +82,7 @@ private:
 struct OnlineRuntime {
     std::unique_ptr<TcpListener> listener;
     std::unique_ptr<TcpConnector> connector;
-    std::unique_ptr<TcpTransport> link;
+    std::unique_ptr<LinkTransport> link;
     std::unique_ptr<OnlineHandshake> handshake;
     std::unique_ptr<LockstepSession> session;
     int myTeam = 0;
