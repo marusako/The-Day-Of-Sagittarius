@@ -139,7 +139,11 @@ void showSetupPage(HWND dlg, const App& app) {
     const bool offline = !tab || TabCtrl_GetCurSel(tab) == 0;
     for (HWND c = GetWindow(dlg, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT)) {
         const int id = GetDlgCtrlID(c);
-        if (id == kIdSetupTab || id == IDOK) continue;
+        if (id == kIdSetupTab) continue;
+        if (id == IDOK) {  // 「出撃」: IP 直接の画面では使い道がないので隠す
+            ShowWindow(c, (offline || !onlineIpMode(dlg)) ? SW_SHOW : SW_HIDE);
+            continue;
+        }
         const bool onlineId = id >= kIdOnlineText && id <= kIdOnlineLast;
         ShowWindow(c, (offline ? !onlineId : (onlineId && onlineControlShown(dlg, id))) ? SW_SHOW : SW_HIDE);
     }
