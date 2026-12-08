@@ -408,7 +408,8 @@ void startOnline(HWND dlg, App& app, bool host) {
 void beginHandshake(HWND dlg, App& app, OnlineRuntime& on) {
     const bool host = on.myTeam == 0;
     on.handshake = std::make_unique<OnlineHandshake>(host ? OnlineHandshake::Role::Host : OnlineHandshake::Role::Guest,
-                                                     onlineBuildId(), app.setup.allocation, onlineTune(app));
+                                                     onlineBuildId(), app.setup.allocation, onlineTune(app),
+                                                     PlayerNames{clampFleetName(app.settings.fleetName), clampArmyName(app.settings.armyName)});
     setOnlineStatus(dlg, L"接続しました。相手と確認しています...");
 }
 

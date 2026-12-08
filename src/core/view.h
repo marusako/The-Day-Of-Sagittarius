@@ -169,6 +169,19 @@ std::string statusLine(const Fleet& f);
 std::string statusLine(const Fleet& f, const std::string& displayName);
 // 人間の艦隊（team 0・player 1）は playerName（分隊は「・分隊N」付き）、それ以外は fleetName(f)。
 std::string displayFleetName(const Fleet& f, const std::string& playerName);
+// 両チームの人間プレイヤーの名前（team ごと。空なら、その team には名前がなく、従来の「味方／敵 第N艦隊」「主艦隊」を使う）。
+// OFFLINE は {自分の艦隊名, ""}、ONLINE は自分の team に自分の名前、相手の team に相手の名前。
+struct TeamNames {
+    std::string fleet[2];
+    std::string army[2];
+};
+// 上の 3 つの名前の関数の、TeamNames 版。player 1 の艦隊（とその分隊）は、その team の名前を使う（空なら従来の名前）。
+std::string displayFleetName(const Fleet& f, const TeamNames& n);
+std::string conditionFleetName(const Fleet& f, const TeamNames& n);
+std::string mapFleetName(const Fleet& f, const TeamNames& n);
+// 軍名（player 1 の艦隊だけ。それ以外・未入力は空）。
+std::string armyNameOf(const Fleet& f, const TeamNames& n);
+
 // CONDITION に出す名前。displayFleetName から先頭の「味方」を除く（「第2艦隊」「第2艦隊・分隊1」）。
 std::string conditionFleetName(const Fleet& f, const std::string& playerName);
 // MAP の旗艦に出す名前。人間の旗艦は playerName（設定の名前）、ほかは「味方第N艦隊」「敵第N艦隊」。

@@ -11,6 +11,15 @@ namespace win {
 
 namespace {
 
+// 画面に出す名前。ONLINE は握手で交換した両チームの名前、OFFLINE は設定の自分の名前（team 0）だけ。
+TeamNames teamNamesOf(const App& app) {
+    if (app.online) return app.onlineNames;
+    TeamNames n;
+    n.fleet[0] = app.settings.fleetName;
+    n.army[0] = app.settings.armyName;
+    return n;
+}
+
 const COLORREF kWhite = RGB(255, 255, 255);
 const COLORREF kAllyGreen = RGB(70, 200, 100);  // 自分の艦隊・分隊・TORPID・レーザー（緑）
 const COLORREF kRed = RGB(255, 70, 70);
@@ -314,7 +323,7 @@ void drawSquadRing(HDC dc, int x, int y, int ir, COLORREF color) {
 }
 
 void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool grouped, bool enemy, bool human,
-               bool target, bool showRange, bool showMoveLine, const WeaponTuning& tune, HFONT labelFont, HFONT normalFont, const std::string& playerName) {
+               bool target, bool showRange, bool showMoveLine, const WeaponTuning& tune, HFONT labelFont, HFONT normalFont, const TeamNames& names) {
     Vec2 s = worldToScreen(cam, f.pos);
     int x = roundi(s.x);
     int y = roundi(s.y);
@@ -377,7 +386,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     // 画面外では文字を描かない
     if (x < 0 || y < 0 || x > cam.viewW || y > cam.viewH) return;
     if (isFlagship(f.index)) {  // 名前と隻数は艦隊だけ（分隊の識別表示は出さない）
-        const std::string label = mapFleetName(f, playerName);  // 設定の名前（自分の旗艦）か「味方／敵 第N艦隊」。第 1 艦隊は★
+        const std::string label = mapFleetName(f, names);  // 設定の名前（自分の旗艦）か「味方／敵 第N艦隊」。第 1 艦隊は★
         SelectObject(dc, labelFont);
         // 文字の大きさは固定。位置はアイコンの真下の中央そろえ（名前、その下に隻数）
         const int top = y + std::max(18, roundi(ir * 2.0) + 4);  // 操作中の二重丸（半径 2×ir、下限 14）の外側
@@ -551,14 +560,15 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     }
     // 射程円・艦隊円を出す艦隊は 1 つだけ（操作中の艦隊。分隊なら親の艦隊）
     const int rangeFleetId = parentFleetId(app.battle, app.selected);
+    const TeamNames names = teamNamesOf(app);
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive) continue;
         if (f.team == app.humanTeam) {
             const bool ownSquad = f.player == kHumanPlayer && !isFlagship(f.index);
             drawFleet(dc, app.cam, f, f.id == app.selected, inGroup(app, f.id), false, f.player == kHumanPlayer, false,
-                      f.id == rangeFleetId, app.showSquadLines || !ownSquad, app.battle.tune(), app.smallFont, app.font, app.settings.fleetName);
+                      f.id == rangeFleetId, app.showSquadLines || !ownSquad, app.battle.tune(), app.smallFont, app.font, names);
         } else if (app.scan || app.battle.isVisible(app.humanTeam, f.id)) {
-            drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, false, app.battle.tune(), app.smallFont, app.font, app.settings.fleetName);
+            drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, false, app.battle.tune(), app.smallFont, app.font, names);
         }
     }
     // レーザー（射手から目標へ引く線）。味方は緑、敵は赤。敵味方の線が重なっているところは黄色 1 本。敵の線は味方の視界の中を通る部分だけを描く
@@ -696,7 +706,8 @@ void drawStatus(HDC dc, const App& app, const Layout& lay) {
     SelectObject(dc, app.panelFont);
     SetTextColor(dc, kBarText);
     // 軍隊名は自分の艦隊（とその分隊）のときだけ。ほかの味方の艦隊は、その艦隊の名前だけ出す。未入力なら何も出ない
-    const std::wstring army = f.player == kHumanPlayer ? widen(app.settings.armyName) : std::wstring();
+    const TeamNames names = teamNamesOf(app);
+    const std::wstring army = widen(armyNameOf(f, names));
     // 軍隊名・艦隊名は、ほかのパネルの帯の題字と同じ位置・フォント・色（帯は枠の上から 4〜22px）
     const int barCenterY = r.top + 13;
     auto putBar = [&](const std::wstring& str, int x0, int x1) {
@@ -704,7 +715,7 @@ void drawStatus(HDC dc, const App& app, const Layout& lay) {
         DrawTextW(dc, str.c_str(), static_cast<int>(str.size()), &box, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     };
     putBar(army, X(0.051), X(0.50));
-    putBar(widen(conditionFleetName(f, app.settings.fleetName)), army.empty() ? X(0.051) : X(0.515), r.right - 34);
+    putBar(widen(conditionFleetName(f, names)), army.empty() ? X(0.051) : X(0.515), r.right - 34);
 
     // 完成図（1568x612）の比率。STATUS は黄色、行の中心は 0.49 / 0.67 / 0.85。文字は左揃え、数字は図の位置。
     SelectObject(dc, app.statusFont);
@@ -771,7 +782,7 @@ void drawCondition(HDC dc, const App& app, const Layout& lay) {
         RECT nr = r;
         nr.right -= 2;
         DrawTextW(dc, n.c_str(), static_cast<int>(n.size()), &nr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
-        const std::wstring name = widen(conditionFleetName(f, app.settings.fleetName));
+        const std::wstring name = widen(conditionFleetName(f, teamNamesOf(app)));
         RECT tr = r;
         tr.left += 18;
         tr.right = nr.right - numSize.cx - 6;

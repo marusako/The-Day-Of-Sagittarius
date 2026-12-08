@@ -551,6 +551,29 @@ std::string mapFleetName(const Fleet& f, const std::string& playerName) {
     return r + (f.team == 0 ? "味方第" : "敵第") + std::to_string(f.player) + "艦隊";
 }
 
+std::string displayFleetName(const Fleet& f, const TeamNames& n) {
+    const int t = f.team == 1 ? 1 : 0;
+    if (f.player != 1 || n.fleet[t].empty()) return fleetName(f);
+    if (f.index >= 2) return n.fleet[t] + "・分隊" + std::to_string(f.index - 1);
+    return n.fleet[t];
+}
+
+std::string conditionFleetName(const Fleet& f, const TeamNames& n) {
+    std::string r = displayFleetName(f, n);
+    const std::string prefix = "味方";
+    if (r.compare(0, prefix.size(), prefix) == 0) r.erase(0, prefix.size());
+    return r;
+}
+
+std::string mapFleetName(const Fleet& f, const TeamNames& n) {
+    const int t = f.team == 1 ? 1 : 0;
+    std::string r = f.player == 1 ? "★" : "";
+    if (f.player == 1 && !n.fleet[t].empty()) return r + n.fleet[t];
+    return r + (f.team == 0 ? "味方第" : "敵第") + std::to_string(f.player) + "艦隊";
+}
+
+std::string armyNameOf(const Fleet& f, const TeamNames& n) { return f.player == 1 ? n.army[f.team == 1 ? 1 : 0] : std::string(); }
+
 std::string statusLine(const Fleet& f) { return statusLine(f, fleetName(f)); }
 
 std::string statusLine(const Fleet& f, const std::string& displayName) {

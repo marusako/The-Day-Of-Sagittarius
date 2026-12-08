@@ -805,6 +805,16 @@ void startOnlineBattle(HWND hwnd, App& app) {
     app.onlineTickDebt = 0;
     app.onlineKnownFleets = app.battle.fleets().size();
     app.online->myTeam = app.online->handshake->myTeam();
+    {
+        // 両チームの名前（自分の名前は設定から。相手の名前は握手で受け取ったもの。長さや文字は丸める）
+        const int mine = app.online->myTeam, theirs = 1 - mine;
+        const PlayerNames& peer = app.online->handshake->peerNames();
+        app.onlineNames = TeamNames();
+        app.onlineNames.fleet[mine] = clampFleetName(app.settings.fleetName);
+        app.onlineNames.army[mine] = clampArmyName(app.settings.armyName);
+        app.onlineNames.fleet[theirs] = clampFleetName(peer.fleetName);
+        app.onlineNames.army[theirs] = clampArmyName(peer.armyName);
+    }
     app.online->session = std::make_unique<LockstepSession>(app.battle, app.online->myTeam, *app.online->link);
     enterBattle(hwnd, app);
 }

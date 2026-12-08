@@ -33,15 +33,23 @@ private:
 
 enum class NetMsgType : unsigned char { Hello = 16, Start = 17, Reject = 18 };
 
+// 画面に出す名前（UTF-8）。艦隊名と軍名。それぞれ 0〜kMaxNameBytes バイト（受け取った側が clampFleetName などで丸める）。
+constexpr size_t kMaxNameBytes = 96;
+struct PlayerNames {
+    std::string fleetName, armyName;
+};
+
 struct Hello {
     std::string buildId;  // 0〜64 バイト
     StatusAllocation allocation;
+    PlayerNames names;  // 参加側の名前
 };
 
 std::vector<unsigned char> encodeHello(const Hello& h);
 bool decodeHello(const std::vector<unsigned char>& bytes, Hello& out);
-std::vector<unsigned char> encodeStart(const BattleConfig& c);
-bool decodeStart(const std::vector<unsigned char>& bytes, BattleConfig& out);
+// Start には、主催側の名前を添える（参加側が相手の名前を知るため）。
+std::vector<unsigned char> encodeStart(const BattleConfig& c, const PlayerNames& hostNames = PlayerNames());
+bool decodeStart(const std::vector<unsigned char>& bytes, BattleConfig& out, PlayerNames* hostNames = nullptr);
 std::vector<unsigned char> encodeReject(const std::string& reason);  // reason は 0〜200 バイト
 bool decodeReject(const std::vector<unsigned char>& bytes, std::string& reason);
 
@@ -49,12 +57,15 @@ bool decodeReject(const std::vector<unsigned char>& bytes, std::string& reason);
 class OnlineHandshake {
 public:
     enum class Role { Host, Guest };
-    OnlineHandshake(Role role, const std::string& buildId, const StatusAllocation& myAllocation, const WeaponTuning& tune);
+    OnlineHandshake(Role role, const std::string& buildId, const StatusAllocation& myAllocation, const WeaponTuning& tune,
+                    const PlayerNames& myNames = PlayerNames());
     void update(Transport& t);
     bool done() const { return done_; }
     bool failed() const { return failed_; }
     std::string failReason() const { return reason_; }
     const BattleConfig& config() const { return config_; }
+    // 相手の名前（握手が終わったあとに読める）。
+    const PlayerNames& peerNames() const { return peerNames_; }
     int myTeam() const { return role_ == Role::Host ? 0 : 1; }
 
 private:
@@ -66,6 +77,7 @@ private:
     std::string buildId_;
     StatusAllocation alloc_;
     WeaponTuning tune_;
+    PlayerNames myNames_, peerNames_;
     BattleConfig config_;
     bool sentHello_ = false;
     bool done_ = false, failed_ = false;

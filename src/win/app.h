@@ -110,6 +110,7 @@ struct App {
     std::vector<char> laserOn;    // 艦隊 id ごとのレーザー攻撃の状態（0 = OFF、1 = ON、2 = Shift+右クリックの固定 ON。範囲外の id は OFF。戦闘開始・ロードで全 OFF）
     bool scan = false;           // チート scan: 敵と敵の視界円を常に表示
     bool warpPending = false;    // チート warp: 次のマップ上のクリックで選択中の艦隊を移す
+    TeamNames onlineNames;  // ONLINE 対戦の両チームの名前（握手で交換したもの）
     std::unique_ptr<OnlineRuntime> online;  // ONLINE 対戦の通信と同期（OFFLINE の対戦では null）
     int humanTeam = kHumanTeam;  // 自分が操作する team（OFFLINE は 0。ONLINE は主催 0・参加 1。対戦を始めるときに決める）
     size_t onlineKnownFleets = 0;  // ONLINE: これまでに見た艦隊の数（増えた分から、出た自分の分隊を見つける）
