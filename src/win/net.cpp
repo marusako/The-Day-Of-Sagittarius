@@ -97,6 +97,7 @@ void TcpTransport::send(const std::vector<unsigned char>& message) {
     }
     out_.insert(out_.end(), frame.begin(), frame.end());
     pump();
+    if (out_.size() > (1u << 20)) alive_ = false;  // 相手が読まないまま 1MB たまったら切る
 }
 
 bool TcpTransport::receive(std::vector<unsigned char>& message) {
