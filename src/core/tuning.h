@@ -25,8 +25,8 @@ inline double laserSpeedFactor(int speedLevel) { return 1.0 - 0.05 * (speedLevel
 constexpr int kOrphanSinkIntervalTicks = 15;
 constexpr int kOrphanSinkPerStep = 2;
 constexpr double kSearchRadius = 300.0;
-// 旗艦の 1 レベルの速さにかける係数。速度配分 30・レベル 6 で約 44/秒（0.22 マス/秒）。マップ・距離の縮尺（原作のマス）に合わせた値
-constexpr double kSpeedScale = 0.46;
+// 旗艦の 1 レベルの速さにかける係数。速さ = レベル × (10 + 速度配分 × 0.4) × この値。速度配分 34 で 1 レベル約 7.8/秒（段階 143。配分 0 は 3.3、100 は 16.5）。マップ・距離の縮尺（原作のマス）に合わせた値
+constexpr double kSpeedScale = 0.33;
 constexpr double kMissileRange = 900.0;  // ミサイルの射程（半径。直径 9 マス）。分隊だけを撃つ
 constexpr double kMissileSpeed = 200.0;
 constexpr int kMapViewWidth = 518;  // MAP の描画幅（px）。win の computeLayout(800, 600) の lay.map の幅と同じ

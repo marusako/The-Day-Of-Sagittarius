@@ -324,8 +324,9 @@ TEST(winner_is_undecided_at_start_and_while_fighting) {
 
 TEST(leader_destroyed_makes_other_team_win) {
     // 段階 41: 旗艦はレーザーで沈める。味方 attack 100、敵 defense 0 の線が続けて当たる。
+    // 段階 143: 速度配分 0 の旗艦は遅く（600 秒の制限時間に間に合わない）、歩いて着くのを待てないので、射程の中へワープさせる。
     Battle c(makeConfig(1, StatusAllocation{0, 0, 100}, StatusAllocation{100, 0, 0}));
-    CHECK(moveTo(c, 0, Vec2{2500.0, 1200.0}));
+    CHECK(c.warpFleet(0, Vec2{2500.0, 1200.0}));
     CHECK(c.fireCannon(0, 1));
     runSeconds(c, 60);
     CHECK(!F(c, 1).alive);
@@ -349,7 +350,7 @@ TEST(leader_destroyed_on_ally_side_makes_enemy_win) {
 
 TEST(both_leaders_die_in_same_tick_returns_team_0) {
     Battle b(bloodyConfig());  // 完全に対称
-    CHECK(moveTo(b, 0, Vec2{2500.0, 1200.0}));
+    CHECK(b.warpFleet(0, Vec2{2500.0, 1200.0}));  // 段階 143: 速度配分 0 では歩いて着くのに 600 秒の制限時間を超えるので、ワープで射程の中へ
     // 段階 41: 旗艦はレーザーで撃ち合う。線は fleet id の順に当たるので、同じ回の最後の一撃は味方（id 0）が先に当たり、
     // 敵旗艦が沈んだ時点で敵の線は切れる。どちらにせよ決着は team 0 の勝ちで、敵旗艦は沈む。
     CHECK(b.fireCannon(0, 1));

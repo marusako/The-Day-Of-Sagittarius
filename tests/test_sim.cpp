@@ -21,9 +21,9 @@ TEST(tuning_constants) {
 TEST(fleetSpeed_values) {
     CHECK(near(fleetSpeed(0, 0), 0.0));
     CHECK(near(fleetSpeed(0, 100), 0.0));
-    CHECK(near(fleetSpeed(4, 34), 4 * (10.0 + 34 * 0.2) * kSpeedScale));
+    CHECK(near(fleetSpeed(4, 34), 4 * (10.0 + 34 * 0.4) * kSpeedScale));
     CHECK(near(fleetSpeed(1, 0), 10.0 * kSpeedScale));
-    CHECK(near(fleetSpeed(2, 50), 2 * 20.0 * kSpeedScale));
+    CHECK(near(fleetSpeed(2, 50), 2 * 30.0 * kSpeedScale));
 }
 
 TEST(fleetSpeed_proportional_to_level_and_monotone_in_stat) {
