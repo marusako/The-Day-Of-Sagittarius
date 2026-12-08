@@ -55,6 +55,7 @@ HMENU createMainMenu() {
     AppendMenuW(save, MF_STRING, kMenuSave, L"セーブ");
     AppendMenuW(save, MF_STRING, kMenuLoad, L"ロード");
     AppendMenuW(help, MF_STRING, kMenuAbout, L"バージョン情報...");
+    AppendMenuW(help, MF_STRING, kMenuDiscord, L"Discord に参加...");
 #ifdef TDOS_CHANNEL_BETA
     AppendMenuW(help, MF_STRING, kMenuFeedback, L"感想・意見を送る...");  // β版だけ（alpha には入れない）
 #endif
@@ -1001,6 +1002,9 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
             ShellExecuteW(hwnd, L"open", widen(kFeedbackUrl).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
             return;
 #endif
+        case kMenuDiscord:
+            ShellExecuteW(hwnd, L"open", widen(kDiscordUrl).c_str(), nullptr, nullptr, SW_SHOWNORMAL);  // 外部のブラウザで招待ページを開く
+            return;
         case kMenuAbout: {
             std::wstring t = widen(kGameTitle) + L"\nバージョン " + widen(kVersionString) +
                              L"\n\n非公式のファンメイド作品です";

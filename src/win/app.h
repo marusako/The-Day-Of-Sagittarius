@@ -42,6 +42,7 @@ constexpr int kMenuSave = 109;
 constexpr int kMenuLoad = 110;
 constexpr int kMenuAbout = 111;
 constexpr int kMenuFeedback = 113;  // 感想・意見（GitHub の Issue を開く）
+constexpr int kMenuDiscord = 114;   // Discord の招待ページを開く
 constexpr int kMenuDev = 112;       // 「開発」ウィンドウ（上帯の直接コマンド。開発版だけ）
 
 // タイトル・出撃準備の部品の ID（出撃ボタンは IDOK）。

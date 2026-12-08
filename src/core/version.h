@@ -5,6 +5,7 @@ namespace tdos {
 inline constexpr const char* kVersionString = "0.5.3";
 inline constexpr const char* kReleasesUrl = "https://github.com/marusako/The-Day-Of-Sagittarius/releases";
 // 感想・意見を書く GitHub の Issue の投稿ページ（テンプレート付き）。
+inline constexpr const char* kDiscordUrl = "https://discord.gg/QaP6xpSFpN";  // Discord の招待（期限なし・使用回数無制限で作る）
 inline constexpr const char* kFeedbackUrl = "https://github.com/marusako/The-Day-Of-Sagittarius/issues/new?template=feedback.yml";
 
 // 版のチャンネル（開発中の alpha と、友達向けの beta）。自動更新の取得先と配布物の名前は
