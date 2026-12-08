@@ -2,6 +2,7 @@
 // 使い方: evolve <1v1|3v3|5v5> <世代数> <集団の大きさ> <出力ファイル> [中間層の大きさ=16] [sigma=0.1] [maxMinutes=10]
 //         evolve eval <1v1|3v3|5v5> <方策ファイル> [seeds=16] [maxMinutes=10]   （Lv4 との勝率を測る）
 // 適応度: 方策側 = 勝ち 1・負け 0・引き分け 0.5（旗艦の生き残りの差で ±0.25 まで動かす）。相手は CPU Lv4。
+// EVOLVE_RESIDUAL=1 なら、行き先をずらす方策（出力 2）を学ぶ。適応度は勝敗に旗艦の艦数の差を足す。
 // EVOLVE_ALLOC="0,0,100" で配分を両チーム固定にできる。
 // 同じ世代の候補は同じ試合（陣地・出撃配分・道の種）で比べる。重みの初期値は 0（= 今の CPU と同じ動き）。
 #include <algorithm>
@@ -22,6 +23,7 @@
 using namespace tdos;
 
 namespace {
+bool kResidual = false;
 std::vector<StatusAllocation> kAllocs = {{34, 33, 33}, {20, 30, 50}, {50, 25, 25}, {10, 60, 30}};
 
 int parseChoice(const char* s) {
@@ -50,6 +52,11 @@ double playGame(const Policy& p, int choice, const Game& g, int maxTicks, bool* 
     const int mine = r.flagshipsAlive[g.side], theirs = r.flagshipsAlive[1 - g.side];
     *win = r.winner == g.side;
     *draw = r.winner < 0;
+    if (kResidual) {
+        const double outcome = r.winner == g.side ? 1.0 : (r.winner < 0 ? 0.5 : 0.0);
+        const double a = r.flagshipShips[g.side], o = r.flagshipShips[1 - g.side];
+        return outcome + 0.5 * (a - o) / (a + o + 1.0);
+    }
     if (r.winner == g.side) return 1.0;
     if (r.winner == 1 - g.side) return 0.0;
     const int maxFlags = choice == 0 ? 1 : (choice == 1 ? 3 : 5);
@@ -151,11 +158,13 @@ int main(int argc, char** argv) {
     const int maxTicks = static_cast<int>((argc > 7 ? std::atof(argv[7]) : 10.0) * 60 * kTicksPerSec);
     if (choice < 0 || gens < 1) return 2;
 
+    kResidual = std::getenv("EVOLVE_RESIDUAL") != nullptr;
     const std::vector<int> hid = hidden > 0 ? std::vector<int>{hidden} : std::vector<int>{};
-    const size_t dim = static_cast<size_t>(policyWeightCount(hid));
+    const auto build = [&](const std::vector<double>& w) { return kResidual ? makeResidualPolicy(hid, w) : makePolicy(hid, w); };
+    const size_t dim = static_cast<size_t>(kResidual ? residualWeightCount(hid) : policyWeightCount(hid));
     std::vector<double> mu(dim, 0.0);
     // 環境変数 EVOLVE_BIAS0=値 なら、出力のバイアスのうちモード 0 にその値を足して始める（揺らしてもモードが変わりにくくする）
-    if (const char* e = std::getenv("EVOLVE_BIAS0")) mu[dim - kPolicyModes] = std::atof(e);
+    if (const char* e = kResidual ? nullptr : std::getenv("EVOLVE_BIAS0")) mu[dim - kPolicyModes] = std::atof(e);
     std::mt19937_64 rng(12345);
     std::normal_distribution<double> gauss(0.0, 1.0);
     const double lr = 0.3;
@@ -165,7 +174,7 @@ int main(int argc, char** argv) {
         const std::vector<Game> games = gamesFor(static_cast<unsigned>(gen));
         std::vector<std::vector<double>> eps(static_cast<size_t>(pop), std::vector<double>(dim));
         std::vector<Policy> cands;
-        cands.push_back(makePolicy(hid, mu));  // 先頭は平均そのもの
+        cands.push_back(build(mu));  // 先頭は平均そのもの
         for (int i = 0; i < pop / 2; ++i) {
             for (size_t k = 0; k < dim; ++k) {
                 const double e = gauss(rng);
@@ -176,7 +185,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < pop; ++i) {
             std::vector<double> w = mu;
             for (size_t k = 0; k < dim; ++k) w[k] += sigma * eps[static_cast<size_t>(i)][k];
-            cands.push_back(makePolicy(hid, w));
+            cands.push_back(build(w));
         }
         const std::vector<double> fit = evaluate(cands, choice, games, maxTicks);
         // 順位を [-0.5, 0.5] に直して、更新の向きを作る
@@ -197,7 +206,7 @@ int main(int argc, char** argv) {
         }
         std::printf("世代 %d: 平均の方策 %.3f、集団の平均 %.3f、最良 %.3f\n", gen + 1, fit[0], mean, best);
         std::fflush(stdout);
-        if (!savePolicy(out, makePolicy(hid, mu))) {
+        if (!savePolicy(out, build(mu))) {
             std::fprintf(stderr, "保存に失敗しました\n");
             return 1;
         }

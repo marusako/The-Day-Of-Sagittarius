@@ -13,10 +13,10 @@ constexpr char kMagic[4] = {'T', 'D', 'P', 'L'};
 constexpr int32_t kMaxLayers = 16;
 constexpr int32_t kMaxLayerSize = 1 << 16;
 
-std::vector<int> fullLayers(const std::vector<int>& hidden) {
+std::vector<int> fullLayers(const std::vector<int>& hidden, int outputs) {
     std::vector<int> l{kPolicyInput};
     l.insert(l.end(), hidden.begin(), hidden.end());
-    l.push_back(kPolicyModes);
+    l.push_back(outputs);
     return l;
 }
 
@@ -36,17 +36,29 @@ int32_t get32(const unsigned char* p) {
     return static_cast<int32_t>(v);
 }
 
-}  // namespace
-
-int policyWeightCount(const std::vector<int>& hidden) { return countFor(fullLayers(hidden)); }
-
-Policy makePolicy(const std::vector<int>& hidden, const std::vector<double>& weights) {
+Policy makeWithOutputs(const std::vector<int>& hidden, int outputs, const std::vector<double>& weights) {
     Policy p;
-    p.layers = fullLayers(hidden);
+    p.layers = fullLayers(hidden, outputs);
     p.weights.assign(static_cast<size_t>(countFor(p.layers)), 0.0);
     for (size_t i = 0; i < p.weights.size() && i < weights.size(); ++i) p.weights[i] = weights[i];
     return p;
 }
+
+}  // namespace
+
+int policyWeightCount(const std::vector<int>& hidden) { return countFor(fullLayers(hidden, kPolicyModes)); }
+
+Policy makePolicy(const std::vector<int>& hidden, const std::vector<double>& weights) {
+    return makeWithOutputs(hidden, kPolicyModes, weights);
+}
+
+int residualWeightCount(const std::vector<int>& hidden) { return countFor(fullLayers(hidden, kResidualOutputs)); }
+
+Policy makeResidualPolicy(const std::vector<int>& hidden, const std::vector<double>& weights) {
+    return makeWithOutputs(hidden, kResidualOutputs, weights);
+}
+
+bool isResidualPolicy(const Policy& p) { return !p.layers.empty() && p.layers.back() == kResidualOutputs; }
 
 std::vector<double> policyForward(const Policy& p, const std::vector<double>& input) {
     std::vector<double> x(input);
@@ -102,7 +114,7 @@ bool loadPolicy(const std::string& path, Policy& p) {
         if (s < 1 || s > kMaxLayerSize) return false;
         q.layers.push_back(s);
     }
-    if (q.layers.front() != kPolicyInput || q.layers.back() != kPolicyModes) return false;
+    if (q.layers.front() != kPolicyInput || (q.layers.back() != kPolicyModes && !isResidualPolicy(q))) return false;
     const size_t count = static_cast<size_t>(countFor(q.layers));
     const size_t start = 8 + 4 * static_cast<size_t>(n);
     if (data.size() != start + 8 * count) return false;

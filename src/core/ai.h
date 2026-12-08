@@ -66,6 +66,7 @@ public:
     void setCommandLog(std::vector<AiCommand>* log) { log_ = log; }
 
     // team（0 か 1。範囲外は無視）の分隊へ、方策（docs/plans/67-deep-learning-ai.md の P2）で行動を上書きする。
+    // 残差の方策（P2b。isResidualPolicy）なら、上書きの代わりに CPU が決めた行き先をずらす。
     // nullptr（既定）なら今までどおり。p は呼び出し側が持ち続ける。
     void setPolicy(int team, const Policy* p) {
         if (team == 0 || team == 1) policy_[team] = p;
@@ -104,6 +105,10 @@ private:
         bool attack;
         int slot;  // 同じ役割の中の番号
     };
+    struct Shift {  // 残差の方策: ずらす前の行き先（base）と、ずらした行き先
+        Vec2 base;
+        Vec2 shifted;
+    };
     struct CpuMemory {
         std::map<int, Role> roles;  // 分隊の id ごと
         std::map<int, int> patrol;  // 分隊の id ごとの、巡回点の番号
@@ -118,6 +123,7 @@ private:
     void act(Battle& b, int team, int player, bool flagshipHuman = false);
     void assignRoles(const Battle& b, CpuMemory& mem, const std::vector<int>& squads, int attackCount) const;
     void applyPolicy(Battle& b, int team, int player, bool known, Vec2 target);
+    void shiftDestination(Battle& b, int id, const std::vector<double>& output);
     Vec2 routeGoal(const Battle& b, CpuMemory& mem, const Fleet& flag) const;
 
     SetupConfig config_;
@@ -129,6 +135,7 @@ private:
     const Policy* policy_[2] = {nullptr, nullptr};
     TeamMemory teams_[2];
     std::map<int, CpuMemory> cpus_;  // 旗艦の id ごと
+    std::map<int, Shift> shifts_;    // 分隊の id ごと
 };
 
 }  // namespace tdos

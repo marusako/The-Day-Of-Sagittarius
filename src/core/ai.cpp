@@ -553,7 +553,8 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
         }
     }
 
-    if (policy_[team]) applyPolicy(b, team, player, known, target);
+    const bool residual = policy_[team] && isResidualPolicy(*policy_[team]);
+    if (policy_[team] && !residual) applyPolicy(b, team, player, known, target);
 
     // Lv4: 分隊は、次の判断でちょうど行き先に着く速さにする（先に着いて止まり、また動くのを繰り返さない）
     if (classic) {
@@ -566,18 +567,25 @@ void AiRunner::act(Battle& b, int team, int player, bool flagshipHuman) {
                 b.setPace(f.id, pace);
             }
     }
+
+    // 残差の方策は、CPU の命令（速さの倍率を含む）がそろったあとにずらす。ずらした分隊の倍率は setDestination で 1 に戻る
+    if (residual) applyPolicy(b, team, player, known, target);
 }
 
 // 方策による上書き。CPU の指示が終わったあとに、旗艦と ordered でない各分隊へ 1 回だけ行う。
+// 残差の方策は、追従中の分隊も対象にしない。
 void AiRunner::applyPolicy(Battle& b, int team, int player, bool known, Vec2 target) {
     const int flagId = flagshipOf(b, team, player);
     if (flagId < 0) return;
     const Policy& policy = *policy_[team];
+    const bool residual = isResidualPolicy(policy);
     const std::vector<double> base = tdos::observe(b, team, player);
     const Vec2 flagPos = fleetOf(b, flagId).pos;
     std::vector<int> squads;
     for (const Fleet& f : b.fleets())
-        if (f.alive && f.team == team && f.player == player && !isFlagship(f.index) && !f.ordered) squads.push_back(f.id);
+        if (f.alive && f.team == team && f.player == player && !isFlagship(f.index) && !f.ordered &&
+            !(residual && f.followTarget >= 0))
+            squads.push_back(f.id);
     for (int id : squads) {
         const Fleet& me = fleetOf(b, id);
         int nearest = -1;  // いちばん近い、見えている敵分隊
@@ -590,6 +598,10 @@ void AiRunner::applyPolicy(Battle& b, int team, int player, bool known, Vec2 tar
         input.push_back((flagPos.y - me.pos.y) / b.mapH());
         input.push_back(nearest >= 0 ? (fleetOf(b, nearest).pos.x - me.pos.x) / b.mapW() : 0.0);
         input.push_back(nearest >= 0 ? (fleetOf(b, nearest).pos.y - me.pos.y) / b.mapH() : 0.0);
+        if (residual) {
+            shiftDestination(b, id, policyForward(policy, input));
+            continue;
+        }
         switch (policyMode(policy, input)) {
             case 1:
                 if (nearest >= 0) {
@@ -611,6 +623,25 @@ void AiRunner::applyPolicy(Battle& b, int team, int player, bool known, Vec2 tar
                 break;
         }
     }
+}
+
+// CPU が決めた行き先を (tanh(ox), tanh(oy)) × kResidualRange だけずらす。
+// 前にずらした値のまま CPU が変えていなければ、ずらす前の値を基準にする（積み重ならない）。
+void AiRunner::shiftDestination(Battle& b, int id, const std::vector<double>& output) {
+    const Fleet& f = fleetOf(b, id);
+    const Vec2 current = f.hasDest ? f.dest : f.pos;
+    Vec2 base = current;
+    const auto it = shifts_.find(id);
+    if (f.hasDest && it != shifts_.end() && current.x == it->second.shifted.x && current.y == it->second.shifted.y)
+        base = it->second.base;
+    const Vec2 shifted{std::max(0.0, std::min(b.mapW(), base.x + std::tanh(output[0]) * kResidualRange)),
+                       std::max(0.0, std::min(b.mapH(), base.y + std::tanh(output[1]) * kResidualRange))};
+    shifts_[id] = Shift{base, shifted};
+    if (shifted.x == current.x && shifted.y == current.y) return;
+    record(log_, b, id, AiCommandKind::Destination, shifted);
+    const double pace = f.pace;  // setDestination は pace を 1 に戻すので、CPU が決めた速さを保つ
+    b.setDestination(id, shifted);
+    b.setPace(id, pace);
 }
 
 std::vector<double> observe(const Battle& b, int team, int player) {
