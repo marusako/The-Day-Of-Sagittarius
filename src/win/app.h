@@ -61,7 +61,9 @@ constexpr int kIdOnlineJoin = 346;       // 「参加する」
 constexpr int kIdOnlineStop = 347;       // 「やめる」
 constexpr int kIdOnlineLabelAddr = 348;  // 「相手のIPアドレス」のラベル
 constexpr int kIdOnlineLabelPort = 349;  // 「ポート」のラベル
-constexpr int kIdOnlineLast = 349;
+constexpr int kIdOnlineLabelMine = 350;  // 「このPCのIPアドレス」のラベル
+constexpr int kIdOnlineMyIp = 351;       // このPCの IP アドレス（読み取り専用の欄）
+constexpr int kIdOnlineLast = 351;
 
 enum class Screen { Title, Battle };
 

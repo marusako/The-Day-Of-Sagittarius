@@ -48,6 +48,29 @@ void closeSock(uintptr_t& s) {
 
 std::string onlineBuildId() { return TDOS_BUILD_ID; }
 
+std::vector<std::string> localIpAddresses() {
+    std::vector<std::string> ips;
+    if (!ensureWinsock()) return ips;
+    char host[256] = {};
+    if (gethostname(host, sizeof(host) - 1) != 0) return ips;
+    addrinfo hints = {};
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    addrinfo* res = nullptr;
+    if (getaddrinfo(host, nullptr, &hints, &res) != 0 || !res) return ips;
+    for (const addrinfo* p = res; p; p = p->ai_next) {
+        const sockaddr_in* sa = reinterpret_cast<const sockaddr_in*>(p->ai_addr);
+        char buf[INET_ADDRSTRLEN] = {};
+        if (!inet_ntop(AF_INET, &sa->sin_addr, buf, sizeof(buf))) continue;
+        const std::string ip = buf;
+        if (ip.compare(0, 4, "127.") == 0 || ip.compare(0, 8, "169.254.") == 0) continue;
+        if (std::find(ips.begin(), ips.end(), ip) == ips.end()) ips.push_back(ip);
+    }
+    freeaddrinfo(res);
+    std::stable_partition(ips.begin(), ips.end(), [](const std::string& s) { return s.compare(0, 4, "100.") == 0; });
+    return ips;
+}
+
 // ---- TcpTransport ----
 
 TcpTransport::TcpTransport(uintptr_t sock) : sock_(sock) {

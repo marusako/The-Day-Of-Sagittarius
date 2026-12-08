@@ -451,7 +451,7 @@ Vec2 minimapPoint(const App& app, const Layout& lay, int x, int y) {
     int mw = static_cast<int>(lay.minimap.right - lay.minimap.left);
     int mh = static_cast<int>(lay.minimap.bottom - lay.minimap.top);
     return minimapToWorld(Vec2{static_cast<double>(x - lay.minimap.left), static_cast<double>(y - lay.minimap.top)}, mw, mh,
-                         Vec2{app.cam.mapW, app.cam.mapH});
+                         Vec2{app.cam.mapW, app.cam.mapH}, app.cam.flipped);
 }
 
 // ボタンを押している間、現在のカーソル位置へ移動先を更新し続ける。
@@ -737,6 +737,7 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     if (next != Screen::Battle) {
         app.online.reset();  // ONLINE の通信は対戦を出たら切る（相手側は切断として扱う）
         app.humanTeam = kHumanTeam;
+        app.cam.flipped = false;
     }
     app.paused = false;
     clearMouseState(app);
@@ -766,6 +767,7 @@ void showScreen(HWND hwnd, App& app, Screen next) {
 // 対戦を始める共通の後半（app.config と app.battle・app.ai・app.online は設定済み）。
 void enterBattle(HWND hwnd, App& app) {
     app.humanTeam = app.online ? app.online->myTeam : kHumanTeam;
+    app.cam.flipped = app.humanTeam == 1;  // 参加者（team 1）の画面は 180 度回して、自分の陣地を手前（下）に見せる
     app.laserOn.clear();
     app.laserSeen.clear();
     app.lastSquadronId = -1;

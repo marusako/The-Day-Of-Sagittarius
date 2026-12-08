@@ -14,8 +14,13 @@ struct Camera {
     int viewH;
     double mapW = mapWidthFor(1);   // 対戦の開始時に Battle の大きさへ合わせる（win の startBattle）
     double mapH = mapHeightFor(1);
+    // true なら画面を 180 度回転して描く（ONLINE の参加者の画面。段階 144）。worldToScreen / screenToWorld は中心からのずれの符号を両軸で反転する。
+    // panCamera・zoomCamera も「画面上の見え方」の意味を保つ。既定は false（今までと同じ）。
+    bool flipped = false;
 };
 
+// 画面に描く向き（ラジアン）。flipped なら heading + π、そうでなければ heading（正規化しない）。
+double screenHeading(const Camera& cam, double heading);
 Vec2 worldToScreen(const Camera& cam, Vec2 w);
 // 画面上の線分 1 本。
 struct Segment {
@@ -70,9 +75,10 @@ struct QuarterLines {
 };
 QuarterLines quarterLines(Vec2 mapSize);
 
-Vec2 worldToMinimap(Vec2 w, int mmW, int mmH, Vec2 mapSize = {5000.0, 10000.0});
-// 範囲外の入力はミニマップ内にクランプする。
-Vec2 minimapToWorld(Vec2 m, int mmW, int mmH, Vec2 mapSize = {5000.0, 10000.0});
+// flipped なら (mmW - x, mmH - y) の点対称（画面の 180 度回転に合わせる）。
+Vec2 worldToMinimap(Vec2 w, int mmW, int mmH, Vec2 mapSize = {5000.0, 10000.0}, bool flipped = false);
+// 範囲外の入力はミニマップ内にクランプする。flipped なら点対称に戻してから世界座標にする。
+Vec2 minimapToWorld(Vec2 m, int mmW, int mmH, Vec2 mapSize = {5000.0, 10000.0}, bool flipped = false);
 
 // 撃破エフェクトのコマ。age は撃破からの tick 数。
 enum class DestroyPhase { None, Cross, Rays, Dots };

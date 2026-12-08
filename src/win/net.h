@@ -16,6 +16,9 @@ constexpr int kDefaultOnlinePort = 47000;
 // 実行ファイルのビルド ID（updater と同じ値。相手と同じビルドでないと接続を断る）。
 std::string onlineBuildId();
 
+// このPCの IPv4 アドレス（127.* と 169.254.* を除く。仮想 LAN の 100.* を先頭に）。相手に伝えるために画面へ出す。
+std::vector<std::string> localIpAddresses();
+
 // つながった TCP を、メッセージ単位の Transport として使う（ノンブロッキング）。
 class TcpTransport : public Transport {
 public:

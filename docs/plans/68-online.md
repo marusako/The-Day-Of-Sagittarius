@@ -350,3 +350,8 @@ double screenHeading(const Camera&, double heading);        // flipped のとき
 
 ### C. Windows 側（本体が行う）
 - `enterBattle` で `app.cam.flipped = (app.humanTeam == 1)`。描画の `cone(..., f.heading)` を `screenHeading(app.cam, f.heading)` に。ミニマップの描画・クリック・視野の四角は flipped を渡す（視野の四角は 2 点の最小・最大を取り直す）。
+
+### 段階 144 の結果
+- core: `Camera::flipped`・`worldToScreen`/`screenToWorld`/`panCamera`/`zoomCamera`・ミニマップ変換・`screenHeading`（`tests/test_revision70.cpp`、11 本。全体 1158 本通過）。
+- Windows（CI のビルドのみ確認。実機確認待ち）: `enterBattle` で参加者の `cam.flipped = true`、旗艦の向き・ミニマップの描画とクリック・視野の四角を回転に対応。ONLINE ページに自分の IP アドレス（読み取り専用の欄。`localIpAddresses()`）。
+- 回転は 180 度（上下と左右の両方が入れ替わる）。

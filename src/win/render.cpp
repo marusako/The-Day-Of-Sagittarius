@@ -353,7 +353,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     if (f.index >= 2) {
         circle(dc, x, y, ir);  // 分隊は円錐より小さい塗り点
     } else {
-        cone(dc, x, y, ir, f.heading);
+        cone(dc, x, y, ir, screenHeading(cam, f.heading));  // 参加者の画面は 180 度回っているので向きも回す
     }
     SelectObject(dc, oldBrush);
     SelectObject(dc, oldPen);
@@ -849,7 +849,7 @@ void drawLocation(HDC dc, const App& app, const Layout& lay) {
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive) continue;
         if (f.team != app.humanTeam && !app.scan && !app.battle.isVisible(app.humanTeam, f.id)) continue;
-        Vec2 p = worldToMinimap(f.pos, mw, mh, Vec2{app.cam.mapW, app.cam.mapH});
+        Vec2 p = worldToMinimap(f.pos, mw, mh, Vec2{app.cam.mapW, app.cam.mapH}, app.cam.flipped);
         int x = m.left + roundi(p.x);
         int y = m.top + roundi(p.y);
         COLORREF col = f.team == app.humanTeam ? kAllyGreen : kRed;
@@ -870,9 +870,11 @@ void drawLocation(HDC dc, const App& app, const Layout& lay) {
     }
 
     // 画面範囲
-    Vec2 a = worldToMinimap(screenToWorld(app.cam, Vec2{0.0, 0.0}), mw, mh, Vec2{app.cam.mapW, app.cam.mapH});
+    Vec2 a = worldToMinimap(screenToWorld(app.cam, Vec2{0.0, 0.0}), mw, mh, Vec2{app.cam.mapW, app.cam.mapH}, app.cam.flipped);
     Vec2 z = worldToMinimap(screenToWorld(app.cam, Vec2{static_cast<double>(app.cam.viewW), static_cast<double>(app.cam.viewH)}), mw, mh,
-                           Vec2{app.cam.mapW, app.cam.mapH});
+                           Vec2{app.cam.mapW, app.cam.mapH}, app.cam.flipped);
+    if (a.x > z.x) std::swap(a.x, z.x);  // 画面を回しているときは、画面の左上の点がミニマップの右下側に写るので、大小を取り直す
+    if (a.y > z.y) std::swap(a.y, z.y);
     RECT view;
     view.left = m.left + std::max(0, std::min(mw, roundi(a.x)));
     view.top = m.top + std::max(0, std::min(mh, roundi(a.y)));

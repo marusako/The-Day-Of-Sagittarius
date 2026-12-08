@@ -125,17 +125,26 @@ void createSetupControls(HWND dlg, App& app) {
         }
     }
     createChild(dlg, L"STATIC",
-                L"1v1 の対戦です。編成（ステータスの配分）は OFFLINE ページで決めた値を使います。相手と同じバージョンのゲームが必要です。",
-                SS_LEFT, ox + 10, oy + 8, kDlgContentW - 20, 44, kIdOnlineInfo, f);
-    createChild(dlg, L"STATIC", L"相手のIPアドレス", SS_LEFT, ox + 20, oy + 68, 130, 20, kIdOnlineLabelAddr, f);
-    createChild(dlg, L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, ox + 160, oy + 64, 200, 24, kIdOnlineAddr, f);
-    createChild(dlg, L"STATIC", L"ポート", SS_LEFT, ox + 20, oy + 102, 130, 20, kIdOnlineLabelPort, f);
+                L"1v1 の対戦です。編成（ステータスの配分）は OFFLINE ページで決めた値を使います。相手と同じバージョンのゲームが必要です。"
+                L"主催するときは、下に出る自分のIPアドレスを相手に伝えてください（仮想LANのIPは 100. で始まります）。",
+                SS_LEFT, ox + 10, oy + 8, kDlgContentW - 20, 56, kIdOnlineInfo, f);
+    createChild(dlg, L"STATIC", L"このPCのIPアドレス", SS_LEFT, ox + 20, oy + 72, 130, 20, kIdOnlineLabelMine, f);
+    {
+        std::wstring mine;
+        for (const std::string& ip : localIpAddresses()) mine += (mine.empty() ? L"" : L", ") + widen(ip);
+        if (mine.empty()) mine = L"（取得できませんでした）";
+        createChild(dlg, L"EDIT", mine.c_str(), WS_BORDER | ES_AUTOHSCROLL | ES_READONLY | WS_TABSTOP, ox + 160, oy + 68, 300, 24,
+                    kIdOnlineMyIp, f);
+    }
+    createChild(dlg, L"STATIC", L"相手のIPアドレス", SS_LEFT, ox + 20, oy + 106, 130, 20, kIdOnlineLabelAddr, f);
+    createChild(dlg, L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, ox + 160, oy + 102, 200, 24, kIdOnlineAddr, f);
+    createChild(dlg, L"STATIC", L"ポート", SS_LEFT, ox + 20, oy + 140, 130, 20, kIdOnlineLabelPort, f);
     createChild(dlg, L"EDIT", std::to_wstring(kDefaultOnlinePort).c_str(), WS_BORDER | ES_AUTOHSCROLL | ES_NUMBER | WS_TABSTOP,
-                ox + 160, oy + 98, 80, 24, kIdOnlinePort, f);
-    createChild(dlg, L"BUTTON", L"主催する", BS_PUSHBUTTON | WS_TABSTOP, ox + 20, oy + 144, 140, 32, kIdOnlineHost, f);
-    createChild(dlg, L"BUTTON", L"参加する", BS_PUSHBUTTON | WS_TABSTOP, ox + 170, oy + 144, 140, 32, kIdOnlineJoin, f);
-    createChild(dlg, L"BUTTON", L"やめる", BS_PUSHBUTTON | WS_TABSTOP, ox + 320, oy + 144, 140, 32, kIdOnlineStop, f);
-    createChild(dlg, L"STATIC", L"", SS_LEFT, ox + 20, oy + 190, kDlgContentW - 40, 70, kIdOnlineText, f);
+                ox + 160, oy + 136, 80, 24, kIdOnlinePort, f);
+    createChild(dlg, L"BUTTON", L"主催する", BS_PUSHBUTTON | WS_TABSTOP, ox + 20, oy + 176, 140, 32, kIdOnlineHost, f);
+    createChild(dlg, L"BUTTON", L"参加する", BS_PUSHBUTTON | WS_TABSTOP, ox + 170, oy + 176, 140, 32, kIdOnlineJoin, f);
+    createChild(dlg, L"BUTTON", L"やめる", BS_PUSHBUTTON | WS_TABSTOP, ox + 320, oy + 176, 140, 32, kIdOnlineStop, f);
+    createChild(dlg, L"STATIC", L"", SS_LEFT, ox + 20, oy + 216, kDlgContentW - 40, 68, kIdOnlineText, f);
     EnableWindow(GetDlgItem(dlg, kIdOnlineStop), FALSE);
     const int sy = oy + 200 + kDevRowH;  // 枠「ステータス」の上端
 
