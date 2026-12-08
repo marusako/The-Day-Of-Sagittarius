@@ -2,7 +2,7 @@
 
 namespace tdos {
 
-inline constexpr const char* kVersionString = "0.5.0";
+inline constexpr const char* kVersionString = "0.5.1";
 inline constexpr const char* kReleasesUrl = "https://github.com/marusako/The-Day-Of-Sagittarius/releases";
 // 感想・意見を書く GitHub の Issue の投稿ページ（テンプレート付き）。
 inline constexpr const char* kFeedbackUrl = "https://github.com/marusako/The-Day-Of-Sagittarius/issues/new?template=feedback.yml";
