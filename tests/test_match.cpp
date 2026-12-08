@@ -91,7 +91,7 @@ TEST(match_truncated_match_is_a_draw_at_max_ticks) {
     CHECK_EQ(r3.flagshipsAlive[1], 3);
 }
 
-TEST(match_decided_match_has_consistent_result) {
+TEST_HEAVY(match_decided_match_has_consistent_result) {
     int decided = 0;
     for (int a = 0; a < 4; ++a) {
         for (int b = 0; b < 4; ++b) {
@@ -174,7 +174,7 @@ TEST(match_pairing_counts_games_and_sums_to_games) {
     CHECK_EQ(one.winsA + one.winsB + one.draws, 2);
 }
 
-TEST(match_pairing_swapping_levels_swaps_wins) {
+TEST_HEAVY(match_pairing_swapping_levels_swaps_wins) {
     const std::vector<StatusAllocation> allocs = {{34, 33, 33}, {20, 30, 50}};
     const PairingResult ab = runPairing(0, 3, 0, allocs, 45000);
     const PairingResult ba = runPairing(0, 0, 3, allocs, 45000);
@@ -185,7 +185,7 @@ TEST(match_pairing_swapping_levels_swaps_wins) {
     CHECK_EQ(ab.totalTicks, ba.totalTicks);
 }
 
-TEST(match_pairing_same_level_is_symmetric) {
+TEST_HEAVY(match_pairing_same_level_is_symmetric) {
     const std::vector<StatusAllocation> allocs = {{34, 33, 33}, {20, 30, 50}};
     const PairingResult r = runPairing(0, 3, 3, allocs, 45000);
     CHECK_EQ(r.games, 8);
@@ -201,7 +201,7 @@ TEST(match_pairing_all_truncated_are_draws) {
 
 // 段階 131 の時間制限（10 分）を取り込んだあと: runMatch の winner は 0 / 1 / -1（引き分け）だけで、
 // Battle の引き分け（kDrawWinner = 2）は -1 として返す。試合は制限時間を超えない。
-TEST(match_time_limit_draw_is_reported_as_minus_one) {
+TEST_HEAVY(match_time_limit_draw_is_reported_as_minus_one) {
     for (unsigned seed = 0; seed < 8; ++seed) {
         MatchSpec s;
         s.playersChoice = 1;

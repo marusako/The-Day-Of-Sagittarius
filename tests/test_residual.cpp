@@ -358,7 +358,7 @@ TEST(residual_constants_weight_count_and_make) {
 
 // ---- 条件 1: 重みが 0 なら方策なしと同じ ----
 
-TEST(residual_zero_weights_match_equals_no_policy) {
+TEST_HEAVY(residual_zero_weights_match_equals_no_policy) {
     const Policy zero = makeResidualPolicy({}, std::vector<double>(residualWeightCount({}), 0.0));
     const Policy zeroHidden = makeResidualPolicy({8}, std::vector<double>(residualWeightCount({8}), 0.0));
     const Run base1 = runResidual(0, nullptr, nullptr, 6000);
@@ -442,7 +442,7 @@ TEST(residual_shift_does_not_accumulate_when_cpu_keeps_destination) {
 
 // ---- 条件 3: 旗艦と対象外の艦隊には効かない ----
 
-TEST(residual_does_not_touch_flagship_ordered_or_following_squads) {
+TEST_HEAVY(residual_does_not_touch_flagship_ordered_or_following_squads) {
     ShadowStats s;
     runShadow(1, 100.0, 100.0, 9000, true, s);  // 3v3。CPU の追従は後半に現れる
     checkShadowClean(s);  // 旗艦への命令は CPU のものだけ（足された命令は対象の分隊の行き先だけ）
@@ -493,7 +493,7 @@ TEST(residual_load_accepts_two_or_four_outputs_only) {
 
 // ---- 条件 5: 決定的 ----
 
-TEST(residual_match_with_policy_is_deterministic) {
+TEST_HEAVY(residual_match_with_policy_is_deterministic) {
     const Policy p = makeResidualPolicy({8}, randomWeights(residualWeightCount({8}), 1234));
     const Policy q = makeResidualPolicy({}, randomWeights(residualWeightCount({}), 77));
     const Run base = runResidual(1, nullptr, nullptr, 3000);
@@ -522,7 +522,7 @@ TEST(residual_flagship_ships_at_start) {
     }
 }
 
-TEST(residual_flagship_ships_is_sum_of_alive_flagships) {
+TEST_HEAVY(residual_flagship_ships_is_sum_of_alive_flagships) {
     int sunk = 0;
     for (int choice = 0; choice < 2; ++choice) {
         MatchSpec s;

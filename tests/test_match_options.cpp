@@ -197,7 +197,7 @@ TEST(matchopt_unit_limit_3v3_applies_to_every_player) {
 }
 
 // 条件 3: leaderStandoffRatio
-TEST(matchopt_leader_standoff_keeps_leader_destination_away_from_known_enemy_flagship_3v3) {
+TEST_HEAVY(matchopt_leader_standoff_keeps_leader_destination_away_from_known_enemy_flagship_3v3) {
     CpuOptions o, def;
     o.leaderStandoffRatio = 1.6;
     int checked = 0;
@@ -241,7 +241,7 @@ TEST(matchopt_leader_standoff_has_no_effect_in_1v1) {
 }
 
 // 条件 4: Contender 版の対称性
-TEST(matchopt_pairing_identical_contenders_split_evenly) {
+TEST_HEAVY(matchopt_pairing_identical_contenders_split_evenly) {
     const std::vector<StatusAllocation> allocs = {{34, 33, 33}, {20, 30, 50}};
     for (const Contender& c : {contender(3), contender(3, 6), contender(2, 0, 1.5)}) {
         const PairingResult r = runPairing(0, c, c, allocs, 3000);
@@ -276,7 +276,7 @@ TEST(matchopt_pairing_swapping_levels_with_options_swaps_wins) {
 }
 
 // 条件 5: 旧 runPairing は Contender 版に既定の設定を渡したときと同じ
-TEST(matchopt_legacy_pairing_equals_contender_pairing_with_default_options) {
+TEST_HEAVY(matchopt_legacy_pairing_equals_contender_pairing_with_default_options) {
     const std::vector<StatusAllocation> allocs = {{34, 33, 33}, {20, 30, 50}};
     for (int a = 0; a < 4; a += 3) {
         for (int b = 0; b < 4; b += 2) {

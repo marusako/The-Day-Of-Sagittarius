@@ -149,7 +149,7 @@ bool near(double a, double b) { return std::fabs(a - b) < 1e-12; }
 
 // ---- 条件 1: 重みが 0 の方策は、方策なしと同じ試合 ----
 
-TEST(policy_zero_weights_match_equals_no_policy) {
+TEST_HEAVY(policy_zero_weights_match_equals_no_policy) {
     Policy zero = makePolicy({}, std::vector<double>(policyWeightCount({}), 0.0));
     Policy zeroHidden = makePolicy({8}, std::vector<double>(policyWeightCount({8}), 0.0));
     PolicyRun base = runPolicy(nullptr, nullptr);
@@ -339,7 +339,7 @@ TEST(policy_load_rejects_broken_files_and_keeps_argument) {
 
 // ---- 条件 4: モードを固定した方策で命令が変わる ----
 
-TEST(policy_mode1_increases_follow_commands) {
+TEST_HEAVY(policy_mode1_increases_follow_commands) {
     Policy p = biasPolicy(1);
     PolicyRun base = runPolicy(nullptr, nullptr);
     PolicyRun r = runPolicy(&p, nullptr);
@@ -351,7 +351,7 @@ TEST(policy_mode1_increases_follow_commands) {
     CHECK(r.log.size() > 0);
 }
 
-TEST(policy_mode3_sends_squads_to_own_flagship_position) {
+TEST_HEAVY(policy_mode3_sends_squads_to_own_flagship_position) {
     Policy p = biasPolicy(3);
     PolicyRun r = runPolicy(&p, nullptr);
     if (r.dest[0].checked == 0 || r.dest[0].atFlagship != r.dest[0].checked)
@@ -365,7 +365,7 @@ TEST(policy_mode3_sends_squads_to_own_flagship_position) {
 
 // ---- 条件 5: 決定的 ----
 
-TEST(policy_match_with_policy_is_deterministic) {
+TEST_HEAVY(policy_match_with_policy_is_deterministic) {
     Policy p = makePolicy({8}, pseudoWeights(policyWeightCount({8}), 1234));
     PolicyRun a = runPolicy(&p, nullptr);
     PolicyRun b = runPolicy(&p, nullptr);

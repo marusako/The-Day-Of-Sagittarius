@@ -63,7 +63,7 @@ const char* kindName(AiCommandKind k) {
 
 }  // namespace
 
-TEST(aitrace_logging_does_not_change_the_match) {
+TEST_HEAVY(aitrace_logging_does_not_change_the_match) {
     TraceRun with = runTrace(true, kTraceTicks);
     TraceRun without = runTrace(false, kTraceTicks);
     CHECK(!without.positions.empty());
@@ -72,7 +72,7 @@ TEST(aitrace_logging_does_not_change_the_match) {
     CHECK(without.log.empty());                  // 記録しない（既定）なら何も入らない
 }
 
-TEST(aitrace_log_is_nonempty_and_ticks_never_decrease) {
+TEST_HEAVY(aitrace_log_is_nonempty_and_ticks_never_decrease) {
     TraceRun r = runTrace(true, kTraceTicks);
     CHECK(!r.log.empty());
     for (size_t i = 1; i < r.log.size(); ++i) {
@@ -89,7 +89,7 @@ TEST(aitrace_log_is_nonempty_and_ticks_never_decrease) {
     }
 }
 
-TEST(aitrace_all_seven_kinds_appear) {
+TEST_HEAVY(aitrace_all_seven_kinds_appear) {
     TraceRun r = runTrace(true, kTraceTicks);
     const AiCommandKind kinds[] = {AiCommandKind::Destination, AiCommandKind::Speed,   AiCommandKind::Pace, AiCommandKind::Follow,
                                    AiCommandKind::Missile,     AiCommandKind::Cannon, AiCommandKind::Split};
@@ -102,7 +102,7 @@ TEST(aitrace_all_seven_kinds_appear) {
     }
 }
 
-TEST(aitrace_command_arguments_follow_the_table) {
+TEST_HEAVY(aitrace_command_arguments_follow_the_table) {
     TraceRun r = runTrace(true, kTraceTicks);
     SetupConfig sc;
     sc.playersChoice = 1;

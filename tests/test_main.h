@@ -1,5 +1,5 @@
 // 最小のテストランナー（外部ライブラリなし）。
-// TEST(name) { CHECK(cond); CHECK_EQ(a, b); } で登録し、main は test_main.cpp に 1 つだけ置く。
+// TEST(name) { CHECK(cond); CHECK_EQ(a, b); } で登録し（時間のかかるものは TEST_HEAVY）、main は test_main.cpp に 1 つだけ置く。
 #pragma once
 #include <iostream>
 #include <sstream>
@@ -11,6 +11,7 @@ namespace testing {
 struct Case {
     const char* name;
     void (*fn)();
+    bool heavy;  // true なら、TDOS_HEAVY_TESTS=1 のときだけ走る
 };
 
 inline std::vector<Case>& registry() {
@@ -24,7 +25,7 @@ inline int& failures() {
 }
 
 struct Registrar {
-    Registrar(const char* name, void (*fn)()) { registry().push_back({name, fn}); }
+    Registrar(const char* name, void (*fn)(), bool heavy = false) { registry().push_back({name, fn, heavy}); }
 };
 
 inline void reportFailure(const char* file, int line, const std::string& msg) {
@@ -37,6 +38,12 @@ inline void reportFailure(const char* file, int line, const std::string& msg) {
 #define TEST(name)                                                   \
     static void test_##name();                                       \
     static ::testing::Registrar registrar_##name(#name, &test_##name); \
+    static void test_##name()
+
+// 対戦を丸ごと回すような、時間のかかるテスト用。ふだんは飛ばす。
+#define TEST_HEAVY(name)                                                   \
+    static void test_##name();                                             \
+    static ::testing::Registrar registrar_##name(#name, &test_##name, true); \
     static void test_##name()
 
 #define CHECK(cond)                                                          \

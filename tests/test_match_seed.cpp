@@ -41,7 +41,7 @@ const std::vector<StatusAllocation> kAllocs = {{34, 33, 33}, {20, 30, 50}, {50, 
 }  // namespace
 
 // 条件 1: 遠回りの値が Lv に依らない（上限を合わせれば、Lv1 同士と Lv2 同士で同じ試合になる）
-TEST(matchseed_route_does_not_depend_on_level) {
+TEST_HEAVY(matchseed_route_does_not_depend_on_level) {
     for (const StatusAllocation& al : kAllocs) {
         for (unsigned seed = 0; seed < 3; ++seed) {
             const MatchResult a = runMatch(spec(0, 6, al, seed));
@@ -65,7 +65,7 @@ TEST(matchseed_changing_seed_changes_some_result) {
 }
 
 // 条件 3: 種 0 は決定的で、AiRunner に 0 を渡すのは渡さないのと同じ
-TEST(matchseed_seed_zero_is_deterministic) {
+TEST_HEAVY(matchseed_seed_zero_is_deterministic) {
     for (const StatusAllocation& al : kAllocs) {
         const MatchSpec s = spec(3, 0, al, 0);
         const MatchResult r1 = runMatch(s);
@@ -103,7 +103,7 @@ TEST(matchseed_runner_set_route_seed_zero_equals_unset) {
 }
 
 // 条件 4: runPairing の試合数と対称性
-TEST(matchseed_pairing_game_count_scales_with_seeds) {
+TEST_HEAVY(matchseed_pairing_game_count_scales_with_seeds) {
     const std::vector<StatusAllocation> allocs = {{34, 33, 33}, {20, 30, 50}};
     const int base = static_cast<int>(allocs.size() * allocs.size()) * 2;
     CHECK_EQ(runPairing(0, contender(3), contender(3), allocs, 1500).games, base);
@@ -116,7 +116,7 @@ TEST(matchseed_pairing_game_count_scales_with_seeds) {
     CHECK_EQ(runPairing(0, 3, 2, allocs, 1500, 0).games, base);
 }
 
-TEST(matchseed_pairing_identical_contenders_split_evenly_with_seeds) {
+TEST_HEAVY(matchseed_pairing_identical_contenders_split_evenly_with_seeds) {
     const std::vector<StatusAllocation> allocs = {{34, 33, 33}, {20, 30, 50}};
     for (int level = 0; level < 4; level += 3) {
         const PairingResult r = runPairing(0, contender(level), contender(level), allocs, kShortTicks, 3);
@@ -126,7 +126,7 @@ TEST(matchseed_pairing_identical_contenders_split_evenly_with_seeds) {
     }
 }
 
-TEST(matchseed_pairing_seed_one_equals_default) {
+TEST_HEAVY(matchseed_pairing_seed_one_equals_default) {
     const std::vector<StatusAllocation> allocs = {{34, 33, 33}, {20, 30, 50}};
     const PairingResult a = runPairing(0, contender(3), contender(1), allocs, kShortTicks);
     const PairingResult b = runPairing(0, contender(3), contender(1), allocs, kShortTicks, 1);
@@ -138,7 +138,7 @@ TEST(matchseed_pairing_seed_one_equals_default) {
 }
 
 // 条件 5: unitLimit 21 以上は 20（unitLimit の丸めは test_match_options.cpp でも確かめている）
-TEST(matchseed_unit_limit_above_max_behaves_as_20_in_runmatch) {
+TEST_HEAVY(matchseed_unit_limit_above_max_behaves_as_20_in_runmatch) {
     MatchSpec a = spec(3, 21, kAllocs[0], 0);
     MatchSpec b = spec(3, kMaxFleets, kAllocs[0], 0);
     MatchSpec c = spec(3, 500, kAllocs[0], 0);
