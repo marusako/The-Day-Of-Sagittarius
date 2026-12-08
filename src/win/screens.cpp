@@ -277,6 +277,7 @@ void beginHandshake(HWND dlg, App& app, OnlineRuntime& on) {
     const bool host = on.myTeam == 0;
     on.handshake = std::make_unique<OnlineHandshake>(host ? OnlineHandshake::Role::Host : OnlineHandshake::Role::Guest,
                                                      onlineBuildId(), app.setup.allocation, onlineTune(app));
+    on.linkedAtMs = GetTickCount64();
     setOnlineStatus(dlg, L"接続しました。相手と確認しています...");
 }
 
@@ -309,6 +310,11 @@ void pollOnline(HWND dlg, App& app) {
         }
     }
     if (on->link && on->handshake) {
+        if (!on->handshake->done() && GetTickCount64() - on->linkedAtMs > 15000) {  // 握手が進まない（相手が別のものだった・止まっている）
+            setOnlineStatus(dlg, L"相手から応答がありません（ゲームのバージョンが違う可能性があります）");
+            stopOnline(dlg, app);
+            return;
+        }
         on->handshake->update(*on->link);
         if (on->handshake->failed()) {
             setOnlineStatus(dlg, widen(on->handshake->failReason()));

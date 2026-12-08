@@ -77,6 +77,7 @@ struct OnlineRuntime {
     std::unique_ptr<OnlineHandshake> handshake;
     std::unique_ptr<LockstepSession> session;
     int myTeam = 0;
+    unsigned long long linkedAtMs = 0;  // つながった時刻（GetTickCount64。握手のタイムアウト用）
 };
 
 }  // namespace win

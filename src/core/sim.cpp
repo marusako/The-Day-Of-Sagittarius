@@ -16,7 +16,7 @@ double distance(Vec2 a, Vec2 b) { return std::hypot(a.x - b.x, a.y - b.y); }
 }  // namespace
 
 double fleetSpeed(int speedLevel, int speedStat) {
-    return clampSpeed(speedLevel) * (10.0 + speedStat * 0.2) * kSpeedScale;
+    return clampSpeed(speedLevel) * (10.0 + speedStat * 0.4) * kSpeedScale;
 }
 
 int defenseFactorPermille(int defense) {
