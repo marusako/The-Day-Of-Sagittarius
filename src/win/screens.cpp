@@ -112,7 +112,6 @@ void showSetupPage(HWND dlg, const App& app) {
 // アドレスの種類の表示（どれを相手に伝えればよいか分かるように）。
 std::wstring ipKindLabel(const std::string& ip) {
     if (ip.find(':') != std::string::npos) return L"IPv6（外部）";
-    if (ip.compare(0, 4, "100.") == 0) return L"IPv4（仮想LAN）";  // Tailscale など
     char* rest = nullptr;
     const long a = std::strtol(ip.c_str(), &rest, 10);
     const long b = (rest && *rest == '.') ? std::strtol(rest + 1, nullptr, 10) : -1;
@@ -138,7 +137,7 @@ void createSetupControls(HWND dlg, App& app) {
     }
     createChild(dlg, L"STATIC",
                 L"1v1 の対戦です。編成は OFFLINE ページで決めた値を使います。相手と同じバージョンが必要です。"
-                L"主催するときは、下のIPアドレスを相手に伝えます。離れた相手には、仮想LAN（Tailscale）かIPv6を、同じWi-Fiの相手には家庭内のIPv4を使います。",
+                L"主催するときは、下のIPアドレスを相手に伝えます。同じWi-Fiの相手には家庭内のIPv4を、離れた相手にはIPv6（お互いに必要）を使います。",
                 SS_LEFT, ox + 10, oy + 8, kDlgContentW - 20, 56, kIdOnlineInfo, f);
     {
         // このPCのアドレスを 1 行ずつ、左に種類・右にアドレス（読み取り専用の欄。選んでコピーできる）

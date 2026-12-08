@@ -83,7 +83,6 @@ std::vector<std::string> localIpAddresses() {
             }
         }
     }
-    std::stable_partition(v4.begin(), v4.end(), [](const std::string& s) { return s.compare(0, 4, "100.") == 0; });  // 仮想 LAN（Tailscale）を先頭に
     std::vector<std::string> out;
     for (size_t i = 0; i < v4.size() && i < 2; ++i) out.push_back(v4[i]);
     if (!v6.empty()) out.push_back(v6[0]);
