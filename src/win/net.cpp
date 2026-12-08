@@ -228,7 +228,7 @@ TcpConnector::State TcpConnector::poll() {
             state_ = State::Connected;
         }
     } else if (GetTickCount64() - startedMs_ > kConnectTimeoutMs) {
-        error_ = "接続がタイムアウトしました";
+        error_ = "接続がタイムアウトしました（相手のファイアウォールの許可と、同じネットワークにいるかを確認してください）";
         closeSocket();
         state_ = State::Failed;
     }

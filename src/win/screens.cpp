@@ -257,7 +257,8 @@ void startOnline(HWND dlg, App& app, bool host) {
             return;
         }
         setOnlineStatus(dlg, L"待ち受け中です（ポート " + std::to_wstring(port) +
-                                 L"）。相手に、このPCのIPアドレスとポートを伝えて、「参加する」を押してもらってください。");
+                                 L"）。相手にIPアドレスとポートを伝えてください。Windowsの許可の確認が出たら許可してください。"
+                                 L"つながらないときは、ファイアウォールの許可（アプリの許可でTDOSにチェック）を確認してください。");
     } else {
         wchar_t buf[128] = {};
         GetDlgItemTextW(dlg, kIdOnlineAddr, buf, 128);
