@@ -835,7 +835,7 @@ void selectNewOnlineSquads(App& app) {
     app.launchedSquadId = main;
 }
 
-// ONLINE 中の 1 回のタイマー（1 tick 分）。3 tick たまるごとに 1 ターン進める（相手の操作が届くまでは待つ）。
+// ONLINE 中の 1 回のタイマー（1 tick 分）。kTurnTicks（2）tick たまるごとに 1 ターン進める（相手の操作が届くまでは待つ）。
 // 切断・ずれ・通信の異常でタイトルへ戻したら false。
 bool stepOnline(HWND hwnd, App& app) {
     LockstepSession& s = *app.online->session;

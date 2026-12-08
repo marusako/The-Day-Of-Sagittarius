@@ -250,9 +250,9 @@ Battle lockScene() {
     return b;
 }
 
-// LockstepSession 2 つを ReliableChannel + LossyDatagramLink で 334 ターン（約 1000 tick）動かし、状態の一致を確かめる。
+// LockstepSession 2 つを ReliableChannel + LossyDatagramLink で約 1000 tick 分のターン動かし、状態の一致を確かめる。
 void lockstepOver(const LossyOptions& o) {
-    const int target = 334;
+    const int target = 1000 / kTurnTicks + 1;  // 約 1000 tick
     LossyDatagramLink link(o);
     ReliableChannel c0(link.a()), c1(link.b());
     Battle b0 = lockScene(), b1 = lockScene();

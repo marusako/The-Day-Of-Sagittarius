@@ -46,7 +46,7 @@ private:
     bool hold_ = false;
 };
 
-constexpr int kTurnTicks = 3;            // 1 ターン = 3 tick（0.1 秒）
+constexpr int kTurnTicks = 2;            // 1 ターン = 2 tick（約 0.067 秒）。短いほど操作の遅れが小さいが、通信の揺れに弱くなる
 constexpr int kInputDelayTurns = 2;      // 操作は 2 ターン先に実行
 constexpr int kChecksumEveryTurns = 10;  // 10 ターン（1 秒）ごとに要約を交換
 
