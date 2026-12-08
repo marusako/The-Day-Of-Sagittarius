@@ -93,7 +93,7 @@ std::vector<std::string> localIpAddresses() {
 
 // ---- TcpTransport ----
 
-TcpTransport::TcpTransport(uintptr_t sock) : sock_(sock) {
+TcpTransport::TcpTransport(uintptr_t sock) : sock_(sock), lastRecvMs_(GetTickCount64()) {
     const SOCKET s = asSocket(sock_);
     setNonBlocking(s);
     BOOL nodelay = TRUE;
@@ -120,6 +120,7 @@ void TcpTransport::pump() {
     while (alive_) {
         const int n = ::recv(s, reinterpret_cast<char*>(buf), static_cast<int>(sizeof(buf)), 0);
         if (n > 0) {
+            lastRecvMs_ = GetTickCount64();
             reader_.append(buf, static_cast<size_t>(n));
         } else if (n == 0) {
             alive_ = false;  // 相手が閉じた
@@ -130,6 +131,8 @@ void TcpTransport::pump() {
     }
     if (reader_.broken()) alive_ = false;
 }
+
+unsigned long long TcpTransport::idleMs() const { return GetTickCount64() - lastRecvMs_; }
 
 void TcpTransport::send(const std::vector<unsigned char>& message) {
     if (!alive_) return;

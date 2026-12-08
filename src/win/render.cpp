@@ -643,7 +643,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     int stateY = 78;
     if (app.lockMain) { text(dc, 8, stateY, L"視点固定", kYellow); stateY += 18; }
     if (laserLocked(app.laserOn, parentFleetId(app.battle, app.selected))) { text(dc, 8, stateY, L"レーザー固定", kYellow); stateY += 18; }
-    if (app.online && app.onlineWaitStartMs != 0 && GetTickCount64() - app.onlineWaitStartMs > 500) { text(dc, 8, stateY, L"通信待ち", kYellow); stateY += 18; }  // ONLINE で相手の操作が届かないとき
+    if (app.online && app.online->link && app.online->link->idleMs() > 500) { text(dc, 8, stateY, L"通信待ち", kYellow); stateY += 18; }  // ONLINE で、最後に相手から何かが届いて 0.5 秒以上たったとき
     if (app.scan) { text(dc, 8, stateY, L"SCAN", kYellow); stateY += 18; }
     if (app.warpPending) { text(dc, 8, stateY, L"warp", kYellow); stateY += 18; }
 

@@ -104,7 +104,6 @@ struct App {
     std::unique_ptr<OnlineRuntime> online;  // ONLINE 対戦の通信と同期（OFFLINE の対戦では null）
     int humanTeam = kHumanTeam;  // 自分が操作する team（OFFLINE は 0。ONLINE は主催 0・参加 1。対戦を始めるときに決める）
     size_t onlineKnownFleets = 0;  // ONLINE: これまでに見た艦隊の数（増えた分から、出た自分の分隊を見つける）
-    unsigned long long onlineWaitStartMs = 0;  // ONLINE: 相手の操作を待ち始めた時刻（GetTickCount64。待っていなければ 0）
     int onlineTickDebt = 0;      // ONLINE 中、まだ進めていない tick の数（3 たまるごとに 1 ターン進める）
     CheatKeyBuffer cheatBuf;     // 対戦中の入力文字（"yuki" の検出用）
     bool updateOffer = false;    // 新しい版の通知を受けたが、対戦中のため確認を後回しにしている

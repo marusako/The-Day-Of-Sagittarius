@@ -23,6 +23,8 @@ std::vector<std::string> localIpAddresses();
 class LinkTransport : public Transport {
 public:
     virtual bool alive() const = 0;
+    // 最後に相手から何かが届いてからの時間（ミリ秒。つながった直後は、つながってからの時間）。通信待ち・タイムアウトの判定に使う。
+    virtual unsigned long long idleMs() const = 0;
 };
 
 // つながった TCP を、メッセージ単位の Transport として使う（ノンブロッキング）。
@@ -36,11 +38,13 @@ public:
     void send(const std::vector<unsigned char>& message) override;
     bool receive(std::vector<unsigned char>& message) override;
     bool alive() const override { return alive_; }
+    unsigned long long idleMs() const override;
 
 private:
     void pump();  // 送れるだけ送り、読めるだけ読む
     uintptr_t sock_;
     bool alive_ = true;
+    unsigned long long lastRecvMs_ = 0;  // 最後に受け取った時刻（GetTickCount64）
     std::vector<unsigned char> out_;
     FrameReader reader_;
 };
@@ -86,7 +90,6 @@ struct OnlineRuntime {
     std::unique_ptr<OnlineHandshake> handshake;
     std::unique_ptr<LockstepSession> session;
     int myTeam = 0;
-    unsigned long long linkedAtMs = 0;  // つながった時刻（GetTickCount64。握手のタイムアウト用）
 };
 
 }  // namespace win

@@ -804,7 +804,6 @@ void startOnlineBattle(HWND hwnd, App& app) {
     app.ai.reset();
     app.onlineTickDebt = 0;
     app.onlineKnownFleets = app.battle.fleets().size();
-    app.onlineWaitStartMs = 0;
     app.online->myTeam = app.online->handshake->myTeam();
     app.online->session = std::make_unique<LockstepSession>(app.battle, app.online->myTeam, *app.online->link);
     enterBattle(hwnd, app);
@@ -837,12 +836,7 @@ bool stepOnline(HWND hwnd, App& app) {
         app.onlineTickDebt -= kTurnTicks;
     }
     selectNewOnlineSquads(app);
-    // 相手の操作を待っている時間を測り、10 秒を超えたら通信が止まったとして終える（待っている間は左上に「通信待ち」）
-    if (s.waiting()) {
-        if (app.onlineWaitStartMs == 0) app.onlineWaitStartMs = GetTickCount64();
-    } else {
-        app.onlineWaitStartMs = 0;
-    }
+    // 通信が止まったかどうかは、「最後に相手から何かが届いてからの時間」で見る（10 秒たったら終える。0.5 秒たつと左上に「通信待ち」）
     if (app.battle.winner() == -1) {
         const wchar_t* msg = nullptr;
         if (s.desynced())
@@ -851,7 +845,7 @@ bool stepOnline(HWND hwnd, App& app) {
             msg = L"通信の内容が正しくありません。対戦を終了します";
         else if (!app.online->link->alive() && s.waiting())
             msg = L"相手との接続が切れました。対戦を終了します";
-        else if (app.onlineWaitStartMs != 0 && GetTickCount64() - app.onlineWaitStartMs > 10000)
+        else if (app.online->link->idleMs() > 10000)
             msg = L"相手からの応答が10秒ありません。対戦を終了します";
         if (msg) {
             showScreen(hwnd, app, Screen::Title);  // ここで通信（app.online）は破棄される
