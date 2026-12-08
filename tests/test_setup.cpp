@@ -77,7 +77,7 @@ TEST(setup_toBattleConfig_enemy_side_fixed) {
     SetupConfig c;
     c.allocation = {0, 100, 0};
     c.allyAi = 3;
-    c.enemyAi = 5;
+    c.enemyAi = 3;  // Lv4 まで（Lv5 の配分は test_lv5.cpp）
     BattleConfig b = toBattleConfig(c);
     CHECK(eq(b.allocation[1], 34, 33, 33));
     CHECK(eq(b.allocation[0], 0, 100, 0));

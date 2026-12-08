@@ -62,7 +62,7 @@ TEST(rev46_lv1_to_3_follow_only_one_squad_and_switch_no_faster_than_2_seconds) {
 }
 
 TEST(rev46_lv4_is_added_with_the_same_unit_count_as_lv3) {
-    CHECK_EQ(kAiCount, 4);
+    CHECK_EQ(kAiCount, 5);  // Lv5 を足した（ML3）
     CHECK(std::string(aiName(3)) == "CPU Lv4");
     CHECK_EQ(cpuUnitLimit(4), cpuUnitLimit(3));
 }
