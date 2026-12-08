@@ -70,7 +70,7 @@ TEST(rev16_default_tune_matches_old_behaviour) {
     CHECK(b.fireCannon(0, 1));
     CHECK_EQ(shipsLost(b, 1, before), 0);  // つないだ tick には減らない
     for (int i = 0; i < 30; ++i) b.tick();
-    CHECK_EQ(shipsLost(b, 1, before), 1000);
+    CHECK_EQ(shipsLost(b, 1, before), 500);
 }
 
 // ---- 射程 ----
@@ -138,7 +138,7 @@ TEST(rev16_missile_max_travel_follows_missile_range_plus_10) {
 // ---- 火力 ----
 
 TEST(rev16_laser_multiplier_scales_damage_per_second) {
-    // 攻撃 100・防御 0 なら、毎秒の火力 = 倍率 × 100。
+    // 攻撃 100・防御 0 なら、毎秒の火力 = 倍率 × 50（段階 142）。
     for (int mul : {100, 50, 10, 5, 1}) {
         WeaponTuning t = defaultWeaponTuning();
         t.laserMultiplier = mul;
@@ -148,12 +148,12 @@ TEST(rev16_laser_multiplier_scales_damage_per_second) {
         CHECK_EQ(shipsLost(b, 1, before), 0);
         for (int i = 0; i < 30; ++i) b.tick();
         CHECK_EQ(shipsLost(b, 1, before), beamLoss(100, 0, 30, mul));
-        CHECK_EQ(shipsLost(b, 1, before), mul * 100);
+        CHECK_EQ(shipsLost(b, 1, before), mul * 50);
     }
 }
 
 TEST(rev16_laser_multiplier_with_default_allocation_34_33) {
-    // 既定の配分（攻撃 34・防御 33）では、×10 で 283 HP/秒、倍率を半分にするとほぼ半分。
+    // 既定の配分（攻撃 34・防御 33）では、×10 で 189 HP/秒、倍率を半分にするとほぼ半分。
     for (int mul : {10, 5, 2, 1}) {
         WeaponTuning t = defaultWeaponTuning();
         t.laserMultiplier = mul;
@@ -165,17 +165,17 @@ TEST(rev16_laser_multiplier_with_default_allocation_34_33) {
         for (int i = 0; i < 30; ++i) b.tick();
         CHECK_EQ(shipsLost(b, 1, before), beamLoss(34, 33, 30, mul));
     }
-    CHECK_EQ(beamLoss(34, 33, 30, 10), 283);
+    CHECK_EQ(beamLoss(34, 33, 30, 10), 189);
 }
 
 TEST(rev16_laser_damage_over_96_ticks) {
     WeaponTuning t = defaultWeaponTuning();
-    t.laserMultiplier = 6;  // 毎秒 600（攻撃 100・防御 0）
+    t.laserMultiplier = 6;  // 毎秒 300（攻撃 100・防御 0）
     Battle b = laserScene(cfgWith(t), 800.0);
     int before = F(b, 1).ships;
     CHECK(b.fireCannon(0, 1));
     for (int i = 0; i < 96; ++i) b.tick();
-    CHECK_EQ(shipsLost(b, 1, before), 1920);  // 600 × 96 / 30
+    CHECK_EQ(shipsLost(b, 1, before), 960);  // 300 × 96 / 30
 }
 
 // ---- ミサイルの速度・所持数 ----

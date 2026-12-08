@@ -38,8 +38,8 @@ int loseIn30Ticks(int speed) {
 }  // namespace
 
 TEST(rev50_laser_damage_follows_the_shooters_speed) {
-    // 攻撃 100・防御 0・倍率 10 で毎秒 1000。速度 0..4 で 1.0 / 0.95 / 0.9 / 0.85 / 0.8 倍。
-    const int want[] = {1000, 950, 900, 850, 800};
+    // 攻撃 100・防御 0・倍率 10 で毎秒 500（段階 142）。速度 0..4 で 1.0 / 0.95 / 0.9 / 0.85 / 0.8 倍。
+    const int want[] = {500, 475, 450, 425, 400};
     for (int s = 0; s <= 4; ++s) CHECK_EQ(loseIn30Ticks(s), want[s]);
 }
 

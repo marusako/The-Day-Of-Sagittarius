@@ -324,7 +324,7 @@ TEST(rev23_squadSpeed_is_clamped_to_1_to_10_on_load_and_save) {
 
 TEST(rev23_legacy_missileHitRadius_and_missileDamageRatio_lines_are_ignored) {
     Settings r = parseSettings(
-        "format=14\ntune.missileHitRadius=9\ntune.missileDamageRatio=35\ntune.laserMultiplier=75\ntune.squadSpeed=8\nvolume.bgm=3\n");
+        "format=16\ntune.missileHitRadius=9\ntune.missileDamageRatio=35\ntune.laserMultiplier=75\ntune.squadSpeed=8\nvolume.bgm=3\n");
     WeaponTuning e = gameDefaultTuning();
     e.laserMultiplier = 75;
     e.squadSpeed = 8;

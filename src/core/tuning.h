@@ -38,7 +38,7 @@ constexpr double kZoomMin = kZoomStep;          // 表示 ×0.5
 constexpr double kZoomMax = 5 * kZoomStep;      // 表示 ×2.5
 constexpr int kLostMarkTicks = 3 * kTicksPerSec;  // 見失った敵の記録が残る時間
 constexpr double kLaserRange = 900.0;  // レーザーの射程（半径。直径 9 マス）。旗艦だけを撃つ
-constexpr int kDefaultLaserMultiplier = 10;  // レーザー火力の倍率（整数）。毎秒の火力 = 攻撃の配分値 × これ × (200 − 防御) / 200
+constexpr int kDefaultLaserMultiplier = 10;  // レーザー火力の倍率（整数）。毎秒の火力 = 攻撃 × (200 − 攻撃) × これ × 防御の効き(千分率) / 200000
 constexpr int kAiIntervalTicks = 10;
 constexpr double kGridStep = 200.0;           // グリッドの 1 マス（ワールド座標）。円の大きさはマス数で決める
 constexpr double kMissileLostTurnRate = 1.0;  // 視界を外れたミサイルが回れる角速度（rad/秒）。速度 2 は当たり、速度 4 で横へ動く目標は外れる（仮。tests の rev8_ の場面で調整）
@@ -74,6 +74,7 @@ inline WeaponTuning defaultWeaponTuning() { return WeaponTuning{}; }
 // ゲーム（設定の初期値・開発機能の無い版）が使う既定値。開発版で調整した値。WeaponTuning{} はエンジンとテストの基準値。
 inline WeaponTuning gameDefaultTuning() {
     WeaponTuning t;
+    t.laserMultiplier = 15;
     t.laserRange = 1000;  // 直径 10 マス
     t.missileRange = 250;  // 直径 2.5 マス（段階 129。それまでは直径 3 マス）
     t.missileSpeed = 150;

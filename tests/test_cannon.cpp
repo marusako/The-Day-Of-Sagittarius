@@ -76,10 +76,10 @@ Battle allocDuel(int atk, int def) {
 
 TEST(laser_30_ticks_take_the_per_second_damage_by_allocation) {
     struct Case { int atk, def, expect; };
-    // 毎 tick 攻撃 × 10 × (200−防御) / 200 を整数割り算し、端数は繰り越す。30 tick でほぼ毎秒の値。
-    // (100,100) は毎秒 500。(34,33) は 34×10×167/200 = 283（切り捨て）。
-    for (Case k : {Case{0, 0, 0}, Case{50, 0, 500}, Case{100, 0, 1000}, Case{0, 100, 0}, Case{100, 50, 750}, Case{100, 100, 500},
-                   Case{34, 33, 283}, Case{20, 0, 200}}) {
+    // 毎 tick laserPerSecond（段階 142: 攻撃 × (200−攻撃) × 10 × 防御の係数 / 200000）を整数割り算し、端数は繰り越す。30 tick でほぼ毎秒の値。
+    // (100,100) は毎秒 125。(34,33) は 34×166×10×670/200000 = 189（切り捨て）。
+    for (Case k : {Case{0, 0, 0}, Case{50, 0, 375}, Case{100, 0, 500}, Case{0, 100, 0}, Case{100, 50, 250}, Case{100, 100, 125},
+                   Case{34, 33, 189}, Case{20, 0, 180}}) {
         Battle b = allocDuel(k.atk, k.def);
         CHECK(b.fireCannon(0, 1));
         tickN(b, 30);
@@ -98,11 +98,11 @@ TEST(laser_with_zero_attack_does_no_damage) {
     }
 }
 
-TEST(laser_30_ticks_at_initial_allocation_is_283) {
+TEST(laser_30_ticks_at_initial_allocation_is_189) {
     Battle b = allocDuel(34, 33);
     CHECK(b.fireCannon(0, 1));
     tickN(b, 30);
-    CHECK_EQ(15000 - F(b, 1).ships, 283);  // laserPerSecond(34, 33, 10) = 283
+    CHECK_EQ(15000 - F(b, 1).ships, 189);  // laserPerSecond(34, 33, 10) = 189（ゲームの既定の倍率 15 なら 283）
 }
 
 TEST(laser_damage_increases_with_attack_and_decreases_with_defense) {
@@ -250,9 +250,9 @@ TEST(fireCannon_squadron_cannot_fire) {
 // ---- tick と線 ----
 
 TEST(beam_damage_accumulates_every_tick_with_integer_carry) {
-    Battle b = allocDuel(34, 33);  // 毎秒 283。1 tick の累計 = 9, 18, 28, 37 ...（端数 13, 26, 9, 22 を繰り越す）
+    Battle b = allocDuel(34, 33);  // 毎秒 189。1 tick の累計 = 6, 12, 18, 25 ...（端数 9, 18, 27, 6 を繰り越す）
     CHECK(b.fireCannon(0, 1));
-    int expect[] = {9, 18, 28, 37};
+    int expect[] = {6, 12, 18, 25};
     for (int k = 0; k < 4; ++k) {
         b.tick();
         CHECK_EQ(15000 - F(b, 1).ships, expect[k]);
@@ -262,24 +262,24 @@ TEST(beam_damage_accumulates_every_tick_with_integer_carry) {
         CHECK_EQ(15000 - F(b, 1).ships, beamLoss(34, 33, k));
         CHECK_EQ(F(b, 0).beamTarget, 1);
     }
-    CHECK_EQ(15000 - F(b, 1).ships, 3 * 283);  // 30 tick ごとにちょうど 283
+    CHECK_EQ(15000 - F(b, 1).ships, 3 * 189);  // 30 tick ごとにちょうど 189
     CHECK_EQ(F(b, 0).ships, 15000);
 }
 
 TEST(beam_carry_is_deterministic_remainder_of_ticks_per_second) {
-    Battle b = allocDuel(34, 33);  // 毎秒 283
+    Battle b = allocDuel(34, 33);  // 毎秒 189
     CHECK_EQ(F(b, 0).beamCarry, 0);
     CHECK(b.fireCannon(0, 1));
     CHECK_EQ(F(b, 0).beamCarry, 0);  // つないだだけでは動かない
     b.tick();
-    CHECK_EQ(15000 - F(b, 1).ships, 9);  // 283 / 30 = 9 余り 13
-    CHECK_EQ(F(b, 0).beamCarry, 13);
+    CHECK_EQ(15000 - F(b, 1).ships, 6);  // 189 / 30 = 6 余り 9
+    CHECK_EQ(F(b, 0).beamCarry, 9);
     b.tick();
-    CHECK_EQ(15000 - F(b, 1).ships, 18);  // 296 / 30 = 9 余り 26
-    CHECK_EQ(F(b, 0).beamCarry, 26);
+    CHECK_EQ(15000 - F(b, 1).ships, 12);  // 198 / 30 = 6 余り 18
+    CHECK_EQ(F(b, 0).beamCarry, 18);
     tickN(b, 28);
-    CHECK_EQ(15000 - F(b, 1).ships, 283);
-    CHECK_EQ(F(b, 0).beamCarry, 0);  // 283 × 30 は 30 で割り切れる
+    CHECK_EQ(15000 - F(b, 1).ships, 189);
+    CHECK_EQ(F(b, 0).beamCarry, 0);  // 189 × 30 は 30 で割り切れる
     // 同じ入力なら同じ結果
     Battle c = allocDuel(34, 33);
     CHECK(c.fireCannon(0, 1));
@@ -300,7 +300,7 @@ TEST(beam_damage_uses_attacker_attack_and_victim_defense) {
     CHECK(b.warpFleet(0, Vec2{2500.0, 1250.0}));
     CHECK(b.fireCannon(0, 1));
     tickN(b, 30);
-    CHECK_EQ(F(b, 1).ships, 15000 - 750);  // 毎秒 100 × 10 × (200 − 50) / 200 = 750
+    CHECK_EQ(F(b, 1).ships, 15000 - 250);  // 毎秒 100 × 100 × 10 × 500 / 200000 = 250（防御 50 で係数 500‰）
     CHECK_EQ(F(b, 0).ships, 15000);
 }
 
@@ -311,7 +311,7 @@ TEST(beam_from_enemy_team_hits_ally) {
     CHECK(b.fireCannon(1, 0));
     CHECK_EQ(F(b, 1).beamTarget, 0);
     tickN(b, 30);
-    CHECK_EQ(F(b, 0).ships, 15000 - 1000);
+    CHECK_EQ(F(b, 0).ships, 15000 - 500);
 }
 
 TEST(beam_never_misses_a_moving_target_that_stays_visible_and_in_range) {
@@ -374,8 +374,8 @@ TEST(beam_is_cut_when_target_becomes_invisible) {
 }
 
 TEST(beam_is_cut_when_target_dies_and_ships_never_go_negative) {
-    // 段階 41: レーザーは旗艦だけ撃つので、敵旗艦を 100 隻にする。毎 tick 37〜38 で 3 tick 目に沈む。
-    Battle b = withShips(duel(), 1, 100);
+    // 段階 41: レーザーは旗艦だけ撃つので、敵旗艦を 50 隻にする。毎 tick 16〜17 で 3 tick 目に沈む（段階 142: 毎秒 500）。
+    Battle b = withShips(duel(), 1, 50);
     CHECK(b.fireCannon(0, 1));
     CHECK(F(b, 1).alive);  // つないだだけでは減らない
     tickN(b, 3);
@@ -450,7 +450,7 @@ TEST(stopCannon_cuts_only_the_given_fleets_beam) {
 // ---- snapshot ----
 
 TEST(beam_snapshot_keeps_beamTarget_beamCarry_and_torpid_ammo) {
-    Battle b = duelSq(0, StatusAllocation{66, 0, 34}, StatusAllocation{67, 33, 0});  // 毎秒 283（端数が出る配分）
+    Battle b = duelSq(0, StatusAllocation{66, 0, 34}, StatusAllocation{67, 33, 0});  // 毎秒 189（端数が出る配分）
     CHECK(b.fireMissile(0, kEnemySquad));
     CHECK(b.fireCannon(0, 1));
     tickN(b, 3);
@@ -458,12 +458,12 @@ TEST(beam_snapshot_keeps_beamTarget_beamCarry_and_torpid_ammo) {
     CHECK_EQ(s.fleets[0].beamTarget, 1);
     CHECK_EQ(s.fleets[1].beamTarget, -1);
     CHECK_EQ(s.fleets[0].torpidLeft, F(b, 0).torpidLeft);
-    CHECK_EQ(s.fleets[0].beamCarry, 9);  // 毎秒 283 の 3 tick 目: 余り 9（13, 26, 9）
+    CHECK_EQ(s.fleets[0].beamCarry, 27);  // 毎秒 189 の 3 tick 目: 余り 27（9, 18, 27）
     Battle r(BattleConfig{});
     CHECK(Battle::fromSnapshot(s, r));
     CHECK_EQ(F(r, 0).beamTarget, 1);
     CHECK_EQ(F(r, 0).torpidLeft, F(b, 0).torpidLeft);
-    CHECK_EQ(F(r, 0).beamCarry, 9);
+    CHECK_EQ(F(r, 0).beamCarry, 27);
     tickN(b, 30);
     tickN(r, 30);
     CHECK_EQ(F(r, 1).ships, F(b, 1).ships);

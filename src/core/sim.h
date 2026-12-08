@@ -83,7 +83,9 @@ struct BattleConfig {
 
 // 1 秒あたりの移動距離。
 double fleetSpeed(int speedLevel, int speedStat);
-// レーザーの毎秒の火力（HP/秒）= attack × multiplier × max(0, 200 − max(0, defense)) / 200（整数、切り捨て）。attack は撃つ側の攻撃配分、defense は相手の防御配分。
+// 防御の効き（千分率）。防御 d を 0..200 に丸め、50 ごとに半減する区間を直線でつなぐ（d=0 で 1000、50 で 500、100 で 250、150 で 125、200 で 62）。
+int defenseFactorPermille(int defense);
+// レーザーの毎秒の火力（HP/秒）= attack × max(0, 200 − attack) × multiplier × defenseFactorPermille(defense) / 200000（整数、切り捨て）。attack は撃つ側の攻撃配分（大きいほど頭打ち）、defense は相手の防御配分。
 int laserPerSecond(int attack, int defense, int multiplier);
 
 // セーブ・ロード用の、戦闘の全状態の写し。

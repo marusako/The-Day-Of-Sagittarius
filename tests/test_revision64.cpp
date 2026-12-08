@@ -106,5 +106,5 @@ TEST(rev64_settings_torpidCount_is_read_only_from_format_15) {
     CHECK_EQ(parseSettings("format=14\ntune.torpidCount=3\n").tune.torpidCount, 10);
     CHECK_EQ(parseSettings("format=15\ntune.torpidCount=3\n").tune.torpidCount, 3);
     CHECK_EQ(parseSettings("format=15\ntune.torpidCount=999\n").tune.torpidCount, 100);  // 範囲は 0〜100
-    CHECK(serializeSettings(defaultSettings()).rfind("format=15\n", 0) == 0);
+    CHECK(serializeSettings(defaultSettings()).rfind("format=16\n", 0) == 0);
 }

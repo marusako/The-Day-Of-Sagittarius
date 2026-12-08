@@ -227,7 +227,7 @@ std::set<int> humanControlledPlayers(const App& app) {
     auto add = [&](int id) {
         if (id < 0 || id >= static_cast<int>(fs.size())) return;
         const Fleet& f = fs[static_cast<size_t>(id)];
-        if (f.team == kHumanTeam && f.player >= 2) players.insert(f.player);
+        if (f.team == app.humanTeam && f.player >= 2) players.insert(f.player);
     };
     add(app.selected);
     for (int id : app.group) add(id);
@@ -239,7 +239,7 @@ void fixSelection(App& app) {
     int s = app.selected;
     bool ok = s >= 0 && s < static_cast<int>(app.battle.fleets().size()) &&
               app.battle.fleets()[static_cast<size_t>(s)].alive;
-    if (!ok) selectFleet(app, nextPlayerFleetId(app.battle, kHumanTeam, kHumanPlayer, -1));
+    if (!ok) selectFleet(app, nextPlayerFleetId(app.battle, app.humanTeam, kHumanPlayer, -1));
 }
 
 // 命令の適用先（主選択 + グループ）。
@@ -288,7 +288,7 @@ bool issue(App& app, CommandType type, std::vector<int> ids, int value = 0, Vec2
         app.online->session->queue(c);
         return true;
     }
-    return applyCommand(app.battle, kHumanTeam, c);
+    return applyCommand(app.battle, app.humanTeam, c);
 }
 
 void setSpeed(App& app, int level) { issue(app, CommandType::Speed, fleetTargetsOf(app), level); }
@@ -333,7 +333,7 @@ void torpid(App& app) {
 void autoFireHuman(App& app) {
     std::vector<int> lasers;
     for (const Fleet& f : app.battle.fleets()) {
-        if (!f.alive || f.team != kHumanTeam) continue;  // 味方 CPU の艦隊も、操作中にレーザーを ON にしたら撃つ
+        if (!f.alive || f.team != app.humanTeam) continue;  // 味方 CPU の艦隊も、操作中にレーザーを ON にしたら撃つ
         if (!isFlagship(f.index)) continue;  // 武装を持つのは艦隊だけ
         if (weaponOn(app.laserOn, f.id)) lasers.push_back(f.id);
     }
@@ -392,7 +392,7 @@ void applyBattleSettings(App& app) {
 // ロックが死亡・不可視になったら外す。
 void fixTarget(App& app) {
     app.lockIds.erase(std::remove_if(app.lockIds.begin(), app.lockIds.end(),
-                                     [&](int id) { return !app.battle.isVisible(kHumanTeam, id); }),  // 死亡・範囲外の id も不可視として扱われる
+                                     [&](int id) { return !app.battle.isVisible(app.humanTeam, id); }),  // 死亡・範囲外の id も不可視として扱われる
                       app.lockIds.end());
 }
 
@@ -407,7 +407,7 @@ void squadronLaunch(App& app) {
     const Fleet parent = app.battle.fleets()[static_cast<size_t>(parentId)];
     const int n = std::min(std::max(1, app.launchCount), launchLimit(app.battle, parentId));
     if (n < 1 || !splitFailureReason(app.battle, parentId, std::max(1, n)).empty()) return;  // 出せないときは何も出さない
-    if (app.online) {  // ONLINE: 分隊は 2 ターンあとに出る。出た分隊の選択は行わない（段階 140 で扱う）
+    if (app.online) {  // ONLINE: 分隊は 2 ターンあとに出る。出たら stepOnline が選択する（selectNewOnlineSquads）
         issue(app, CommandType::Split, {parentId}, n);
         app.launchCount = 1;
         return;
@@ -474,7 +474,7 @@ int conditionFleetAt(const App& app, const Layout& lay, int x, int y) {
         if (!inRect(conditionRowRect(lay, row), x, y)) continue;
         const int id = ids[static_cast<size_t>(row)];
         const Fleet& f = app.battle.fleets()[static_cast<size_t>(id)];
-        return f.alive && f.team == kHumanTeam ? id : -1;
+        return f.alive && f.team == app.humanTeam ? id : -1;
     }
     return -1;
 }
@@ -551,7 +551,7 @@ bool onLeftClick(App& app, const Layout& lay, int x, int y) {
     if (app.paused) return false;
     if (inRect(lay.map, x, y)) {
         Vec2 p = mapPoint(lay, x, y);
-        const MapClick click = resolveMapClick(app.battle, kHumanTeam, app.cam, p);  // 判断は core（敵の分隊は無視・近いほうを選ぶ）
+        const MapClick click = resolveMapClick(app.battle, app.humanTeam, app.cam, p);  // 判断は core（敵の分隊は無視・近いほうを選ぶ）
         if (click.kind == MapClickKind::LockEnemy) {
             toggleLock(app, click.id);  // 敵艦隊の上の左クリックはロックオンの切り替え（移動命令にはしない）
             return false;
@@ -672,9 +672,9 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
                 int player = kHumanPlayer;
                 const std::vector<Fleet>& fs = app.battle.fleets();
                 if (app.selected >= 0 && app.selected < static_cast<int>(fs.size()) &&
-                    fs[static_cast<size_t>(app.selected)].team == kHumanTeam)
+                    fs[static_cast<size_t>(app.selected)].team == app.humanTeam)
                     player = fs[static_cast<size_t>(app.selected)].player;
-                int n = toggleMainSquadron(app.battle, kHumanTeam, player, app.selected, app.lastSquadronId);
+                int n = toggleMainSquadron(app.battle, app.humanTeam, player, app.selected, app.lastSquadronId);
                 if (n >= 0) selectFleet(app, n);
             }
             break;
@@ -703,7 +703,7 @@ void followLocked(App& app) {
     if (id < 0 || id >= static_cast<int>(fs.size()) || !fs[static_cast<size_t>(id)].alive) {
         id = -1;
         for (const Fleet& f : fs)
-            if (f.alive && f.team == kHumanTeam && f.player == kHumanPlayer && isFlagship(f.index)) id = f.id;
+            if (f.alive && f.team == app.humanTeam && f.player == kHumanPlayer && isFlagship(f.index)) id = f.id;
     }
     if (id >= 0) followFleet(app.cam, app.battle, id);
 }
@@ -734,7 +734,10 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     SendMessageW(hwnd, WM_SETREDRAW, FALSE, 0);
     destroyScreenControls(app);
     app.screen = next;
-    if (next != Screen::Battle) app.online.reset();  // ONLINE の通信は対戦を出たら切る（相手側は切断として扱う）
+    if (next != Screen::Battle) {
+        app.online.reset();  // ONLINE の通信は対戦を出たら切る（相手側は切断として扱う）
+        app.humanTeam = kHumanTeam;
+    }
     app.paused = false;
     clearMouseState(app);
     if (GetCapture() == hwnd) ReleaseCapture();
@@ -762,6 +765,7 @@ void showScreen(HWND hwnd, App& app, Screen next) {
 
 // 対戦を始める共通の後半（app.config と app.battle・app.ai・app.online は設定済み）。
 void enterBattle(HWND hwnd, App& app) {
+    app.humanTeam = app.online ? app.online->myTeam : kHumanTeam;
     app.laserOn.clear();
     app.laserSeen.clear();
     app.lastSquadronId = -1;
@@ -770,7 +774,7 @@ void enterBattle(HWND hwnd, App& app) {
     app.wantSquadWindow = false;
     app.lockMain = false;
     app.effects.clear();
-    selectFleet(app, nextPlayerFleetId(app.battle, kHumanTeam, kHumanPlayer, -1));
+    selectFleet(app, nextPlayerFleetId(app.battle, app.humanTeam, kHumanPlayer, -1));
     app.cam.mapW = app.battle.mapW();
     app.cam.mapH = app.battle.mapH();
     app.cam.center = Vec2{app.cam.mapW / 2.0, app.cam.mapH / 2.0};
@@ -797,9 +801,26 @@ void startOnlineBattle(HWND hwnd, App& app) {
     app.battle = Battle(app.config);
     app.ai.reset();
     app.onlineTickDebt = 0;
+    app.onlineKnownFleets = app.battle.fleets().size();
     app.online->myTeam = app.online->handshake->myTeam();
     app.online->session = std::make_unique<LockstepSession>(app.battle, app.online->myTeam, *app.online->link);
     enterBattle(hwnd, app);
+}
+
+// ONLINE: 2 ターンあとに出た自分の分隊を、OFFLINE の発艦と同じように選択する（最新が主選択、残りは同時操作）。
+void selectNewOnlineSquads(App& app) {
+    const std::vector<Fleet>& fs = app.battle.fleets();
+    std::vector<int> launched;
+    for (size_t i = app.onlineKnownFleets; i < fs.size(); ++i)
+        if (fs[i].team == app.humanTeam && fs[i].player == kHumanPlayer && !isFlagship(fs[i].index))
+            launched.push_back(static_cast<int>(i));
+    app.onlineKnownFleets = fs.size();
+    if (launched.empty()) return;
+    const int main = launched.back();
+    selectFleet(app, main);
+    for (int id : launched)
+        if (id != main) app.group.push_back(id);
+    app.launchedSquadId = main;
 }
 
 // ONLINE 中の 1 回のタイマー（1 tick 分）。3 tick たまるごとに 1 ターン進める（相手の操作が届くまでは待つ）。
@@ -812,6 +833,7 @@ bool stepOnline(HWND hwnd, App& app) {
         if (s.update(1) == 0) break;
         app.onlineTickDebt -= kTurnTicks;
     }
+    selectNewOnlineSquads(app);
     if (app.battle.winner() == -1) {
         const wchar_t* msg = nullptr;
         if (s.desynced())
@@ -1111,7 +1133,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     const std::vector<BattleEvent> events = app->battle.takeEvents();
                     for (const BattleEvent& e : events) {
                         // 目標が視界から外れた艦隊のレーザーは OFF にする
-                        if (e.type == BattleEventType::BeamLost && e.team == kHumanTeam && e.fleetId >= 0 &&
+                        if (e.type == BattleEventType::BeamLost && e.team == app->humanTeam && e.fleetId >= 0 &&
                             e.fleetId < static_cast<int>(app->laserOn.size()) && laserAutoOffAllowed(app->laserOn[static_cast<size_t>(e.fleetId)]))
                             app->laserOn[static_cast<size_t>(e.fleetId)] = 0;
                     }
@@ -1134,14 +1156,14 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         if (e.type == BattleEventType::MissileIntercepted) {
                             // 迎撃されたミサイルの位置に、小さな撃破エフェクト（味方の視界内、SCAN 中は全部）
                             const Fleet& shield = app->battle.fleets()[static_cast<size_t>(e.fleetId)];
-                            if (shield.team == kHumanTeam || e.team == kHumanTeam || app->scan || app->battle.isPointVisible(kHumanTeam, e.pos))
+                            if (shield.team == app->humanTeam || e.team == app->humanTeam || app->scan || app->battle.isPointVisible(app->humanTeam, e.pos))
                                 app->effects.push_back(DestroyEffect{e.pos, 0, false, true});
                             continue;
                         }
                         if (e.type != BattleEventType::Destroyed) continue;
                         // 味方の撃破と、味方の視界内（SCAN 中は全部）の敵の撃破を見せる
                         const Fleet& f = app->battle.fleets()[static_cast<size_t>(e.fleetId)];
-                        if (f.team == kHumanTeam || app->scan || app->battle.isPointVisible(kHumanTeam, f.pos))
+                        if (f.team == app->humanTeam || app->scan || app->battle.isPointVisible(app->humanTeam, f.pos))
                             app->effects.push_back(DestroyEffect{f.pos, 0, isFlagship(f.index)});
                     }
                     fixSelection(*app);

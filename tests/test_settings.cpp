@@ -254,8 +254,8 @@ TEST(clampFleetName_trim_then_cut) {
 
 TEST(serialize_contains_expected_lines) {
     std::string t = serializeSettings(defaultSettings());
-    CHECK(t.find("format=15\n") != std::string::npos);
-    CHECK(t.rfind("format=15\n", 0) == 0);                // 先頭行
+    CHECK(t.find("format=16\n") != std::string::npos);
+    CHECK(t.rfind("format=16\n", 0) == 0);                // 先頭行
     CHECK(t.find("format=3\n") == std::string::npos);
     CHECK(t.find("format=2\n") == std::string::npos);
     CHECK(t.find("key.0=87\n") != std::string::npos);    // PanUp 'W'
@@ -459,7 +459,7 @@ TEST(parse_format1_ignores_key_lines_and_gives_new_default_keys) {
 TEST(parse_format_other_values_are_legacy) {
     CHECK(sameKeys(parseSettings("format=3\nkey.0=90\n"), defaultSettings()));
     CHECK(sameKeys(parseSettings("format=4\nkey.0=90\n"), defaultSettings()));
-    CHECK(sameKeys(parseSettings("format=16\nkey.0=90\n"), defaultSettings()));
+    CHECK(sameKeys(parseSettings("format=17\nkey.0=90\n"), defaultSettings()));
     CHECK(sameKeys(parseSettings("format=0\nkey.0=90\n"), defaultSettings()));
     CHECK(sameKeys(parseSettings("format=abc\nkey.0=90\n"), defaultSettings()));
     CHECK(sameKeys(parseSettings("format=\nkey.0=90\n"), defaultSettings()));

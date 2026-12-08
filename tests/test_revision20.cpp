@@ -141,7 +141,7 @@ TEST(rev20_setTune_laser_range_cuts_and_reconnects_beam) {
     Battle b = laserScene(800.0);
     CHECK(b.fireCannon(0, 1));
     for (int i = 0; i < 30; ++i) b.tick();
-    CHECK_EQ(15000 - F(b, 1).ships, 1000);
+    CHECK_EQ(15000 - F(b, 1).ships, 500);
     CHECK_EQ(F(b, 0).beamTarget, 1);
 
     WeaponTuning shortRange = defaultWeaponTuning();
@@ -167,7 +167,7 @@ TEST(rev20_setTune_laser_range_extended_allows_firing_beyond_default) {
     b.setTune(t);
     CHECK(b.fireCannon(0, 1));
     for (int i = 0; i < 30; ++i) b.tick();
-    CHECK_EQ(15000 - F(b, 1).ships, 1000);
+    CHECK_EQ(15000 - F(b, 1).ships, 500);
 }
 
 TEST(rev20_setTune_missile_range_changes_firing) {
@@ -279,17 +279,17 @@ TEST(rev20_setTune_laser_multiplier_applies_from_next_tick) {
     Battle b = laserScene(800.0);
     CHECK(b.fireCannon(0, 1));
     for (int i = 0; i < 30; ++i) b.tick();
-    CHECK_EQ(15000 - F(b, 1).ships, 1000);  // ×10
+    CHECK_EQ(15000 - F(b, 1).ships, 500);  // ×10
     WeaponTuning t = defaultWeaponTuning();
     t.laserMultiplier = 20;
     b.setTune(t);
-    CHECK_EQ(15000 - F(b, 1).ships, 1000);  // setTune だけでは減らない
+    CHECK_EQ(15000 - F(b, 1).ships, 500);  // setTune だけでは減らない
     for (int i = 0; i < 30; ++i) b.tick();
-    CHECK_EQ(15000 - F(b, 1).ships, 1000 + 2000);  // ×20 で 30 tick
+    CHECK_EQ(15000 - F(b, 1).ships, 500 + 1000);  // ×20 で 30 tick
     t.laserMultiplier = 1;
     b.setTune(t);
     for (int i = 0; i < 30; ++i) b.tick();
-    CHECK_EQ(15000 - F(b, 1).ships, 1000 + 2000 + 100);
+    CHECK_EQ(15000 - F(b, 1).ships, 500 + 1000 + 50);
 }
 
 TEST(rev20_setTune_does_not_remove_live_missiles) {

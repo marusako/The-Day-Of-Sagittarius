@@ -120,13 +120,21 @@ inline int aliveFleets(const Battle& b, int team, int player) {
     return n;
 }
 
-// 段階 46: レーザー毎秒 = 攻撃 × 倍率 × (200 − 防御) / 200（整数、切り捨て。防御 100 で半分）。テストは実装を写さず、自前で計算する。
-//   既定の倍率は kDefaultLaserMultiplier（10）。毎 tick: acc += それ、与える HP = acc / kTicksPerSec、acc %= kTicksPerSec。
+// 段階 142: レーザー毎秒 = 攻撃 × max(0, 200 − 攻撃) × 倍率 × 防御の係数（‰）/ 200000（整数、切り捨て）。テストは実装を写さず、自前で計算する。
+//   防御の係数は、防御 0・50・100・150・200 で 1000・500・250・125・62 ‰（50 ごとに半分、整数の 1000 >> k）で、その間は直線でつなぐ。防御 0 未満は 0、200 超は 200 と同じ。
+//   既定の倍率は kDefaultLaserMultiplier（10。エンジンの基準 WeaponTuning{}）。毎 tick: acc += それ、与える HP = acc / kTicksPerSec、acc %= kTicksPerSec。
+inline int beamDefenseFactor(int defense) {
+    static const int knots[] = {1000, 500, 250, 125, 62, 31};
+    int d = defense < 0 ? 0 : defense > 200 ? 200 : defense;
+    int k = d / 50;
+    int lo = knots[k], hi = knots[k + 1];
+    return lo - (lo - hi) * (d % 50) / 50;
+}
+
 inline int beamDps(int attack, int defense, int multiplier = kDefaultLaserMultiplier) {
-    long long d = defense < 0 ? 0 : defense;
-    long long k = 200 - d;
-    if (k < 0) k = 0;
-    return static_cast<int>(static_cast<long long>(attack) * multiplier * k / 200);
+    long long room = 200 - attack;
+    if (room < 0) room = 0;
+    return static_cast<int>(static_cast<long long>(attack) * room * multiplier * beamDefenseFactor(defense) / 200000);
 }
 
 // 線がつながったあと ticks 回 tick したときの累計 HP 減少（端数の繰り越しを含む）。

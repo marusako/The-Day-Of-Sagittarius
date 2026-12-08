@@ -43,16 +43,16 @@ TEST(rev19_default_laser_multiplier_is_10) {
 
 // ---- レーザー ----
 
-TEST(rev19_laser_default_allocation_loses_283_per_second) {
-    CHECK_EQ(laserLoss(34, 33, kDefaultLaserMultiplier, 30), 283);  // 34 × 10 × 167 / 200
-    CHECK_EQ(laserLoss(34, 33, kDefaultLaserMultiplier, 90), 3 * 283);
+TEST(rev19_laser_default_allocation_loses_189_per_second) {
+    CHECK_EQ(laserLoss(34, 33, kDefaultLaserMultiplier, 30), 189);  // 34 × 166 × 10 × 670 / 200000（段階 142。ゲームの既定の倍率 15 なら 283）
+    CHECK_EQ(laserLoss(34, 33, kDefaultLaserMultiplier, 90), 3 * 189);
 }
 
 TEST(rev19_laser_exact_values_by_allocation_and_multiplier) {
     struct Case { int atk, def, mul, expect; };  // expect は 30 tick（≒1 秒）の減少 = laserPerSecond（端数は繰り越し）
-    for (Case k : {Case{100, 0, 10, 1000}, Case{50, 0, 10, 500}, Case{100, 50, 10, 750}, Case{100, 100, 10, 500},
-                   Case{100, 0, 1, 100}, Case{100, 100, 1, 50}, Case{40, 30, 10, 340}, Case{100, 0, 100, 10000},
-                   Case{60, 20, 5, 270}, Case{0, 0, 10, 0}}) {
+    for (Case k : {Case{100, 0, 10, 500}, Case{50, 0, 10, 375}, Case{100, 50, 10, 250}, Case{100, 100, 10, 125},
+                   Case{100, 0, 1, 50}, Case{100, 100, 1, 12}, Case{40, 30, 10, 224}, Case{100, 0, 100, 5000},
+                   Case{60, 20, 5, 168}, Case{0, 0, 10, 0}}) {
         CHECK_EQ(laserLoss(k.atk, k.def, k.mul, 30), k.expect);
         CHECK_EQ(beamDps(k.atk, k.def, k.mul), k.expect);
     }
@@ -78,10 +78,10 @@ TEST(rev19_laser_scales_with_attack_and_multiplier_and_falls_with_defense) {
     }
     CHECK_EQ(laserLoss(100, 0, 10, 30), 2 * laserLoss(100, 0, 5, 30));
     CHECK_EQ(laserLoss(100, 0, 20, 30), 2 * laserLoss(100, 0, 10, 30));
-    CHECK_EQ(laserLoss(100, 100, 10, 30), laserLoss(100, 0, 10, 30) / 2);  // 防御 100 で半分
+    CHECK_EQ(laserLoss(100, 100, 10, 30), laserLoss(100, 0, 10, 30) / 4);  // 防御 100 で 1/4
 }
 
 TEST(rev19_laser_carry_adds_up_over_many_ticks) {
-    // 毎秒 283（攻撃 34・防御 33）。端数を繰り越すので、何 tick 目でも自前の累計と一致する。
+    // 毎秒 189（攻撃 34・防御 33）。端数を繰り越すので、何 tick 目でも自前の累計と一致する。
     for (int ticks : {1, 2, 3, 4, 7, 29, 30, 31, 59, 60, 61, 120}) CHECK_EQ(laserLoss(34, 33, kDefaultLaserMultiplier, ticks), beamLoss(34, 33, ticks));
 }
