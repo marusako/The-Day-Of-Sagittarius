@@ -82,6 +82,18 @@ HWND makeChild(HWND parent, App& app, const wchar_t* cls, const wchar_t* text, D
     return c;
 }
 
+// 「IPアドレスで直接」の画面を出しているか。既定（false）はかんたん接続の画面。
+bool onlineIpMode(HWND dlg) { return GetPropW(dlg, L"tdosOnlineIpMode") != nullptr; }
+
+// かんたん接続で「出撃」（つなぐ）を押せる状態にするか。コードができたら true、接続を始めたら・やめたら false。
+void setConnectReady(HWND dlg, bool ready) {
+    if (ready) SetPropW(dlg, L"tdosOnlineConnectReady", reinterpret_cast<HANDLE>(1));
+    else RemovePropW(dlg, L"tdosOnlineConnectReady");
+    HWND tab = GetDlgItem(dlg, kIdSetupTab);
+    const bool onlinePage = tab && TabCtrl_GetCurSel(tab) != 0;
+    if (onlinePage) EnableWindow(GetDlgItem(dlg, IDOK), (ready && !onlineIpMode(dlg)) ? TRUE : FALSE);
+}
+
 int allocValue(const StatusAllocation& a, int i) { return i == 0 ? a.speed : (i == 1 ? a.defense : a.attack); }
 
 // スライダー・数値・合計の表示を setup.allocation に合わせ、合計が 100 のときだけ「出撃」を押せるようにする。
@@ -94,21 +106,18 @@ void refreshAllocation(HWND dlg, const App& app) {
     }
     const StatusAllocation& a = app.setup.allocation;
     SetDlgItemTextW(dlg, kIdTotal, (L"合計 " + std::to_wstring(a.speed + a.defense + a.attack)).c_str());
-    // ONLINE ページを見ている間は出撃できない
+    // 「出撃」: OFFLINE ページでは出撃。ONLINE ページ（かんたん接続）では「つなぐ」の役で、コードができたあとだけ押せる
     HWND tab = GetDlgItem(dlg, kIdSetupTab);
     const bool offlinePage = !tab || TabCtrl_GetCurSel(tab) == 0;
-    EnableWindow(GetDlgItem(dlg, IDOK), (isValidAllocation(a) && offlinePage) ? TRUE : FALSE);
+    const bool connectReady = !onlineIpMode(dlg) && GetPropW(dlg, L"tdosOnlineConnectReady") != nullptr;
+    EnableWindow(GetDlgItem(dlg, IDOK), (isValidAllocation(a) && (offlinePage || connectReady)) ? TRUE : FALSE);
 }
-
-// 「IPアドレスで直接」の画面を出しているか。既定（false）はかんたん接続の画面。
-bool onlineIpMode(HWND dlg) { return GetPropW(dlg, L"tdosOnlineIpMode") != nullptr; }
 
 // ONLINE ページの部品のうち、今の画面（かんたん接続 / IPアドレスで直接）で出すもの。
 bool onlineControlShown(HWND dlg, int id) {
     const bool ip = onlineIpMode(dlg);
     if (id == kIdOnlineText || id == kIdOnlineInfo) return true;
-    if (id == kIdOnlineModeCode) return ip;   // 「かんたん接続にもどる」
-    if (id == kIdOnlineModeIp) return !ip;    // 「うまくつながらないとき（IPアドレスで直接）」
+    if (id == kIdOnlineModeCode || id == kIdOnlineModeIp) return true;  // 右上の切り替え（ラジオ）
     if (id >= kIdOnlineLabelMyCode && id <= kIdOnlineStopCode) return !ip;
     return ip;  // 相手のIPアドレス・ポート・主催する・参加する・やめる・このPCのアドレス
 }
@@ -164,7 +173,10 @@ void createSetupControls(HWND dlg, App& app) {
         }
     }
     RemovePropW(dlg, L"tdosOnlineIpMode");  // はじめはかんたん接続の画面
-    createChild(dlg, L"BUTTON", L"← かんたん接続にもどる", BS_PUSHBUTTON | WS_TABSTOP, ox + 20, oy + 4, 220, 26, kIdOnlineModeCode, f);
+    RemovePropW(dlg, L"tdosOnlineConnectReady");
+    createChild(dlg, L"BUTTON", L"かんたん接続", BS_AUTORADIOBUTTON | WS_TABSTOP | WS_GROUP, ox + 290, oy + 8, 100, 20, kIdOnlineModeCode, f);
+    createChild(dlg, L"BUTTON", L"IP直接", BS_AUTORADIOBUTTON, ox + 396, oy + 8, 80, 20, kIdOnlineModeIp, f);
+    CheckRadioButton(dlg, kIdOnlineModeCode, kIdOnlineModeIp, kIdOnlineModeCode);
     createChild(dlg, L"STATIC", L"", SS_LEFT, ox + 10, oy + 34, kDlgContentW - 20, 34, kIdOnlineInfo, f);
     // かんたん接続の部品（コードを作る・自分のコード・相手のコード）
     createChild(dlg, L"BUTTON", L"コードを作る", BS_PUSHBUTTON | WS_TABSTOP, ox + 20, oy + 4, 150, 26, kIdOnlineMakeCode, f);
@@ -172,11 +184,9 @@ void createSetupControls(HWND dlg, App& app) {
     createChild(dlg, L"STATIC", L"① あなたのコード（コピーして友達に送る）", SS_LEFT, ox + 20, oy + 74, 440, 18, kIdOnlineLabelMyCode, f);
     createChild(dlg, L"EDIT", L"", WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL, ox + 20, oy + 94, 340, 44, kIdOnlineMyCode, f);
     createChild(dlg, L"BUTTON", L"コピー", BS_PUSHBUTTON | WS_TABSTOP, ox + 370, oy + 94, 90, 26, kIdOnlineCopy, f);
-    createChild(dlg, L"STATIC", L"② 相手のコード（貼り付けて「つなぐ」）", SS_LEFT, ox + 20, oy + 146, 440, 18, kIdOnlineLabelPeerCode, f);
+    createChild(dlg, L"STATIC", L"② 相手のコード（貼り付けて「出撃」）", SS_LEFT, ox + 20, oy + 146, 440, 18, kIdOnlineLabelPeerCode, f);
     createChild(dlg, L"EDIT", L"", WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP, ox + 20, oy + 166, 340, 44, kIdOnlinePeerCode, f);
     createChild(dlg, L"BUTTON", L"貼り付け", BS_PUSHBUTTON | WS_TABSTOP, ox + 370, oy + 166, 90, 22, kIdOnlinePaste, f);
-    createChild(dlg, L"BUTTON", L"つなぐ", BS_PUSHBUTTON | WS_TABSTOP, ox + 370, oy + 190, 90, 22, kIdOnlineConnect, f);
-    createChild(dlg, L"BUTTON", L"うまくつながらないとき（IPアドレスで直接）", BS_PUSHBUTTON | WS_TABSTOP, ox + 20, oy + 300, 300, 24, kIdOnlineModeIp, f);
     {
         // このPCのアドレスを 1 行ずつ、左に種類・右にアドレス（読み取り専用の欄。選んでコピーできる）
         std::vector<std::string> ips = localIpAddresses();
@@ -202,7 +212,6 @@ void createSetupControls(HWND dlg, App& app) {
     createChild(dlg, L"STATIC", L"", SS_LEFT, ox + 20, oy + 244, kDlgContentW - 40, 46, kIdOnlineText, f);
     EnableWindow(GetDlgItem(dlg, kIdOnlineStop), FALSE);
     EnableWindow(GetDlgItem(dlg, kIdOnlineStopCode), FALSE);
-    EnableWindow(GetDlgItem(dlg, kIdOnlineConnect), FALSE);
     setOnlineModeTexts(dlg);
     const int sy = oy + 200 + kDevRowH;  // 枠「ステータス」の上端
 
@@ -273,7 +282,7 @@ void setOnlineBusy(HWND dlg, bool busy) {
     EnableWindow(GetDlgItem(dlg, kIdOnlineStop), busy ? TRUE : FALSE);
     EnableWindow(GetDlgItem(dlg, kIdOnlineMakeCode), idle);
     EnableWindow(GetDlgItem(dlg, kIdOnlineStopCode), busy ? TRUE : FALSE);
-    if (!busy) EnableWindow(GetDlgItem(dlg, kIdOnlineConnect), FALSE);  // 「つなぐ」は、自分のコードができてから
+    if (!busy) setConnectReady(dlg, false);  // 「出撃」（つなぐ）は、自分のコードができてから
 }
 
 // クリップボードの文字（UTF-16）。なければ空。
@@ -465,11 +474,11 @@ void pollOnline(HWND dlg, App& app) {
             }
             SetDlgItemTextW(dlg, kIdOnlineMyCode, widen(code).c_str());
             on->codeShown = true;
-            EnableWindow(GetDlgItem(dlg, kIdOnlineConnect), TRUE);
-            setOnlineStatus(dlg, L"「コピー」で自分のコードを友達に送り、友達のコードを「相手のコード」に貼り付けて、2人とも「つなぐ」を押してください。");
+            setConnectReady(dlg, true);
+            setOnlineStatus(dlg, L"「コピー」で自分のコードを友達に送り、友達のコードを「相手のコード」に貼り付けて、2人とも「出撃」を押してください。");
         } else if (changed && ph == IceTransport::Phase::Connecting) {
-            EnableWindow(GetDlgItem(dlg, kIdOnlineConnect), FALSE);
-            setOnlineStatus(dlg, L"接続を確認しています...（相手も「つなぐ」を押すと、つながります。最大45秒）");
+            setConnectReady(dlg, false);
+            setOnlineStatus(dlg, L"接続を確認しています...（相手も「出撃」を押すと、つながります。最大45秒）");
         } else if (ph == IceTransport::Phase::Connected && !on->handshake) {
             on->ice = nullptr;  // 以後は link（IceTransport）を Transport として使う
             beginHandshake(dlg, app, *on);
@@ -499,6 +508,30 @@ void pollOnline(HWND dlg, App& app) {
     }
 }
 
+// かんたん接続: 「出撃」（つなぐ）。相手のコードで接続確認を始める。
+void connectOnline(HWND dlg, App& app) {
+    OnlineRuntime* on = app.online.get();
+    if (!on || !on->ice) return;
+    std::string error;
+    // 握手の主催・参加の役は、2 つのコードの ufrag（ICE の識別文字）の大小で決める（両方が同じ 2 つを比べるので、必ず逆になる）
+    ConnectCode mine, theirs;
+    if (!decodeConnectCode(narrow(dlgText(dlg, kIdOnlineMyCode)), mine, error) ||
+        !decodeConnectCode(narrow(dlgText(dlg, kIdOnlinePeerCode)), theirs, error)) {
+        setOnlineStatus(dlg, widen(error));
+        return;
+    }
+    if (mine.ufrag == theirs.ufrag) {
+        setOnlineStatus(dlg, L"これはあなた自身のコードです。友達のコードを貼り付けてください。");
+        return;
+    }
+    if (!on->ice->setRemoteCode(narrow(dlgText(dlg, kIdOnlinePeerCode)), error)) {
+        setOnlineStatus(dlg, widen(error));
+        return;
+    }
+    on->myTeam = mine.ufrag < theirs.ufrag ? 0 : 1;
+    setConnectReady(dlg, false);  // 二重に押されないように、接続を始めた時点で止める
+}
+
 // ラジオ・コンボ・リセットの通知。
 void handleSetupCommand(HWND dlg, App& app, int id, int code, HWND src) {
     if (id >= kIdPlayers0 && id < kIdPlayers0 + 3 && code == BN_CLICKED) {
@@ -507,6 +540,7 @@ void handleSetupCommand(HWND dlg, App& app, int id, int code, HWND src) {
         app.setup.allocation = SetupConfig().allocation;  // 速度30・防御30・攻撃40
         refreshAllocation(dlg, app);
     } else if ((id == kIdOnlineModeCode || id == kIdOnlineModeIp) && code == BN_CLICKED) {
+        CheckRadioButton(dlg, kIdOnlineModeCode, kIdOnlineModeIp, id);
         if (id == kIdOnlineModeIp) SetPropW(dlg, L"tdosOnlineIpMode", reinterpret_cast<HANDLE>(1));
         else RemovePropW(dlg, L"tdosOnlineIpMode");
         setOnlineModeTexts(dlg);
@@ -525,27 +559,6 @@ void handleSetupCommand(HWND dlg, App& app, int id, int code, HWND src) {
     } else if (id == kIdOnlineStopCode && code == BN_CLICKED) {
         stopOnline(dlg, app);
         setOnlineStatus(dlg, L"");
-    } else if (id == kIdOnlineConnect && code == BN_CLICKED) {
-        OnlineRuntime* on = app.online.get();
-        if (on && on->ice) {
-            std::string error;
-            // 握手の主催・参加の役は、2 つのコードの ufrag（ICE の識別文字）の大小で決める（両方が同じ答えの逆側になる）
-            ConnectCode mine, theirs;
-            if (!decodeConnectCode(narrow(dlgText(dlg, kIdOnlineMyCode)), mine, error) ||
-                !decodeConnectCode(narrow(dlgText(dlg, kIdOnlinePeerCode)), theirs, error)) {
-                setOnlineStatus(dlg, widen(error));
-                return;
-            }
-            if (mine.ufrag == theirs.ufrag) {
-                setOnlineStatus(dlg, L"これはあなた自身のコードです。友達のコードを貼り付けてください。");
-                return;
-            }
-            if (!on->ice->setRemoteCode(narrow(dlgText(dlg, kIdOnlinePeerCode)), error)) {
-                setOnlineStatus(dlg, widen(error));
-                return;
-            }
-            on->myTeam = mine.ufrag < theirs.ufrag ? 0 : 1;
-        }
     } else if (id == kIdOnlineHost && code == BN_CLICKED) {
         startOnline(dlg, app, true);
     } else if (id == kIdOnlineJoin && code == BN_CLICKED) {
@@ -626,7 +639,12 @@ INT_PTR CALLBACK setupDialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_COMMAND: {
             const int id = static_cast<int>(LOWORD(wp));
             if (id == IDOK) {
-                if (isValidAllocation(app->setup.allocation)) EndDialog(dlg, IDOK);
+                HWND tab = GetDlgItem(dlg, kIdSetupTab);
+                if (tab && TabCtrl_GetCurSel(tab) != 0) {
+                    connectOnline(dlg, *app);  // ONLINE ページの「出撃」は、かんたん接続の「つなぐ」
+                } else if (isValidAllocation(app->setup.allocation)) {
+                    EndDialog(dlg, IDOK);
+                }
                 return TRUE;
             }
             if (id == IDCANCEL) {
