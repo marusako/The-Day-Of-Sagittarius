@@ -195,6 +195,7 @@ Settings defaultSettings() {
     s.masterVolume = 10;
     s.bgmVolume = 7;
     s.seVolume = 8;
+    for (int i = 0; i < kSoundKinds; ++i) s.seKindVolume[i] = 10;
     s.fleetName = kDefaultFleetName;
     s.armyName = "";
     s.fullscreen = false;
@@ -232,6 +233,10 @@ Action actionForKey(const Settings& s, int vk, bool* found) {
 
 int effectiveVolumePercent(int master, int part) {
     return clampInt(master, 0, 10) * clampInt(part, 0, 10);
+}
+
+int effectiveSeKindPercent(int master, int se, int kind) {
+    return clampInt(master, 0, 10) * clampInt(se, 0, 10) * clampInt(kind, 0, 10) / 10;
 }
 
 std::string clampArmyName(const std::string& utf8) {
@@ -289,6 +294,8 @@ std::string serializeSettings(const Settings& s) {
     t += "volume.master=" + std::to_string(s.masterVolume) + "\n";
     t += "volume.bgm=" + std::to_string(s.bgmVolume) + "\n";
     t += "volume.se=" + std::to_string(s.seVolume) + "\n";
+    for (int k = 0; k < kSoundKinds; ++k)
+        t += std::string("volume.se.") + kSoundNames[k] + "=" + std::to_string(s.seKindVolume[k]) + "\n";
     t += "fleetName=" + clampFleetName(s.fleetName) + "\n";
     t += "armyName=" + clampArmyName(s.armyName) + "\n";
     t += std::string("display.fullscreen=") + (s.fullscreen ? "1" : "0") + "\n";
@@ -347,6 +354,10 @@ Settings parseSettings(const std::string& text) {
             if (parseInt(value, v)) r.bgmVolume = clampInt(v, 0, 10);
         } else if (name == "volume.se") {
             if (parseInt(value, v)) r.seVolume = clampInt(v, 0, 10);
+        } else if (name.compare(0, 10, "volume.se.") == 0) {
+            for (int k = 0; k < kSoundKinds; ++k)
+                if (name == std::string("volume.se.") + kSoundNames[k] && parseInt(value, v))
+                    r.seKindVolume[k] = clampInt(v, 0, 10);
         } else if (name == "display.fullscreen") {
             if (value == "0") r.fullscreen = false;
             if (value == "1") r.fullscreen = true;

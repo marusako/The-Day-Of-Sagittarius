@@ -1,6 +1,7 @@
 #include <algorithm>
 
 #include "core/version.h"
+#include "se.h"
 #include "tabbed_dialog.h"
 #include "updater.h"
 
@@ -12,7 +13,8 @@ namespace {
 constexpr int kIdList = 410;
 constexpr int kIdChange = 411;
 constexpr int kIdReset = 412;
-constexpr int kIdVolume0 = 420;  // 420..422 が マスター / BGM / SE
+constexpr int kIdVolume0 = 420;  // 420..426 が マスター / BGM / SE / SE の種類ごと 4 本（TORPID・レーザー・分隊の撃破・艦隊の撃破）
+constexpr int kVolumeRows = 3 + kSoundKinds;
 constexpr int kIdName = 430;
 constexpr int kIdUpdate = 431;
 constexpr int kIdArmy = 433;
@@ -67,8 +69,8 @@ struct DlgState : TabbedDialog {
     Settings work;
     int initialTab = 0;
     HWND list = nullptr;
-    HWND trackbar[3] = {nullptr, nullptr, nullptr};
-    HWND valueLabel[3] = {nullptr, nullptr, nullptr};
+    HWND trackbar[kVolumeRows] = {};
+    HWND valueLabel[kVolumeRows] = {};
     HWND effectiveLabel = nullptr;
     HWND armyEdit = nullptr;
     HWND nameEdit = nullptr;
@@ -222,10 +224,25 @@ void refreshKeyList(DlgState& st) {
     if (sel != LB_ERR) SendMessageW(st.list, LB_SETCURSEL, static_cast<WPARAM>(sel), 0);
 }
 
-int& volumeRef(Settings& s, int i) { return i == 0 ? s.masterVolume : (i == 1 ? s.bgmVolume : s.seVolume); }
+int& volumeRef(Settings& s, int i) {
+    if (i >= 3) return s.seKindVolume[i - 3];
+    return i == 0 ? s.masterVolume : (i == 1 ? s.bgmVolume : s.seVolume);
+}
+
+const SoundId kKindIds[kSoundKinds] = {SoundId::MissileFired, SoundId::CannonFired, SoundId::Destroyed, SoundId::FleetDestroyed};
+
+// 種類 k の音を、いまの音量で 1 回鳴らす（スライダーを動かしたときの試聴）。
+void previewKind(const Settings& s, int k) {
+#ifdef TDOS_DEV_FEATURES
+    const SoundTune& tune = s.sound[k];
+#else
+    const SoundTune tune = defaultSettings().sound[k];
+#endif
+    previewSound(kKindIds[k], effectiveSeKindPercent(s.masterVolume, s.seVolume, s.seKindVolume[k]), tune);
+}
 
 void refreshVolume(DlgState& st) {
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < kVolumeRows; ++i) {
         int v = volumeRef(st.work, i);
         if (static_cast<int>(SendMessageW(st.trackbar[i], TBM_GETPOS, 0, 0)) != v)
             SendMessageW(st.trackbar[i], TBM_SETPOS, TRUE, v);
@@ -234,7 +251,14 @@ void refreshVolume(DlgState& st) {
     int bgm = effectiveVolumePercent(st.work.masterVolume, st.work.bgmVolume);
     int se = effectiveVolumePercent(st.work.masterVolume, st.work.seVolume);
     std::wstring t = L"実際の大きさ: BGM " + std::to_wstring(bgm) + L" %  SE " + std::to_wstring(se) +
-                     L" %（マスター × 各音量）";
+                     L" %（マスター × 各音量）\nSE の種類ごと: TORPID " +
+                     std::to_wstring(effectiveSeKindPercent(st.work.masterVolume, st.work.seVolume, st.work.seKindVolume[0])) +
+                     L" %  レーザー " +
+                     std::to_wstring(effectiveSeKindPercent(st.work.masterVolume, st.work.seVolume, st.work.seKindVolume[1])) +
+                     L" %  分隊の撃破 " +
+                     std::to_wstring(effectiveSeKindPercent(st.work.masterVolume, st.work.seVolume, st.work.seKindVolume[2])) +
+                     L" %  艦隊の撃破 " +
+                     std::to_wstring(effectiveSeKindPercent(st.work.masterVolume, st.work.seVolume, st.work.seKindVolume[3])) + L" %";
     SetWindowTextW(st.effectiveLabel, t.c_str());
 }
 
@@ -289,18 +313,21 @@ void buildDialog(HWND dlg, DlgState& st) {
     mk(dlg, st, 0, L"BUTTON", L"初期設定に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 118, py + ph - 36, 140, 26,
        kIdReset);
 
-    // ページ 1: 音量
-    const wchar_t* volNames[3] = {L"マスター", L"BGM", L"SE"};
-    for (int i = 0; i < 3; ++i) {
-        int y = py + 20 + i * 44;
-        mk(dlg, st, 1, L"STATIC", volNames[i], SS_LEFT, px + 10, y + 6, 80, 20, 0);
-        st.trackbar[i] = mk(dlg, st, 1, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, px + 95, y,
-                            pw - 95 - 80, 32, kIdVolume0 + i);
+    // ページ 1: 音量（マスター・BGM・SE の 3 本と、その下に SE の種類ごとの 4 本）
+    const wchar_t* volNames[kVolumeRows] = {L"マスター", L"BGM", L"SE", L"TORPID", L"レーザー", L"分隊の撃破", L"艦隊の撃破"};
+    mk(dlg, st, 1, L"STATIC", L"SE の種類ごと（SE の音量に掛かります）", SS_LEFT, px + 10, py + 12 + 3 * 34 + 6, pw - 20, 18, 0);
+    for (int i = 0; i < kVolumeRows; ++i) {
+        const bool kind = i >= 3;
+        const int y = kind ? py + 12 + 3 * 34 + 28 + (i - 3) * 30 : py + 12 + i * 34;
+        mk(dlg, st, 1, L"STATIC", volNames[i], SS_LEFT, px + (kind ? 24 : 10), y + 6, kind ? 90 : 80, 20, 0);
+        const int labelW = kind ? 100 : 80;
+        st.trackbar[i] = mk(dlg, st, 1, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, px + 15 + labelW, y,
+                            pw - 15 - labelW - 80, kind ? 28 : 32, kIdVolume0 + i);
         SendMessageW(st.trackbar[i], TBM_SETRANGE, TRUE, MAKELONG(0, 10));
         SendMessageW(st.trackbar[i], TBM_SETTICFREQ, 1, 0);
         st.valueLabel[i] = mk(dlg, st, 1, L"STATIC", L"", SS_LEFT, px + pw - 70, y + 6, 60, 20, 0);
     }
-    st.effectiveLabel = mk(dlg, st, 1, L"STATIC", L"", SS_LEFT, px + 10, py + 20 + 3 * 44 + 10, pw - 20, 40, 0);
+    st.effectiveLabel = mk(dlg, st, 1, L"STATIC", L"", SS_LEFT, px + 10, py + 12 + 3 * 34 + 28 + kSoundKinds * 30 + 6, pw - 20, 40, 0);
 
     // ページ 2: その他
     mk(dlg, st, 2, L"STATIC", L"軍隊名", SS_LEFT, px + 10, py + 16, 70, 20, 0);
@@ -371,11 +398,14 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_HSCROLL: {
             if (!st) return FALSE;
             HWND src = reinterpret_cast<HWND>(lp);
-            for (int i = 0; i < 3; ++i) {
+            for (int i = 0; i < kVolumeRows; ++i) {
                 if (src == st->trackbar[i]) {
                     int pos = static_cast<int>(SendMessageW(src, TBM_GETPOS, 0, 0));
-                    volumeRef(st->work, i) = std::max(0, std::min(10, pos));
+                    const int v = std::max(0, std::min(10, pos));
+                    volumeRef(st->work, i) = v;
                     refreshVolume(*st);
+                    // 種類ごとのスライダーは、動かし終わったとき（マウスを離す・キーを離す）に、その音を 1 回鳴らす
+                    if (i >= 3 && LOWORD(wp) == TB_ENDTRACK) previewKind(st->work, i - 3);
                 }
             }
             return TRUE;

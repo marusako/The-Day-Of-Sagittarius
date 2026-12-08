@@ -55,6 +55,7 @@ struct Settings {
     int masterVolume;        // 0..10
     int bgmVolume;
     int seVolume;
+    int seKindVolume[kSoundKinds];  // 効果音の種類ごと 0..10。順はミサイル・レーザー・分隊撃破・艦隊撃破
     std::string fleetName;  // UTF-8
     std::string armyName;   // UTF-8。空欄可（STATUS には艦隊名だけを出す）
     bool fullscreen;        // true ならフルスクリーンで起動
@@ -73,6 +74,9 @@ Action actionForKey(const Settings& s, int vk, bool* found);
 
 // master, part を 0..10 に丸めて master * part（0..100）。
 int effectiveVolumePercent(int master, int part);
+
+// master, se, kind を 0..10 に丸めて master * se * kind / 10（整数の切り捨て。0..100）。
+int effectiveSeKindPercent(int master, int se, int kind);
 
 // 改行を除き、前後の空白（半角・全角スペース）を削り、10 文字（コードポイント）までにする。空なら空のまま。
 std::string clampArmyName(const std::string& utf8);

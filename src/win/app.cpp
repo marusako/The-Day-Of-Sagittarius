@@ -1174,7 +1174,9 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                             e.fleetId < static_cast<int>(app->laserOn.size()) && laserAutoOffAllowed(app->laserOn[static_cast<size_t>(e.fleetId)]))
                             app->laserOn[static_cast<size_t>(e.fleetId)] = 0;
                     }
-                    const int seVolume = effectiveVolumePercent(app->settings.masterVolume, app->settings.seVolume);
+                    int seKinds[kSoundKinds];  // 種類ごとの実際の大きさ（マスター × SE × 種類）
+                    for (int k = 0; k < kSoundKinds; ++k)
+                        seKinds[k] = effectiveSeKindPercent(app->settings.masterVolume, app->settings.seVolume, app->settings.seKindVolume[k]);
                     bool beam = false;
                     for (const Fleet& f : app->battle.fleets())
                         if (app->battle.winner() == -1 && f.alive && f.beamTarget >= 0) beam = true;
@@ -1183,8 +1185,8 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 #else
                     static const Settings soundSource = defaultSettings();  // 開発機能の無い版は既定の調整
 #endif
-                    setBeamSound(beam, seVolume, soundSource.sound[1]);
-                    playBattleSounds(events, seVolume, soundSource.sound);
+                    setBeamSound(beam, seKinds[1], soundSource.sound[1]);
+                    playBattleSounds(events, seKinds, soundSource.sound);
                     for (DestroyEffect& fx : app->effects) ++fx.age;
                     app->effects.erase(std::remove_if(app->effects.begin(), app->effects.end(),
                                                       [](const DestroyEffect& fx) { return fx.age >= destroyEffectTicks(fx.flagship); }),
