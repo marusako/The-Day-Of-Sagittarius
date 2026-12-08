@@ -466,6 +466,40 @@ HRGN createSightRegion(const App& app, int w, int h) {
     return sight;
 }
 
+// 背景色へ寄せた色（alpha 255 で元の色、0 で背景）。透かしの描画関数は使わず、色の混ぜ合わせで薄く見せる。
+COLORREF fadedColor(COLORREF c, int alpha) {
+    const COLORREF bg = RGB(16, 20, 28);
+    const int a = std::max(0, std::min(255, alpha));
+    auto mix = [a](int fg, int back) { return back + (fg - back) * a / 255; };
+    return RGB(mix(GetRValue(c), GetRValue(bg)), mix(GetGValue(c), GetGValue(bg)), mix(GetBValue(c), GetBValue(bg)));
+}
+
+// MAP の左下のログ（開戦・終戦・轟沈・発見・チャット）。古い行が上、新しい行が下。チャットの入力欄が出ているときは、その上に過去ログも出す。
+void drawBattleLog(HDC dc, const App& app, const RECT& all) {
+    const int now = app.battle.tickCount();
+    const bool typing = app.chatEdit != nullptr;
+    const std::vector<LogLine> lines = typing ? app.log.recent(12) : app.log.visible(now);
+    if (lines.empty()) return;
+    SelectObject(dc, app.font);
+    const int lineH = 18;
+    const int bottom = all.bottom - 8 - (typing ? 32 : 0);
+    int y = bottom - lineH * static_cast<int>(lines.size());
+    for (const LogLine& line : lines) {
+        COLORREF base = kWhite;
+        switch (line.kind) {
+            case LogKind::System: base = kYellow; break;
+            case LogKind::Sink: base = RGB(255, 100, 100); break;
+            case LogKind::Discover: base = kWhite; break;
+            case LogKind::Chat: base = RGB(120, 255, 120); break;
+        }
+        const int alpha = typing ? std::max(170, LogBoard::alphaOf(line, now)) : LogBoard::alphaOf(line, now);
+        const std::wstring w = widen(line.text);
+        text(dc, 9, y + 1, w, RGB(0, 0, 0));  // 影
+        text(dc, 8, y, w, fadedColor(base, alpha));
+        y += lineH;
+    }
+}
+
 void drawMap(HDC dc, const App& app, const Layout& lay) {
     int saved = SaveDC(dc);
     const RECT& m = lay.map;
@@ -656,6 +690,8 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     if (app.online && app.online->link && app.online->link->idleMs() > 500) { text(dc, 8, stateY, L"通信待ち", kYellow); stateY += 18; }  // ONLINE で、最後に相手から何かが届いて 0.5 秒以上たったとき
     if (app.scan) { text(dc, 8, stateY, L"SCAN", kYellow); stateY += 18; }
     if (app.warpPending) { text(dc, 8, stateY, L"warp", kYellow); stateY += 18; }
+
+    drawBattleLog(dc, app, all);
 
     // 勝敗
     int w = app.battle.winner();

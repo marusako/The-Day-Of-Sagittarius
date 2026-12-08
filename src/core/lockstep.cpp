@@ -2,6 +2,7 @@
 
 #include <cstring>
 
+#include "core/battle_log.h"
 #include "core/view.h"
 
 namespace tdos {
@@ -46,7 +47,8 @@ uint32_t getU32(const std::vector<unsigned char>& v, size_t p) {
     return x;
 }
 
-constexpr unsigned char kMsgOps = 1, kMsgSum = 2;
+constexpr unsigned char kMsgOps = 1, kMsgSum = 2, kMsgChat = 3;
+constexpr size_t kChatQueueMax = 50;
 
 }  // namespace
 
@@ -151,8 +153,30 @@ LockstepSession::LockstepSession(Battle& battle, int myTeam, Transport& transpor
 
 void LockstepSession::queue(const Command& c) { queue_.push_back(c); }
 
+void LockstepSession::sendChat(const std::string& utf8) {
+    const std::string body = sanitizeChat(utf8);
+    if (body.empty()) return;
+    std::vector<unsigned char> m{kMsgChat};
+    m.insert(m.end(), body.begin(), body.end());
+    tr_.send(m);
+}
+
+std::vector<std::string> LockstepSession::takeChat() {
+    std::vector<std::string> r(chat_.begin(), chat_.end());
+    chat_.clear();
+    return r;
+}
+
 bool LockstepSession::handle(const std::vector<unsigned char>& m) {
     if (m.empty()) return false;
+    if (m[0] == kMsgChat) {
+        const std::string body = sanitizeChat(std::string(m.begin() + 1, m.end()));
+        if (!body.empty()) {
+            chat_.push_back(body);
+            if (chat_.size() > kChatQueueMax) chat_.pop_front();
+        }
+        return true;
+    }
     if (m[0] == kMsgSum) {
         if (m.size() != 13) return false;
         const int t = static_cast<int>(getU32(m, 1));

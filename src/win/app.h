@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "core/ai.h"
+#include "core/battle_log.h"
 #include "core/cheat.h"
 #include "core/record.h"
 #include "core/settings.h"
@@ -117,6 +118,9 @@ struct App {
     TeamNames onlineNames;  // ONLINE 対戦の両チームの名前（握手で交換したもの）
     std::unique_ptr<OnlineRuntime> online;  // ONLINE 対戦の通信と同期（OFFLINE の対戦では null）
     std::vector<MatchRecord> records;  // 戦績（起動時に tdos_record.txt から読む）
+    std::unique_ptr<BattleLogWatcher> logWatcher;  // 戦闘のログ（開戦・終戦・轟沈・発見）を作る（対戦中だけ持つ）
+    LogBoard log;                // MAP 左下に出すログ（チャットも入る）
+    HWND chatEdit = nullptr;     // チャットの入力欄（Enter で出る子ウィンドウ。なければ null）
     bool resultRecorded = false;  // 今の対戦の結果をすでに records へ足した（決着後に 1 回だけ記録する）
     int humanTeam = kHumanTeam;  // 自分が操作する team（OFFLINE は 0。ONLINE は主催 0・参加 1。対戦を始めるときに決める）
     size_t onlineKnownFleets = 0;  // ONLINE: これまでに見た艦隊の数（増えた分から、出た自分の分隊を見つける）

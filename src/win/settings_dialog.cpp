@@ -62,6 +62,10 @@ const wchar_t kGameDescription[] =
     L"・X: 自分の分隊の移動線を表示・非表示にします。\r\n"
     L"・Esc: 一時停止します。\r\n"
     L"\r\n"
+    L"【ログとチャット】\r\n"
+    L"・MAP左下に、開戦・終戦、艦隊の轟沈、敵艦隊の発見が出ます。敵艦隊の発見は、最後に見えてから30秒以上たって見つけたときだけ出ます。各行は20秒（チャットは30秒）で薄くなって消え、同時に出るのは6行までです。\r\n"
+    L"・Enter: チャットの入力欄を出します（OFFLINEでもONLINEでも使えます）。もう一度Enterで送り、ONLINEでは相手にも届きます。何も入力せずにEnter、またはEscで取り消します。入力中も時間は進みます。入力欄が出ている間は、ほかのキーは使えません。入力欄が出ている間は、過去のログもまとめて表示されます。\r\n"
+    L"\r\n"
     L"（キーは初期設定の場合です）\r\n";
 
 struct DlgState : TabbedDialog {
@@ -307,7 +311,7 @@ void buildDialog(HWND dlg, DlgState& st) {
     SendMessageW(st.list, LB_SETTABSTOPS, 1, reinterpret_cast<LPARAM>(&tabStop));
     st.mouseNote = mk(dlg, st, 0, L"STATIC", L"マウス（変更不可）: 左クリック=選択・移動・敵艦隊のロックオン／解除、右クリック=レーザー（Shift+右クリック=固定）、"
                       L"ホイール=拡大・縮小、Shift+ホイール=速度、Shift+左クリックの味方の分隊=複数操作に追加／解除\n"
-                      L"固定キー: 矢印=視点移動、Esc=一時停止、X=分隊の移動線の表示切り替え（X を操作に割り当てると、その操作が優先）",
+                      L"固定キー: 矢印=視点移動、Esc=一時停止、X=分隊の移動線の表示切り替え（X を操作に割り当てると、その操作が優先）、Enter=チャット",
                       SS_LEFT, px + 8, py + ph - 40 - 62, pw - 16, 62, 0);
     mk(dlg, st, 0, L"BUTTON", L"変更", BS_PUSHBUTTON | WS_TABSTOP, px + 8, py + ph - 36, 100, 26, kIdChange);
     mk(dlg, st, 0, L"BUTTON", L"初期設定に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 118, py + ph - 36, 140, 26,

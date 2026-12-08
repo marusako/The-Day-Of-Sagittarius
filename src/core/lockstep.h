@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <string>
 #include <vector>
 
 #include "core/command.h"
@@ -58,6 +59,9 @@ public:
     void queue(const Command& c);
     // 進められるだけ進めて（最大 maxTurns）、進めたターン数を返す。相手待ち・勝敗決定後・失敗後は 0。
     int update(int maxTurns = 1);
+    // チャット（計画 73）。sanitizeChat して、空でなければ送る。takeChat は受け取った分を古い順に返して空にする（最大 50 件）。
+    void sendChat(const std::string& utf8);
+    std::vector<std::string> takeChat();
     int turn() const { return turn_; }
     bool waiting() const { return waiting_; }
     bool desynced() const { return desynced_; }
@@ -80,6 +84,7 @@ private:
     std::vector<Command> queue_;
     std::map<int, std::vector<Command>> myOps_, peerOps_;
     std::map<int, uint64_t> mySums_, peerSums_;
+    std::deque<std::string> chat_;
 };
 
 }  // namespace tdos

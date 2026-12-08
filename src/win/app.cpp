@@ -611,7 +611,76 @@ bool fallbackAction(WPARAM key, Action& out) {
     return false;
 }
 
+// チャット入力欄（EDIT の子ウィンドウ）の Enter・Esc・フォーカス喪失を、メイン窓へ知らせる（wParam 1 = 送信、0 = 取り消し）。
+constexpr UINT kMsgChatDone = WM_APP + 3;
+
+LRESULT CALLBACK chatEditProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR ref) {
+    HWND mainWnd = reinterpret_cast<HWND>(ref);
+    switch (msg) {
+        case WM_KEYDOWN:
+            if (wp == VK_RETURN) {  // 日本語入力の変換を確定する Enter は VK_PROCESSKEY で来るので、ここには来ない
+                PostMessageW(mainWnd, kMsgChatDone, 1, 0);
+                return 0;
+            }
+            if (wp == VK_ESCAPE) {
+                PostMessageW(mainWnd, kMsgChatDone, 0, 0);
+                return 0;
+            }
+            break;
+        case WM_CHAR:
+            if (wp == VK_RETURN || wp == VK_ESCAPE) return 0;  // ビープを鳴らさない
+            break;
+        case WM_KILLFOCUS:
+            PostMessageW(mainWnd, kMsgChatDone, 0, 0);  // ほかをクリックしたら取り消し
+            break;
+        case WM_NCDESTROY:
+            RemoveWindowSubclass(h, chatEditProc, id);
+            break;
+    }
+    return DefSubclassProc(h, msg, wp, lp);
+}
+
+// Enter: MAP の左下にチャットの入力欄を出す（時間は止めない。入力欄にフォーカスがある間、ゲームのキーは届かない）。
+void openChat(HWND hwnd, App& app) {
+    if (app.chatEdit || app.cheatOpen) return;
+    const Layout lay = battleLayout(app);
+    const int w = std::min(360, static_cast<int>(lay.map.right - lay.map.left) / 2);
+    app.chatEdit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, lay.map.left + 8,
+                                   lay.map.bottom - 30, w, 24, hwnd, nullptr, GetModuleHandleW(nullptr), nullptr);
+    if (!app.chatEdit) return;
+    SendMessageW(app.chatEdit, WM_SETFONT, reinterpret_cast<WPARAM>(app.font), TRUE);
+    SendMessageW(app.chatEdit, EM_LIMITTEXT, 120, 0);
+    SetWindowSubclass(app.chatEdit, chatEditProc, 1, reinterpret_cast<DWORD_PTR>(hwnd));
+    SetFocus(app.chatEdit);
+    InvalidateRect(hwnd, nullptr, FALSE);
+}
+
+// 入力欄を閉じる。send なら、本文を整えてログに出し、ONLINE なら相手へ送る（空なら何もしない）。
+void closeChat(HWND hwnd, App& app, bool send) {
+    HWND edit = app.chatEdit;
+    if (!edit) return;
+    app.chatEdit = nullptr;  // 先に外す（DestroyWindow 中の WM_KILLFOCUS で、もう一度閉じようとしないため）
+    std::wstring text(256, L'\0');
+    const int n = GetWindowTextW(edit, &text[0], 256);
+    text.resize(static_cast<size_t>(std::max(0, n)));
+    DestroyWindow(edit);
+    SetFocus(hwnd);
+    if (send) {
+        const std::string body = sanitizeChat(narrow(text));
+        if (!body.empty()) {
+            const std::string name = app.online ? app.onlineNames.fleet[app.humanTeam] : clampFleetName(app.settings.fleetName);
+            app.log.add(makeChatLine(app.battle.tickCount(), name, body));
+            if (app.online && app.online->session) app.online->session->sendChat(body);
+        }
+    }
+    InvalidateRect(hwnd, nullptr, FALSE);
+}
+
 void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
+    if (key == VK_RETURN) {  // チャット（ONLINE は決着後は相手へ届かないので、出さない）
+        if ((lp & (1 << 30)) == 0 && !(app.online && app.battle.winner() != -1)) openChat(hwnd, app);
+        return;
+    }
     if (app.battle.winner() != -1) return;  // 終了後はキー操作を受け付けない
     if (key == VK_ESCAPE) {
         if (app.warpPending) {
@@ -733,6 +802,11 @@ void panByInput(HWND hwnd, App& app) {
 void showScreen(HWND hwnd, App& app, Screen next) {
     SendMessageW(hwnd, WM_SETREDRAW, FALSE, 0);
     destroyScreenControls(app);
+    if (app.chatEdit) {  // チャットの入力欄は、画面を変えるときに取り消す
+        HWND edit = app.chatEdit;
+        app.chatEdit = nullptr;
+        DestroyWindow(edit);
+    }
     app.screen = next;
     if (next != Screen::Battle) {
         app.online.reset();  // ONLINE の通信は対戦を出たら切る（相手側は切断として扱う）
@@ -788,6 +862,8 @@ void recordFinishedBattle(App& app) {
 void enterBattle(HWND hwnd, App& app) {
     app.humanTeam = app.online ? app.online->myTeam : kHumanTeam;
     app.resultRecorded = false;
+    app.log = LogBoard();
+    app.logWatcher = std::make_unique<BattleLogWatcher>(app.humanTeam, true);
     app.cam.flipped = app.humanTeam == 1;  // 参加者（team 1）の画面は 180 度回して、自分の陣地を手前（下）に見せる
     app.laserOn.clear();
     app.laserSeen.clear();
@@ -945,6 +1021,8 @@ void loadGame(HWND hwnd, App& app, bool fromTitle = false) {
     app.config = d.battle.config;
     app.battle = restored;
     app.resultRecorded = app.battle.winner() != -1;  // 決着済みのセーブを読んでも、戦績は増やさない
+    app.log = LogBoard();
+    app.logWatcher = std::make_unique<BattleLogWatcher>(app.humanTeam, false);  // 読み込んだ戦闘に「開戦」は出さない
     app.laserOn.clear();
     app.laserSeen.clear();
     app.ai = std::make_unique<AiRunner>(app.setup);
@@ -1168,6 +1246,13 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         app->battle.tick();
                     }
                     const std::vector<BattleEvent> events = app->battle.takeEvents();
+                    if (app->logWatcher)
+                        for (const LogLine& line : app->logWatcher->update(app->battle, events)) app->log.add(line);
+                    if (app->online && app->online->session) {
+                        const std::string& theirName = app->onlineNames.fleet[1 - app->humanTeam];
+                        for (const std::string& body : app->online->session->takeChat())
+                            app->log.add(makeChatLine(app->battle.tickCount(), theirName, body));
+                    }
                     for (const BattleEvent& e : events) {
                         // 目標が視界から外れた艦隊のレーザーは OFF にする
                         if (e.type == BattleEventType::BeamLost && e.team == app->humanTeam && e.fleetId >= 0 &&
@@ -1310,6 +1395,9 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 const char c = wp < 128 ? static_cast<char>(wp) : '?';
                 if (app->cheatBuf.push(c)) openCheatWindow(hwnd, *app);
             }
+            return 0;
+        case kMsgChatDone:
+            if (app) closeChat(hwnd, *app, wp == 1);
             return 0;
         case kMsgUpdateAvailable:
             if (app) {
