@@ -545,3 +545,40 @@ void setPolicy(int team, const Policy* p);   // nullptr（既定）なら今ま�
 - テスト: `tests/test_lv5.cpp`（`lv5_`、4 本）。「最高は Lv4」を前提にしていた既存の 4 本（rev33・rev46・setup）を、Lv5 を含む形に直した。全 1228 テストが通る。
 - Windows の出撃準備の画面は `kAiCount` の分だけ並べるので、Lv5 が自動で選べるようになる（この PC では画面を確かめられない。main で確認が要る）。
 - 限界: これは配分の工夫で、戦い方は Lv4 と同じ。ユーザーが 40/0/60 のような強い配分を選べば、差は出ない。深層学習の Lv5 は、戦い方の選択肢で Lv4 を上回れなかったため見送った。
+
+## P2b: 行き先をずらす方策（残差の方策。2026-12-08、ユーザーが選択）
+前の方策（4 モード）は、揺らすとモードが丸ごと変わって大敗し、学習の差が出なかった。今度は **Lv4 が決めた分隊の行き先を、少しだけずらす**。重みが 0 なら Lv4 と完全に同じで、少し揺らすと少し違う動きになる。
+
+### 打ち切り条件（ユーザーと合意）
+3v3 の Lv4 に対する勝率が 55% を超えなければ止める（512 試合で測る）。学習は 3 時間まで。
+
+### 外から見える形
+```cpp
+// policy.h
+constexpr int kResidualOutputs = 2;          // (ox, oy)
+constexpr double kResidualRange = 400.0;     // ずらしの最大（x・y それぞれ。tanh(出力) × これ）
+int residualWeightCount(const std::vector<int>& hidden);
+Policy makeResidualPolicy(const std::vector<int>& hidden, const std::vector<double>& weights);  // layers = {kPolicyInput, 中間層..., 2}。数の不足は 0、余りは捨てる
+bool isResidualPolicy(const Policy&);        // 出力の大きさが 2 のとき true
+// loadPolicy は出力 4（モード）と 2（ずらし）の両方を受け付ける。それ以外は false
+// match.h
+struct MatchResult { ... int flagshipShips[2]; };  // 終了時に生きている旗艦の艦数（ships）の合計（team ごと）
+```
+- `AiRunner::setPolicy` に出力 2 の方策を渡すと、ずらしとして働く（出力 4 は今までのモードのまま）。
+- 対象: 生きていて `ordered` でなく、追従中（`followTarget >= 0`）でない、自分の分隊。旗艦は対象外。入力は前と同じ 125 次元（observe 121 + 分隊の特徴 4）。
+- 行き先 = 基準の行き先 + (tanh(ox), tanh(oy)) × kResidualRange を、マップの中に丸めたもの。**基準の行き先**は CPU（Lv4）がその分隊へ決めた行き先。前の判断でずらした値のまま CPU が変えていないときは、ずらす前の値を基準にする（ずらしが積み重ならない）。
+- 新しい行き先が今の行き先と同じなら、何も呼ばない（重み 0 は Lv4 と同じ命令列になる）。呼んだ `setDestination` は命令の記録に足す。
+- 分隊に行き先が無い（`hasDest` が false）ときは、いまの位置を基準にする。
+
+### 受け入れ条件
+1. 重みが全部 0 の残差の方策は、方策なしと完全に同じ試合（命令の記録も同じ）。
+2. 出力のバイアスだけで ox を正の大きな値にすると、分隊の行き先の x が基準より +400（マップ内で丸め）になる。ずらしは判断のたびに積み重ならない（何回判断しても基準 + 400）。
+3. 旗艦の命令は、方策の有無で変わらない仕組み（ずらしは分隊だけ）。
+4. `savePolicy`→`loadPolicy` が出力 2 の方策でも完全に同じ重みを返す。出力が 3 のファイルは false。
+5. 方策をつけた試合は決定的。
+6. `MatchResult::flagshipShips` は、生きている旗艦の ships の合計（沈んだ旗艦は 0）。
+7. 既存の全テストが通る。
+
+### 探索の道具（`tools/evolve.cpp`、テストの外）
+環境変数 `EVOLVE_RESIDUAL=1` で残差の方策を学ぶ。適応度 = 勝敗（勝ち 1・負け 0・引き分け 0.5）+ 0.5 ×（自分の旗艦の艦数 − 相手の旗艦の艦数）/（両者の合計 + 1）。
+テストは `tests/test_residual.cpp`（`residual_`）。
