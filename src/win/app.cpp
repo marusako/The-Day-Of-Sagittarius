@@ -1423,6 +1423,7 @@ std::wstring widen(const std::string& s) {
 }
 
 int runApp(HINSTANCE inst, int showCmd) {
+    waitForPreviousInstance();  // 更新から起動されたときは、古い窓が消えてから窓を作る
     INITCOMMONCONTROLSEX icc = {};
     icc.dwSize = sizeof(icc);
     icc.dwICC = ICC_BAR_CLASSES | ICC_TAB_CLASSES;

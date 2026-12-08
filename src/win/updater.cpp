@@ -5,6 +5,8 @@
 #include <bcrypt.h>
 
 #include <algorithm>
+#include <cstdlib>
+#include <cwchar>
 #include <functional>
 #include <string>
 #include <vector>
@@ -43,6 +45,8 @@ const wchar_t kDownloadName[] = L"tdos_update.zip";         // 取得した配�
 // 旧版（tdos.exe・win.zip）が残しうる一時ファイル。
 const wchar_t* const kLegacyLeftovers[] = {L"win.zip", L"tdos.new.exe"};
 const wchar_t kLegacyOldExe[] = L"tdos.old.exe";
+// 更新で起動した新しい版に付ける引数（直後に古いプロセスの id が続く）。
+const wchar_t kAfterUpdateArg[] = L"--after-update";
 const wchar_t kTmpDirName[] = L"tdos_update_tmp";
 
 constexpr size_t kMaxTextBytes = 4096;
@@ -367,7 +371,9 @@ bool swapAndLaunch(const std::wstring& self, const std::wstring& oldExe, const s
         MoveFileExW(oldExe.c_str(), self.c_str(), 0);
         return false;
     }
-    std::wstring cmd = L"\"" + self + L"\"";
+    // 新しい版には、この（古い）プロセスの id を渡す。古い窓が消える前に新しい窓を作ると、タスクバーのボタンが消えることがあるため、
+    // 新しい版は古いプロセスの終了を待ってから窓を作る（waitForPreviousInstance）。
+    std::wstring cmd = L"\"" + self + L"\" " + kAfterUpdateArg + L" " + std::to_wstring(GetCurrentProcessId());
     std::vector<wchar_t> buf(cmd.begin(), cmd.end());
     buf.push_back(L'\0');
     const std::wstring dir = folderOf(self);
@@ -447,6 +453,18 @@ DWORD WINAPI cleanupProc(LPVOID p) {
 }
 
 }  // namespace
+
+void waitForPreviousInstance() {
+    const std::wstring cmd = GetCommandLineW();
+    const size_t at = cmd.find(kAfterUpdateArg);
+    if (at == std::wstring::npos) return;
+    const DWORD pid = static_cast<DWORD>(std::wcstoul(cmd.c_str() + at + std::wcslen(kAfterUpdateArg), nullptr, 10));
+    if (pid == 0) return;
+    HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, pid);
+    if (!h) return;  // すでに終わっている
+    WaitForSingleObject(h, 15000);  // 古いプロセスは直後に WM_CLOSE で終わる。固まっても 15 秒で先へ進む
+    CloseHandle(h);
+}
 
 void cleanupUpdateLeftovers() {
     const std::wstring self = selfPath();
