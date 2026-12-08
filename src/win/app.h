@@ -19,6 +19,7 @@
 
 #include "core/ai.h"
 #include "core/cheat.h"
+#include "core/record.h"
 #include "core/settings.h"
 #include "core/setup.h"
 #include "core/sim.h"
@@ -42,6 +43,7 @@ constexpr int kMenuSave = 109;
 constexpr int kMenuLoad = 110;
 constexpr int kMenuAbout = 111;
 constexpr int kMenuFeedback = 113;  // 感想・意見（GitHub の Issue を開く）
+constexpr int kMenuRecord = 115;    // 戦績の窓を開く
 constexpr int kMenuDiscord = 114;   // Discord の招待ページを開く
 constexpr int kMenuDev = 112;       // 「開発」ウィンドウ（上帯の直接コマンド。開発版だけ）
 
@@ -115,6 +117,8 @@ struct App {
     bool warpPending = false;    // チート warp: 次のマップ上のクリックで選択中の艦隊を移す
     TeamNames onlineNames;  // ONLINE 対戦の両チームの名前（握手で交換したもの）
     std::unique_ptr<OnlineRuntime> online;  // ONLINE 対戦の通信と同期（OFFLINE の対戦では null）
+    std::vector<MatchRecord> records;  // 戦績（起動時に tdos_record.txt から読む）
+    bool resultRecorded = false;  // 今の対戦の結果をすでに records へ足した（決着後に 1 回だけ記録する）
     int humanTeam = kHumanTeam;  // 自分が操作する team（OFFLINE は 0。ONLINE は主催 0・参加 1。対戦を始めるときに決める）
     size_t onlineKnownFleets = 0;  // ONLINE: これまでに見た艦隊の数（増えた分から、出た自分の分隊を見つける）
     int onlineTickDebt = 0;      // ONLINE 中、まだ進めていない tick の数（3 たまるごとに 1 ターン進める）
@@ -192,6 +196,9 @@ bool showSettingsDialog(HWND owner, Settings& settings, int initialTab = 0);
 bool showDevDialog(HWND owner, Settings& settings,
                    std::function<void(const WeaponTuning&)> live);
 #endif
+
+// 「戦績」の窓（通算と、新しい順の一覧。読み取り専用）。
+void showRecordDialog(HWND owner, const std::vector<MatchRecord>& records);
 
 // 「ウィンドウ」ダイアログ（フルスクリーン / 標準ウィンドウ）。OK で true（fullscreen に選択結果）。
 bool showDisplayDialog(HWND owner, bool& fullscreen);

@@ -22,6 +22,7 @@
 #include "core/version.h"
 #include "display_mode.h"
 #include "header_art.h"
+#include "record_io.h"
 #include "save_io.h"
 #include "topbar.h"
 #include "updater.h"
@@ -52,6 +53,7 @@ HMENU createMainMenu() {
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kMenuExit, L"終了");
     AppendMenuW(play, MF_STRING | MF_GRAYED, kMenuRestart, L"リスタート");  // 対戦中だけ有効
+    AppendMenuW(play, MF_STRING, kMenuRecord, L"戦績...");
     AppendMenuW(save, MF_STRING, kMenuSave, L"セーブ");
     AppendMenuW(save, MF_STRING, kMenuLoad, L"ロード");
     AppendMenuW(help, MF_STRING, kMenuAbout, L"バージョン情報...");
@@ -765,9 +767,30 @@ void showScreen(HWND hwnd, App& app, Screen next) {
     if (next != Screen::Battle && app.updateOffer) PostMessageW(hwnd, kMsgUpdateAvailable, 0, 0);
 }
 
+// 決着したら、結果を戦績へ 1 回だけ足して保存する（途中でやめた対戦は決着しないので記録されない）。
+void recordFinishedBattle(App& app) {
+    const int winner = app.battle.winner();
+    if (winner == -1 || app.resultRecorded) return;
+    app.resultRecorded = true;
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    char when[32] = {};
+    wsprintfA(when, "%04d-%02d-%02d %02d:%02d", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
+    MatchRecord r;
+    r.when = when;
+    r.players = app.config.playersPerTeam;
+    r.online = app.online != nullptr;
+    r.cpuLevel = r.online ? 0 : app.setup.enemyAi;
+    r.result = recordResultFor(winner, app.humanTeam);
+    r.seconds = app.battle.elapsedSeconds();
+    addRecord(app.records, r);
+    writeRecordFile(serializeRecords(app.records));
+}
+
 // 対戦を始める共通の後半（app.config と app.battle・app.ai・app.online は設定済み）。
 void enterBattle(HWND hwnd, App& app) {
     app.humanTeam = app.online ? app.online->myTeam : kHumanTeam;
+    app.resultRecorded = false;
     app.cam.flipped = app.humanTeam == 1;  // 参加者（team 1）の画面は 180 度回して、自分の陣地を手前（下）に見せる
     app.laserOn.clear();
     app.laserSeen.clear();
@@ -924,6 +947,7 @@ void loadGame(HWND hwnd, App& app, bool fromTitle = false) {
     app.setup = d.setup;
     app.config = d.battle.config;
     app.battle = restored;
+    app.resultRecorded = app.battle.winner() != -1;  // 決着済みのセーブを読んでも、戦績は増やさない
     app.laserOn.clear();
     app.laserSeen.clear();
     app.ai = std::make_unique<AiRunner>(app.setup);
@@ -1002,6 +1026,9 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
             ShellExecuteW(hwnd, L"open", widen(kFeedbackUrl).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
             return;
 #endif
+        case kMenuRecord:
+            showRecordDialog(hwnd, app.records);
+            return;
         case kMenuDiscord:
             ShellExecuteW(hwnd, L"open", widen(kDiscordUrl).c_str(), nullptr, nullptr, SW_SHOWNORMAL);  // 外部のブラウザで招待ページを開く
             return;
@@ -1188,6 +1215,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     fixSelection(*app);
                     pruneGroup(*app);
                     fixTarget(*app);
+                    recordFinishedBattle(*app);
                 } else {
                     setBeamSound(false, 0, SoundTune{});
                 }
@@ -1402,6 +1430,10 @@ int runApp(HINSTANCE inst, int showCmd) {
 
     App app{BattleConfig()};
     app.settings = loadSettings();
+    {
+        std::string recordText;
+        if (readRecordFile(recordText)) app.records = parseRecords(recordText);
+    }
     app.settings.fullscreen = false;  // 起動時は常に標準ウィンドウ（保存済みの設定は無視する）
 
     WNDCLASSEXW wc = {};
