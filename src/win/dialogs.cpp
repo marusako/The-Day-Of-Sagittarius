@@ -13,12 +13,26 @@ constexpr int kIdWindowed = 212;
 constexpr int kIdRecordTotals = 221;
 constexpr int kIdRecordList = 222;
 
-// 通算 1 行（例: "全体    12 戦  7 勝  4 敗  1 引き分け  勝率 58%"）。
-std::wstring totalsLine(const wchar_t* label, const std::vector<MatchRecord>& all, RecordFilter f) {
+// 1 つの種類の勝敗の行（例: "OFFLINE   勝 5  負 3  勝率 62%"）。引き分けがあるときだけ「引き分け N」を足す。
+std::wstring kindLine(const wchar_t* label, const std::vector<MatchRecord>& all, RecordFilter f) {
     const RecordTotals t = totalsOf(all, f);
-    return std::wstring(label) + L"  " + std::to_wstring(t.total()) + L" 戦  " + std::to_wstring(t.wins) + L" 勝  " +
-           std::to_wstring(t.losses) + L" 敗  " + std::to_wstring(t.draws) + L" 引き分け  勝率 " +
-           std::to_wstring(t.winPercent()) + L"%";
+    std::wstring line = std::wstring(label) + L"   勝 " + std::to_wstring(t.wins) + L"  負 " + std::to_wstring(t.losses);
+    if (t.draws > 0) line += L"  引き分け " + std::to_wstring(t.draws);
+    return line + L"  勝率 " + std::to_wstring(t.winPercent()) + L"%";
+}
+
+// 出撃数と、OFFLINE・ONLINE の割合（例: "出撃数 12 戦   OFFLINE 67%（8 戦） / ONLINE 33%（4 戦）"）。割合は OFFLINE を四捨五入し、ONLINE は残り。
+std::wstring sortieLine(const std::vector<MatchRecord>& all) {
+    const int off = totalsOf(all, RecordFilter::Offline).total();
+    const int on = totalsOf(all, RecordFilter::Online).total();
+    const int total = off + on;
+    std::wstring line = L"出撃数 " + std::to_wstring(total) + L" 戦";
+    if (total > 0) {
+        const int offPercent = (off * 100 + total / 2) / total;
+        line += L"   OFFLINE " + std::to_wstring(offPercent) + L"%（" + std::to_wstring(off) + L" 戦） / ONLINE " +
+                std::to_wstring(100 - offPercent) + L"%（" + std::to_wstring(on) + L" 戦）";
+    }
+    return line;
 }
 
 INT_PTR CALLBACK recordDialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
@@ -26,9 +40,8 @@ INT_PTR CALLBACK recordDialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_INITDIALOG: {
             const std::vector<MatchRecord>& all = *reinterpret_cast<const std::vector<MatchRecord>*>(lp);
             SetDlgItemTextW(dlg, kIdRecordTotals,
-                            (totalsLine(L"全体   ", all, RecordFilter::All) + L"\r\n" +
-                             totalsLine(L"OFFLINE", all, RecordFilter::Offline) + L"\r\n" +
-                             totalsLine(L"ONLINE ", all, RecordFilter::Online))
+                            (sortieLine(all) + L"\r\n" + kindLine(L"OFFLINE", all, RecordFilter::Offline) + L"\r\n" +
+                             kindLine(L"ONLINE ", all, RecordFilter::Online))
                                 .c_str());
             std::wstring list;
             if (all.empty()) list = L"まだ記録がありません。対戦が終わると、ここに残ります。";
