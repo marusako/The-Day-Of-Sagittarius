@@ -17,7 +17,9 @@
 ## 手順
 1. `src/core/version.h` の `kVersionString` を新しい版数にする（`tests/test_version.cpp` の `version_initial_value` も合わせる）。テストを通して main に push する。
 2. GitHub のリポジトリの「Actions」→「release」→「Run workflow」。
-3. タグ名（`v` + 版数。例 `v0.2.1`）を入れて実行する。
+3. タグ名（`v` + 版数。例 `v0.2.1`）と、**更新内容**（`notes`。日本語で短く、箇条書き）を入れて実行する。コマンドなら `gh workflow run release.yml -f tag=v0.6.3 -f notes="・戦績を追加\n・不具合を修正"` のように渡す（改行が効かないときは、「・」で区切って 1 行にする）。更新内容は release の本文と Discord の投稿に入る。
+   - Discord への投稿は、GitHub の Secret `DISCORD_WEBHOOK_URL`（Discord のウェブフックの URL。末尾に `/github` は付けない）が登録されているときだけ行う。無ければ投稿は飛ばされる。投稿に失敗しても release は出来る（警告だけ出る）。
+   - GitHub の Webhook（Releases イベント）を別に登録していると、通知が 2 回出る。
 4. 完了すると、正式な release（`TDOS-beta.zip`・`TDOS-beta.zip.sha256`・`build-id.txt`）ができる（v0.2.3 までは `TDOS.zip`。GitHub は日本語のファイル名を置き換えるので、ファイル名は ASCII の beta にして、リリースページの表示名だけ `TDOS-β.zip` にしている）。友達にはこの release のページを教える。
 
 - β版のビルドは、開発機能なし（出撃準備に「開発モード」の行が出ない。武装の数値はゲームの既定値固定）、ゲーム名「TDOS-β版」、実行ファイル `TDOS-β.exe`（ビルドの出力名は `TDOS.exe`。`-DTDOS_CHANNEL=beta -DTDOS_DEV_FEATURES=OFF`）。

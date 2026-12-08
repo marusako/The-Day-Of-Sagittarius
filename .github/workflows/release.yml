@@ -9,6 +9,11 @@ on:
         description: "release のタグ名（v + ゲームの版数。例 v0.2.1）"
         required: true
         type: string
+      notes:
+        description: "更新内容（日本語で短く。release の本文と Discord の投稿に入る。空でもよい）"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -19,6 +24,8 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       TAG: ${{ inputs.tag }}
+      NOTES: ${{ inputs.notes }}
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
     steps:
       - uses: actions/checkout@v4
 
@@ -58,11 +65,29 @@ jobs:
           $tag = $env:TAG
           # ファイル名は ASCII（GitHub が日本語の名前を置き換えるため）。リリースページの表示名（#のあと）は TDOS-β.zip
           $assets = "TDOS-beta.zip#TDOS-β.zip", "TDOS-beta.zip.sha256#TDOS-β.zip.sha256", "build-id.txt"
+          $changes = if ($env:NOTES) { "## 更新内容`n$env:NOTES`n`n" } else { "" }
           $notes = @"
-          TDOS-β版です。TDOS-beta.zip をダウンロードして、中の TDOS-β.exe を起動してください。
+          ${changes}TDOS-β版です。TDOS-beta.zip をダウンロードして、中の TDOS-β.exe を起動してください。
 
           遊んでみて、次の点の感想を特に聞かせてください: 効果音・音楽 / 円（視界・射程）や見た目 / 火力 / 速度 / 操作 / CPU の強さ。
-          感想はメニューの「ヘルプ」→「感想・意見を送る...」から送れます（GitHub のアカウントが必要です）。
+          感想は、メニューの「ヘルプ」→「Discord に参加...」から入れる Discord の「コメント板」に書いてください。
           非公式のファンメイド作品です。
           "@
           gh release create $tag $assets --target $env:GITHUB_SHA --title "TDOS-β版 $tag" --notes $notes --latest
+
+      - name: Notify Discord
+        if: ${{ env.DISCORD_WEBHOOK_URL != '' }}
+        shell: pwsh
+        run: |
+          # 投稿に失敗しても release は出来ているので、ここで落とさない（警告だけ出す）
+          try {
+            $tag = $env:TAG
+            $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/tag/$tag"
+            $changes = if ($env:NOTES) { "`n$env:NOTES`n" } else { "" }
+            $text = "🚀 **TDOS-β版 $tag が公開されました**`n$changes`nダウンロード: $url`nゲームを起動すると、自動で更新できます。"
+            if ($text.Length -gt 1800) { $text = $text.Substring(0, 1800) + "…" }
+            $body = @{ content = $text; allowed_mentions = @{ parse = @() } } | ConvertTo-Json -Depth 4
+            Invoke-RestMethod -Uri $env:DISCORD_WEBHOOK_URL -Method Post -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
+          } catch {
+            Write-Warning "Discord への投稿に失敗しました: $($_.Exception.Message)"
+          }
