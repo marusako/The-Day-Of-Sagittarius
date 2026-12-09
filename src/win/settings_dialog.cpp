@@ -218,11 +218,36 @@ std::wstring keyName(int vk) {
 
 // ---- 設定ダイアログ本体 ----
 
+// 変えられない固定のキー（一覧の下に「（固定）」で並べる）。対戦中の操作と、リプレイ再生中の操作。
+struct FixedKey {
+    const wchar_t* name;
+    const wchar_t* key;
+};
+const FixedKey kFixedKeys[] = {
+    {L"視点移動", L"↑ ↓ ← →（設定のキーと併用）"},
+    {L"一時停止（OFFLINE）", L"Esc"},
+    {L"移動線の表示", L"X（割り当てた操作が優先）"},
+    {L"チャット", L"Enter（空なら取り消し）"},
+    {L"速度 0〜4", L"テンキー 0〜4"},
+    {L"分隊の発艦", L"テンキー 5"},
+    {L"分隊設定", L"テンキー 6"},
+    {L"リプレイ 再生/停止", L"Space"},
+    {L"リプレイ 速度", L"1・2・3・4（×1・×2・×4・×8）"},
+    {L"リプレイ 10 秒", L"J 戻る・L 進む"},
+    {L"リプレイ 視界", L"V（自分・相手・全体）"},
+    {L"リプレイ 終了", L"Esc"},
+};
+constexpr int kFixedKeyCount = static_cast<int>(sizeof(kFixedKeys) / sizeof(kFixedKeys[0]));
+
 void refreshKeyList(DlgState& st) {
     LRESULT sel = SendMessageW(st.list, LB_GETCURSEL, 0, 0);
     SendMessageW(st.list, LB_RESETCONTENT, 0, 0);
     for (int i = 0; i < kActionCount; ++i) {
         std::wstring line = widen(actionLabel(static_cast<Action>(i))) + L"\t" + keyName(st.work.keys[i]);
+        SendMessageW(st.list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(line.c_str()));
+    }
+    for (const FixedKey& f : kFixedKeys) {
+        const std::wstring line = std::wstring(f.name) + L"（固定）\t" + f.key;
         SendMessageW(st.list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(line.c_str()));
     }
     if (sel != LB_ERR) SendMessageW(st.list, LB_SETCURSEL, static_cast<WPARAM>(sel), 0);
@@ -268,6 +293,10 @@ void refreshVolume(DlgState& st) {
 
 void changeSelectedKey(HWND dlg, DlgState& st) {
     int sel = static_cast<int>(SendMessageW(st.list, LB_GETCURSEL, 0, 0));
+    if (sel >= kActionCount && sel < kActionCount + kFixedKeyCount) {
+        MessageBoxW(dlg, L"「（固定）」のキーは変更できません。", L"キー配置", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
     if (sel < 0 || sel >= kActionCount) {
         MessageBoxW(dlg, L"変更する操作を一覧から選んでください。", L"キー配置", MB_OK | MB_ICONINFORMATION);
         return;
@@ -307,11 +336,11 @@ void buildDialog(HWND dlg, DlgState& st) {
     st.list = mk(dlg, st, 0, L"LISTBOX", L"",
                  WS_BORDER | WS_VSCROLL | LBS_NOTIFY | LBS_USETABSTOPS | LBS_NOINTEGRALHEIGHT | WS_TABSTOP,
                  px + 8, py + 46, pw - 16, ph - 46 - 66 - 38, kIdList);
-    int tabStop = 110;  // ダイアログ単位
+    int tabStop = 130;  // ダイアログ単位
     SendMessageW(st.list, LB_SETTABSTOPS, 1, reinterpret_cast<LPARAM>(&tabStop));
     st.mouseNote = mk(dlg, st, 0, L"STATIC", L"マウス（変更不可）: 左クリック=選択・移動・敵艦隊のロックオン／解除、右クリック=レーザー（Shift+右クリック=固定）、"
                       L"ホイール=拡大・縮小、Shift+ホイール=速度、Shift+左クリックの味方の分隊=複数操作に追加／解除\n"
-                      L"固定キー: 矢印=視点移動、Esc=一時停止、X=分隊の移動線の表示切り替え（X を操作に割り当てると、その操作が優先）、Enter=チャット",
+                      L"一覧の「（固定）」は変えられないキーです。リプレイの再生中は、マウスの命令は使えません。",
                       SS_LEFT, px + 8, py + ph - 40 - 62, pw - 16, 62, 0);
     mk(dlg, st, 0, L"BUTTON", L"変更", BS_PUSHBUTTON | WS_TABSTOP, px + 8, py + ph - 36, 100, 26, kIdChange);
     mk(dlg, st, 0, L"BUTTON", L"初期設定に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 118, py + ph - 36, 140, 26,

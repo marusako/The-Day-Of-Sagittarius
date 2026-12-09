@@ -24,6 +24,8 @@ namespace {
 constexpr int kIdTrackbar0 = 317;  // 317..319 が 速度 / 防御 / 攻撃
 constexpr int kIdValue0 = 330;     // 330..332 が 各スライダーの数値
 constexpr int kIdTotal = 333;      // 「合計 N」
+constexpr int kIdAllocFrame = 334;   // 枠「ステータス」
+constexpr int kIdAllocLabel0 = 335;  // 335..337 が 速度 / 防御 / 攻撃 の文字
 constexpr int kDlgMargin = 10;     // ダイアログのクライアント領域の余白
 constexpr int kDlgContentW = 480;  // 部品を置く幅
 constexpr int kDlgClientW = kDlgContentW + kDlgMargin * 2;
@@ -36,6 +38,9 @@ constexpr int kCpuRowY = 62;
 constexpr int kDevRowH = -80;
 constexpr int kDlgClientH = 448 + kTabH + kDevRowH;
 constexpr int kStartY = 372 + kDevRowH;       // 「出撃」ボタンの上端（部品の原点から）
+constexpr int kOnlineAllocTop = 234;          // ONLINE ページの枠「ステータス」の上端（部品の原点から）
+constexpr int kOnlineStartY = 388;            // ONLINE ページの「出撃」ボタンの上端
+constexpr int kOnlineClientH = kDlgMargin + kTabH + kOnlineStartY + 48 + kDlgMargin;  // ONLINE ページのクライアントの高さ
 
 // タイトルの四角とボタンの位置（原作の写真から測った割合。画面の左右中央にそろえる）
 constexpr int kTitleBtnH = 38;
@@ -133,13 +138,60 @@ void setOnlineModeTexts(HWND dlg) {
                          : L"主催する人は「主催する」を押して待ちます。参加する人は、相手のIPアドレスを入れて「参加する」を押します。");
 }
 
-// タブの選択に合わせて部品を出し分ける。OFFLINE ページ = タブと出撃ボタン以外の部品、ONLINE ページ = 準備中の文だけ。
+// ステータスの配分の部品（枠・文字・スライダー・数値・合計・リセット）。OFFLINE と ONLINE の両方のページに出す。
+bool isAllocationId(int id) {
+    return id == kIdAllocFrame || (id >= kIdAllocLabel0 && id <= kIdAllocLabel0 + 2) || (id >= kIdTrackbar0 && id <= kIdTrackbar0 + 2) ||
+           (id >= kIdValue0 && id <= kIdValue0 + 2) || id == kIdTotal || id == kIdResetAlloc;
+}
+
+// 配分の部品を、ページに合わせた位置へ動かす（ONLINE ページは、つなぐ部品の下に少し詰めて置く）。
+void placeAllocation(HWND dlg, bool offline) {
+    const int ox = kDlgMargin;
+    const int oy = kDlgMargin + kTabH;
+    const int top = offline ? oy + 200 + kDevRowH : oy + kOnlineAllocTop;
+    const int first = offline ? 24 : 22;
+    const int pitch = offline ? 34 : 30;
+    const int totalY = offline ? 128 : 112;
+    const int resetY = offline ? 124 : 108;
+    const int frameH = offline ? 160 : 146;
+    auto move = [&](int id, int x, int y, int w, int h) {
+        if (HWND c = GetDlgItem(dlg, id)) MoveWindow(c, x, y, w, h, TRUE);
+    };
+    move(kIdAllocFrame, ox, top, kDlgContentW, frameH);
+    for (int i = 0; i < 3; ++i) {
+        const int y = top + first + (2 - i) * pitch;  // 上から 攻撃・防御・速度
+        move(kIdAllocLabel0 + i, ox + 20, y + 6, 50, 20);
+        move(kIdTrackbar0 + i, ox + 75, y, 320, 30);
+        move(kIdValue0 + i, ox + 405, y + 6, 50, 20);
+    }
+    move(kIdTotal, ox + 20, top + totalY, 90, 22);
+    move(kIdResetAlloc, ox + 390, top + resetY, 80, 28);
+}
+
+// ページに合わせて、ダイアログの高さと「出撃」ボタンの位置を合わせる。
+void fitSetupPage(HWND dlg, bool offline) {
+    const int oy = kDlgMargin + kTabH;
+    if (HWND ok = GetDlgItem(dlg, IDOK)) MoveWindow(ok, kDlgMargin, offline ? oy + kStartY : oy + kOnlineStartY, kDlgContentW, offline ? 56 : 48, TRUE);
+    RECT rc = {0, 0, kDlgClientW, offline ? kDlgClientH : kOnlineClientH};
+    AdjustWindowRectEx(&rc, static_cast<DWORD>(GetWindowLongPtrW(dlg, GWL_STYLE)), FALSE, static_cast<DWORD>(GetWindowLongPtrW(dlg, GWL_EXSTYLE)));
+    RECT now;
+    GetWindowRect(dlg, &now);
+    if (now.bottom - now.top != rc.bottom - rc.top) SetWindowPos(dlg, nullptr, 0, 0, rc.right - rc.left, rc.bottom - rc.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+// タブの選択に合わせて部品を出し分ける。OFFLINE ページ = タブと出撃ボタン以外の部品、ONLINE ページ = つなぐ部品と配分。
 void showSetupPage(HWND dlg, const App& app) {
     HWND tab = GetDlgItem(dlg, kIdSetupTab);
     const bool offline = !tab || TabCtrl_GetCurSel(tab) == 0;
+    placeAllocation(dlg, offline);
+    fitSetupPage(dlg, offline);
     for (HWND c = GetWindow(dlg, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT)) {
         const int id = GetDlgCtrlID(c);
         if (id == kIdSetupTab) continue;
+        if (isAllocationId(id)) {
+            ShowWindow(c, SW_SHOW);
+            continue;
+        }
         if (id == IDOK) {  // 「出撃」: IP 直接の画面では使い道がないので隠す
             ShowWindow(c, (offline || !onlineIpMode(dlg)) ? SW_SHOW : SW_HIDE);
             continue;
@@ -185,12 +237,12 @@ void createSetupControls(HWND dlg, App& app) {
     // かんたん接続の部品（コードを作る・自分のコード・相手のコード）
     createChild(dlg, L"BUTTON", L"コードを作る", BS_PUSHBUTTON | WS_TABSTOP, ox + 20, oy + 4, 150, 26, kIdOnlineMakeCode, f);
     createChild(dlg, L"BUTTON", L"やめる", BS_PUSHBUTTON | WS_TABSTOP, ox + 180, oy + 4, 90, 26, kIdOnlineStopCode, f);
-    createChild(dlg, L"STATIC", L"① あなたのコード（コピーして友達に送る）", SS_LEFT, ox + 20, oy + 74, 440, 18, kIdOnlineLabelMyCode, f);
-    createChild(dlg, L"EDIT", L"", WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL, ox + 20, oy + 94, 340, 44, kIdOnlineMyCode, f);
-    createChild(dlg, L"BUTTON", L"コピー", BS_PUSHBUTTON | WS_TABSTOP, ox + 370, oy + 94, 90, 26, kIdOnlineCopy, f);
-    createChild(dlg, L"STATIC", L"② 相手のコード（貼り付けて「出撃」）", SS_LEFT, ox + 20, oy + 146, 440, 18, kIdOnlineLabelPeerCode, f);
-    createChild(dlg, L"EDIT", L"", WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP, ox + 20, oy + 166, 340, 44, kIdOnlinePeerCode, f);
-    createChild(dlg, L"BUTTON", L"貼り付け", BS_PUSHBUTTON | WS_TABSTOP, ox + 370, oy + 166, 90, 22, kIdOnlinePaste, f);
+    createChild(dlg, L"STATIC", L"① あなたのコード（コピーして友達に送る）", SS_LEFT, ox + 20, oy + 72, 440, 18, kIdOnlineLabelMyCode, f);
+    createChild(dlg, L"EDIT", L"", WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL, ox + 20, oy + 90, 340, 40, kIdOnlineMyCode, f);
+    createChild(dlg, L"BUTTON", L"コピー", BS_PUSHBUTTON | WS_TABSTOP, ox + 370, oy + 90, 90, 26, kIdOnlineCopy, f);
+    createChild(dlg, L"STATIC", L"② 相手のコード（貼り付けて「出撃」）", SS_LEFT, ox + 20, oy + 136, 440, 18, kIdOnlineLabelPeerCode, f);
+    createChild(dlg, L"EDIT", L"", WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP, ox + 20, oy + 154, 340, 40, kIdOnlinePeerCode, f);
+    createChild(dlg, L"BUTTON", L"貼り付け", BS_PUSHBUTTON | WS_TABSTOP, ox + 370, oy + 154, 90, 22, kIdOnlinePaste, f);
     {
         // このPCのアドレスを 1 行ずつ、左に種類・右にアドレス（読み取り専用の欄。選んでコピーできる）
         std::vector<std::string> ips = localIpAddresses();
@@ -210,10 +262,10 @@ void createSetupControls(HWND dlg, App& app) {
     createChild(dlg, L"STATIC", L"ポート", SS_LEFT, ox + 20, oy + 176, 130, 20, kIdOnlineLabelPort, f);
     createChild(dlg, L"EDIT", std::to_wstring(kDefaultOnlinePort).c_str(), WS_BORDER | ES_AUTOHSCROLL | ES_NUMBER | WS_TABSTOP,
                 ox + 160, oy + 172, 80, 24, kIdOnlinePort, f);
-    createChild(dlg, L"BUTTON", L"主催する", BS_PUSHBUTTON | WS_TABSTOP, ox + 20, oy + 206, 140, 32, kIdOnlineHost, f);
-    createChild(dlg, L"BUTTON", L"参加する", BS_PUSHBUTTON | WS_TABSTOP, ox + 170, oy + 206, 140, 32, kIdOnlineJoin, f);
-    createChild(dlg, L"BUTTON", L"やめる", BS_PUSHBUTTON | WS_TABSTOP, ox + 320, oy + 206, 140, 32, kIdOnlineStop, f);
-    createChild(dlg, L"STATIC", L"", SS_LEFT, ox + 20, oy + 244, kDlgContentW - 40, 46, kIdOnlineText, f);
+    createChild(dlg, L"BUTTON", L"主催する", BS_PUSHBUTTON | WS_TABSTOP, ox + 256, oy + 169, 70, 26, kIdOnlineHost, f);
+    createChild(dlg, L"BUTTON", L"参加する", BS_PUSHBUTTON | WS_TABSTOP, ox + 330, oy + 169, 70, 26, kIdOnlineJoin, f);
+    createChild(dlg, L"BUTTON", L"やめる", BS_PUSHBUTTON | WS_TABSTOP, ox + 404, oy + 169, 70, 26, kIdOnlineStop, f);
+    createChild(dlg, L"STATIC", L"", SS_LEFT, ox + 20, oy + 198, kDlgContentW - 40, 34, kIdOnlineText, f);
     EnableWindow(GetDlgItem(dlg, kIdOnlineStop), FALSE);
     EnableWindow(GetDlgItem(dlg, kIdOnlineStopCode), FALSE);
     setOnlineModeTexts(dlg);
@@ -221,7 +273,7 @@ void createSetupControls(HWND dlg, App& app) {
 
     // 2 つの枠（先に作って、中の部品を上に重ねる）
     createChild(dlg, L"BUTTON", L"出撃準備", BS_GROUPBOX, ox, oy, kDlgContentW, 190 + kDevRowH, 0, f);
-    createChild(dlg, L"BUTTON", L"ステータス", BS_GROUPBOX, ox, sy, kDlgContentW, 160, 0, f);
+    createChild(dlg, L"BUTTON", L"ステータス", BS_GROUPBOX, ox, sy, kDlgContentW, 160, kIdAllocFrame, f);
 
     createChild(dlg, L"STATIC", L"編成", SS_LEFT, ox + 20, oy + 30, 60, 20, 0, f);
     const wchar_t* players[3] = {L"1v1", L"3v3", L"5v5"};
@@ -251,7 +303,7 @@ void createSetupControls(HWND dlg, App& app) {
     for (int row = 0; row < 3; ++row) {
         const int i = 2 - row;
         const int y = sy + 24 + row * 34;
-        createChild(dlg, L"STATIC", names[i], SS_LEFT, ox + 20, y + 6, 50, 20, 0, f);
+        createChild(dlg, L"STATIC", names[i], SS_LEFT, ox + 20, y + 6, 50, 20, kIdAllocLabel0 + i, f);
         HWND tb = createChild(dlg, L"msctls_trackbar32", L"", TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP,
                               ox + 75, y, 320, 30, kIdTrackbar0 + i, f);
         if (tb) {
@@ -378,7 +430,7 @@ void startOnlineCode(HWND dlg, App& app) {
 
 void startOnline(HWND dlg, App& app, bool host) {
     if (!isValidAllocation(app.setup.allocation)) {
-        setOnlineStatus(dlg, L"OFFLINE ページで、ステータスの合計を 100 にしてください");
+        setOnlineStatus(dlg, L"ステータスの合計を 100 にしてください");
         return;
     }
     int port = 0;
@@ -556,7 +608,7 @@ void handleSetupCommand(HWND dlg, App& app, int id, int code, HWND src) {
         SetDlgItemTextW(dlg, kIdOnlinePeerCode, clipboardText(dlg).c_str());
     } else if (id == kIdOnlineMakeCode && code == BN_CLICKED) {
         if (!isValidAllocation(app.setup.allocation)) {
-            setOnlineStatus(dlg, L"OFFLINE ページで、ステータスの合計を 100 にしてください");
+            setOnlineStatus(dlg, L"ステータスの合計を 100 にしてください");
             return;
         }
         startOnlineCode(dlg, app);
