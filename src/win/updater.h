@@ -9,6 +9,9 @@ constexpr UINT kMsgUpdateAvailable = WM_APP + 1;
 // 入れ替えと新しい版の起動が済み、このプロセスを確認なしで終了してよいときに届く。
 constexpr UINT kMsgUpdateQuit = WM_APP + 2;
 
+// 更新で起動された新しい版が、古いプロセスの終了を待つ（窓を作る前に呼ぶ。引数が無ければ何もしない）。
+void waitForPreviousInstance();
+
 // 前回の更新の残り（入れ替え前の exe・取得した zip・一時フォルダ。旧版の名前のものも）を消す。起動時に呼ぶ。
 void cleanupUpdateLeftovers();
 

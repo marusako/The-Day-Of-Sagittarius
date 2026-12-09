@@ -11,6 +11,15 @@ namespace win {
 
 namespace {
 
+// 画面に出す名前。ONLINE は握手で交換した両チームの名前、OFFLINE は設定の自分の名前（team 0）だけ。
+TeamNames teamNamesOf(const App& app) {
+    if (app.online) return app.onlineNames;
+    TeamNames n;
+    n.fleet[0] = app.settings.fleetName;
+    n.army[0] = app.settings.armyName;
+    return n;
+}
+
 const COLORREF kWhite = RGB(255, 255, 255);
 const COLORREF kAllyGreen = RGB(70, 200, 100);  // 自分の艦隊・分隊・TORPID・レーザー（緑）
 const COLORREF kRed = RGB(255, 70, 70);
@@ -314,7 +323,7 @@ void drawSquadRing(HDC dc, int x, int y, int ir, COLORREF color) {
 }
 
 void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool grouped, bool enemy, bool human,
-               bool target, bool showRange, bool showMoveLine, const WeaponTuning& tune, HFONT labelFont, HFONT normalFont, const std::string& playerName) {
+               bool target, bool showRange, bool showMoveLine, const WeaponTuning& tune, HFONT labelFont, HFONT normalFont, const TeamNames& names) {
     Vec2 s = worldToScreen(cam, f.pos);
     int x = roundi(s.x);
     int y = roundi(s.y);
@@ -353,7 +362,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     if (f.index >= 2) {
         circle(dc, x, y, ir);  // 分隊は円錐より小さい塗り点
     } else {
-        cone(dc, x, y, ir, f.heading);
+        cone(dc, x, y, ir, screenHeading(cam, f.heading));  // 参加者の画面は 180 度回っているので向きも回す
     }
     SelectObject(dc, oldBrush);
     SelectObject(dc, oldPen);
@@ -377,7 +386,7 @@ void drawFleet(HDC dc, const Camera& cam, const Fleet& f, bool selected, bool gr
     // 画面外では文字を描かない
     if (x < 0 || y < 0 || x > cam.viewW || y > cam.viewH) return;
     if (isFlagship(f.index)) {  // 名前と隻数は艦隊だけ（分隊の識別表示は出さない）
-        const std::string label = mapFleetName(f, playerName);  // 設定の名前（自分の旗艦）か「味方／敵 第N艦隊」。第 1 艦隊は★
+        const std::string label = mapFleetName(f, names);  // 設定の名前（自分の旗艦）か「味方／敵 第N艦隊」。第 1 艦隊は★
         SelectObject(dc, labelFont);
         // 文字の大きさは固定。位置はアイコンの真下の中央そろえ（名前、その下に隻数）
         const int top = y + std::max(18, roundi(ir * 2.0) + 4);  // 操作中の二重丸（半径 2×ir、下限 14）の外側
@@ -455,6 +464,68 @@ HRGN createSightRegion(const App& app, int w, int h) {
         DeleteObject(e);
     }
     return sight;
+}
+
+// 背景色へ寄せた色（alpha 255 で元の色、0 で背景）。透かしの描画関数は使わず、色の混ぜ合わせで薄く見せる。
+COLORREF fadedColor(COLORREF c, int alpha) {
+    const COLORREF bg = RGB(16, 20, 28);
+    const int a = std::max(0, std::min(255, alpha));
+    auto mix = [a](int fg, int back) { return back + (fg - back) * a / 255; };
+    return RGB(mix(GetRValue(c), GetRValue(bg)), mix(GetGValue(c), GetGValue(bg)), mix(GetBValue(c), GetBValue(bg)));
+}
+
+// MAP の左下のログ（開戦・終戦・轟沈・発見・チャット）。古い行が上、新しい行が下。チャットの入力欄が出ているときは、その上に過去ログも出す。
+// リプレイの再生中、MAP の下端に出す進行バーと操作の案内（段階 155）。
+void drawReplayBar(HDC dc, const App& app, const RECT& all) {
+    const ReplayPlayer& rp = *app.replayPlayer;
+    const RECT bar = replayBarRect(all.right, all.bottom);
+    HBRUSH back = CreateSolidBrush(RGB(48, 56, 72));
+    FillRect(dc, &bar, back);
+    DeleteObject(back);
+    const int total = std::max(1, rp.totalTicks());
+    RECT done = bar;
+    done.right = bar.left + static_cast<LONG>(static_cast<long long>(bar.right - bar.left) * std::min(rp.tick(), total) / total);
+    HBRUSH fill = CreateSolidBrush(RGB(230, 200, 60));
+    FillRect(dc, &done, fill);
+    DeleteObject(fill);
+    SelectObject(dc, app.font);
+    static const wchar_t* const kViews[3] = {L"自分の視界", L"相手の視界", L"全体"};
+    const std::wstring line = widen(elapsedText(rp.tick() / kTicksPerSec)) + L" / " + widen(elapsedText(total / kTicksPerSec)) + L"   ×" +
+                              std::to_wstring(app.replaySpeed) + (app.paused ? L"   一時停止" : L"") + L"   " + kViews[app.replayView % 3];
+    text(dc, bar.left, bar.bottom + 2, line, kWhite);
+    SelectObject(dc, app.smallFont);
+    text(dc, bar.left, bar.top - 16, L"Space 再生/停止   1〜4 速度(×1 ×2 ×4 ×8)   J・L 10秒戻る/進む   V 視界   バーをクリックで移動   Esc 終了", RGB(200, 200, 200));
+    SelectObject(dc, app.font);
+    if (rp.mismatchTick() >= 0) {
+        RECT warn = {110, 4, all.right - 8, 22};
+        textCentered(dc, warn, L"再現できていません（これ以降は、実際の対戦と違う可能性があります）", RGB(255, 100, 100));
+    }
+}
+
+void drawBattleLog(HDC dc, const App& app, const RECT& all) {
+    const int now = app.battle.tickCount();
+    const bool typing = app.chatOpen;  // 入力ウィンドウを開いている間は、過去のログもまとめて出す
+    const std::vector<LogLine> lines = typing ? app.log.recent(12) : app.log.visible(now);
+    if (lines.empty()) return;
+    SelectObject(dc, app.font);
+    const int lineH = 18;
+    const int bottom = all.bottom - 8;
+    int y = bottom - lineH * static_cast<int>(lines.size());
+    for (const LogLine& line : lines) {
+        COLORREF base = kWhite;
+        switch (line.kind) {
+            case LogKind::System: base = kYellow; break;
+            case LogKind::Sink: base = RGB(255, 100, 100); break;
+            case LogKind::Discover: base = kWhite; break;
+            case LogKind::Chat: base = RGB(120, 255, 120); break;
+            case LogKind::ChatPeer: base = RGB(255, 70, 70); break;  // 相手（敵）のチャットは赤
+        }
+        const int alpha = typing ? std::max(170, LogBoard::alphaOf(line, now)) : LogBoard::alphaOf(line, now);
+        const std::wstring w = widen(line.text);
+        text(dc, 9, y + 1, w, RGB(0, 0, 0));  // 影
+        text(dc, 8, y, w, fadedColor(base, alpha));
+        y += lineH;
+    }
 }
 
 void drawMap(HDC dc, const App& app, const Layout& lay) {
@@ -551,14 +622,15 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     }
     // 射程円・艦隊円を出す艦隊は 1 つだけ（操作中の艦隊。分隊なら親の艦隊）
     const int rangeFleetId = parentFleetId(app.battle, app.selected);
+    const TeamNames names = teamNamesOf(app);
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive) continue;
         if (f.team == app.humanTeam) {
             const bool ownSquad = f.player == kHumanPlayer && !isFlagship(f.index);
             drawFleet(dc, app.cam, f, f.id == app.selected, inGroup(app, f.id), false, f.player == kHumanPlayer, false,
-                      f.id == rangeFleetId, app.showSquadLines || !ownSquad, app.battle.tune(), app.smallFont, app.font, app.settings.fleetName);
+                      f.id == rangeFleetId, app.showSquadLines || !ownSquad, app.battle.tune(), app.smallFont, app.font, names);
         } else if (app.scan || app.battle.isVisible(app.humanTeam, f.id)) {
-            drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, false, app.battle.tune(), app.smallFont, app.font, app.settings.fleetName);
+            drawFleet(dc, app.cam, f, false, false, true, false, std::find(app.lockIds.begin(), app.lockIds.end(), f.id) != app.lockIds.end(), false, false, app.battle.tune(), app.smallFont, app.font, names);
         }
     }
     // レーザー（射手から目標へ引く線）。味方は緑、敵は赤。敵味方の線が重なっているところは黄色 1 本。敵の線は味方の視界の中を通る部分だけを描く
@@ -643,22 +715,21 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     int stateY = 78;
     if (app.lockMain) { text(dc, 8, stateY, L"視点固定", kYellow); stateY += 18; }
     if (laserLocked(app.laserOn, parentFleetId(app.battle, app.selected))) { text(dc, 8, stateY, L"レーザー固定", kYellow); stateY += 18; }
-    if (app.online && app.onlineWaitStartMs != 0 && GetTickCount64() - app.onlineWaitStartMs > 500) { text(dc, 8, stateY, L"通信待ち", kYellow); stateY += 18; }  // ONLINE で相手の操作が届かないとき
+    if (app.online && app.online->link && app.online->link->idleMs() > 500) { text(dc, 8, stateY, L"通信待ち", kYellow); stateY += 18; }  // ONLINE で、最後に相手から何かが届いて 0.5 秒以上たったとき
     if (app.scan) { text(dc, 8, stateY, L"SCAN", kYellow); stateY += 18; }
     if (app.warpPending) { text(dc, 8, stateY, L"warp", kYellow); stateY += 18; }
 
-    // 勝敗
-    int w = app.battle.winner();
-    if (w != -1) {
-        SelectObject(dc, app.bigFont);
-        RECT center = all;
-        textCentered(dc, center, w == kDrawWinner ? L"引き分け" : (w == app.humanTeam ? L"勝利" : L"敗北"), kYellow);
-        SelectObject(dc, app.font);
-        RECT hint = all;
-        hint.top = (all.top + all.bottom) / 2 + 40;
-        hint.bottom = hint.top + 24;
-        textCentered(dc, hint, L"左クリック: タイトルへ / 右クリック: 再戦", kYellow);
-    } else if (app.paused) {
+    if (app.replayPlayer) {
+        RECT logArea = all;
+        logArea.bottom -= 44;  // 進行バーと案内の上にログを出す
+        drawBattleLog(dc, app, logArea);
+        drawReplayBar(dc, app, all);
+    } else {
+        drawBattleLog(dc, app, all);
+    }
+
+    // 終戦の表示は、終戦のウィンドウ（dialogs.cpp の showEndDialog）だけで行う。MAP 上には、勝敗の文字を出さない
+    if (app.battle.winner() == -1 && app.paused) {
         SelectObject(dc, app.bigFont);
         RECT center = all;
         textCentered(dc, center, L"PAUSE", kYellow);
@@ -696,7 +767,8 @@ void drawStatus(HDC dc, const App& app, const Layout& lay) {
     SelectObject(dc, app.panelFont);
     SetTextColor(dc, kBarText);
     // 軍隊名は自分の艦隊（とその分隊）のときだけ。ほかの味方の艦隊は、その艦隊の名前だけ出す。未入力なら何も出ない
-    const std::wstring army = f.player == kHumanPlayer ? widen(app.settings.armyName) : std::wstring();
+    const TeamNames names = teamNamesOf(app);
+    const std::wstring army = widen(armyNameOf(f, names));
     // 軍隊名・艦隊名は、ほかのパネルの帯の題字と同じ位置・フォント・色（帯は枠の上から 4〜22px）
     const int barCenterY = r.top + 13;
     auto putBar = [&](const std::wstring& str, int x0, int x1) {
@@ -704,7 +776,7 @@ void drawStatus(HDC dc, const App& app, const Layout& lay) {
         DrawTextW(dc, str.c_str(), static_cast<int>(str.size()), &box, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     };
     putBar(army, X(0.051), X(0.50));
-    putBar(widen(conditionFleetName(f, app.settings.fleetName)), army.empty() ? X(0.051) : X(0.515), r.right - 34);
+    putBar(widen(conditionFleetName(f, names)), army.empty() ? X(0.051) : X(0.515), r.right - 34);
 
     // 完成図（1568x612）の比率。STATUS は黄色、行の中心は 0.49 / 0.67 / 0.85。文字は左揃え、数字は図の位置。
     SelectObject(dc, app.statusFont);
@@ -771,7 +843,7 @@ void drawCondition(HDC dc, const App& app, const Layout& lay) {
         RECT nr = r;
         nr.right -= 2;
         DrawTextW(dc, n.c_str(), static_cast<int>(n.size()), &nr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
-        const std::wstring name = widen(conditionFleetName(f, app.settings.fleetName));
+        const std::wstring name = widen(conditionFleetName(f, teamNamesOf(app)));
         RECT tr = r;
         tr.left += 18;
         tr.right = nr.right - numSize.cx - 6;
@@ -849,7 +921,7 @@ void drawLocation(HDC dc, const App& app, const Layout& lay) {
     for (const Fleet& f : app.battle.fleets()) {
         if (!f.alive) continue;
         if (f.team != app.humanTeam && !app.scan && !app.battle.isVisible(app.humanTeam, f.id)) continue;
-        Vec2 p = worldToMinimap(f.pos, mw, mh, Vec2{app.cam.mapW, app.cam.mapH});
+        Vec2 p = worldToMinimap(f.pos, mw, mh, Vec2{app.cam.mapW, app.cam.mapH}, app.cam.flipped);
         int x = m.left + roundi(p.x);
         int y = m.top + roundi(p.y);
         COLORREF col = f.team == app.humanTeam ? kAllyGreen : kRed;
@@ -870,9 +942,11 @@ void drawLocation(HDC dc, const App& app, const Layout& lay) {
     }
 
     // 画面範囲
-    Vec2 a = worldToMinimap(screenToWorld(app.cam, Vec2{0.0, 0.0}), mw, mh, Vec2{app.cam.mapW, app.cam.mapH});
+    Vec2 a = worldToMinimap(screenToWorld(app.cam, Vec2{0.0, 0.0}), mw, mh, Vec2{app.cam.mapW, app.cam.mapH}, app.cam.flipped);
     Vec2 z = worldToMinimap(screenToWorld(app.cam, Vec2{static_cast<double>(app.cam.viewW), static_cast<double>(app.cam.viewH)}), mw, mh,
-                           Vec2{app.cam.mapW, app.cam.mapH});
+                           Vec2{app.cam.mapW, app.cam.mapH}, app.cam.flipped);
+    if (a.x > z.x) std::swap(a.x, z.x);  // 画面を回しているときは、画面の左上の点がミニマップの右下側に写るので、大小を取り直す
+    if (a.y > z.y) std::swap(a.y, z.y);
     RECT view;
     view.left = m.left + std::max(0, std::min(mw, roundi(a.x)));
     view.top = m.top + std::max(0, std::min(mh, roundi(a.y)));

@@ -16,8 +16,19 @@ constexpr int kDefaultOnlinePort = 47000;
 // 実行ファイルのビルド ID（updater と同じ値。相手と同じビルドでないと接続を断る）。
 std::string onlineBuildId();
 
+// このPCのアドレス（相手に伝えるために画面へ出す）。IPv4 は最大 2 つ（127.* と 169.254.*、100.64.0.0/10 を除く）、グローバルな IPv6 は 1 つ。
+std::vector<std::string> localIpAddresses();
+
+// 切断を調べられる Transport（TCP の接続も、あとの ICE の接続も、これを実装する）。
+class LinkTransport : public Transport {
+public:
+    virtual bool alive() const = 0;
+    // 最後に相手から何かが届いてからの時間（ミリ秒。つながった直後は、つながってからの時間）。通信待ち・タイムアウトの判定に使う。
+    virtual unsigned long long idleMs() const = 0;
+};
+
 // つながった TCP を、メッセージ単位の Transport として使う（ノンブロッキング）。
-class TcpTransport : public Transport {
+class TcpTransport : public LinkTransport {
 public:
     explicit TcpTransport(uintptr_t sock);  // 所有する。ノンブロッキングにして TCP_NODELAY を付ける
     ~TcpTransport() override;
@@ -26,12 +37,14 @@ public:
 
     void send(const std::vector<unsigned char>& message) override;
     bool receive(std::vector<unsigned char>& message) override;
-    bool alive() const { return alive_; }
+    bool alive() const override { return alive_; }
+    unsigned long long idleMs() const override;
 
 private:
     void pump();  // 送れるだけ送り、読めるだけ読む
     uintptr_t sock_;
     bool alive_ = true;
+    unsigned long long lastRecvMs_ = 0;  // 最後に受け取った時刻（GetTickCount64）
     std::vector<unsigned char> out_;
     FrameReader reader_;
 };
@@ -69,15 +82,19 @@ private:
     std::string error_;
 };
 
+class IceTransport;  // ice.h
+
 // ONLINE 対戦の実行時の状態（出撃準備で作り、対戦が終わる・タイトルへ戻ると破棄する）。
 struct OnlineRuntime {
     std::unique_ptr<TcpListener> listener;
     std::unique_ptr<TcpConnector> connector;
-    std::unique_ptr<TcpTransport> link;
+    std::unique_ptr<LinkTransport> link;
+    IceTransport* ice = nullptr;  // かんたん接続のとき、link の実体（link が持つ。つながって握手に入ったら使わない）
+    bool codeShown = false;       // 自分のコードを画面へ出した
+    int icePhaseShown = -1;       // 状況の文を出した段階（同じ文を毎回書き直さない）
     std::unique_ptr<OnlineHandshake> handshake;
     std::unique_ptr<LockstepSession> session;
     int myTeam = 0;
-    unsigned long long linkedAtMs = 0;  // つながった時刻（GetTickCount64。握手のタイムアウト用）
 };
 
 }  // namespace win

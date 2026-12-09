@@ -1,6 +1,7 @@
 #include <algorithm>
 
 #include "core/version.h"
+#include "se.h"
 #include "tabbed_dialog.h"
 #include "updater.h"
 
@@ -12,10 +13,12 @@ namespace {
 constexpr int kIdList = 410;
 constexpr int kIdChange = 411;
 constexpr int kIdReset = 412;
-constexpr int kIdVolume0 = 420;  // 420..422 が マスター / BGM / SE
+constexpr int kIdVolume0 = 420;  // 420..426 が マスター / BGM / SE / SE の種類ごと 4 本（TORPID・レーザー・分隊の撃破・艦隊の撃破）
+constexpr int kVolumeRows = 3 + kSoundKinds;
 constexpr int kIdName = 430;
 constexpr int kIdUpdate = 431;
 constexpr int kIdArmy = 433;
+constexpr int kIdChatFilter = 434;
 #ifndef TDOS_DEV_FEATURES
 #endif
 constexpr int kPageCount = 4;
@@ -32,14 +35,14 @@ const wchar_t kGameDescription[] =
     L"・艦隊: 自分の本体（旗艦）です。レーザーとTORPIDを撃てます。艦隊を操縦中は、MAP左上のズームの右に「＊」が付きます。\r\n"
     L"・分隊: 艦隊から出す小さな偵察部隊です。武器はありません。\r\n"
     L"・視界（索敵）: 艦隊と分隊のまわりの明るい範囲です。敵は味方の視界の中にいるときだけ見えます。\r\n"
-    L"・速度: 艦隊は0〜4の5段階です（0は停止）。速いほどレーザーの火力が少し下がります（0が1.0倍、4が0.8倍）。分隊の速度は決まっていて、ふだんは艦隊の最速と同じ、集合中は1.5倍になります。\r\n"
+    L"・速度: 艦隊は0〜4の5段階です（0は停止）。速いほどレーザーの火力が少し下がります（0が1.0倍、2が0.8倍、4が0.6倍）。対戦は2速で始まります。分隊の速度は決まっていて、ふだんは艦隊の最速と同じ、集合中は1.5倍になります。\r\n"
     L"・能力配分: 出撃前に、速度・防御・攻撃へポイントを割り振ります。\r\n"
     L"・ロックオン: 狙う敵を決めることです。\r\n"
     L"・？: 敵を見失った位置に、しばらく表示されます。\r\n"
     L"・CPU Lv1〜4（敵味方で同じレベル）: Lv1〜3は、Lvが高いほどCPUが使う分隊が多くなります（艦隊と合わせて10・15・20）。Lv4はLv3と同じ数で、分隊への指示に制限がありません。\r\n"
     L"\r\n"
     L"【攻撃】\r\n"
-    L"・レーザー（右クリック）: 敵の艦隊を撃ちます。ONにすると、射程内の見える敵艦隊を自動で撃ちます（最初はOFF）。当てている間、隻数が減り続けます。見えていた敵の艦隊がすべて視界から外れるとOFFに戻ります。Shift+右クリックで「固定」ONになり、見えなくなってもOFFに戻らず、敵が見えたら自動で撃ち直します（ONの状態でShift+右クリックでも固定になります）。ONも固定も、解除は右クリックです。キーのGでも同じ操作ができます。\r\n"
+    L"・レーザー（右クリック）: 敵の艦隊を撃ちます。ONにすると、射程内の見える敵艦隊を自動で撃ちます（最初はOFF）。当てている間、隻数が減り続けます。見えていた敵の艦隊がすべて視界から外れるとOFFに戻ります。Shift+右クリックで「固定」ONになり、見えなくなってもOFFに戻らず、敵が見えたら自動で撃ち直します（ONの状態でShift+右クリックでも固定になります）。ONも固定も、解除は右クリックです。レーザーはマウスだけで操作します（キーはありません）。\r\n"
     L"・TORPID（E）: 敵の分隊を撃ち、当たると撃破します。射程内の見える敵分隊すべてへ、1発ずつ飛びます（分隊はロックオンできません）。発動できる回数は決まっていて（最初は10回）、補充はありません。残りの回数は、MAP左上に出ます。\r\n"
     L"・迎撃: TORPIDが敵の艦隊円（艦隊の周りの小さな円）に入ると、迎撃されて消えます（小さな爆発が出ます。音は分隊の撃破と同じです）。艦隊円の中にいる分隊には、TORPIDが届きません。\r\n"
     L"\r\n"
@@ -60,6 +63,11 @@ const wchar_t kGameDescription[] =
     L"・X: 自分の分隊の移動線を表示・非表示にします。\r\n"
     L"・Esc: 一時停止します。\r\n"
     L"\r\n"
+    L"【ログとチャット】\r\n"
+    L"・MAP左下に、開戦・終戦、艦隊の轟沈、敵艦隊の発見が出ます。敵艦隊の発見は、最後に見えてから30秒以上たって見つけたときだけ出ます。各行は20秒（チャットは30秒）で薄くなって消え、同時に出るのは6行までです。ONLINEで相手が送ったチャットは赤で出ます（自分のチャットは緑）。\r\n"
+    L"・Enter: チャットの入力ウィンドウを出します（OFFLINEでもONLINEでも使えます）。入力してEnterで送り、ONLINEでは相手にも届きます。何も入力せずにEnter、またはEscで取り消します。ウィンドウを開いている間も時間は進みます。ウィンドウを開いている間は、ゲームのキーやマウスは使えません。過去のログもまとめて表示されます。\r\n"
+    L"・チャットに含まれる不適切な言葉は「*」で隠れます（自分の画面に出る自分の発言も隠れます。相手の画面では、相手の設定で隠れるかが決まります）。「設定」の「その他」で、隠すかどうかを切り替えられます（初期設定は隠す）。\r\n"
+    L"\r\n"
     L"（キーは初期設定の場合です）\r\n";
 
 struct DlgState : TabbedDialog {
@@ -67,11 +75,12 @@ struct DlgState : TabbedDialog {
     Settings work;
     int initialTab = 0;
     HWND list = nullptr;
-    HWND trackbar[3] = {nullptr, nullptr, nullptr};
-    HWND valueLabel[3] = {nullptr, nullptr, nullptr};
+    HWND trackbar[kVolumeRows] = {};
+    HWND valueLabel[kVolumeRows] = {};
     HWND effectiveLabel = nullptr;
     HWND armyEdit = nullptr;
     HWND nameEdit = nullptr;
+    HWND chatFilterCheck = nullptr;  // 「不適切な言葉を * で隠す」
 #ifndef TDOS_DEV_FEATURES
 #endif
     HWND mouseNote = nullptr;  // キー配置ページの灰色の説明行
@@ -212,6 +221,27 @@ std::wstring keyName(int vk) {
 
 // ---- 設定ダイアログ本体 ----
 
+// 変えられない固定のキー（一覧の下に「（固定）」で並べる）。対戦中の操作と、リプレイ再生中の操作。
+struct FixedKey {
+    const wchar_t* name;
+    const wchar_t* key;
+};
+const FixedKey kFixedKeys[] = {
+    {L"視点移動", L"↑ ↓ ← →（設定のキーと併用）"},
+    {L"一時停止（OFFLINE）", L"Esc"},
+    {L"移動線の表示", L"X（割り当てた操作が優先）"},
+    {L"チャット", L"Enter（空なら取り消し）"},
+    {L"速度 0〜4", L"テンキー 0〜4"},
+    {L"分隊の発艦", L"テンキー 5"},
+    {L"分隊設定", L"テンキー 6"},
+    {L"リプレイ 再生/停止", L"Space"},
+    {L"リプレイ 速度", L"1・2・3・4（×1・×2・×4・×8）"},
+    {L"リプレイ 10 秒", L"J 戻る・L 進む"},
+    {L"リプレイ 視界", L"V（自分・相手・全体）"},
+    {L"リプレイ 終了", L"Esc"},
+};
+constexpr int kFixedKeyCount = static_cast<int>(sizeof(kFixedKeys) / sizeof(kFixedKeys[0]));
+
 void refreshKeyList(DlgState& st) {
     LRESULT sel = SendMessageW(st.list, LB_GETCURSEL, 0, 0);
     SendMessageW(st.list, LB_RESETCONTENT, 0, 0);
@@ -219,13 +249,32 @@ void refreshKeyList(DlgState& st) {
         std::wstring line = widen(actionLabel(static_cast<Action>(i))) + L"\t" + keyName(st.work.keys[i]);
         SendMessageW(st.list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(line.c_str()));
     }
+    for (const FixedKey& f : kFixedKeys) {
+        const std::wstring line = std::wstring(f.name) + L"（固定）\t" + f.key;
+        SendMessageW(st.list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(line.c_str()));
+    }
     if (sel != LB_ERR) SendMessageW(st.list, LB_SETCURSEL, static_cast<WPARAM>(sel), 0);
 }
 
-int& volumeRef(Settings& s, int i) { return i == 0 ? s.masterVolume : (i == 1 ? s.bgmVolume : s.seVolume); }
+int& volumeRef(Settings& s, int i) {
+    if (i >= 3) return s.seKindVolume[i - 3];
+    return i == 0 ? s.masterVolume : (i == 1 ? s.bgmVolume : s.seVolume);
+}
+
+const SoundId kKindIds[kSoundKinds] = {SoundId::MissileFired, SoundId::CannonFired, SoundId::Destroyed, SoundId::FleetDestroyed};
+
+// 種類 k の音を、いまの音量で 1 回鳴らす（スライダーを動かしたときの試聴）。
+void previewKind(const Settings& s, int k) {
+#ifdef TDOS_DEV_FEATURES
+    const SoundTune& tune = s.sound[k];
+#else
+    const SoundTune tune = defaultSettings().sound[k];
+#endif
+    previewSound(kKindIds[k], effectiveSeKindPercent(s.masterVolume, s.seVolume, s.seKindVolume[k]), tune);
+}
 
 void refreshVolume(DlgState& st) {
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < kVolumeRows; ++i) {
         int v = volumeRef(st.work, i);
         if (static_cast<int>(SendMessageW(st.trackbar[i], TBM_GETPOS, 0, 0)) != v)
             SendMessageW(st.trackbar[i], TBM_SETPOS, TRUE, v);
@@ -234,12 +283,23 @@ void refreshVolume(DlgState& st) {
     int bgm = effectiveVolumePercent(st.work.masterVolume, st.work.bgmVolume);
     int se = effectiveVolumePercent(st.work.masterVolume, st.work.seVolume);
     std::wstring t = L"実際の大きさ: BGM " + std::to_wstring(bgm) + L" %  SE " + std::to_wstring(se) +
-                     L" %（マスター × 各音量）";
+                     L" %（マスター × 各音量）\nSE の種類ごと: TORPID " +
+                     std::to_wstring(effectiveSeKindPercent(st.work.masterVolume, st.work.seVolume, st.work.seKindVolume[0])) +
+                     L" %  レーザー " +
+                     std::to_wstring(effectiveSeKindPercent(st.work.masterVolume, st.work.seVolume, st.work.seKindVolume[1])) +
+                     L" %  分隊の撃破 " +
+                     std::to_wstring(effectiveSeKindPercent(st.work.masterVolume, st.work.seVolume, st.work.seKindVolume[2])) +
+                     L" %  艦隊の撃破 " +
+                     std::to_wstring(effectiveSeKindPercent(st.work.masterVolume, st.work.seVolume, st.work.seKindVolume[3])) + L" %";
     SetWindowTextW(st.effectiveLabel, t.c_str());
 }
 
 void changeSelectedKey(HWND dlg, DlgState& st) {
     int sel = static_cast<int>(SendMessageW(st.list, LB_GETCURSEL, 0, 0));
+    if (sel >= kActionCount && sel < kActionCount + kFixedKeyCount) {
+        MessageBoxW(dlg, L"「（固定）」のキーは変更できません。", L"キー配置", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
     if (sel < 0 || sel >= kActionCount) {
         MessageBoxW(dlg, L"変更する操作を一覧から選んでください。", L"キー配置", MB_OK | MB_ICONINFORMATION);
         return;
@@ -259,6 +319,7 @@ void applySettings(HWND dlg, DlgState& st) {
     GetWindowTextW(st.nameEdit, buf, 128);
     st.work.fleetName = clampFleetName(narrow(buf));
     SetWindowTextW(st.nameEdit, widen(st.work.fleetName).c_str());
+    st.work.chatFilter = SendMessageW(st.chatFilterCheck, BM_GETCHECK, 0, 0) == BST_CHECKED;
     *st.target = st.work;
     if (!saveSettings(*st.target)) {
         MessageBoxW(dlg, L"設定ファイルを保存できませんでした。", L"設定", MB_OK | MB_ICONWARNING);
@@ -279,28 +340,31 @@ void buildDialog(HWND dlg, DlgState& st) {
     st.list = mk(dlg, st, 0, L"LISTBOX", L"",
                  WS_BORDER | WS_VSCROLL | LBS_NOTIFY | LBS_USETABSTOPS | LBS_NOINTEGRALHEIGHT | WS_TABSTOP,
                  px + 8, py + 46, pw - 16, ph - 46 - 66 - 38, kIdList);
-    int tabStop = 110;  // ダイアログ単位
+    int tabStop = 130;  // ダイアログ単位
     SendMessageW(st.list, LB_SETTABSTOPS, 1, reinterpret_cast<LPARAM>(&tabStop));
     st.mouseNote = mk(dlg, st, 0, L"STATIC", L"マウス（変更不可）: 左クリック=選択・移動・敵艦隊のロックオン／解除、右クリック=レーザー（Shift+右クリック=固定）、"
                       L"ホイール=拡大・縮小、Shift+ホイール=速度、Shift+左クリックの味方の分隊=複数操作に追加／解除\n"
-                      L"固定キー: 矢印=視点移動、Esc=一時停止、X=分隊の移動線の表示切り替え（X を操作に割り当てると、その操作が優先）",
+                      L"一覧の「（固定）」は変えられないキーです。リプレイの再生中は、マウスの命令は使えません。",
                       SS_LEFT, px + 8, py + ph - 40 - 62, pw - 16, 62, 0);
     mk(dlg, st, 0, L"BUTTON", L"変更", BS_PUSHBUTTON | WS_TABSTOP, px + 8, py + ph - 36, 100, 26, kIdChange);
     mk(dlg, st, 0, L"BUTTON", L"初期設定に戻す", BS_PUSHBUTTON | WS_TABSTOP, px + 118, py + ph - 36, 140, 26,
        kIdReset);
 
-    // ページ 1: 音量
-    const wchar_t* volNames[3] = {L"マスター", L"BGM", L"SE"};
-    for (int i = 0; i < 3; ++i) {
-        int y = py + 20 + i * 44;
-        mk(dlg, st, 1, L"STATIC", volNames[i], SS_LEFT, px + 10, y + 6, 80, 20, 0);
-        st.trackbar[i] = mk(dlg, st, 1, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, px + 95, y,
-                            pw - 95 - 80, 32, kIdVolume0 + i);
+    // ページ 1: 音量（マスター・BGM・SE の 3 本と、その下に SE の種類ごとの 4 本）
+    const wchar_t* volNames[kVolumeRows] = {L"マスター", L"BGM", L"SE", L"TORPID", L"レーザー", L"分隊の撃破", L"艦隊の撃破"};
+    mk(dlg, st, 1, L"STATIC", L"SE の種類ごと（SE の音量に掛かります）", SS_LEFT, px + 10, py + 12 + 3 * 34 + 6, pw - 20, 18, 0);
+    for (int i = 0; i < kVolumeRows; ++i) {
+        const bool kind = i >= 3;
+        const int y = kind ? py + 12 + 3 * 34 + 28 + (i - 3) * 30 : py + 12 + i * 34;
+        mk(dlg, st, 1, L"STATIC", volNames[i], SS_LEFT, px + (kind ? 24 : 10), y + 6, kind ? 90 : 80, 20, 0);
+        const int labelW = kind ? 100 : 80;
+        st.trackbar[i] = mk(dlg, st, 1, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, px + 15 + labelW, y,
+                            pw - 15 - labelW - 80, kind ? 28 : 32, kIdVolume0 + i);
         SendMessageW(st.trackbar[i], TBM_SETRANGE, TRUE, MAKELONG(0, 10));
         SendMessageW(st.trackbar[i], TBM_SETTICFREQ, 1, 0);
         st.valueLabel[i] = mk(dlg, st, 1, L"STATIC", L"", SS_LEFT, px + pw - 70, y + 6, 60, 20, 0);
     }
-    st.effectiveLabel = mk(dlg, st, 1, L"STATIC", L"", SS_LEFT, px + 10, py + 20 + 3 * 44 + 10, pw - 20, 40, 0);
+    st.effectiveLabel = mk(dlg, st, 1, L"STATIC", L"", SS_LEFT, px + 10, py + 12 + 3 * 34 + 28 + kSoundKinds * 30 + 6, pw - 20, 40, 0);
 
     // ページ 2: その他
     mk(dlg, st, 2, L"STATIC", L"軍隊名", SS_LEFT, px + 10, py + 16, 70, 20, 0);
@@ -315,7 +379,9 @@ void buildDialog(HWND dlg, DlgState& st) {
     SendMessageW(st.armyEdit, EM_LIMITTEXT, 20, 0);
     SendMessageW(st.nameEdit, EM_LIMITTEXT, 20, 0);
     // 長いので、スクロールできる読み取り専用の欄にする
-    const int aboutTop = py + 74;  // 攻撃間隔のスライダーは段階 134 で廃止（TORPID は発動回数制）
+    st.chatFilterCheck = mk(dlg, st, 2, L"BUTTON", L"不適切な言葉を * で隠す（チャット）", BS_AUTOCHECKBOX | WS_TABSTOP, px + 10, py + 72, pw - 20, 22,
+                            kIdChatFilter);
+    const int aboutTop = py + 100;  // 攻撃間隔のスライダーは段階 134 で廃止（TORPID は発動回数制）
     mk(dlg, st, 2, L"STATIC", L"ゲームの説明", SS_LEFT, px + 10, aboutTop, 120, 18, 0);
     mk(dlg, st, 2, L"EDIT", kGameDescription, WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY, px + 10, aboutTop + 20,
        pw - 20, py + ph - 74 - (aboutTop + 20), 0);
@@ -343,6 +409,7 @@ void buildDialog(HWND dlg, DlgState& st) {
 
     SetWindowTextW(st.armyEdit, widen(st.work.armyName).c_str());
     SetWindowTextW(st.nameEdit, widen(st.work.fleetName).c_str());
+    SendMessageW(st.chatFilterCheck, BM_SETCHECK, st.work.chatFilter ? BST_CHECKED : BST_UNCHECKED, 0);
     refreshKeyList(st);
     refreshVolume(st);
     const int tab = std::max(0, std::min(kPageCount - 1, st.initialTab));
@@ -371,11 +438,14 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_HSCROLL: {
             if (!st) return FALSE;
             HWND src = reinterpret_cast<HWND>(lp);
-            for (int i = 0; i < 3; ++i) {
+            for (int i = 0; i < kVolumeRows; ++i) {
                 if (src == st->trackbar[i]) {
                     int pos = static_cast<int>(SendMessageW(src, TBM_GETPOS, 0, 0));
-                    volumeRef(st->work, i) = std::max(0, std::min(10, pos));
+                    const int v = std::max(0, std::min(10, pos));
+                    volumeRef(st->work, i) = v;
                     refreshVolume(*st);
+                    // 種類ごとのスライダーは、動かし終わったとき（マウスを離す・キーを離す）に、その音を 1 回鳴らす
+                    if (i >= 3 && LOWORD(wp) == TB_ENDTRACK) previewKind(st->work, i - 3);
                 }
             }
             return TRUE;

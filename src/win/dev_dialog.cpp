@@ -250,7 +250,8 @@ void drawSoundWave(const DevState& st, const DRAWITEMSTRUCT& item) {
 }
 
 void playPreview(const DevState& st) {
-    previewSound(kSoundIds[st.kind], effectiveVolumePercent(st.work.masterVolume, st.work.seVolume), st.work.sound[st.kind]);
+    previewSound(kSoundIds[st.kind], effectiveSeKindPercent(st.work.masterVolume, st.work.seVolume, st.work.seKindVolume[st.kind]),
+                 st.work.sound[st.kind]);
 }
 
 void applyDev(HWND dlg, DevState& st) {

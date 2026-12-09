@@ -14,8 +14,13 @@ struct Camera {
     int viewH;
     double mapW = mapWidthFor(1);   // 対戦の開始時に Battle の大きさへ合わせる（win の startBattle）
     double mapH = mapHeightFor(1);
+    // true なら画面を 180 度回転して描く（ONLINE の参加者の画面。段階 144）。worldToScreen / screenToWorld は中心からのずれの符号を両軸で反転する。
+    // panCamera・zoomCamera も「画面上の見え方」の意味を保つ。既定は false（今までと同じ）。
+    bool flipped = false;
 };
 
+// 画面に描く向き（ラジアン）。flipped なら heading + π、そうでなければ heading（正規化しない）。
+double screenHeading(const Camera& cam, double heading);
 Vec2 worldToScreen(const Camera& cam, Vec2 w);
 // 画面上の線分 1 本。
 struct Segment {
@@ -70,9 +75,10 @@ struct QuarterLines {
 };
 QuarterLines quarterLines(Vec2 mapSize);
 
-Vec2 worldToMinimap(Vec2 w, int mmW, int mmH, Vec2 mapSize = {5000.0, 10000.0});
-// 範囲外の入力はミニマップ内にクランプする。
-Vec2 minimapToWorld(Vec2 m, int mmW, int mmH, Vec2 mapSize = {5000.0, 10000.0});
+// flipped なら (mmW - x, mmH - y) の点対称（画面の 180 度回転に合わせる）。
+Vec2 worldToMinimap(Vec2 w, int mmW, int mmH, Vec2 mapSize = {5000.0, 10000.0}, bool flipped = false);
+// 範囲外の入力はミニマップ内にクランプする。flipped なら点対称に戻してから世界座標にする。
+Vec2 minimapToWorld(Vec2 m, int mmW, int mmH, Vec2 mapSize = {5000.0, 10000.0}, bool flipped = false);
 
 // 撃破エフェクトのコマ。age は撃破からの tick 数。
 enum class DestroyPhase { None, Cross, Rays, Dots };
@@ -163,6 +169,19 @@ std::string statusLine(const Fleet& f);
 std::string statusLine(const Fleet& f, const std::string& displayName);
 // 人間の艦隊（team 0・player 1）は playerName（分隊は「・分隊N」付き）、それ以外は fleetName(f)。
 std::string displayFleetName(const Fleet& f, const std::string& playerName);
+// 両チームの人間プレイヤーの名前（team ごと。空なら、その team には名前がなく、従来の「味方／敵 第N艦隊」「主艦隊」を使う）。
+// OFFLINE は {自分の艦隊名, ""}、ONLINE は自分の team に自分の名前、相手の team に相手の名前。
+struct TeamNames {
+    std::string fleet[2];
+    std::string army[2];
+};
+// 上の 3 つの名前の関数の、TeamNames 版。player 1 の艦隊（とその分隊）は、その team の名前を使う（空なら従来の名前）。
+std::string displayFleetName(const Fleet& f, const TeamNames& n);
+std::string conditionFleetName(const Fleet& f, const TeamNames& n);
+std::string mapFleetName(const Fleet& f, const TeamNames& n);
+// 軍名（player 1 の艦隊だけ。それ以外・未入力は空）。
+std::string armyNameOf(const Fleet& f, const TeamNames& n);
+
 // CONDITION に出す名前。displayFleetName から先頭の「味方」を除く（「第2艦隊」「第2艦隊・分隊1」）。
 std::string conditionFleetName(const Fleet& f, const std::string& playerName);
 // MAP の旗艦に出す名前。人間の旗艦は playerName（設定の名前）、ほかは「味方第N艦隊」「敵第N艦隊」。

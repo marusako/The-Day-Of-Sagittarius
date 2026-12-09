@@ -33,7 +33,7 @@ TEST(version_string_is_three_numbers) {
 }
 
 TEST(version_initial_value) {
-    CHECK_EQ(S(kVersionString), S("0.4.1"));
+    CHECK_EQ(S(kVersionString), S("0.7.0"));
 }
 
 TEST(version_releases_url_is_https) {
@@ -71,13 +71,6 @@ TEST(channels_do_not_share_download_names) {
     for (const ChannelInfo* c : {&kAlphaChannel, &kBetaChannel}) {
         for (const char* p = c->zipName; *p; ++p) CHECK(static_cast<unsigned char>(*p) < 0x80);  // zip の名前は ASCII
     }
-}
-
-TEST(feedback_url_is_https_and_points_to_the_issue_template) {
-    const std::string u = S(kFeedbackUrl);
-    CHECK_EQ(u.substr(0, 8), S("https://"));
-    CHECK(u.find("/issues/new") != std::string::npos);
-    CHECK(u.find("template=feedback.yml") != std::string::npos);
 }
 
 // ウィンドウの題名（UTF-16）が、UTF-8 の名前と同じ文字であること（β版の題名が α版にならない）。

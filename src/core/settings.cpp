@@ -166,7 +166,6 @@ const char* actionLabel(Action a) {
         case Action::LockMain: return "視点を操作中の艦隊に固定";
         case Action::Torpid: return "TORPID";
         case Action::SquadronGather: return "分隊集合";
-        case Action::Cannon: return "レーザー切替";
     }
     return "";
 }
@@ -190,14 +189,16 @@ int effectiveFilterStrength(int item, int master) {
 Settings defaultSettings() {
     Settings s;
     const int k[kActionCount] = {0x57, 0x53, 0x41, 0x44, 0x31, 0x32, 0x33, 0x34, 0x35,
-                                 0x46, 0x52, 0x09, 0x43, 0x45, 0x51, 0x47};  // 集合=Q、レーザー=G（段階 124。レーザーの主な操作は右クリック）
+                                 0x46, 0x52, 0x09, 0x43, 0x45, 0x51};  // 集合=Q（レーザーは右クリックだけ。キーはなし）
     for (int i = 0; i < kActionCount; ++i) s.keys[i] = k[i];
     s.masterVolume = 10;
     s.bgmVolume = 7;
     s.seVolume = 8;
+    for (int i = 0; i < kSoundKinds; ++i) s.seKindVolume[i] = 10;
     s.fleetName = kDefaultFleetName;
     s.armyName = "";
     s.fullscreen = false;
+    s.chatFilter = true;
     s.titleFilter = defaultTitleFilter();
     s.battleFilter = defaultBattleFilter();
     s.tune = gameDefaultTuning();
@@ -232,6 +233,10 @@ Action actionForKey(const Settings& s, int vk, bool* found) {
 
 int effectiveVolumePercent(int master, int part) {
     return clampInt(master, 0, 10) * clampInt(part, 0, 10);
+}
+
+int effectiveSeKindPercent(int master, int se, int kind) {
+    return clampInt(master, 0, 10) * clampInt(se, 0, 10) * clampInt(kind, 0, 10) / 10;
 }
 
 std::string clampArmyName(const std::string& utf8) {
@@ -289,9 +294,12 @@ std::string serializeSettings(const Settings& s) {
     t += "volume.master=" + std::to_string(s.masterVolume) + "\n";
     t += "volume.bgm=" + std::to_string(s.bgmVolume) + "\n";
     t += "volume.se=" + std::to_string(s.seVolume) + "\n";
+    for (int k = 0; k < kSoundKinds; ++k)
+        t += std::string("volume.se.") + kSoundNames[k] + "=" + std::to_string(s.seKindVolume[k]) + "\n";
     t += "fleetName=" + clampFleetName(s.fleetName) + "\n";
     t += "armyName=" + clampArmyName(s.armyName) + "\n";
     t += std::string("display.fullscreen=") + (s.fullscreen ? "1" : "0") + "\n";
+    t += std::string("chat.filter=") + (s.chatFilter ? "1" : "0") + "\n";
     appendFilterSet(t, "title", s.titleFilter);
     appendFilterSet(t, "battle", s.battleFilter);
     appendTuneLines(t, s.tune);
@@ -347,6 +355,12 @@ Settings parseSettings(const std::string& text) {
             if (parseInt(value, v)) r.bgmVolume = clampInt(v, 0, 10);
         } else if (name == "volume.se") {
             if (parseInt(value, v)) r.seVolume = clampInt(v, 0, 10);
+        } else if (name.compare(0, 10, "volume.se.") == 0) {
+            for (int k = 0; k < kSoundKinds; ++k)
+                if (name == std::string("volume.se.") + kSoundNames[k] && parseInt(value, v))
+                    r.seKindVolume[k] = clampInt(v, 0, 10);
+        } else if (name == "chat.filter") {
+            if (parseInt(value, v)) r.chatFilter = v != 0;
         } else if (name == "display.fullscreen") {
             if (value == "0") r.fullscreen = false;
             if (value == "1") r.fullscreen = true;
@@ -390,11 +404,8 @@ Settings parseSettings(const std::string& text) {
     }
     if (format5 && keysUnique(fileKeys)) {
         for (int i = 0; i < kActionCount; ++i) r.keys[i] = fileKeys.keys[i];
-        // 版 10 までの既定（集合=G、レーザー=Q）のままなら、新しい既定（集合=Q、レーザー=G）にする。変えてあるキーはそのまま
-        if (format < 11 && r.keys[static_cast<int>(Action::SquadronGather)] == 0x47 && r.keys[static_cast<int>(Action::Cannon)] == 0x51) {
-            r.keys[static_cast<int>(Action::SquadronGather)] = 0x51;
-            r.keys[static_cast<int>(Action::Cannon)] = 0x47;
-        }
+        // 版 10 までの既定（集合=G）のままなら、新しい既定（集合=Q）にする。変えてあるキーはそのまま（レーザーのキーは廃止したので、key.15 は読まない）
+        if (format < 11 && r.keys[static_cast<int>(Action::SquadronGather)] == 0x47) r.keys[static_cast<int>(Action::SquadronGather)] = 0x51;
     }
     return r;
 }

@@ -15,7 +15,7 @@ constexpr double kPi = 3.14159265358979323846;
 
 constexpr int kUnitsPerLevel = 5;  // Lv が 1 上がるごとに増える艦隊の数
 constexpr int kBaseUnits = 5;      // 旗艦を含む合計 = これ + kUnitsPerLevel × Lv（10・15・20）
-constexpr int kFlagshipSpeed = 2;  // 最高速（4）の半分
+constexpr int kFlagshipSpeed = 2;  // 最高速（4）の半分（段階 157 で速さが 2 倍になったので、CPU も今までの 2 倍の速さになる）
 constexpr double kArriveRadius = 2.0 * kGridStep;  // 旗艦が中継点・本拠に着いたとみなす距離
 
 // ⑩ 初動のお椀形（旗艦の前方の半楕円）。値は仮

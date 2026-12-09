@@ -5,14 +5,18 @@
 
 namespace tdos {
 
+double screenHeading(const Camera& cam, double heading) { return cam.flipped ? heading + 3.14159265358979323846 : heading; }
+
 Vec2 worldToScreen(const Camera& cam, Vec2 w) {
-    return Vec2{(w.x - cam.center.x) * cam.zoom + cam.viewW / 2.0,
-                (w.y - cam.center.y) * cam.zoom + cam.viewH / 2.0};
+    const double s = cam.flipped ? -1.0 : 1.0;
+    return Vec2{s * (w.x - cam.center.x) * cam.zoom + cam.viewW / 2.0,
+                s * (w.y - cam.center.y) * cam.zoom + cam.viewH / 2.0};
 }
 
 Vec2 screenToWorld(const Camera& cam, Vec2 s) {
-    return Vec2{(s.x - cam.viewW / 2.0) / cam.zoom + cam.center.x,
-                (s.y - cam.viewH / 2.0) / cam.zoom + cam.center.y};
+    const double f = cam.flipped ? -1.0 : 1.0;
+    return Vec2{f * (s.x - cam.viewW / 2.0) / cam.zoom + cam.center.x,
+                f * (s.y - cam.viewH / 2.0) / cam.zoom + cam.center.y};
 }
 
 // 画面がマップ内に収まる範囲へ center を寄せる。収まらない軸はマップ中央に固定。
@@ -33,8 +37,9 @@ static Vec2 clampToMap(Vec2 p, Vec2 mapSize) {
 void centerCamera(Camera& cam, Vec2 target) { cam.center = clampCenter(cam, cam.zoom, target); }
 
 void panCamera(Camera& cam, double dxPixels, double dyPixels) {
+    const double f = cam.flipped ? -1.0 : 1.0;
     cam.center = clampCenter(cam, cam.zoom,
-                             Vec2{cam.center.x + dxPixels / cam.zoom, cam.center.y + dyPixels / cam.zoom});
+                             Vec2{cam.center.x + f * dxPixels / cam.zoom, cam.center.y + f * dyPixels / cam.zoom});
 }
 
 void zoomCamera(Camera& cam, int steps, Vec2 anchorScreen) {
@@ -45,8 +50,9 @@ void zoomCamera(Camera& cam, int steps, Vec2 anchorScreen) {
     if (newZoom == cam.zoom) return;
     Vec2 w = screenToWorld(cam, anchorScreen);
     cam.zoom = newZoom;
-    cam.center = clampCenter(cam, newZoom, Vec2{w.x - (anchorScreen.x - cam.viewW / 2.0) / newZoom,
-                                                w.y - (anchorScreen.y - cam.viewH / 2.0) / newZoom});
+    const double f = cam.flipped ? -1.0 : 1.0;
+    cam.center = clampCenter(cam, newZoom, Vec2{w.x - f * (anchorScreen.x - cam.viewW / 2.0) / newZoom,
+                                                w.y - f * (anchorScreen.y - cam.viewH / 2.0) / newZoom});
 }
 
 std::string zoomLabel(double zoom) {
@@ -85,11 +91,14 @@ int pickPlayerFleet(const Battle& b, int team, int player, const Camera& cam, Ve
     return pickFleetImpl(b, team, player, cam, screenPos, radiusPx);
 }
 
-Vec2 worldToMinimap(Vec2 w, int mmW, int mmH, Vec2 mapSize) {
-    return Vec2{w.x / mapSize.x * mmW, w.y / mapSize.y * mmH};
+Vec2 worldToMinimap(Vec2 w, int mmW, int mmH, Vec2 mapSize, bool flipped) {
+    Vec2 m{w.x / mapSize.x * mmW, w.y / mapSize.y * mmH};
+    if (flipped) m = Vec2{mmW - m.x, mmH - m.y};
+    return m;
 }
 
-Vec2 minimapToWorld(Vec2 m, int mmW, int mmH, Vec2 mapSize) {
+Vec2 minimapToWorld(Vec2 m, int mmW, int mmH, Vec2 mapSize, bool flipped) {
+    if (flipped) m = Vec2{mmW - m.x, mmH - m.y};
     Vec2 w{m.x / mmW * mapSize.x, m.y / mmH * mapSize.y};
     return clampToMap(w, mapSize);
 }
@@ -541,6 +550,29 @@ std::string mapFleetName(const Fleet& f, const std::string& playerName) {
     if (f.team == 0 && f.player == 1) return r + playerName;
     return r + (f.team == 0 ? "味方第" : "敵第") + std::to_string(f.player) + "艦隊";
 }
+
+std::string displayFleetName(const Fleet& f, const TeamNames& n) {
+    const int t = f.team == 1 ? 1 : 0;
+    if (f.player != 1 || n.fleet[t].empty()) return fleetName(f);
+    if (f.index >= 2) return n.fleet[t] + "・分隊" + std::to_string(f.index - 1);
+    return n.fleet[t];
+}
+
+std::string conditionFleetName(const Fleet& f, const TeamNames& n) {
+    std::string r = displayFleetName(f, n);
+    const std::string prefix = "味方";
+    if (r.compare(0, prefix.size(), prefix) == 0) r.erase(0, prefix.size());
+    return r;
+}
+
+std::string mapFleetName(const Fleet& f, const TeamNames& n) {
+    const int t = f.team == 1 ? 1 : 0;
+    std::string r = f.player == 1 ? "★" : "";
+    if (f.player == 1 && !n.fleet[t].empty()) return r + n.fleet[t];
+    return r + (f.team == 0 ? "味方第" : "敵第") + std::to_string(f.player) + "艦隊";
+}
+
+std::string armyNameOf(const Fleet& f, const TeamNames& n) { return f.player == 1 ? n.army[f.team == 1 ? 1 : 0] : std::string(); }
 
 std::string statusLine(const Fleet& f) { return statusLine(f, fleetName(f)); }
 

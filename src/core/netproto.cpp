@@ -137,13 +137,17 @@ Bytes encodeHello(const Hello& h) {
     b.push_back(static_cast<unsigned char>(NetMsgType::Hello));
     putStr(b, h.buildId);
     putAlloc(b, h.allocation);
+    putStr(b, h.names.fleetName);
+    putStr(b, h.names.armyName);
     return b;
 }
 
 bool decodeHello(const Bytes& bytes, Hello& out) {
     Reader r(bytes);
     Hello h;
-    if (!readType(r, NetMsgType::Hello) || !r.str(h.buildId, kMaxBuildIdBytes) || !readAlloc(r, h.allocation) || !r.atEnd()) return false;
+    if (!readType(r, NetMsgType::Hello) || !r.str(h.buildId, kMaxBuildIdBytes) || !readAlloc(r, h.allocation) ||
+        !r.str(h.names.fleetName, kMaxNameBytes) || !r.str(h.names.armyName, kMaxNameBytes) || !r.atEnd())
+        return false;
     out = h;
     return true;
 }
@@ -157,7 +161,7 @@ int* tuneFields(WeaponTuning& t, int i) {
 constexpr int kTuneFieldCount = 10;
 }  // namespace
 
-Bytes encodeStart(const BattleConfig& c) {
+Bytes encodeStart(const BattleConfig& c, const PlayerNames& hostNames) {
     Bytes b;
     b.push_back(static_cast<unsigned char>(NetMsgType::Start));
     putI32(b, c.playersPerTeam);
@@ -168,10 +172,12 @@ Bytes encodeStart(const BattleConfig& c) {
     putF64(b, c.mapWidth);
     putF64(b, c.mapHeight);
     putI32(b, c.startSpeed);
+    putStr(b, hostNames.fleetName);
+    putStr(b, hostNames.armyName);
     return b;
 }
 
-bool decodeStart(const Bytes& bytes, BattleConfig& out) {
+bool decodeStart(const Bytes& bytes, BattleConfig& out, PlayerNames* hostNames) {
     Reader r(bytes);
     BattleConfig c;
     if (!readType(r, NetMsgType::Start) || !r.i32(c.playersPerTeam) || !readAlloc(r, c.allocation[0]) || !readAlloc(r, c.allocation[1])) return false;
@@ -180,11 +186,15 @@ bool decodeStart(const Bytes& bytes, BattleConfig& out) {
         if (!r.i32(v) || v < 0 || v > kTuneMax) return false;
         *tuneFields(c.tune, i) = v;
     }
-    if (!r.f64(c.mapWidth) || !r.f64(c.mapHeight) || !r.i32(c.startSpeed) || !r.atEnd()) return false;
+    PlayerNames names;
+    if (!r.f64(c.mapWidth) || !r.f64(c.mapHeight) || !r.i32(c.startSpeed) || !r.str(names.fleetName, kMaxNameBytes) ||
+        !r.str(names.armyName, kMaxNameBytes) || !r.atEnd())
+        return false;
     if (c.playersPerTeam != 1 || !isValidAllocation(c.allocation[0]) || !isValidAllocation(c.allocation[1])) return false;
     if (!std::isfinite(c.mapWidth) || !std::isfinite(c.mapHeight) || c.mapWidth < 0.0 || c.mapHeight < 0.0) return false;
     if (c.startSpeed < -1 || c.startSpeed > kMaxSpeed) return false;
     out = c;
+    if (hostNames) *hostNames = names;
     return true;
 }
 
@@ -207,22 +217,25 @@ namespace {
 const char* const kBadMessage = "通信の内容が正しくありません";
 }
 
-OnlineHandshake::OnlineHandshake(Role role, const std::string& buildId, const StatusAllocation& myAllocation, const WeaponTuning& tune)
-    : role_(role), buildId_(buildId), alloc_(myAllocation), tune_(tune) {}
+OnlineHandshake::OnlineHandshake(Role role, const std::string& buildId, const StatusAllocation& myAllocation, const WeaponTuning& tune,
+                                 const PlayerNames& myNames)
+    : role_(role), buildId_(buildId), alloc_(myAllocation), tune_(tune), myNames_(myNames) {}
 
 void OnlineHandshake::update(Transport& t) {
     if (done_ || failed_) return;
     if (role_ == Role::Guest) {
         if (!sentHello_) {
-            t.send(encodeHello(Hello{buildId_, alloc_}));
+            t.send(encodeHello(Hello{buildId_, alloc_, myNames_}));
             sentHello_ = true;
         }
         Bytes m;
         if (!t.receive(m)) return;
         BattleConfig c;
         std::string reason;
-        if (decodeStart(m, c)) {
+        PlayerNames hostNames;
+        if (decodeStart(m, c, &hostNames)) {
             config_ = c;
+            peerNames_ = hostNames;
             done_ = true;
         } else if (decodeReject(m, reason)) {
             fail(reason);
@@ -256,7 +269,8 @@ void OnlineHandshake::update(Transport& t) {
     c.allocation[1] = h.allocation;
     c.tune = tune_;
     config_ = c;
-    t.send(encodeStart(c));
+    peerNames_ = h.names;
+    t.send(encodeStart(c, myNames_));
     done_ = true;
 }
 

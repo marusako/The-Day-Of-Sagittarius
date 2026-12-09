@@ -382,8 +382,8 @@ TEST(cmd_toggleGather_gathers_then_returns_like_toggleGatherFor) {
 TEST(cmd_toggleGather_with_only_some_gathering_gathers_everyone) {
     Battle a = scene(), d = scene();
     for (Battle* b : {&a, &d}) {
-        b->warpFleet(2, Vec2{2500.0, 2800.0});
-        b->warpFleet(3, Vec2{2500.0, 2700.0});
+        b->warpFleet(2, Vec2{2500.0, 2300.0});
+        b->warpFleet(3, Vec2{2500.0, 2200.0});
         orderGatherFor(*b, {2});
         runSeconds(*b, 1);
     }
@@ -448,8 +448,8 @@ TEST(cmd_stopCannon_clears_beamTarget) {
 TEST(cmd_cancelGather_returns_gathering_squads) {
     Battle a = scene(), d = scene();
     for (Battle* b : {&a, &d}) {
-        b->warpFleet(2, Vec2{2500.0, 2800.0});
-        b->warpFleet(3, Vec2{2500.0, 2700.0});
+        b->warpFleet(2, Vec2{2500.0, 2300.0});
+        b->warpFleet(3, Vec2{2500.0, 2200.0});
         orderGatherFor(*b, {0});
         runSeconds(*b, 1);
         CHECK(F(*b, 2).gathering);

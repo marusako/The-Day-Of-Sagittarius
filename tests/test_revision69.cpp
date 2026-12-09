@@ -55,10 +55,10 @@ Battle scene(int speedStat) {
 
 // 1. 値・比・単調性
 TEST(rev69_fleet_speed_values) {
-    CHECK(near(fleetSpeed(1, 0), 3.3, 1e-9));
-    CHECK(near(fleetSpeed(1, 34), 7.788, 1e-9));
-    CHECK(near(fleetSpeed(1, 100), 16.5, 1e-9));
-    CHECK(near(fleetSpeed(4, 100), 66.0, 1e-9));
+    CHECK(near(fleetSpeed(1, 0), 6.6, 1e-9));
+    CHECK(near(fleetSpeed(1, 34), 15.576, 1e-9));
+    CHECK(near(fleetSpeed(1, 100), 33.0, 1e-9));
+    CHECK(near(fleetSpeed(4, 100), 132.0, 1e-9));
     for (int s : {0, 34, 100}) CHECK(near(fleetSpeed(0, s), 0.0, 1e-12));
     CHECK(near(fleetSpeed(1, 100) / fleetSpeed(1, 0), 5.0, 1e-9));
 }
@@ -70,7 +70,7 @@ TEST(rev69_fleet_speed_is_monotone_in_level_and_stat) {
 
 // 2. 配分 34 の速さは旧式とほぼ同じ
 TEST(rev69_stat_34_speed_is_within_2_percent_of_old_formula) {
-    const double old = (10.0 + 34 * 0.2) * 0.46;  // 7.728
+    const double old = 2.0 * (10.0 + 34 * 0.2) * 0.46;  // 旧の式の 2 倍 = 15.456（段階 157 で速さが 2 倍）
     CHECK(std::fabs(fleetSpeed(1, 34) - old) <= old * 0.02);
 }
 

@@ -18,7 +18,11 @@
 #include <vector>
 
 #include "core/ai.h"
+#include "core/battle_log.h"
 #include "core/cheat.h"
+#include "core/record.h"
+#include "core/replay.h"
+#include "core/replay_player.h"
 #include "core/settings.h"
 #include "core/setup.h"
 #include "core/sim.h"
@@ -41,7 +45,9 @@ constexpr int kMenuRestart = 107;  // 対戦中のみ有効
 constexpr int kMenuSave = 109;
 constexpr int kMenuLoad = 110;
 constexpr int kMenuAbout = 111;
-constexpr int kMenuFeedback = 113;  // 感想・意見（GitHub の Issue を開く）
+constexpr int kMenuReplay = 116;    // リプレイの一覧を開く
+constexpr int kMenuRecord = 115;    // 戦績の窓を開く
+constexpr int kMenuDiscord = 114;   // Discord の招待ページを開く
 constexpr int kMenuDev = 112;       // 「開発」ウィンドウ（上帯の直接コマンド。開発版だけ）
 
 // タイトル・出撃準備の部品の ID（出撃ボタンは IDOK）。
@@ -61,7 +67,20 @@ constexpr int kIdOnlineJoin = 346;       // 「参加する」
 constexpr int kIdOnlineStop = 347;       // 「やめる」
 constexpr int kIdOnlineLabelAddr = 348;  // 「相手のIPアドレス」のラベル
 constexpr int kIdOnlineLabelPort = 349;  // 「ポート」のラベル
-constexpr int kIdOnlineLast = 349;
+constexpr int kIdOnlineLabelMine = 350;  // このPCのアドレス 1 行目の種類のラベル（「内部（家庭内）」「外部」）。2・3 行目は 352・354
+constexpr int kIdOnlineMyIp = 351;       // このPCのアドレス 1 行目（読み取り専用の欄）。2・3 行目は 353・355
+constexpr int kIdOnlineModeCode = 356;     // 「かんたん接続」のラジオ（右上の切り替え）
+constexpr int kIdOnlineModeIp = 357;       // 「IP直接」のラジオ（右上の切り替え）
+constexpr int kIdOnlineLabelMyCode = 358;  // 「あなたのコード」のラベル
+constexpr int kIdOnlineMyCode = 359;       // 自分のコード（読み取り専用）
+constexpr int kIdOnlineCopy = 360;         // 「コピー」
+constexpr int kIdOnlineLabelPeerCode = 361;  // 「相手のコード」のラベル
+constexpr int kIdOnlinePeerCode = 362;     // 相手のコードの入力
+constexpr int kIdOnlinePaste = 363;        // 「貼り付け」
+constexpr int kIdOnlineConnect = 364;      // （欠番。「つなぐ」は「出撃」ボタンが担う）
+constexpr int kIdOnlineMakeCode = 365;     // 「コードを作る」（かんたん接続の開始。主催・参加の区別はない）
+constexpr int kIdOnlineStopCode = 366;     // かんたん接続の「やめる」
+constexpr int kIdOnlineLast = 366;
 
 enum class Screen { Title, Battle };
 
@@ -99,10 +118,25 @@ struct App {
     std::vector<char> laserOn;    // 艦隊 id ごとのレーザー攻撃の状態（0 = OFF、1 = ON、2 = Shift+右クリックの固定 ON。範囲外の id は OFF。戦闘開始・ロードで全 OFF）
     bool scan = false;           // チート scan: 敵と敵の視界円を常に表示
     bool warpPending = false;    // チート warp: 次のマップ上のクリックで選択中の艦隊を移す
+    TeamNames onlineNames;  // ONLINE 対戦の両チームの名前（握手で交換したもの）
     std::unique_ptr<OnlineRuntime> online;  // ONLINE 対戦の通信と同期（OFFLINE の対戦では null）
+    std::vector<MatchRecord> records;  // 戦績（起動時に tdos_record.txt から読む）
+    std::unique_ptr<BattleLogWatcher> logWatcher;  // 戦闘のログ（開戦・終戦・轟沈・発見）を作る（対戦中だけ持つ）
+    LogBoard log;                // MAP 左下に出すログ（チャットも入る）
+    bool chatOpen = false;       // チャット入力ウィンドウ（Enter で出るモーダルの窓）を開いている
+    ReplayRecorder replay;       // この対戦のリプレイの記録（enterBattle で begin する）
+    int replayNextCheck = 0;     // 次にチェックサムを記録する tick（10 秒ごと）
+    bool replaySaved = false;    // この対戦のリプレイを保存した
+    // リプレイの再生（段階 155。再生中だけ持つ。app.battle を再生に使う）
+    ReplayData replayData;
+    std::unique_ptr<ReplayPlayer> replayPlayer;
+    int replaySpeed = 1;         // 1・2・4・8（1 回のタイマーで進める tick 数）
+    int replayView = 0;          // 0 自分 1 相手 2 全体
+    bool endDialogOpen = false;  // 終戦のウィンドウを開いている（開いている間は、ONLINE の再戦をタイマーから始めない）
+    bool endDialogShown = false;  // 決着したあとの終戦ウィンドウを、この対戦ですでに出した（出すのは 1 回。閉じたあとは画面のクリックで開き直せる）
+    bool resultRecorded = false;  // 今の対戦の結果をすでに records へ足した（決着後に 1 回だけ記録する）
     int humanTeam = kHumanTeam;  // 自分が操作する team（OFFLINE は 0。ONLINE は主催 0・参加 1。対戦を始めるときに決める）
     size_t onlineKnownFleets = 0;  // ONLINE: これまでに見た艦隊の数（増えた分から、出た自分の分隊を見つける）
-    unsigned long long onlineWaitStartMs = 0;  // ONLINE: 相手の操作を待ち始めた時刻（GetTickCount64。待っていなければ 0）
     int onlineTickDebt = 0;      // ONLINE 中、まだ進めていない tick の数（3 たまるごとに 1 ターン進める）
     CheatKeyBuffer cheatBuf;     // 対戦中の入力文字（"yuki" の検出用）
     bool updateOffer = false;    // 新しい版の通知を受けたが、対戦中のため確認を後回しにしている
@@ -178,6 +212,41 @@ bool showSettingsDialog(HWND owner, Settings& settings, int initialTab = 0);
 bool showDevDialog(HWND owner, Settings& settings,
                    std::function<void(const WeaponTuning&)> live);
 #endif
+
+// 終戦のウィンドウ（結果・タイトルへ・再戦・リプレイ保存）。
+enum class EndChoice { Close, Title, Rematch };
+struct EndDialogInfo {
+    int winner = -1;        // Battle::winner()（kDrawWinner は引き分け）
+    int humanTeam = 0;
+    int seconds = 0;        // 対戦時間
+    int players = 1;        // 1 / 3 / 5
+    bool online = false;
+    bool canRematch = true;  // 「再戦」を押せるか
+    std::wstring status;     // 状況の行（最初の表示。ONLINE では poll が更新する）
+    HFONT bigFont = nullptr;  // 結果の文字用
+    bool canSave = true;     // 「リプレイを保存」を押せるか
+    // ONLINE の再戦: 「再戦」を押したとき（再戦の希望を相手へ送る）。空なら、押したらすぐ Rematch で閉じる（OFFLINE）。
+    std::function<void()> onRematchClick;
+    // 200ms ごと（空なら呼ばない）。状況の文と、「再戦」を押せるか、両者が揃って再戦を始めるか（ready）を返す。
+    struct Live {
+        std::wstring status;
+        bool canRematch = true;
+        bool ready = false;
+    };
+    std::function<Live()> poll;
+    // 「リプレイを保存」を押したとき。状況の文を返し、成功したら ok を true にする。
+    std::function<std::wstring(bool& ok)> onSave;
+};
+EndChoice showEndDialog(HWND owner, const EndDialogInfo& info);
+
+// リプレイの一覧（replays フォルダー）。再生するものを選んだら true（out に読んだ記録）。
+bool showReplayListDialog(HWND owner, ReplayData& out);
+
+// 再生中に MAP の下端へ出す進行バーの矩形（MAP の左上を原点にした座標。w・h は MAP の幅・高さ）。
+inline RECT replayBarRect(int w, int h) { return RECT{8, h - 32, w - 8, h - 22}; }
+
+// 「戦績」の窓（通算と、新しい順の一覧。読み取り専用）。
+void showRecordDialog(HWND owner, const std::vector<MatchRecord>& records);
 
 // 「ウィンドウ」ダイアログ（フルスクリーン / 標準ウィンドウ）。OK で true（fullscreen に選択結果）。
 bool showDisplayDialog(HWND owner, bool& fullscreen);

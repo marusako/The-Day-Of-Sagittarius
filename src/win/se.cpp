@@ -116,20 +116,24 @@ bool playOnce(SoundId id, int volumePercent, const SoundTune& tune) {
 
 void previewSound(SoundId id, int volumePercent, const SoundTune& tune) { playOnce(id, volumePercent, tune); }
 
-void playBattleSounds(const std::vector<BattleEvent>& events, int volumePercent, const SoundTune (&tunes)[kSoundKinds]) {
+void playBattleSounds(const std::vector<BattleEvent>& events, const int (&volumes)[kSoundKinds], const SoundTune (&tunes)[kSoundKinds]) {
     ++g_callCount;
-    if (volumePercent > 0) keepAwake();  // 戦闘中は最初の音の前から起こしておく
-    if (events.empty() || volumePercent <= 0) return;
+    bool audible = false;
+    for (int v : volumes) audible = audible || v > 0;
+    if (audible) keepAwake();  // 戦闘中は最初の音の前から起こしておく
+    if (events.empty() || !audible) return;
     SoundId best = SoundId::None;
     for (const BattleEvent& e : events) {
         SoundId s = soundForEvent(e);
-        if (s != SoundId::CannonFired && soundPriority(s) > soundPriority(best)) best = s;
+        if (s == SoundId::None || s == SoundId::CannonFired) continue;
+        if (volumes[static_cast<int>(s) - 1] <= 0) continue;  // この種類は 0（鳴らさない）。ほかの音が同じ tick にあればそちらを選ぶ
+        if (soundPriority(s) > soundPriority(best)) best = s;
     }
     if (best == SoundId::None) return;  // 音のない出来事だけの tick（レーザーは setBeamSound が鳴らす）
     int& last = g_lastPlayed[static_cast<int>(best)];
     if (g_callCount - last < kMinGap) return;
 
-    if (playOnce(best, volumePercent, tunes[static_cast<int>(best) - 1])) last = g_callCount;
+    if (playOnce(best, volumes[static_cast<int>(best) - 1], tunes[static_cast<int>(best) - 1])) last = g_callCount;
 }
 
 void setBeamSound(bool on, int volumePercent, const SoundTune& tune) {

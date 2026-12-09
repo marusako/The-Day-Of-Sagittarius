@@ -2,15 +2,19 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
 #include <cwchar>
 #include <vector>
 #include <initializer_list>
 #include <string>
 
+#include "core/connect_code.h"
 #include "core/rules.h"
 #include "core/tuning.h"
 #include "dialog_template.h"
 #include "filter.h"
+#include "ice.h"
 
 namespace tdos {
 namespace win {
@@ -20,6 +24,8 @@ namespace {
 constexpr int kIdTrackbar0 = 317;  // 317..319 が 速度 / 防御 / 攻撃
 constexpr int kIdValue0 = 330;     // 330..332 が 各スライダーの数値
 constexpr int kIdTotal = 333;      // 「合計 N」
+constexpr int kIdAllocFrame = 334;   // 枠「ステータス」
+constexpr int kIdAllocLabel0 = 335;  // 335..337 が 速度 / 防御 / 攻撃 の文字
 constexpr int kDlgMargin = 10;     // ダイアログのクライアント領域の余白
 constexpr int kDlgContentW = 480;  // 部品を置く幅
 constexpr int kDlgClientW = kDlgContentW + kDlgMargin * 2;
@@ -32,6 +38,10 @@ constexpr int kCpuRowY = 62;
 constexpr int kDevRowH = -80;
 constexpr int kDlgClientH = 448 + kTabH + kDevRowH;
 constexpr int kStartY = 372 + kDevRowH;       // 「出撃」ボタンの上端（部品の原点から）
+constexpr int kOnlineStatusY = 152;           // ONLINE ページの状況の文の位置（部品の原点から）
+constexpr int kOnlineAllocTop = 186;          // ONLINE ページの枠「ステータス」の上端（部品の原点から）
+constexpr int kOnlineStartY = 322;            // ONLINE ページの「出撃」ボタンの上端
+constexpr int kOnlineClientH = kDlgMargin + kTabH + kOnlineStartY + 46 + kDlgMargin;  // ONLINE ページのクライアントの高さ
 
 // タイトルの四角とボタンの位置（原作の写真から測った割合。画面の左右中央にそろえる）
 constexpr int kTitleBtnH = 38;
@@ -78,6 +88,18 @@ HWND makeChild(HWND parent, App& app, const wchar_t* cls, const wchar_t* text, D
     return c;
 }
 
+// 「IPアドレスで直接」の画面を出しているか。既定（false）はかんたん接続の画面。
+bool onlineIpMode(HWND dlg) { return GetPropW(dlg, L"tdosOnlineIpMode") != nullptr; }
+
+// かんたん接続で「出撃」（つなぐ）を押せる状態にするか。コードができたら true、接続を始めたら・やめたら false。
+void setConnectReady(HWND dlg, bool ready) {
+    if (ready) SetPropW(dlg, L"tdosOnlineConnectReady", reinterpret_cast<HANDLE>(1));
+    else RemovePropW(dlg, L"tdosOnlineConnectReady");
+    HWND tab = GetDlgItem(dlg, kIdSetupTab);
+    const bool onlinePage = tab && TabCtrl_GetCurSel(tab) != 0;
+    if (onlinePage) EnableWindow(GetDlgItem(dlg, IDOK), (ready && !onlineIpMode(dlg)) ? TRUE : FALSE);
+}
+
 int allocValue(const StatusAllocation& a, int i) { return i == 0 ? a.speed : (i == 1 ? a.defense : a.attack); }
 
 // スライダー・数値・合計の表示を setup.allocation に合わせ、合計が 100 のときだけ「出撃」を押せるようにする。
@@ -90,22 +112,98 @@ void refreshAllocation(HWND dlg, const App& app) {
     }
     const StatusAllocation& a = app.setup.allocation;
     SetDlgItemTextW(dlg, kIdTotal, (L"合計 " + std::to_wstring(a.speed + a.defense + a.attack)).c_str());
-    // ONLINE ページを見ている間は出撃できない
+    // 「出撃」: OFFLINE ページでは出撃。ONLINE ページ（かんたん接続）では「つなぐ」の役で、コードができたあとだけ押せる
     HWND tab = GetDlgItem(dlg, kIdSetupTab);
     const bool offlinePage = !tab || TabCtrl_GetCurSel(tab) == 0;
-    EnableWindow(GetDlgItem(dlg, IDOK), (isValidAllocation(a) && offlinePage) ? TRUE : FALSE);
+    const bool connectReady = !onlineIpMode(dlg) && GetPropW(dlg, L"tdosOnlineConnectReady") != nullptr;
+    EnableWindow(GetDlgItem(dlg, IDOK), (isValidAllocation(a) && (offlinePage || connectReady)) ? TRUE : FALSE);
 }
 
-// タブの選択に合わせて部品を出し分ける。OFFLINE ページ = タブと出撃ボタン以外の部品、ONLINE ページ = 準備中の文だけ。
+// ONLINE ページの部品のうち、今の画面（かんたん接続 / IPアドレスで直接）で出すもの。
+bool onlineControlShown(HWND dlg, int id) {
+    const bool ip = onlineIpMode(dlg);
+    if (id == kIdOnlineText || id == kIdOnlineInfo) return true;
+    if (id == kIdOnlineModeCode || id == kIdOnlineModeIp) return true;  // 右上の切り替え（ラジオ）
+    if (id >= kIdOnlineLabelMyCode && id <= kIdOnlineStopCode) return !ip;
+    return ip;  // 相手のIPアドレス・ポート・主催する・参加する・やめる・このPCのアドレス
+}
+
+// 状況の文を空にする（説明の文は出さない。使い方は配布案内の txt に書く）。
+void setOnlineModeTexts(HWND dlg) { SetDlgItemTextW(dlg, kIdOnlineText, L""); }
+
+// ステータスの配分の部品（枠・文字・スライダー・数値・合計・リセット）。OFFLINE と ONLINE の両方のページに出す。
+bool isAllocationId(int id) {
+    return id == kIdAllocFrame || (id >= kIdAllocLabel0 && id <= kIdAllocLabel0 + 2) || (id >= kIdTrackbar0 && id <= kIdTrackbar0 + 2) ||
+           (id >= kIdValue0 && id <= kIdValue0 + 2) || id == kIdTotal || id == kIdResetAlloc;
+}
+
+// 配分の部品を、ページに合わせた位置へ動かす（ONLINE ページは、つなぐ部品の下に少し詰めて置く）。
+void placeAllocation(HWND dlg, bool offline) {
+    const int ox = kDlgMargin;
+    const int oy = kDlgMargin + kTabH;
+    const int top = offline ? oy + 200 + kDevRowH : oy + kOnlineAllocTop;
+    const int first = offline ? 24 : 20;
+    const int pitch = offline ? 34 : 28;
+    const int totalY = offline ? 128 : 102;
+    const int resetY = offline ? 124 : 100;
+    const int resetH = offline ? 28 : 26;
+    const int frameH = offline ? 160 : 130;
+    auto move = [&](int id, int x, int y, int w, int h) {
+        if (HWND c = GetDlgItem(dlg, id)) MoveWindow(c, x, y, w, h, TRUE);
+    };
+    move(kIdAllocFrame, ox, top, kDlgContentW, frameH);
+    for (int i = 0; i < 3; ++i) {
+        const int y = top + first + (2 - i) * pitch;  // 上から 攻撃・防御・速度
+        move(kIdAllocLabel0 + i, ox + 20, y + 6, 50, 20);
+        move(kIdTrackbar0 + i, ox + 75, y, 320, 30);
+        move(kIdValue0 + i, ox + 405, y + 6, 50, 20);
+    }
+    move(kIdTotal, ox + 20, top + totalY, 90, 22);
+    move(kIdResetAlloc, ox + 390, top + resetY, 80, resetH);
+}
+
+// ページに合わせて、ダイアログの高さと「出撃」ボタンの位置を合わせる。
+void fitSetupPage(HWND dlg, bool offline) {
+    const int oy = kDlgMargin + kTabH;
+    if (HWND ok = GetDlgItem(dlg, IDOK)) MoveWindow(ok, kDlgMargin, offline ? oy + kStartY : oy + kOnlineStartY, kDlgContentW, offline ? 56 : 46, TRUE);
+    RECT rc = {0, 0, kDlgClientW, offline ? kDlgClientH : kOnlineClientH};
+    AdjustWindowRectEx(&rc, static_cast<DWORD>(GetWindowLongPtrW(dlg, GWL_STYLE)), FALSE, static_cast<DWORD>(GetWindowLongPtrW(dlg, GWL_EXSTYLE)));
+    RECT now;
+    GetWindowRect(dlg, &now);
+    if (now.bottom - now.top != rc.bottom - rc.top) SetWindowPos(dlg, nullptr, 0, 0, rc.right - rc.left, rc.bottom - rc.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+// タブの選択に合わせて部品を出し分ける。OFFLINE ページ = タブと出撃ボタン以外の部品、ONLINE ページ = つなぐ部品と配分。
 void showSetupPage(HWND dlg, const App& app) {
     HWND tab = GetDlgItem(dlg, kIdSetupTab);
     const bool offline = !tab || TabCtrl_GetCurSel(tab) == 0;
+    placeAllocation(dlg, offline);
+    fitSetupPage(dlg, offline);
     for (HWND c = GetWindow(dlg, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT)) {
         const int id = GetDlgCtrlID(c);
-        if (id == kIdSetupTab || id == IDOK) continue;
-        ShowWindow(c, (id >= kIdOnlineText && id <= kIdOnlineLast) != offline ? SW_SHOW : SW_HIDE);
+        if (id == kIdSetupTab) continue;
+        if (isAllocationId(id)) {
+            ShowWindow(c, SW_SHOW);
+            continue;
+        }
+        if (id == IDOK) {  // 「出撃」: IP 直接の画面では使い道がないので隠す
+            ShowWindow(c, (offline || !onlineIpMode(dlg)) ? SW_SHOW : SW_HIDE);
+            continue;
+        }
+        const bool onlineId = id >= kIdOnlineText && id <= kIdOnlineLast;
+        ShowWindow(c, (offline ? !onlineId : (onlineId && onlineControlShown(dlg, id))) ? SW_SHOW : SW_HIDE);
     }
     refreshAllocation(dlg, app);
+}
+
+// アドレスの種類の表示（どれを相手に伝えればよいか分かるように）。
+std::wstring ipKindLabel(const std::string& ip) {
+    if (ip.find(':') != std::string::npos) return L"外部";
+    char* rest = nullptr;
+    const long a = std::strtol(ip.c_str(), &rest, 10);
+    const long b = (rest && *rest == '.') ? std::strtol(rest + 1, nullptr, 10) : -1;
+    if (a == 10 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31)) return L"内部（家庭内）";
+    return L"外部";
 }
 
 void createSetupControls(HWND dlg, App& app) {
@@ -124,24 +222,51 @@ void createSetupControls(HWND dlg, App& app) {
             SendMessageW(tab, TCM_INSERTITEMW, static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(&item));
         }
     }
-    createChild(dlg, L"STATIC",
-                L"1v1 の対戦です。編成（ステータスの配分）は OFFLINE ページで決めた値を使います。相手と同じバージョンのゲームが必要です。",
-                SS_LEFT, ox + 10, oy + 8, kDlgContentW - 20, 44, kIdOnlineInfo, f);
-    createChild(dlg, L"STATIC", L"相手のIPアドレス", SS_LEFT, ox + 20, oy + 68, 130, 20, kIdOnlineLabelAddr, f);
-    createChild(dlg, L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, ox + 160, oy + 64, 200, 24, kIdOnlineAddr, f);
-    createChild(dlg, L"STATIC", L"ポート", SS_LEFT, ox + 20, oy + 102, 130, 20, kIdOnlineLabelPort, f);
+    RemovePropW(dlg, L"tdosOnlineIpMode");  // はじめはかんたん接続の画面
+    RemovePropW(dlg, L"tdosOnlineConnectReady");
+    createChild(dlg, L"BUTTON", L"かんたん接続", BS_AUTORADIOBUTTON | WS_TABSTOP | WS_GROUP, ox + 290, oy + 8, 100, 20, kIdOnlineModeCode, f);
+    createChild(dlg, L"BUTTON", L"IP直接", BS_AUTORADIOBUTTON, ox + 396, oy + 8, 80, 20, kIdOnlineModeIp, f);
+    CheckRadioButton(dlg, kIdOnlineModeCode, kIdOnlineModeIp, kIdOnlineModeCode);
+    // かんたん接続の部品（コードを作る・自分のコード・相手のコード）
+    createChild(dlg, L"BUTTON", L"コードを作る", BS_PUSHBUTTON | WS_TABSTOP, ox + 20, oy + 4, 150, 26, kIdOnlineMakeCode, f);
+    createChild(dlg, L"BUTTON", L"やめる", BS_PUSHBUTTON | WS_TABSTOP, ox + 180, oy + 4, 90, 26, kIdOnlineStopCode, f);
+    createChild(dlg, L"STATIC", L"① あなたのコード（コピーして友達に送る）", SS_LEFT, ox + 20, oy + 32, 440, 16, kIdOnlineLabelMyCode, f);
+    createChild(dlg, L"EDIT", L"", WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL, ox + 20, oy + 48, 340, 34, kIdOnlineMyCode, f);
+    createChild(dlg, L"BUTTON", L"コピー", BS_PUSHBUTTON | WS_TABSTOP, ox + 370, oy + 48, 90, 26, kIdOnlineCopy, f);
+    createChild(dlg, L"STATIC", L"② 相手のコード（貼り付けて「出撃」）", SS_LEFT, ox + 20, oy + 86, 440, 16, kIdOnlineLabelPeerCode, f);
+    createChild(dlg, L"EDIT", L"", WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP, ox + 20, oy + 102, 340, 34, kIdOnlinePeerCode, f);
+    createChild(dlg, L"BUTTON", L"貼り付け", BS_PUSHBUTTON | WS_TABSTOP, ox + 370, oy + 102, 90, 22, kIdOnlinePaste, f);
+    {
+        // このPCのアドレスを 1 行ずつ、左に種類・右にアドレス（読み取り専用の欄。選んでコピーできる）
+        std::vector<std::string> ips = localIpAddresses();
+        if (ips.empty()) ips.push_back("");
+        for (size_t row = 0; row < ips.size() && row < 3; ++row) {
+            const int y = oy + 32 + static_cast<int>(row) * 21;
+            const int labelId = row == 0 ? kIdOnlineLabelMine : kIdOnlineLabelMine + 2 * static_cast<int>(row);
+            const int editId = labelId + 1;
+            const std::wstring kind = ips[row].empty() ? L"IPアドレス" : ipKindLabel(ips[row]);
+            const std::wstring text = ips[row].empty() ? L"（取得できませんでした）" : widen(ips[row]);
+            createChild(dlg, L"STATIC", kind.c_str(), SS_LEFT, ox + 20, y + 2, 135, 18, labelId, f);
+            createChild(dlg, L"EDIT", text.c_str(), WS_BORDER | ES_READONLY | ES_AUTOHSCROLL | WS_TABSTOP, ox + 160, y, 300, 20, editId, f);
+        }
+    }
+    createChild(dlg, L"STATIC", L"相手のIPアドレス", SS_LEFT, ox + 20, oy + 98, 130, 20, kIdOnlineLabelAddr, f);
+    createChild(dlg, L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, ox + 160, oy + 95, 300, 24, kIdOnlineAddr, f);
+    createChild(dlg, L"STATIC", L"ポート", SS_LEFT, ox + 20, oy + 126, 50, 20, kIdOnlineLabelPort, f);
     createChild(dlg, L"EDIT", std::to_wstring(kDefaultOnlinePort).c_str(), WS_BORDER | ES_AUTOHSCROLL | ES_NUMBER | WS_TABSTOP,
-                ox + 160, oy + 98, 80, 24, kIdOnlinePort, f);
-    createChild(dlg, L"BUTTON", L"主催する", BS_PUSHBUTTON | WS_TABSTOP, ox + 20, oy + 144, 140, 32, kIdOnlineHost, f);
-    createChild(dlg, L"BUTTON", L"参加する", BS_PUSHBUTTON | WS_TABSTOP, ox + 170, oy + 144, 140, 32, kIdOnlineJoin, f);
-    createChild(dlg, L"BUTTON", L"やめる", BS_PUSHBUTTON | WS_TABSTOP, ox + 320, oy + 144, 140, 32, kIdOnlineStop, f);
-    createChild(dlg, L"STATIC", L"", SS_LEFT, ox + 20, oy + 190, kDlgContentW - 40, 70, kIdOnlineText, f);
+                ox + 72, oy + 122, 60, 24, kIdOnlinePort, f);
+    createChild(dlg, L"BUTTON", L"主催する", BS_PUSHBUTTON | WS_TABSTOP, ox + 150, oy + 121, 100, 26, kIdOnlineHost, f);
+    createChild(dlg, L"BUTTON", L"参加する", BS_PUSHBUTTON | WS_TABSTOP, ox + 256, oy + 121, 100, 26, kIdOnlineJoin, f);
+    createChild(dlg, L"BUTTON", L"やめる", BS_PUSHBUTTON | WS_TABSTOP, ox + 362, oy + 121, 100, 26, kIdOnlineStop, f);
+    createChild(dlg, L"STATIC", L"", SS_LEFT, ox + 20, oy + kOnlineStatusY, kDlgContentW - 40, 32, kIdOnlineText, f);
     EnableWindow(GetDlgItem(dlg, kIdOnlineStop), FALSE);
+    EnableWindow(GetDlgItem(dlg, kIdOnlineStopCode), FALSE);
+    setOnlineModeTexts(dlg);
     const int sy = oy + 200 + kDevRowH;  // 枠「ステータス」の上端
 
     // 2 つの枠（先に作って、中の部品を上に重ねる）
     createChild(dlg, L"BUTTON", L"出撃準備", BS_GROUPBOX, ox, oy, kDlgContentW, 190 + kDevRowH, 0, f);
-    createChild(dlg, L"BUTTON", L"ステータス", BS_GROUPBOX, ox, sy, kDlgContentW, 160, 0, f);
+    createChild(dlg, L"BUTTON", L"ステータス", BS_GROUPBOX, ox, sy, kDlgContentW, 160, kIdAllocFrame, f);
 
     createChild(dlg, L"STATIC", L"編成", SS_LEFT, ox + 20, oy + 30, 60, 20, 0, f);
     const wchar_t* players[3] = {L"1v1", L"3v3", L"5v5"};
@@ -171,7 +296,7 @@ void createSetupControls(HWND dlg, App& app) {
     for (int row = 0; row < 3; ++row) {
         const int i = 2 - row;
         const int y = sy + 24 + row * 34;
-        createChild(dlg, L"STATIC", names[i], SS_LEFT, ox + 20, y + 6, 50, 20, 0, f);
+        createChild(dlg, L"STATIC", names[i], SS_LEFT, ox + 20, y + 6, 50, 20, kIdAllocLabel0 + i, f);
         HWND tb = createChild(dlg, L"msctls_trackbar32", L"", TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP,
                               ox + 75, y, 320, 30, kIdTrackbar0 + i, f);
         if (tb) {
@@ -201,12 +326,61 @@ void setOnlineBusy(HWND dlg, bool busy) {
     EnableWindow(GetDlgItem(dlg, kIdOnlineJoin), idle);
     EnableWindow(GetDlgItem(dlg, kIdOnlineAddr), idle);
     EnableWindow(GetDlgItem(dlg, kIdOnlinePort), idle);
+    EnableWindow(GetDlgItem(dlg, kIdOnlineModeCode), idle);
+    EnableWindow(GetDlgItem(dlg, kIdOnlineModeIp), idle);
     EnableWindow(GetDlgItem(dlg, kIdOnlineStop), busy ? TRUE : FALSE);
+    EnableWindow(GetDlgItem(dlg, kIdOnlineMakeCode), idle);
+    EnableWindow(GetDlgItem(dlg, kIdOnlineStopCode), busy ? TRUE : FALSE);
+    if (!busy) setConnectReady(dlg, false);  // 「出撃」（つなぐ）は、自分のコードができてから
+}
+
+// クリップボードの文字（UTF-16）。なければ空。
+std::wstring clipboardText(HWND owner) {
+    std::wstring out;
+    if (!OpenClipboard(owner)) return out;
+    HANDLE h = GetClipboardData(CF_UNICODETEXT);
+    if (h) {
+        const wchar_t* p = static_cast<const wchar_t*>(GlobalLock(h));
+        if (p) {
+            out = p;
+            GlobalUnlock(h);
+        }
+    }
+    CloseClipboard();
+    return out;
+}
+
+bool setClipboardText(HWND owner, const std::wstring& text) {
+    if (!OpenClipboard(owner)) return false;
+    EmptyClipboard();
+    const size_t bytes = (text.size() + 1) * sizeof(wchar_t);
+    HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, bytes);
+    bool ok = false;
+    if (h) {
+        void* p = GlobalLock(h);
+        if (p) {
+            std::memcpy(p, text.c_str(), bytes);
+            GlobalUnlock(h);
+            ok = SetClipboardData(CF_UNICODETEXT, h) != nullptr;
+        }
+        if (!ok) GlobalFree(h);  // 渡せたときはクリップボードが持つ
+    }
+    CloseClipboard();
+    return ok;
+}
+
+std::wstring dlgText(HWND dlg, int id) {
+    const int n = GetWindowTextLengthW(GetDlgItem(dlg, id));
+    std::wstring s(static_cast<size_t>(n) + 1, L'\0');
+    GetDlgItemTextW(dlg, id, &s[0], n + 1);
+    s.resize(static_cast<size_t>(n));
+    return s;
 }
 
 void stopOnline(HWND dlg, App& app) {
     KillTimer(dlg, kOnlineTimerId);
     app.online.reset();
+    SetDlgItemTextW(dlg, kIdOnlineMyCode, L"");
     setOnlineBusy(dlg, false);
 }
 
@@ -229,9 +403,27 @@ bool readOnlinePort(HWND dlg, int& port) {
     return true;
 }
 
+// かんたん接続: 自分の接続情報（候補）を集め始める。コードができたら pollOnline が画面へ出す。
+void startOnlineCode(HWND dlg, App& app) {
+    auto on = std::make_unique<OnlineRuntime>();
+    auto ice = std::make_unique<IceTransport>();
+    std::string error;
+    if (!ice->start(kDefaultStunHost, kDefaultStunPort, error)) {
+        setOnlineStatus(dlg, widen(error));
+        return;
+    }
+    on->ice = ice.get();
+    on->link = std::move(ice);
+    app.online = std::move(on);  // myTeam（握手の主催・参加の役）は「つなぐ」を押すときに、2 つのコードの大小で決める
+    SetDlgItemTextW(dlg, kIdOnlineMyCode, L"");
+    setOnlineStatus(dlg, L"接続の準備をしています（数秒かかります）...");
+    setOnlineBusy(dlg, true);
+    SetTimer(dlg, kOnlineTimerId, 100, nullptr);
+}
+
 void startOnline(HWND dlg, App& app, bool host) {
     if (!isValidAllocation(app.setup.allocation)) {
-        setOnlineStatus(dlg, L"OFFLINE ページで、ステータスの合計を 100 にしてください");
+        setOnlineStatus(dlg, L"ステータスの合計を 100 にしてください");
         return;
     }
     int port = 0;
@@ -248,13 +440,15 @@ void startOnline(HWND dlg, App& app, bool host) {
             return;
         }
         setOnlineStatus(dlg, L"待ち受け中です（ポート " + std::to_wstring(port) +
-                                 L"）。相手に、このPCのIPアドレスとポートを伝えて、「参加する」を押してもらってください。");
+                                 L"）。相手にIPアドレスとポートを伝えてください。Windowsの許可の確認が出たら許可してください。"
+                                 L"つながらないときは、ファイアウォールの許可（アプリの許可でTDOSにチェック）を確認してください。");
     } else {
         wchar_t buf[128] = {};
         GetDlgItemTextW(dlg, kIdOnlineAddr, buf, 128);
         std::string addr = narrow(buf);
         addr.erase(0, addr.find_first_not_of(" \t"));
         addr.erase(addr.find_last_not_of(" \t") + 1);
+        if (addr.size() >= 2 && addr.front() == '[' && addr.back() == ']') addr = addr.substr(1, addr.size() - 2);  // [2400:…] の形も受け付ける
         if (addr.empty()) {
             setOnlineStatus(dlg, L"相手のIPアドレスを入力してください");
             return;
@@ -276,8 +470,8 @@ void startOnline(HWND dlg, App& app, bool host) {
 void beginHandshake(HWND dlg, App& app, OnlineRuntime& on) {
     const bool host = on.myTeam == 0;
     on.handshake = std::make_unique<OnlineHandshake>(host ? OnlineHandshake::Role::Host : OnlineHandshake::Role::Guest,
-                                                     onlineBuildId(), app.setup.allocation, onlineTune(app));
-    on.linkedAtMs = GetTickCount64();
+                                                     onlineBuildId(), app.setup.allocation, onlineTune(app),
+                                                     PlayerNames{clampFleetName(app.settings.fleetName), clampArmyName(app.settings.armyName)});
     setOnlineStatus(dlg, L"接続しました。相手と確認しています...");
 }
 
@@ -309,8 +503,38 @@ void pollOnline(HWND dlg, App& app) {
             beginHandshake(dlg, app, *on);
         }
     }
+    if (on->ice) {
+        IceTransport& ice = *on->ice;
+        const IceTransport::Phase ph = ice.phase();
+        const int phi = static_cast<int>(ph);
+        const bool changed = phi != on->icePhaseShown;
+        on->icePhaseShown = phi;
+        if (ph == IceTransport::Phase::Failed) {
+            setOnlineStatus(dlg, widen(ice.failReason()));
+            stopOnline(dlg, app);
+            return;
+        }
+        if (ph == IceTransport::Phase::Ready && !on->codeShown) {
+            const std::string code = ice.localCode();
+            if (code.empty()) {
+                setOnlineStatus(dlg, L"自分のコードを作れませんでした（ネットワークにつながっているか確認してください）");
+                stopOnline(dlg, app);
+                return;
+            }
+            SetDlgItemTextW(dlg, kIdOnlineMyCode, widen(code).c_str());
+            on->codeShown = true;
+            setConnectReady(dlg, true);
+            setOnlineStatus(dlg, L"「コピー」で自分のコードを友達に送り、友達のコードを「相手のコード」に貼り付けて、2人とも「出撃」を押してください。");
+        } else if (changed && ph == IceTransport::Phase::Connecting) {
+            setConnectReady(dlg, false);
+            setOnlineStatus(dlg, L"接続を確認しています...（相手も「出撃」を押すと、つながります。最大45秒）");
+        } else if (ph == IceTransport::Phase::Connected && !on->handshake) {
+            on->ice = nullptr;  // 以後は link（IceTransport）を Transport として使う
+            beginHandshake(dlg, app, *on);
+        }
+    }
     if (on->link && on->handshake) {
-        if (!on->handshake->done() && GetTickCount64() - on->linkedAtMs > 15000) {  // 握手が進まない（相手が別のものだった・止まっている）
+        if (!on->handshake->done() && on->link->idleMs() > 15000) {  // 最後に相手から届いて 15 秒たっても握手が進まない（相手が別のものだった・止まっている）
             setOnlineStatus(dlg, L"相手から応答がありません（ゲームのバージョンが違う可能性があります）");
             stopOnline(dlg, app);
             return;
@@ -327,10 +551,34 @@ void pollOnline(HWND dlg, App& app) {
             return;
         }
     }
-    if (on->link && !on->link->alive()) {
+    if (on->link && on->handshake && !on->link->alive()) {
         setOnlineStatus(dlg, L"接続が切れました");
         stopOnline(dlg, app);
     }
+}
+
+// かんたん接続: 「出撃」（つなぐ）。相手のコードで接続確認を始める。
+void connectOnline(HWND dlg, App& app) {
+    OnlineRuntime* on = app.online.get();
+    if (!on || !on->ice) return;
+    std::string error;
+    // 握手の主催・参加の役は、2 つのコードの ufrag（ICE の識別文字）の大小で決める（両方が同じ 2 つを比べるので、必ず逆になる）
+    ConnectCode mine, theirs;
+    if (!decodeConnectCode(narrow(dlgText(dlg, kIdOnlineMyCode)), mine, error) ||
+        !decodeConnectCode(narrow(dlgText(dlg, kIdOnlinePeerCode)), theirs, error)) {
+        setOnlineStatus(dlg, widen(error));
+        return;
+    }
+    if (mine.ufrag == theirs.ufrag) {
+        setOnlineStatus(dlg, L"これはあなた自身のコードです。友達のコードを貼り付けてください。");
+        return;
+    }
+    if (!on->ice->setRemoteCode(narrow(dlgText(dlg, kIdOnlinePeerCode)), error)) {
+        setOnlineStatus(dlg, widen(error));
+        return;
+    }
+    on->myTeam = mine.ufrag < theirs.ufrag ? 0 : 1;
+    setConnectReady(dlg, false);  // 二重に押されないように、接続を始めた時点で止める
 }
 
 // ラジオ・コンボ・リセットの通知。
@@ -340,6 +588,26 @@ void handleSetupCommand(HWND dlg, App& app, int id, int code, HWND src) {
     } else if (id == kIdResetAlloc && code == BN_CLICKED) {
         app.setup.allocation = SetupConfig().allocation;  // 速度30・防御30・攻撃40
         refreshAllocation(dlg, app);
+    } else if ((id == kIdOnlineModeCode || id == kIdOnlineModeIp) && code == BN_CLICKED) {
+        CheckRadioButton(dlg, kIdOnlineModeCode, kIdOnlineModeIp, id);
+        if (id == kIdOnlineModeIp) SetPropW(dlg, L"tdosOnlineIpMode", reinterpret_cast<HANDLE>(1));
+        else RemovePropW(dlg, L"tdosOnlineIpMode");
+        setOnlineModeTexts(dlg);
+        showSetupPage(dlg, app);
+    } else if (id == kIdOnlineCopy && code == BN_CLICKED) {
+        const std::wstring t = dlgText(dlg, kIdOnlineMyCode);
+        if (!t.empty()) setOnlineStatus(dlg, setClipboardText(dlg, t) ? L"コードをコピーしました。友達に送ってください。" : L"コピーできませんでした。コードを選んで Ctrl+C でコピーしてください。");
+    } else if (id == kIdOnlinePaste && code == BN_CLICKED) {
+        SetDlgItemTextW(dlg, kIdOnlinePeerCode, clipboardText(dlg).c_str());
+    } else if (id == kIdOnlineMakeCode && code == BN_CLICKED) {
+        if (!isValidAllocation(app.setup.allocation)) {
+            setOnlineStatus(dlg, L"ステータスの合計を 100 にしてください");
+            return;
+        }
+        startOnlineCode(dlg, app);
+    } else if (id == kIdOnlineStopCode && code == BN_CLICKED) {
+        stopOnline(dlg, app);
+        setOnlineStatus(dlg, L"");
     } else if (id == kIdOnlineHost && code == BN_CLICKED) {
         startOnline(dlg, app, true);
     } else if (id == kIdOnlineJoin && code == BN_CLICKED) {
@@ -420,7 +688,12 @@ INT_PTR CALLBACK setupDialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_COMMAND: {
             const int id = static_cast<int>(LOWORD(wp));
             if (id == IDOK) {
-                if (isValidAllocation(app->setup.allocation)) EndDialog(dlg, IDOK);
+                HWND tab = GetDlgItem(dlg, kIdSetupTab);
+                if (tab && TabCtrl_GetCurSel(tab) != 0) {
+                    connectOnline(dlg, *app);  // ONLINE ページの「出撃」は、かんたん接続の「つなぐ」
+                } else if (isValidAllocation(app->setup.allocation)) {
+                    EndDialog(dlg, IDOK);
+                }
                 return TRUE;
             }
             if (id == IDCANCEL) {

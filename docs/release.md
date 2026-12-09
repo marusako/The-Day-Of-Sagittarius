@@ -17,7 +17,9 @@
 ## 手順
 1. `src/core/version.h` の `kVersionString` を新しい版数にする（`tests/test_version.cpp` の `version_initial_value` も合わせる）。テストを通して main に push する。
 2. GitHub のリポジトリの「Actions」→「release」→「Run workflow」。
-3. タグ名（`v` + 版数。例 `v0.2.1`）を入れて実行する。
+3. タグ名（`v` + 版数。例 `v0.2.1`）と、**更新内容**（`notes`。日本語で短く、箇条書き）を入れて実行する。コマンドなら `gh workflow run release.yml -f tag=v0.6.3 -f notes="・戦績を追加\n・不具合を修正"` のように渡す（改行が効かないときは、「・」で区切って 1 行にする）。更新内容は release の本文と Discord の投稿に入る。
+   - Discord への投稿は、GitHub の Secret `DISCORD_WEBHOOK_URL`（Discord のウェブフックの URL。末尾に `/github` は付けない）が登録されているときだけ行う。無ければ投稿は飛ばされる。投稿に失敗しても release は出来る（警告だけ出る）。
+   - GitHub の Webhook（Releases イベント）を別に登録していると、通知が 2 回出る。
 4. 完了すると、正式な release（`TDOS-beta.zip`・`TDOS-beta.zip.sha256`・`build-id.txt`）ができる（v0.2.3 までは `TDOS.zip`。GitHub は日本語のファイル名を置き換えるので、ファイル名は ASCII の beta にして、リリースページの表示名だけ `TDOS-β.zip` にしている）。友達にはこの release のページを教える。
 
 - β版のビルドは、開発機能なし（出撃準備に「開発モード」の行が出ない。武装の数値はゲームの既定値固定）、ゲーム名「TDOS-β版」、実行ファイル `TDOS-β.exe`（ビルドの出力名は `TDOS.exe`。`-DTDOS_CHANNEL=beta -DTDOS_DEV_FEATURES=OFF`）。
@@ -26,5 +28,5 @@
 - 段階 121 で zip の中の exe の名前を変えたので、それより前の版（`v0.2.1` まで・当時の alpha）は、新しい zip を更新で取っても exe が見つからず更新に失敗する。そうした版の人は、zip を取り直す。
 - GitHub のアカウントがない人には、Google Drive で zip を渡す（補助の配布先）。Drive には `TDOS-beta.zip`（β版の release からダウンロードしたもの）と、説明の txt `docs/Drive配布用_操作方法.txt` を一緒に置く。txt は短く絞った内容（起動までの手順・感想・アップデート）で、`python3 tools/make_manual.py` で作る（ゲームの詳しい説明は入れず、ゲーム内の設定「その他」を見てもらう）。Drive の zip は、版を出すたびに手作業で入れ替える（古くても、ゲームの自動更新で最新になる。自動更新は GitHub のアカウントなしで動く）。
 - アイコンは版ごと（alpha は右下に α、beta は β のバッジ）。`python3 tools/make_icons.py` で `assets/app.ico` から作る。
-- 感想は（β版だけ。alpha には入れない）、ヘルプメニューの「感想・意見を送る...」（v0.2.2 まではタイトル右下のボタンもあった）から GitHub の Issue 投稿ページ（`.github/ISSUE_TEMPLATE/feedback.yml`）が開く。友達には GitHub のアカウントが要る。アカウントのない人は、Drive の共有フォルダ内のファイルへのコメントで感想をもらう（`docs/Drive配布用_操作方法.txt` に書いてある）。
+- 感想は Discord の「コメント板」で受ける（ヘルプメニューの「Discord に参加...」から入れる。`kDiscordUrl`）。GitHub の Issue では受けない（v0.6.1 でヘルプの「感想・意見を送る...」と Issue テンプレートを外した）。案内は `docs/Drive配布用_操作方法.txt` に書いてある。
 - 一度公開した release は友達に届く。公開前にユーザー本人が確認してから実行する。

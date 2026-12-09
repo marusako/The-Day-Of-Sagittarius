@@ -299,7 +299,7 @@ public:
 
 ### ONLINE の守り固め（段階 141 の前）
 - 握手が 15 秒進まないときは、状況の文に理由を出して止める（バージョン違いや別のものとつながった場合）。
-- 対戦中に相手の操作が 0.5 秒届かないと、左上に黄色の「通信待ち」を出す。10 秒届かないときは、通信が止まったとして、メッセージを出してタイトルへ戻る。
+- 対戦中に、最後に相手から何かが届いて 0.5 秒たつと、左上に黄色の「通信待ち」を出す。10 秒たつと、通信が止まったとして、メッセージを出してタイトルへ戻る。
 - 相手が読まないまま送信のたまりが 1MB を超えたら切る。
 - Windows 専用なので、この PC では動作を確認できない（CI のビルドと実機で確認）。
 
@@ -319,3 +319,39 @@ public:
 
 ### 範囲外（本体が行う）
 - DESIGN.md・ゲーム説明（速度配分の説明）の更新、ml への報告と再測定の依頼。
+
+---
+
+## 段階 144: ONLINE の見え方（自分の IP を表示／参加者は自陣を手前に）
+ユーザーの要望: ONLINE 画面で自分の PC の IP が分かるように。参加者側は自分のサイドが手前（画面の下側）に見えるように。
+
+### A. 自分の IP の表示（Windows。本体が行う）
+- `net.cpp` に `std::vector<std::string> localIpAddresses()`（`gethostname` + `getaddrinfo` の IPv4。127.* と 169.254.* を除き、重複を除く。`100.` で始まる仮想 LAN のものを先頭に）。
+- ONLINE ページに「このPCのIPアドレス」の読み取り専用の欄（選んでコピーできる）。
+
+### B. 画面の 180 度回転（core。tester・implementer に渡す形）
+参加者（team 1）は本拠が上側にいる。参加者の画面は、マップを 180 度回して、自陣が下側（手前）に見えるようにする。
+```cpp
+struct Camera { ...既存...; bool flipped = false; };   // 末尾に追加。true のとき画面を 180 度回す（既存の初期化を壊さない）
+Vec2 worldToScreen(const Camera&, Vec2);   // flipped のとき: ((cx - w.x) * zoom + viewW/2, (cy - w.y) * zoom + viewH/2)（中心からのずれの符号を両軸で反転）
+Vec2 screenToWorld(const Camera&, Vec2);   // 上の逆変換
+void panCamera(Camera&, double dxPixels, double dyPixels);  // 「画面上で (dx, dy) ピクセル分ずらす」の意味を保つ: 実行前に画面の (x, y) にあった世界の点は、実行後に (x − dx, y − dy) に来る（クランプされない範囲で。flipped でも同じ）
+void zoomCamera(Camera&, int steps, Vec2 anchorScreen);     // anchor の下の世界の点が動かない（flipped でも同じ）
+Vec2 worldToMinimap(Vec2 w, int mmW, int mmH, Vec2 mapSize = {5000.0, 10000.0}, bool flipped = false);   // flipped のとき (mmW − x, mmH − y)
+Vec2 minimapToWorld(Vec2 m, int mmW, int mmH, Vec2 mapSize = {5000.0, 10000.0}, bool flipped = false);   // 逆変換（マップ内にクランプは今のまま）
+double screenHeading(const Camera&, double heading);        // flipped のとき heading + π（画面上の向き。そうでなければ heading）
+```
+受け入れ条件（新規 `tests/test_revision70.cpp`）:
+1. flipped=false の挙動は今までと同じ（既存テストが通る。`Camera` の既存の初期化形も通る）。
+2. flipped=true: 中心の世界の点は画面の中心に写る。中心より右（x が大きい）の世界の点は、画面の左側に写り、下（y が大きい）の点は画面の上側に写る。`screenToWorld(worldToScreen(w)) == w`（許容 1e-9）が両方の向きで成り立つ。
+3. `panCamera` と `zoomCamera` が上の意味を、flipped=false・true の両方で満たす（マップの端にクランプされない中央付近の設定で）。
+4. `worldToMinimap` / `minimapToWorld` の flipped が、180 度回転（点対称）になり、往復で元に戻る（マップ内の点）。flipped を省いた呼び出しは今までと同じ。
+5. `screenHeading`: flipped=false は heading のまま、true は heading + π。
+
+### C. Windows 側（本体が行う）
+- `enterBattle` で `app.cam.flipped = (app.humanTeam == 1)`。描画の `cone(..., f.heading)` を `screenHeading(app.cam, f.heading)` に。ミニマップの描画・クリック・視野の四角は flipped を渡す（視野の四角は 2 点の最小・最大を取り直す）。
+
+### 段階 144 の結果
+- core: `Camera::flipped`・`worldToScreen`/`screenToWorld`/`panCamera`/`zoomCamera`・ミニマップ変換・`screenHeading`（`tests/test_revision70.cpp`、11 本。全体 1158 本通過）。
+- Windows（CI のビルドのみ確認。実機確認待ち）: `enterBattle` で参加者の `cam.flipped = true`、旗艦の向き・ミニマップの描画とクリック・視野の四角を回転に対応。ONLINE ページに自分の IP アドレス（読み取り専用の欄。`localIpAddresses()`）。
+- 回転は 180 度（上下と左右の両方が入れ替わる）。

@@ -117,7 +117,7 @@ TEST(battle_initial_layout_1v1) {
     CHECK(near(e.pos.y, enemyBaseYFor(1)));
     for (const Fleet& f : b.fleets()) {
         CHECK_EQ(f.ships, 15000);
-        CHECK_EQ(f.speedLevel, kMaxSpeed);
+        CHECK_EQ(f.speedLevel, kStartSpeed);
         CHECK(!f.hasDest);
         CHECK(f.alive);
     }
@@ -209,14 +209,14 @@ TEST(no_destination_means_no_movement) {
 }
 
 TEST(setDestination_stores_and_moves_by_fleetSpeed) {
-    Battle b(BattleConfig{});  // speed 34, 最高速
+    Battle b(BattleConfig{});  // speed 34, 開始速度（kStartSpeed）
     const double cx = mapWidthFor(1) / 2.0;
     CHECK(b.setDestination(0, Vec2{cx + 300.0, allyBaseYFor(1) - 400.0}));  // 距離 500、方向 (0.6, -0.8)
     CHECK(F(b, 0).hasDest);
     CHECK(near(F(b, 0).dest.x, cx + 300.0));
     CHECK(near(F(b, 0).dest.y, allyBaseYFor(1) - 400.0));
     b.tick();
-    double step = fleetSpeed(kMaxSpeed, 34) / kTicksPerSec;
+    double step = fleetSpeed(kStartSpeed, 34) / kTicksPerSec;
     CHECK(near(F(b, 0).pos.x, cx + 0.6 * step));
     CHECK(near(F(b, 0).pos.y, allyBaseYFor(1) - 0.8 * step));
     CHECK(F(b, 0).hasDest);
@@ -265,7 +265,7 @@ TEST(arrival_lands_exactly_on_dest_and_clears_hasDest) {
 
 TEST(arrival_not_reached_when_farther_than_one_step) {
     Battle b(BattleConfig{});
-    const double step = fleetSpeed(kMaxSpeed, 34) / kTicksPerSec;  // 1 tick の移動量（約 1.55）
+    const double step = fleetSpeed(kStartSpeed, 34) / kTicksPerSec;  // 1 tick の移動量（約 1.55）
     const double far = 1.6 * step;                                  // 1 歩より少し先
     CHECK(b.setDestination(0, Vec2{mapWidthFor(1) / 2.0, allyBaseYFor(1) - far}));
     b.tick();

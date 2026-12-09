@@ -15,11 +15,11 @@
 using namespace tdos;
 using namespace simtest;
 
-TEST(rev50_laser_speed_factor_is_1_to_0_8) {
-    const double want[] = {1.0, 0.95, 0.9, 0.85, 0.8};
+TEST(rev50_laser_speed_factor_is_1_to_0_6) {
+    const double want[] = {1.0, 0.9, 0.8, 0.7, 0.6};
     for (int s = 0; s <= 4; ++s) CHECK(near(laserSpeedFactor(s), want[s], 1e-12));
     CHECK(near(laserSpeedFactor(-3), 1.0, 1e-12));  // 範囲外は端の値
-    CHECK(near(laserSpeedFactor(9), 0.8, 1e-12));
+    CHECK(near(laserSpeedFactor(9), 0.6, 1e-12));
 }
 
 namespace {
@@ -38,8 +38,8 @@ int loseIn30Ticks(int speed) {
 }  // namespace
 
 TEST(rev50_laser_damage_follows_the_shooters_speed) {
-    // 攻撃 100・防御 0・倍率 10 で毎秒 500（段階 142）。速度 0..4 で 1.0 / 0.95 / 0.9 / 0.85 / 0.8 倍。
-    const int want[] = {500, 475, 450, 425, 400};
+    // 攻撃 100・防御 0・倍率 10 で毎秒 500（段階 142）。速度 0..4 で 1.0 / 0.9 / 0.8 / 0.7 / 0.6 倍。
+    const int want[] = {500, 450, 400, 350, 300};
     for (int s = 0; s <= 4; ++s) CHECK_EQ(loseIn30Ticks(s), want[s]);
 }
 
