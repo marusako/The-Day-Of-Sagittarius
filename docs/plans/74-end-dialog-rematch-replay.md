@@ -115,3 +115,15 @@ public:
 - 段階 152 は core の変更なし。153 と 154 は core のテストあり。
 - 触らない: 戦闘のルール（`sim.*`）、ロックステップのチェックサムと既存の種別 1・2・3 の動き、セーブの形式。
 - 説明の更新: ゲームの説明（`settings_dialog.cpp`）・Drive 用 txt・`PLAN.md`（段階 152〜154）。
+
+## 決めごと（tester の報告への答え）
+### 段階 153
+- `receiveAll()` の打ち切りは、1 回の呼び出しの中の話。アプリは、再戦の合意が揃ったら古いセッションをすぐ捨てる。
+- 種別 4・5 は本文なしの 1 バイト。それより長いものは、従来どおり（本文を読み捨てて受け付けるか、未知として `failed` にするかは、既存の流儀に合わせて implementer が決める。テストは 1 バイトだけを確かめる）。
+- `sendLeave()` は `iWantRematch()` を変えない。`sendRematch`・`sendLeave` は `turn`・`waiting` に関係なく、いつでも送れる。決着後の `update()` の戻り値は 0 のまま。
+### 段階 154
+- `ReplayData` の `setup`（`SetupConfig`）と `config`（`BattleConfig` と、その中の `WeaponTuning`）は、**全項目**を保存する（`setup.h`・`sim.h`・`tuning.h` を読んで、全フィールド）。実数は損失なしで往復する（`%.17g` か 16 進浮動小数。同じ入力から同じ文字列）。`unsigned long long` の `sum` は 64 ビット全域。
+- `ReplayRecorder::setControl` の「前回」は、`begin` 直後は空の配列。最初の呼び出しが空なら記録しない。
+- `history()` は、実際に出された命令だけを入れる（空のターンは入れない）。`tick` は `kTurnTicks` の倍数で非減少、同じ tick の中は team 0 → 1 の順。
+- 文字列の形: 先頭行 `TDOS-REPLAY 1`、あとは件数を宣言する行（`ops N` など）に続けて N 行、という形にして、行の欠落・切れ・余分な行を検出できるようにする。`parseReplay` は失敗時に `error`（非 null のとき）へ空でない理由を入れ、`out` を変えない。
+- `lockstep.h` は `core/replay.h` を include して、`ReplayOp` を使えるようにする。

@@ -47,7 +47,7 @@ uint32_t getU32(const std::vector<unsigned char>& v, size_t p) {
     return x;
 }
 
-constexpr unsigned char kMsgOps = 1, kMsgSum = 2, kMsgChat = 3;
+constexpr unsigned char kMsgOps = 1, kMsgSum = 2, kMsgChat = 3, kMsgRematch = 4, kMsgLeave = 5;
 constexpr size_t kChatQueueMax = 50;
 
 }  // namespace
@@ -161,6 +161,13 @@ void LockstepSession::sendChat(const std::string& utf8) {
     tr_.send(m);
 }
 
+void LockstepSession::sendRematch() {
+    iWantRematch_ = true;
+    tr_.send({kMsgRematch});
+}
+
+void LockstepSession::sendLeave() { tr_.send({kMsgLeave}); }
+
 std::vector<std::string> LockstepSession::takeChat() {
     std::vector<std::string> r(chat_.begin(), chat_.end());
     chat_.clear();
@@ -175,6 +182,11 @@ bool LockstepSession::handle(const std::vector<unsigned char>& m) {
             chat_.push_back(body);
             if (chat_.size() > kChatQueueMax) chat_.pop_front();
         }
+        return true;
+    }
+    if (m[0] == kMsgRematch || m[0] == kMsgLeave) {
+        if (m.size() != 1) return false;
+        (m[0] == kMsgRematch ? peerWantsRematch_ : peerLeft_) = true;
         return true;
     }
     if (m[0] == kMsgSum) {
@@ -207,8 +219,11 @@ bool LockstepSession::handle(const std::vector<unsigned char>& m) {
 
 void LockstepSession::receiveAll() {
     std::vector<unsigned char> m;
-    while (!failed_ && tr_.receive(m))
+    while (!failed_ && tr_.receive(m)) {
         if (!handle(m)) failed_ = true;
+        // 再戦・退出のあとのメッセージは新しい対戦のものかもしれないので、ここでは読まない
+        else if (m[0] == kMsgRematch || m[0] == kMsgLeave) break;
+    }
 }
 
 void LockstepSession::checkSum(int t) {
@@ -261,7 +276,10 @@ int LockstepSession::update(int maxTurns) {
         myOps_.erase(t);
         peerOps_.erase(t);
         for (int team = 0; team < 2; ++team)
-            for (const Command& c : team == team_ ? mine : theirs) applyCommand(battle_, team, c);
+            for (const Command& c : team == team_ ? mine : theirs) {
+                history_.push_back({battle_.tickCount(), team, c});
+                applyCommand(battle_, team, c);
+            }
         for (int k = 0; k < kTurnTicks; ++k) battle_.tick();
         ++turn_;
         ++done;

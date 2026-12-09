@@ -22,39 +22,79 @@ constexpr int kIdEndTitle = 236;
 struct EndDialogState {
     const EndDialogInfo* info = nullptr;
     EndChoice choice = EndChoice::Close;
+    bool rematchClicked = false;  // ONLINE: 「再戦」を押して、相手の返事を待っている
+    std::wstring status;
 };
 
+void setEndStatus(HWND dlg, EndDialogState& st, const std::wstring& text) {
+    if (text == st.status) return;
+    st.status = text;
+    SetDlgItemTextW(dlg, kIdEndStatus, text.c_str());
+}
+
 INT_PTR CALLBACK endDialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
+    EndDialogState* st = reinterpret_cast<EndDialogState*>(GetWindowLongPtrW(dlg, DWLP_USER));
     switch (msg) {
         case WM_INITDIALOG: {
             SetWindowLongPtrW(dlg, DWLP_USER, lp);
-            const EndDialogInfo& info = *reinterpret_cast<EndDialogState*>(lp)->info;
+            st = reinterpret_cast<EndDialogState*>(lp);
+            const EndDialogInfo& info = *st->info;
             const wchar_t* result = info.winner == kDrawWinner ? L"引き分け" : (info.winner == info.humanTeam ? L"勝利" : L"敗北");
             SetDlgItemTextW(dlg, kIdEndResult, result);
             if (info.bigFont) SendMessageW(GetDlgItem(dlg, kIdEndResult), WM_SETFONT, reinterpret_cast<WPARAM>(info.bigFont), TRUE);
             std::wstring detail = L"対戦時間 " + widen(elapsedText(info.seconds)) + L"  ・  " + std::to_wstring(info.players) + L"v" +
                                   std::to_wstring(info.players) + L"  ・  " + (info.online ? L"ONLINE" : L"OFFLINE");
             SetDlgItemTextW(dlg, kIdEndInfo, detail.c_str());
-            SetDlgItemTextW(dlg, kIdEndStatus, info.status.c_str());
+            setEndStatus(dlg, *st, info.status);
             EnableWindow(GetDlgItem(dlg, kIdEndRematch), info.canRematch ? TRUE : FALSE);
-            EnableWindow(GetDlgItem(dlg, kIdEndSave), FALSE);  // リプレイの保存は段階 154
+            EnableWindow(GetDlgItem(dlg, kIdEndSave), info.canSave ? TRUE : FALSE);
             SendMessageW(dlg, DM_SETDEFID, info.canRematch ? kIdEndRematch : kIdEndTitle, 0);
+            if (info.poll) SetTimer(dlg, 1, 200, nullptr);
             return TRUE;
         }
+        case WM_TIMER:
+            if (st && st->info->poll) {
+                const EndDialogInfo::Live live = st->info->poll();
+                if (live.ready) {
+                    st->choice = EndChoice::Rematch;
+                    KillTimer(dlg, 1);
+                    EndDialog(dlg, IDOK);
+                    return TRUE;
+                }
+                setEndStatus(dlg, *st, live.status);
+                EnableWindow(GetDlgItem(dlg, kIdEndRematch), (live.canRematch && !st->rematchClicked) ? TRUE : FALSE);
+            }
+            return TRUE;
         case WM_COMMAND: {
-            EndDialogState* st = reinterpret_cast<EndDialogState*>(GetWindowLongPtrW(dlg, DWLP_USER));
             const int id = LOWORD(wp);
             if (st && id == kIdEndRematch) {
-                st->choice = EndChoice::Rematch;
-                EndDialog(dlg, IDOK);
+                if (st->info->onRematchClick) {  // ONLINE: 希望を送って、相手の返事を待つ（揃ったら poll が閉じる）
+                    st->rematchClicked = true;
+                    st->info->onRematchClick();
+                    EnableWindow(GetDlgItem(dlg, kIdEndRematch), FALSE);
+                    SendMessageW(dlg, DM_SETDEFID, kIdEndTitle, 0);
+                } else {
+                    st->choice = EndChoice::Rematch;
+                    EndDialog(dlg, IDOK);
+                }
+                return TRUE;
+            }
+            if (st && id == kIdEndSave) {
+                bool ok = false;
+                const std::wstring text = st->info->onSave ? st->info->onSave(ok) : std::wstring();
+                st->status.clear();
+                setEndStatus(dlg, *st, text);
+                if (ok) EnableWindow(GetDlgItem(dlg, kIdEndSave), FALSE);
                 return TRUE;
             }
             if (st && id == kIdEndTitle) {
                 st->choice = EndChoice::Title;
+                if (st->info->poll) KillTimer(dlg, 1);
                 EndDialog(dlg, IDOK);
                 return TRUE;
             }
             if (id == IDCANCEL) {  // ×・Esc: ウィンドウだけ閉じる（結果の画面を見られる）
+                if (st && st->info->poll) KillTimer(dlg, 1);
                 EndDialog(dlg, IDCANCEL);
                 return TRUE;
             }

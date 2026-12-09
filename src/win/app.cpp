@@ -23,6 +23,7 @@
 #include "display_mode.h"
 #include "header_art.h"
 #include "record_io.h"
+#include "replay_io.h"
 #include "save_io.h"
 #include "topbar.h"
 #include "updater.h"
@@ -288,6 +289,7 @@ bool issue(App& app, CommandType type, std::vector<int> ids, int value = 0, Vec2
         app.online->session->queue(c);
         return true;
     }
+    app.replay.addOp(app.battle.tickCount(), app.humanTeam, c);  // リプレイ（OFFLINE。ONLINE は LockstepSession の履歴を使う）
     return applyCommand(app.battle, app.humanTeam, c);
 }
 
@@ -492,6 +494,7 @@ void shiftSelect(App& app, int id) {
 // チートのコマンド入力ウィンドウを開き、入力されたコマンドを実行する。開いている間は進行が止まる。
 void openCheatWindow(HWND hwnd, App& app) {
     if (app.online) return;  // ONLINE 中はチートを使えない（scan・warp は両者の戦闘がずれるため）
+    app.replay.markTainted();  // コマンド窓を開いた対戦は、リプレイを保存できない（warp・scan などで、操作の記録と結果が合わなくなるため）
     app.cheatOpen = true;
     clearMouseState(app);
     if (GetCapture() == hwnd) ReleaseCapture();
@@ -615,6 +618,10 @@ bool fallbackAction(WPARAM key, Action& out) {
 constexpr UINT kMsgChatDone = WM_APP + 3;
 // 決着したので、終戦のウィンドウを出す（WM_TIMER の処理の途中でモーダルに入らないよう、メッセージにして後で出す）。
 constexpr UINT kMsgBattleEnded = WM_APP + 4;
+// ONLINE: 終戦のウィンドウを閉じたあとで、両者の再戦の希望が揃った（再戦を始める）。
+constexpr UINT kMsgOnlineRematch = WM_APP + 5;
+// リプレイに、チェックサムを記録する間隔（10 秒）。
+constexpr int kReplayCheckTicks = 10 * kTicksPerSec;
 
 LRESULT CALLBACK chatEditProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR ref) {
     HWND mainWnd = reinterpret_cast<HWND>(ref);
@@ -847,6 +854,7 @@ void recordFinishedBattle(App& app) {
     const int winner = app.battle.winner();
     if (winner == -1 || app.resultRecorded) return;
     app.resultRecorded = true;
+    app.replay.finish(winner, app.battle.tickCount());
     SYSTEMTIME st;
     GetLocalTime(&st);
     char when[32] = {};
@@ -867,6 +875,10 @@ void enterBattle(HWND hwnd, App& app) {
     app.humanTeam = app.online ? app.online->myTeam : kHumanTeam;
     app.resultRecorded = false;
     app.endDialogShown = false;
+    app.replaySaved = false;
+    app.replay = ReplayRecorder();
+    app.replay.begin(app.config, app.setup, app.online != nullptr, app.humanTeam, kVersionString);
+    app.replayNextCheck = kReplayCheckTicks;
     app.log = LogBoard();
     app.logWatcher = std::make_unique<BattleLogWatcher>(app.humanTeam, true);
     app.cam.flipped = app.humanTeam == 1;  // 参加者（team 1）の画面は 180 度回して、自分の陣地を手前（下）に見せる
@@ -921,6 +933,38 @@ void startOnlineBattle(HWND hwnd, App& app) {
     enterBattle(hwnd, app);
 }
 
+// ONLINE の再戦: 両者の希望が揃ったあと、握手をやり直さずに、同じ編成で新しい対戦を始める。
+void startOnlineRematch(HWND hwnd, App& app) {
+    if (!app.online || !app.online->handshake || !app.online->handshake->done() || !app.online->link) return;
+    app.config = app.online->handshake->config();
+    app.battle = Battle(app.config);
+    app.ai.reset();
+    app.onlineTickDebt = 0;
+    app.onlineKnownFleets = app.battle.fleets().size();
+    // 新しいセッションを作る（古いセッションはここで捨てる。相手の新しい対戦の操作は、通信路に残っていて、新しいセッションが読む）
+    app.online->session = std::make_unique<LockstepSession>(app.battle, app.online->myTeam, *app.online->link);
+    enterBattle(hwnd, app);
+}
+
+// リプレイを保存して、状況の文を返す（成功で ok を true）。
+std::wstring saveReplayFile(App& app, bool& ok) {
+    ok = false;
+    if (app.replay.tainted()) return L"チートや調整値を使った対戦は、リプレイを保存できません";
+    if (app.replaySaved) return L"保存ずみです";
+    ReplayData d = app.replay.data();
+    if (app.online && app.online->session) d.ops = app.online->session->history();  // ONLINE は、通信で交換した両者の命令がそのまま入る
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    char base[64] = {};
+    wsprintfA(base, "%04d-%02d-%02d_%02d%02d_%dv%d_%s", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, app.config.playersPerTeam,
+              app.config.playersPerTeam, app.online ? "ONLINE" : "OFFLINE");
+    std::wstring name, error;
+    if (!writeReplayFile(base, serializeReplay(d), name, error)) return L"保存できませんでした: " + error;
+    app.replaySaved = true;
+    ok = true;
+    return L"保存しました: replays\\" + name;
+}
+
 // 終戦のウィンドウを出して、選ばれたことをする（タイトルへ・再戦。閉じただけなら何もしない）。
 void openEndDialog(HWND hwnd, App& app) {
     EndDialogInfo info;
@@ -930,14 +974,42 @@ void openEndDialog(HWND hwnd, App& app) {
     info.players = app.config.playersPerTeam;
     info.online = app.online != nullptr;
     info.bigFont = app.bigFont;
-    info.canRematch = !info.online;  // ONLINE の再戦は段階 153
-    info.status = info.online ? L"ONLINE の再戦・リプレイの保存は、準備中です" : L"リプレイの保存は、準備中です";
+    info.canSave = !app.replay.tainted() && !app.replaySaved;
+    info.status = app.replay.tainted() ? L"チートや調整値を使った対戦は、リプレイを保存できません" : L"";
+    info.onSave = [&app](bool& ok) { return saveReplayFile(app, ok); };
+    if (app.online && app.online->session) {
+        LockstepSession* session = app.online->session.get();
+        LinkTransport* link = app.online->link.get();
+        info.canRematch = !session->peerLeft() && link->alive();
+        info.onRematchClick = [session]() { session->sendRematch(); };
+        info.poll = [&app, session, link]() {
+            EndDialogInfo::Live live;
+            if (session->peerLeft() || !link->alive() || link->idleMs() > 10000) {
+                live.canRematch = false;
+                live.status = session->peerLeft() ? L"相手がタイトルへ戻りました" : L"相手との接続が切れました";
+            } else if (session->iWantRematch() && session->peerWantsRematch()) {
+                live.ready = true;
+            } else if (session->iWantRematch()) {
+                live.status = L"相手の返事を待っています…";
+            } else if (session->peerWantsRematch()) {
+                live.status = L"相手が再戦を希望しています";
+            }
+            if (live.status.empty() && app.replaySaved) live.status = L"リプレイを保存しました";
+            return live;
+        };
+    }
+    app.endDialogOpen = true;
     const EndChoice c = showEndDialog(hwnd, info);
+    app.endDialogOpen = false;
     if (app.screen != Screen::Battle) return;
     if (c == EndChoice::Title) {
+        if (app.online && app.online->session) app.online->session->sendLeave();  // 相手に、タイトルへ戻ることを知らせる
         showScreen(hwnd, app, Screen::Title);
-    } else if (c == EndChoice::Rematch && !app.online) {
-        startBattle(hwnd, app);  // 同じ出撃設定で再戦
+    } else if (c == EndChoice::Rematch) {
+        if (app.online)
+            startOnlineRematch(hwnd, app);
+        else
+            startBattle(hwnd, app);  // 同じ出撃設定で再戦
     }
 }
 
@@ -1047,6 +1119,11 @@ void loadGame(HWND hwnd, App& app, bool fromTitle = false) {
     app.battle = restored;
     app.resultRecorded = app.battle.winner() != -1;  // 決着済みのセーブを読んでも、戦績は増やさない
     app.endDialogShown = app.battle.winner() != -1;  // 同じく、終戦のウィンドウは自動では出さない（画面のクリックで開ける）
+    app.replaySaved = false;
+    app.replay = ReplayRecorder();
+    app.replay.begin(app.config, app.setup, false, app.humanTeam, kVersionString);
+    app.replay.markTainted();  // 途中から読み込んだ対戦は、最初からの記録が無いので、リプレイを保存できない
+    app.replayNextCheck = app.battle.tickCount() + kReplayCheckTicks;
     app.log = LogBoard();
     app.logWatcher = std::make_unique<BattleLogWatcher>(app.humanTeam, false);  // 読み込んだ戦闘に「開戦」は出さない
     app.laserOn.clear();
@@ -1106,6 +1183,7 @@ void onCommand(HWND hwnd, App& app, WPARAM wp) {
                 app.settings.tune = t;
                 app.config.tune = t;
                 app.battle.setTune(t);
+                app.replay.markTainted();  // 調整値を途中で変えた対戦は、リプレイを保存できない
             });
             applyBattleSettings(app);
             // フィルターの設定が変わっていても映るように、タイトルのボタンごと描き直す
@@ -1267,7 +1345,9 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     } else {
                         if (app->battle.winner() == -1) {
                             autoFireHuman(*app);  // レーザー ON の艦隊だけが撃つ（CPU の AI は ai->update が常時攻撃）
-                            if (app->ai) app->ai->update(app->battle, humanControlledPlayers(*app));
+                            const std::set<int> controlled = humanControlledPlayers(*app);
+                            app->replay.setControl(app->battle.tickCount(), std::vector<int>(controlled.begin(), controlled.end()));
+                            if (app->ai) app->ai->update(app->battle, controlled);
                         }
                         app->battle.tick();
                     }
@@ -1319,7 +1399,15 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     fixSelection(*app);
                     pruneGroup(*app);
                     fixTarget(*app);
+                    if (app->battle.winner() == -1 && app->battle.tickCount() >= app->replayNextCheck) {
+                        app->replay.addCheck(app->battle.tickCount(), battleChecksum(app->battle));  // 再生で確かめるための印
+                        app->replayNextCheck += kReplayCheckTicks;
+                    }
                     recordFinishedBattle(*app);
+                    // ONLINE: 終戦のウィンドウを閉じていても、両者の再戦の希望が揃ったら始める
+                    if (app->battle.winner() != -1 && app->online && app->online->session && !app->endDialogOpen &&
+                        app->online->session->iWantRematch() && app->online->session->peerWantsRematch())
+                        PostMessageW(hwnd, kMsgOnlineRematch, 0, 0);
                     if (app->battle.winner() != -1 && !app->endDialogShown) {
                         app->endDialogShown = true;
                         PostMessageW(hwnd, kMsgBattleEnded, 0, 0);
@@ -1425,6 +1513,11 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 const char c = wp < 128 ? static_cast<char>(wp) : '?';
                 if (app->cheatBuf.push(c)) openCheatWindow(hwnd, *app);
             }
+            return 0;
+        case kMsgOnlineRematch:
+            if (app && app->screen == Screen::Battle && app->battle.winner() != -1 && app->online && app->online->session &&
+                app->online->session->iWantRematch() && app->online->session->peerWantsRematch())
+                startOnlineRematch(hwnd, *app);
             return 0;
         case kMsgBattleEnded:
             if (app && app->screen == Screen::Battle && app->battle.winner() != -1) openEndDialog(hwnd, *app);

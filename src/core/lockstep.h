@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/command.h"
+#include "core/replay.h"
 #include "core/sim.h"
 
 namespace tdos {
@@ -62,6 +63,14 @@ public:
     // チャット（計画 73）。sanitizeChat して、空でなければ送る。takeChat は受け取った分を古い順に返して空にする（最大 50 件）。
     void sendChat(const std::string& utf8);
     std::vector<std::string> takeChat();
+    // 段階 153: 決着後の再戦。本文のない 1 バイトのメッセージ（種別 4・5）。turn・waiting に関係なく、いつでも送れる。
+    void sendRematch();  // 「再戦したい」を送り、iWantRematch() を true にする
+    void sendLeave();    // 「タイトルへ戻る」を送る（iWantRematch() は変えない）
+    bool iWantRematch() const { return iWantRematch_; }
+    bool peerWantsRematch() const { return peerWantsRematch_; }
+    bool peerLeft() const { return peerLeft_; }
+    // 段階 154: 実際に出された命令の履歴（tick = そのターンの開始 tick、同じ tick の中は team 0 → 1 の順）。
+    const std::vector<ReplayOp>& history() const { return history_; }
     int turn() const { return turn_; }
     bool waiting() const { return waiting_; }
     bool desynced() const { return desynced_; }
@@ -85,6 +94,8 @@ private:
     std::map<int, std::vector<Command>> myOps_, peerOps_;
     std::map<int, uint64_t> mySums_, peerSums_;
     std::deque<std::string> chat_;
+    bool iWantRematch_ = false, peerWantsRematch_ = false, peerLeft_ = false;
+    std::vector<ReplayOp> history_;
 };
 
 }  // namespace tdos

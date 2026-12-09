@@ -154,8 +154,8 @@
 | 150 | 効果音の種類ごとの音量（設定の音量ページに 4 本。TORPID・レーザー・分隊の撃破・艦隊の撃破、各 0〜10、初期値 10） | 完了（Windows は CI のビルドのみ・実機確認待ち） | `docs/plans/72-se-kind-volume.md` |
 | 151 | 戦闘のログ欄（MAP 左下。開戦・終戦・轟沈・敵艦隊の発見（30 秒以上たって見つけたときだけ）・チャット（Enter。OFFLINE/ONLINE）。行は 20 秒（チャット 30 秒）で薄くなって消え、最大 6 行） | 完了（Windows は CI のビルドのみ・実機確認待ち） | `docs/plans/73-battle-log.md` |
 | 152 | 終戦ダイアログ（結果・再戦・タイトルへ）・OFFLINE の再戦。チャット中のキーでの視点移動の修正 | 完了（Windows は CI のビルドのみ・実機確認待ち） | `docs/plans/74-end-dialog-rematch-replay.md` |
-| 153 | ONLINE の再戦（再戦の合意・離脱の通知を LockstepSession に足し、握手なしで新しい対戦を始める） | 計画 | 同上 |
-| 154 | リプレイ保存（OFFLINE・ONLINE。replays フォルダーへ自動保存。再生は後） | 計画 | 同上 |
+| 153 | ONLINE の再戦（再戦の合意・離脱の通知を LockstepSession に足し、握手なしで新しい対戦を始める） | 完了（core はテスト済み。Windows は CI のビルドのみ・実機確認待ち） | 同上 |
+| 154 | リプレイ保存（OFFLINE・ONLINE。replays フォルダーへ自動保存。再生は後） | 完了（core はテスト済み。Windows は CI のビルドのみ・実機確認待ち） | 同上 |
 | 138 | ONLINE: ロックステップの核（ターン管理・チェックサム・ToggleGather。メモリ上の 2 者でテスト） | 完了 | `docs/plans/68-online.md` |
 | 139 | ONLINE: 通信の枠組み（core・テスト済み）／Winsock の通信と ONLINE タブ（主催・参加・握手・対戦開始）。TORPID ボタンの文字から残り回数を外す（左上の情報だけに出す） | 完了（Windows は CI のビルドのみ・実機確認待ち） | `docs/plans/68-online.md` |
 | 140 | ONLINE: 参加者（team 1）の視点・選択・勝敗表示（`App::humanTeam`）、出た分隊の自動選択。切断・ずれ・終了の扱いは 139b で実装済み | 完了（Windows は CI のビルドのみ・実機確認待ち） | `docs/plans/68-online.md` |

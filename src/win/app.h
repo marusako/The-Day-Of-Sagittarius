@@ -21,6 +21,7 @@
 #include "core/battle_log.h"
 #include "core/cheat.h"
 #include "core/record.h"
+#include "core/replay.h"
 #include "core/settings.h"
 #include "core/setup.h"
 #include "core/sim.h"
@@ -121,6 +122,10 @@ struct App {
     std::unique_ptr<BattleLogWatcher> logWatcher;  // 戦闘のログ（開戦・終戦・轟沈・発見）を作る（対戦中だけ持つ）
     LogBoard log;                // MAP 左下に出すログ（チャットも入る）
     HWND chatEdit = nullptr;     // チャットの入力欄（Enter で出る子ウィンドウ。なければ null）
+    ReplayRecorder replay;       // この対戦のリプレイの記録（enterBattle で begin する）
+    int replayNextCheck = 0;     // 次にチェックサムを記録する tick（10 秒ごと）
+    bool replaySaved = false;    // この対戦のリプレイを保存した
+    bool endDialogOpen = false;  // 終戦のウィンドウを開いている（開いている間は、ONLINE の再戦をタイマーから始めない）
     bool endDialogShown = false;  // 決着したあとの終戦ウィンドウを、この対戦ですでに出した（出すのは 1 回。閉じたあとは画面のクリックで開き直せる）
     bool resultRecorded = false;  // 今の対戦の結果をすでに records へ足した（決着後に 1 回だけ記録する）
     int humanTeam = kHumanTeam;  // 自分が操作する team（OFFLINE は 0。ONLINE は主催 0・参加 1。対戦を始めるときに決める）
@@ -210,8 +215,20 @@ struct EndDialogInfo {
     int players = 1;        // 1 / 3 / 5
     bool online = false;
     bool canRematch = true;  // 「再戦」を押せるか
-    std::wstring status;     // 状況の行
+    std::wstring status;     // 状況の行（最初の表示。ONLINE では poll が更新する）
     HFONT bigFont = nullptr;  // 結果の文字用
+    bool canSave = true;     // 「リプレイを保存」を押せるか
+    // ONLINE の再戦: 「再戦」を押したとき（再戦の希望を相手へ送る）。空なら、押したらすぐ Rematch で閉じる（OFFLINE）。
+    std::function<void()> onRematchClick;
+    // 200ms ごと（空なら呼ばない）。状況の文と、「再戦」を押せるか、両者が揃って再戦を始めるか（ready）を返す。
+    struct Live {
+        std::wstring status;
+        bool canRematch = true;
+        bool ready = false;
+    };
+    std::function<Live()> poll;
+    // 「リプレイを保存」を押したとき。状況の文を返し、成功したら ok を true にする。
+    std::function<std::wstring(bool& ok)> onSave;
 };
 EndChoice showEndDialog(HWND owner, const EndDialogInfo& info);
 
