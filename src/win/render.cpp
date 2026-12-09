@@ -475,6 +475,33 @@ COLORREF fadedColor(COLORREF c, int alpha) {
 }
 
 // MAP の左下のログ（開戦・終戦・轟沈・発見・チャット）。古い行が上、新しい行が下。チャットの入力欄が出ているときは、その上に過去ログも出す。
+// リプレイの再生中、MAP の下端に出す進行バーと操作の案内（段階 155）。
+void drawReplayBar(HDC dc, const App& app, const RECT& all) {
+    const ReplayPlayer& rp = *app.replayPlayer;
+    const RECT bar = replayBarRect(all.right, all.bottom);
+    HBRUSH back = CreateSolidBrush(RGB(48, 56, 72));
+    FillRect(dc, &bar, back);
+    DeleteObject(back);
+    const int total = std::max(1, rp.totalTicks());
+    RECT done = bar;
+    done.right = bar.left + static_cast<LONG>(static_cast<long long>(bar.right - bar.left) * std::min(rp.tick(), total) / total);
+    HBRUSH fill = CreateSolidBrush(RGB(230, 200, 60));
+    FillRect(dc, &done, fill);
+    DeleteObject(fill);
+    SelectObject(dc, app.font);
+    static const wchar_t* const kViews[3] = {L"自分の視界", L"相手の視界", L"全体"};
+    const std::wstring line = widen(elapsedText(rp.tick() / kTicksPerSec)) + L" / " + widen(elapsedText(total / kTicksPerSec)) + L"   ×" +
+                              std::to_wstring(app.replaySpeed) + (app.paused ? L"   一時停止" : L"") + L"   " + kViews[app.replayView % 3];
+    text(dc, bar.left, bar.bottom + 2, line, kWhite);
+    SelectObject(dc, app.smallFont);
+    text(dc, bar.left, bar.top - 16, L"Space 再生/停止   1〜4 速度(×1 ×2 ×4 ×8)   J・L 10秒戻る/進む   V 視界   バーをクリックで移動   Esc 終了", RGB(200, 200, 200));
+    SelectObject(dc, app.font);
+    if (rp.mismatchTick() >= 0) {
+        RECT warn = {110, 4, all.right - 8, 22};
+        textCentered(dc, warn, L"再現できていません（これ以降は、実際の対戦と違う可能性があります）", RGB(255, 100, 100));
+    }
+}
+
 void drawBattleLog(HDC dc, const App& app, const RECT& all) {
     const int now = app.battle.tickCount();
     const bool typing = app.chatOpen;  // 入力ウィンドウを開いている間は、過去のログもまとめて出す
@@ -691,7 +718,14 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
     if (app.scan) { text(dc, 8, stateY, L"SCAN", kYellow); stateY += 18; }
     if (app.warpPending) { text(dc, 8, stateY, L"warp", kYellow); stateY += 18; }
 
-    drawBattleLog(dc, app, all);
+    if (app.replayPlayer) {
+        RECT logArea = all;
+        logArea.bottom -= 44;  // 進行バーと案内の上にログを出す
+        drawBattleLog(dc, app, logArea);
+        drawReplayBar(dc, app, all);
+    } else {
+        drawBattleLog(dc, app, all);
+    }
 
     // 終戦の表示は、終戦のウィンドウ（dialogs.cpp の showEndDialog）だけで行う。MAP 上には、勝敗の文字を出さない
     if (app.battle.winner() == -1 && app.paused) {

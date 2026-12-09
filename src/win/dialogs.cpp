@@ -1,7 +1,10 @@
 #include <string>
 
 #include "app.h"
+#include "core/record.h"
+#include "core/view.h"
 #include "dialog_template.h"
+#include "replay_io.h"
 
 namespace tdos {
 namespace win {
@@ -156,6 +159,79 @@ INT_PTR CALLBACK recordDialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     return FALSE;
 }
 
+constexpr int kIdReplayList = 241;
+constexpr int kIdReplayPlay = 242;
+constexpr int kIdReplayNote = 243;
+
+struct ReplayListState {
+    ReplayData* out = nullptr;
+    std::vector<ReplayData> datas;
+    std::vector<char> playable;
+};
+
+INT_PTR CALLBACK replayListProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
+    ReplayListState* st = reinterpret_cast<ReplayListState*>(GetWindowLongPtrW(dlg, DWLP_USER));
+    switch (msg) {
+        case WM_INITDIALOG: {
+            st = reinterpret_cast<ReplayListState*>(lp);
+            SetWindowLongPtrW(dlg, DWLP_USER, lp);
+            const HWND list = GetDlgItem(dlg, kIdReplayList);
+            const std::vector<std::wstring> names = listReplayFiles();
+            for (const std::wstring& n : names) {
+                std::wstring label = n.size() > 6 ? n.substr(0, n.size() - 6) : n;  // 拡張子 .tdosr を除く
+                for (wchar_t& c : label)
+                    if (c == L'_') c = L' ';
+                ReplayData d;
+                std::string text, err;
+                std::wstring why;
+                bool ok = false;
+                if (!readReplayFile(n, text) || !parseReplay(text, d, &err)) {
+                    why = L"読めません";
+                } else {
+                    if (d.simVersion != kSimVersion) {
+                        why = L"ルールの版が違うため再生できません";
+                    } else {
+                        ok = true;
+                        const RecordResult r = recordResultFor(d.winner, d.humanTeam);
+                        label += r == RecordResult::Win ? L"  勝利" : (r == RecordResult::Lose ? L"  敗北" : L"  引き分け");
+                        label += L"  " + widen(elapsedText(d.ticks / kTicksPerSec));
+                    }
+                }
+                if (!ok) label += L"  （" + why + L"）";
+                st->datas.push_back(ok ? d : ReplayData());
+                st->playable.push_back(ok ? 1 : 0);
+                SendMessageW(list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
+            }
+            if (names.empty()) SetDlgItemTextW(dlg, kIdReplayNote, L"まだリプレイがありません。対戦が終わったら、終戦のウィンドウで「リプレイを保存」を押すと、ここに並びます。");
+            EnableWindow(GetDlgItem(dlg, kIdReplayPlay), FALSE);
+            return TRUE;
+        }
+        case WM_COMMAND: {
+            const int id = LOWORD(wp);
+            const HWND list = GetDlgItem(dlg, kIdReplayList);
+            if (id == kIdReplayList && HIWORD(wp) == LBN_SELCHANGE) {
+                const int sel = static_cast<int>(SendMessageW(list, LB_GETCURSEL, 0, 0));
+                EnableWindow(GetDlgItem(dlg, kIdReplayPlay), sel >= 0 && sel < static_cast<int>(st->playable.size()) && st->playable[static_cast<size_t>(sel)]);
+                return TRUE;
+            }
+            if (id == kIdReplayPlay || (id == kIdReplayList && HIWORD(wp) == LBN_DBLCLK)) {
+                const int sel = static_cast<int>(SendMessageW(list, LB_GETCURSEL, 0, 0));
+                if (sel >= 0 && sel < static_cast<int>(st->playable.size()) && st->playable[static_cast<size_t>(sel)]) {
+                    *st->out = st->datas[static_cast<size_t>(sel)];
+                    EndDialog(dlg, IDOK);
+                }
+                return TRUE;
+            }
+            if (id == IDCANCEL) {
+                EndDialog(dlg, IDCANCEL);
+                return TRUE;
+            }
+            break;
+        }
+    }
+    return FALSE;
+}
+
 INT_PTR CALLBACK displayDialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_INITDIALOG: {
@@ -261,6 +337,29 @@ void showRecordDialog(HWND owner, const std::vector<MatchRecord>& records) {
     t.item(BS_DEFPUSHBUTTON | WS_TABSTOP, 125, 203, 50, 14, IDOK, 0x0080, L"閉じる");
     DialogBoxIndirectParamW(GetModuleHandleW(nullptr), t.data(), owner, recordDialogProc,
                             reinterpret_cast<LPARAM>(&records));
+}
+
+bool showReplayListDialog(HWND owner, ReplayData& out) {
+    ReplayListState st;
+    st.out = &out;
+    TemplateBuilder t;
+    t.dword(DS_MODALFRAME | DS_CENTER | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU);
+    t.dword(0);
+    t.word(4);  // 部品の数
+    t.word(0);
+    t.word(0);
+    t.word(300);
+    t.word(196);
+    t.word(0);  // メニューなし
+    t.word(0);  // 既定のダイアログクラス
+    t.str(L"リプレイ");
+    t.word(9);  // フォントの大きさ
+    t.str(L"MS Shell Dlg");
+    t.item(LBS_NOTIFY | WS_VSCROLL | WS_BORDER | WS_TABSTOP, 10, 10, 280, 140, kIdReplayList, 0x0083, L"");
+    t.item(SS_LEFT, 10, 154, 280, 22, kIdReplayNote, 0x0082, L"");
+    t.item(BS_DEFPUSHBUTTON | WS_TABSTOP | WS_GROUP, 90, 178, 50, 14, kIdReplayPlay, 0x0080, L"再生");
+    t.item(BS_PUSHBUTTON | WS_TABSTOP, 160, 178, 50, 14, IDCANCEL, 0x0080, L"閉じる");
+    return DialogBoxIndirectParamW(GetModuleHandleW(nullptr), t.data(), owner, replayListProc, reinterpret_cast<LPARAM>(&st)) == IDOK;
 }
 
 }  // namespace win

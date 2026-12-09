@@ -11,6 +11,9 @@
 #endif
 #include <windows.h>
 
+#include <algorithm>
+#include <functional>
+
 namespace tdos {
 namespace win {
 
@@ -59,6 +62,36 @@ bool writeReplayFile(const std::string& baseName, const std::string& text, std::
     DeleteFileW(tmp.c_str());
     error = L"保存できませんでした";
     return false;
+}
+
+std::vector<std::wstring> listReplayFiles() {
+    std::vector<std::wstring> names;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((exeFolder() + L"replays\\*.tdosr").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return names;
+    do {
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) names.push_back(fd.cFileName);
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    std::sort(names.begin(), names.end(), std::greater<std::wstring>());
+    if (names.size() > 100) names.resize(100);
+    return names;
+}
+
+bool readReplayFile(const std::wstring& name, std::string& text) {
+    HANDLE h = CreateFileW((exeFolder() + L"replays\\" + name).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    LARGE_INTEGER size;
+    if (!GetFileSizeEx(h, &size) || size.QuadPart > 64 * 1024 * 1024) {
+        CloseHandle(h);
+        return false;
+    }
+    text.assign(static_cast<size_t>(size.QuadPart), '\0');
+    DWORD got = 0;
+    const BOOL ok = text.empty() ? TRUE : ReadFile(h, &text[0], static_cast<DWORD>(text.size()), &got, nullptr);
+    CloseHandle(h);
+    return ok && got == text.size();
 }
 
 }  // namespace win

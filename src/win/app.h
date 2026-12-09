@@ -22,6 +22,7 @@
 #include "core/cheat.h"
 #include "core/record.h"
 #include "core/replay.h"
+#include "core/replay_player.h"
 #include "core/settings.h"
 #include "core/setup.h"
 #include "core/sim.h"
@@ -44,6 +45,7 @@ constexpr int kMenuRestart = 107;  // 対戦中のみ有効
 constexpr int kMenuSave = 109;
 constexpr int kMenuLoad = 110;
 constexpr int kMenuAbout = 111;
+constexpr int kMenuReplay = 116;    // リプレイの一覧を開く
 constexpr int kMenuRecord = 115;    // 戦績の窓を開く
 constexpr int kMenuDiscord = 114;   // Discord の招待ページを開く
 constexpr int kMenuDev = 112;       // 「開発」ウィンドウ（上帯の直接コマンド。開発版だけ）
@@ -125,6 +127,11 @@ struct App {
     ReplayRecorder replay;       // この対戦のリプレイの記録（enterBattle で begin する）
     int replayNextCheck = 0;     // 次にチェックサムを記録する tick（10 秒ごと）
     bool replaySaved = false;    // この対戦のリプレイを保存した
+    // リプレイの再生（段階 155。再生中だけ持つ。app.battle を再生に使う）
+    ReplayData replayData;
+    std::unique_ptr<ReplayPlayer> replayPlayer;
+    int replaySpeed = 1;         // 1・2・4・8（1 回のタイマーで進める tick 数）
+    int replayView = 0;          // 0 自分 1 相手 2 全体
     bool endDialogOpen = false;  // 終戦のウィンドウを開いている（開いている間は、ONLINE の再戦をタイマーから始めない）
     bool endDialogShown = false;  // 決着したあとの終戦ウィンドウを、この対戦ですでに出した（出すのは 1 回。閉じたあとは画面のクリックで開き直せる）
     bool resultRecorded = false;  // 今の対戦の結果をすでに records へ足した（決着後に 1 回だけ記録する）
@@ -231,6 +238,12 @@ struct EndDialogInfo {
     std::function<std::wstring(bool& ok)> onSave;
 };
 EndChoice showEndDialog(HWND owner, const EndDialogInfo& info);
+
+// リプレイの一覧（replays フォルダー）。再生するものを選んだら true（out に読んだ記録）。
+bool showReplayListDialog(HWND owner, ReplayData& out);
+
+// 再生中に MAP の下端へ出す進行バーの矩形（MAP の左上を原点にした座標。w・h は MAP の幅・高さ）。
+inline RECT replayBarRect(int w, int h) { return RECT{8, h - 32, w - 8, h - 22}; }
 
 // 「戦績」の窓（通算と、新しい順の一覧。読み取り専用）。
 void showRecordDialog(HWND owner, const std::vector<MatchRecord>& records);
