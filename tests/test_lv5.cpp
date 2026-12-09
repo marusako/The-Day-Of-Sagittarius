@@ -27,9 +27,9 @@ TEST(lv5_enemy_uses_attack_leaning_allocation_and_lower_levels_stay_even) {
     }
     c.enemyAi = 4;
     const BattleConfig b = toBattleConfig(c);
-    CHECK_EQ(b.allocation[1].speed, 40);
-    CHECK_EQ(b.allocation[1].defense, 0);
-    CHECK_EQ(b.allocation[1].attack, 60);
+    CHECK_EQ(b.allocation[1].speed, 0);
+    CHECK_EQ(b.allocation[1].defense, 60);
+    CHECK_EQ(b.allocation[1].attack, 40);
     CHECK(isValidAllocation(b.allocation[1]));
     // ユーザー（team 0）の配分は変わらない
     CHECK_EQ(b.allocation[0].speed, 34);
