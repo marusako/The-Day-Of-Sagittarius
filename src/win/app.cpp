@@ -615,6 +615,13 @@ bool fallbackAction(WPARAM key, Action& out) {
     return false;
 }
 
+// 決着したので、終戦のウィンドウを出す（WM_TIMER の処理の途中でモーダルに入らないよう、メッセージにして後で出す）。
+constexpr UINT kMsgBattleEnded = WM_APP + 4;
+// ONLINE: 終戦のウィンドウを閉じたあとで、両者の再戦の希望が揃った（再戦を始める）。
+constexpr UINT kMsgOnlineRematch = WM_APP + 5;
+// リプレイに、チェックサムを記録する間隔（10 秒）。
+constexpr int kReplayCheckTicks = 10 * kTicksPerSec;
+
 // Enter: チャット入力ウィンドウ（モーダル。長門モードのコマンド窓と同じ作り）を出し、Enter で送る（空なら取り消し）。
 // モーダルの間も WM_TIMER は届くので、対戦の時間は進む。親ウィンドウは無効になるので、ゲームのキー・マウスは効かない。
 void openChat(HWND hwnd, App& app) {
