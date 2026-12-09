@@ -83,7 +83,7 @@ void LogBoard::add(const LogLine& line) {
 }
 
 namespace {
-int lifeOf(const LogLine& l) { return l.kind == LogKind::Chat ? kChatLifeTicks : kLogLifeTicks; }
+int lifeOf(const LogLine& l) { return l.kind == LogKind::Chat || l.kind == LogKind::ChatPeer ? kChatLifeTicks : kLogLifeTicks; }
 }  // namespace
 
 std::vector<LogLine> LogBoard::visible(int nowTick) const {
@@ -156,10 +156,10 @@ std::string sanitizeChat(const std::string& utf8) {
     return r;
 }
 
-LogLine makeChatLine(int tick, const std::string& senderName, const std::string& body) {
+LogLine makeChatLine(int tick, const std::string& senderName, const std::string& body, bool fromPeer) {
     LogLine l;
     l.tick = tick;
-    l.kind = LogKind::Chat;
+    l.kind = fromPeer ? LogKind::ChatPeer : LogKind::Chat;
     const std::string text = sanitizeChat(body);
     if (!text.empty()) l.text = clampFleetName(senderName) + ": " + text;
     return l;

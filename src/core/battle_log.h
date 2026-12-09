@@ -9,7 +9,7 @@
 
 namespace tdos {
 
-enum class LogKind { System, Sink, Discover, Chat };
+enum class LogKind { System, Sink, Discover, Chat, ChatPeer };  // ChatPeer = 相手の発言（寿命は Chat と同じ）
 struct LogLine {
     int tick = 0;
     LogKind kind = LogKind::System;
@@ -69,7 +69,7 @@ private:
 
 // チャットの文字列を整える（制御文字・不正な UTF-8 を除き、前後の空白を削り、kMaxChatChars 文字で切る）。
 std::string sanitizeChat(const std::string& utf8);
-// "<名前>: <本文>" の行。本文が空なら text が空の LogLine。
-LogLine makeChatLine(int tick, const std::string& senderName, const std::string& body);
+// "<名前>: <本文>" の行。本文が空なら text が空の LogLine。fromPeer なら kind は ChatPeer。
+LogLine makeChatLine(int tick, const std::string& senderName, const std::string& body, bool fromPeer = false);
 
 }  // namespace tdos

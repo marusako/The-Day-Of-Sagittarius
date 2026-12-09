@@ -18,6 +18,7 @@
 #include "chat_window.h"
 #include "cheat_window.h"
 #include "squad_window.h"
+#include "core/chat_filter.h"
 #include "core/command.h"
 #include "core/rules.h"
 #include "core/save.h"
@@ -1424,7 +1425,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     if (app->online && app->online->session) {
                         const std::string& theirName = app->onlineNames.fleet[1 - app->humanTeam];
                         for (const std::string& body : app->online->session->takeChat())
-                            app->log.add(makeChatLine(app->battle.tickCount(), theirName, body));
+                            app->log.add(makeChatLine(app->battle.tickCount(), theirName, app->settings.chatFilter ? maskBadWords(body) : body, true));  // 相手の発言は、設定が ON なら不適切な言葉を * で隠して赤で出す
                     }
                     for (const BattleEvent& e : events) {
                         // 目標が視界から外れた艦隊のレーザーは OFF にする

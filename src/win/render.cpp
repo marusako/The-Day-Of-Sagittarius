@@ -518,6 +518,7 @@ void drawBattleLog(HDC dc, const App& app, const RECT& all) {
             case LogKind::Sink: base = RGB(255, 100, 100); break;
             case LogKind::Discover: base = kWhite; break;
             case LogKind::Chat: base = RGB(120, 255, 120); break;
+            case LogKind::ChatPeer: base = RGB(255, 70, 70); break;  // 相手（敵）のチャットは赤
         }
         const int alpha = typing ? std::max(170, LogBoard::alphaOf(line, now)) : LogBoard::alphaOf(line, now);
         const std::wstring w = widen(line.text);

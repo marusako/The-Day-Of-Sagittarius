@@ -18,6 +18,7 @@ constexpr int kVolumeRows = 3 + kSoundKinds;
 constexpr int kIdName = 430;
 constexpr int kIdUpdate = 431;
 constexpr int kIdArmy = 433;
+constexpr int kIdChatFilter = 434;
 #ifndef TDOS_DEV_FEATURES
 #endif
 constexpr int kPageCount = 4;
@@ -63,8 +64,9 @@ const wchar_t kGameDescription[] =
     L"・Esc: 一時停止します。\r\n"
     L"\r\n"
     L"【ログとチャット】\r\n"
-    L"・MAP左下に、開戦・終戦、艦隊の轟沈、敵艦隊の発見が出ます。敵艦隊の発見は、最後に見えてから30秒以上たって見つけたときだけ出ます。各行は20秒（チャットは30秒）で薄くなって消え、同時に出るのは6行までです。\r\n"
+    L"・MAP左下に、開戦・終戦、艦隊の轟沈、敵艦隊の発見が出ます。敵艦隊の発見は、最後に見えてから30秒以上たって見つけたときだけ出ます。各行は20秒（チャットは30秒）で薄くなって消え、同時に出るのは6行までです。ONLINEで相手が送ったチャットは赤で出ます（自分のチャットは緑）。\r\n"
     L"・Enter: チャットの入力ウィンドウを出します（OFFLINEでもONLINEでも使えます）。入力してEnterで送り、ONLINEでは相手にも届きます。何も入力せずにEnter、またはEscで取り消します。ウィンドウを開いている間も時間は進みます。ウィンドウを開いている間は、ゲームのキーやマウスは使えません。過去のログもまとめて表示されます。\r\n"
+    L"・相手のチャットに含まれる不適切な言葉は「*」で隠れます。「設定」の「その他」で、隠すかどうかを切り替えられます（初期設定は隠す）。\r\n"
     L"\r\n"
     L"（キーは初期設定の場合です）\r\n";
 
@@ -78,6 +80,7 @@ struct DlgState : TabbedDialog {
     HWND effectiveLabel = nullptr;
     HWND armyEdit = nullptr;
     HWND nameEdit = nullptr;
+    HWND chatFilterCheck = nullptr;  // 「不適切な言葉を * で隠す」
 #ifndef TDOS_DEV_FEATURES
 #endif
     HWND mouseNote = nullptr;  // キー配置ページの灰色の説明行
@@ -316,6 +319,7 @@ void applySettings(HWND dlg, DlgState& st) {
     GetWindowTextW(st.nameEdit, buf, 128);
     st.work.fleetName = clampFleetName(narrow(buf));
     SetWindowTextW(st.nameEdit, widen(st.work.fleetName).c_str());
+    st.work.chatFilter = SendMessageW(st.chatFilterCheck, BM_GETCHECK, 0, 0) == BST_CHECKED;
     *st.target = st.work;
     if (!saveSettings(*st.target)) {
         MessageBoxW(dlg, L"設定ファイルを保存できませんでした。", L"設定", MB_OK | MB_ICONWARNING);
@@ -375,7 +379,9 @@ void buildDialog(HWND dlg, DlgState& st) {
     SendMessageW(st.armyEdit, EM_LIMITTEXT, 20, 0);
     SendMessageW(st.nameEdit, EM_LIMITTEXT, 20, 0);
     // 長いので、スクロールできる読み取り専用の欄にする
-    const int aboutTop = py + 74;  // 攻撃間隔のスライダーは段階 134 で廃止（TORPID は発動回数制）
+    st.chatFilterCheck = mk(dlg, st, 2, L"BUTTON", L"不適切な言葉を * で隠す（相手のチャット）", BS_AUTOCHECKBOX | WS_TABSTOP, px + 10, py + 72, pw - 20, 22,
+                            kIdChatFilter);
+    const int aboutTop = py + 100;  // 攻撃間隔のスライダーは段階 134 で廃止（TORPID は発動回数制）
     mk(dlg, st, 2, L"STATIC", L"ゲームの説明", SS_LEFT, px + 10, aboutTop, 120, 18, 0);
     mk(dlg, st, 2, L"EDIT", kGameDescription, WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY, px + 10, aboutTop + 20,
        pw - 20, py + ph - 74 - (aboutTop + 20), 0);
@@ -403,6 +409,7 @@ void buildDialog(HWND dlg, DlgState& st) {
 
     SetWindowTextW(st.armyEdit, widen(st.work.armyName).c_str());
     SetWindowTextW(st.nameEdit, widen(st.work.fleetName).c_str());
+    SendMessageW(st.chatFilterCheck, BM_SETCHECK, st.work.chatFilter ? BST_CHECKED : BST_UNCHECKED, 0);
     refreshKeyList(st);
     refreshVolume(st);
     const int tab = std::max(0, std::min(kPageCount - 1, st.initialTab));

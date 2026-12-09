@@ -199,6 +199,7 @@ Settings defaultSettings() {
     s.fleetName = kDefaultFleetName;
     s.armyName = "";
     s.fullscreen = false;
+    s.chatFilter = true;
     s.titleFilter = defaultTitleFilter();
     s.battleFilter = defaultBattleFilter();
     s.tune = gameDefaultTuning();
@@ -299,6 +300,7 @@ std::string serializeSettings(const Settings& s) {
     t += "fleetName=" + clampFleetName(s.fleetName) + "\n";
     t += "armyName=" + clampArmyName(s.armyName) + "\n";
     t += std::string("display.fullscreen=") + (s.fullscreen ? "1" : "0") + "\n";
+    t += std::string("chat.filter=") + (s.chatFilter ? "1" : "0") + "\n";
     appendFilterSet(t, "title", s.titleFilter);
     appendFilterSet(t, "battle", s.battleFilter);
     appendTuneLines(t, s.tune);
@@ -358,6 +360,8 @@ Settings parseSettings(const std::string& text) {
             for (int k = 0; k < kSoundKinds; ++k)
                 if (name == std::string("volume.se.") + kSoundNames[k] && parseInt(value, v))
                     r.seKindVolume[k] = clampInt(v, 0, 10);
+        } else if (name == "chat.filter") {
+            if (parseInt(value, v)) r.chatFilter = v != 0;
         } else if (name == "display.fullscreen") {
             if (value == "0") r.fullscreen = false;
             if (value == "1") r.fullscreen = true;

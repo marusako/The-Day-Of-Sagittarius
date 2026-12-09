@@ -59,6 +59,7 @@ struct Settings {
     std::string fleetName;  // UTF-8
     std::string armyName;   // UTF-8。空欄可（STATUS には艦隊名だけを出す）
     bool fullscreen;        // true ならフルスクリーンで起動
+    bool chatFilter = true;  // 不適切な単語を * で隠す
     FilterSet titleFilter;   // タイトル画面
     FilterSet battleFilter;  // 戦闘画面
     WeaponTuning tune;  // 武装・視界・速度の調整値（開発タブ）

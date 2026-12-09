@@ -157,6 +157,7 @@
 | 153 | ONLINE の再戦（再戦の合意・離脱の通知を LockstepSession に足し、握手なしで新しい対戦を始める） | 完了（core はテスト済み。Windows は CI のビルドのみ・実機確認待ち） | 同上 |
 | 154 | リプレイ保存（OFFLINE・ONLINE。replays フォルダーへ自動保存。再生は後） | 完了（core はテスト済み。Windows は CI のビルドのみ・実機確認待ち） | 同上 |
 | 155 | リプレイの再生（「プレイ」→「リプレイ...」の一覧。一時停止・速度×1〜×8・10 秒戻る/進む・バーで移動・視界の切り替え。記録のチェックサムで再現できているか確かめる） | 完了（core は tests/test_replay_player.cpp でテスト済み。Windows は CI のビルドのみ・実機確認待ち） | docs/plans/77-replay-playback.md |
+| 156 | チャットの改善（相手のチャットを赤で表示・不適切な言葉を * で隠す（設定で切り替え。既定 ON）・チャット入力窓の形の修正） | 完了（core はテスト済み。Windows は CI のビルドのみ・実機確認待ち） | docs/plans/78-chat-color-filter.md |
 | 138 | ONLINE: ロックステップの核（ターン管理・チェックサム・ToggleGather。メモリ上の 2 者でテスト） | 完了 | `docs/plans/68-online.md` |
 | 139 | ONLINE: 通信の枠組み（core・テスト済み）／Winsock の通信と ONLINE タブ（主催・参加・握手・対戦開始）。TORPID ボタンの文字から残り回数を外す（左上の情報だけに出す） | 完了（Windows は CI のビルドのみ・実機確認待ち） | `docs/plans/68-online.md` |
 | 140 | ONLINE: 参加者（team 1）の視点・選択・勝敗表示（`App::humanTeam`）、出た分隊の自動選択。切断・ずれ・終了の扱いは 139b で実装済み | 完了（Windows は CI のビルドのみ・実機確認待ち） | `docs/plans/68-online.md` |
