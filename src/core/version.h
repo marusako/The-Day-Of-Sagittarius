@@ -2,7 +2,7 @@
 
 namespace tdos {
 
-inline constexpr const char* kVersionString = "0.6.2";
+inline constexpr const char* kVersionString = "0.6.3";
 inline constexpr const char* kReleasesUrl = "https://github.com/marusako/The-Day-Of-Sagittarius/releases";
 inline constexpr const char* kDiscordUrl = "https://discord.gg/QaP6xpSFpN";  // Discord の招待（期限なし・使用回数無制限で作る）
 

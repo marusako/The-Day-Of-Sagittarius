@@ -33,7 +33,7 @@ TEST(version_string_is_three_numbers) {
 }
 
 TEST(version_initial_value) {
-    CHECK_EQ(S(kVersionString), S("0.6.2"));
+    CHECK_EQ(S(kVersionString), S("0.6.3"));
 }
 
 TEST(version_releases_url_is_https) {
