@@ -45,7 +45,7 @@ TEST(rev48_game_defaults_follow_the_tuned_values) {
 }
 
 TEST(rev48_speed_5_and_6_actions_were_removed_in_108) {
-    CHECK_EQ(kActionCount, 16);
+    CHECK_EQ(kActionCount, 15);
     const Settings s = defaultSettings();
     CHECK_EQ(s.keys[static_cast<int>(Action::Speed4)], 0x35);
     CHECK_EQ(s.keys[static_cast<int>(Action::SquadronLaunch)], 0x46);

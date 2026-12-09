@@ -21,10 +21,9 @@ enum class Action {
     SwitchMain,
     LockMain,
     Torpid,
-    SquadronGather,
-    Cannon
+    SquadronGather  // （レーザーのキー操作は廃止。レーザーは右クリックのみ）
 };
-constexpr int kActionCount = 16;
+constexpr int kActionCount = 15;
 
 // 設定画面に出す日本語名（UTF-8）。
 const char* actionLabel(Action a);

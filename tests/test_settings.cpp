@@ -35,7 +35,7 @@ std::string repeat(const std::string& s, int n) {
 }  // namespace
 
 TEST(settings_action_count_and_order) {
-    CHECK_EQ(kActionCount, 16);
+    CHECK_EQ(kActionCount, 15);
     CHECK_EQ(I(Action::PanUp), 0);
     CHECK_EQ(I(Action::PanDown), 1);
     CHECK_EQ(I(Action::PanLeft), 2);
@@ -51,14 +51,14 @@ TEST(settings_action_count_and_order) {
     CHECK_EQ(I(Action::LockMain), 12);
     CHECK_EQ(I(Action::Torpid), 13);
     CHECK_EQ(I(Action::SquadronGather), 14);
-    CHECK_EQ(I(Action::Cannon), 15);
+    CHECK_EQ(kActionCount, 15);  // レーザーのキー操作（旧 Cannon = 15）は廃止
 }
 
 TEST(settings_action_labels) {
     const char* expect[kActionCount] = {"視点 上", "視点 下", "視点 左", "視点 右", "速度 0",
                                         "速度 1", "速度 2", "速度 3", "速度 4", "分隊発進",
                                         "分隊設定", "艦隊/分隊 切替", "視点を操作中の艦隊に固定",
-                                        "TORPID", "", "レーザー切替"};
+                                        "TORPID", ""};
     for (int i = 0; i < kActionCount; ++i) {
         if (i == I(Action::SquadronGather)) {  // ラベルの文言はプランに無いので、空でないことだけ
             CHECK(std::string(actionLabel(Action::SquadronGather)).size() > 0);
@@ -85,7 +85,6 @@ TEST(settings_default_values) {
     CHECK_EQ(s.keys[I(Action::LockMain)], 0x43);          // C
     CHECK_EQ(s.keys[I(Action::Torpid)], 0x45);            // E
     CHECK_EQ(s.keys[I(Action::SquadronGather)], 0x51);    // Q（段階 124 で G から変更）
-    CHECK_EQ(s.keys[I(Action::Cannon)], 0x47);            // G（レーザーは右クリックが主。キーは G）
     CHECK_EQ(s.masterVolume, 10);
     CHECK_EQ(s.bgmVolume, 7);
     CHECK_EQ(s.seVolume, 8);
@@ -161,8 +160,8 @@ TEST(actionForKey_found_and_not_found) {
     CHECK_EQ(I(actionForKey(s, 0x09, &found)), I(Action::SwitchMain));
     CHECK(found);
     found = false;
-    CHECK_EQ(I(actionForKey(s, 0x47, &found)), I(Action::Cannon));
-    CHECK(found);
+    actionForKey(s, 0x47, &found);  // G はどの操作にも割り当てない（レーザーのキーは廃止）
+    CHECK(!found);
     found = false;
     CHECK_EQ(I(actionForKey(s, 0x51, &found)), I(Action::SquadronGather));
     CHECK(found);
@@ -262,7 +261,7 @@ TEST(serialize_contains_expected_lines) {
     CHECK(t.find("key.9=70\n") != std::string::npos);   // SquadronLaunch 'F'
     CHECK(t.find("key.11=9\n") != std::string::npos);    // SwitchMain Tab
     CHECK(t.find("key.14=81\n") != std::string::npos);   // SquadronGather Q
-    CHECK(t.find("key.15=71\n") != std::string::npos);   // Cannon G
+    CHECK(t.find("key.15=") == std::string::npos);        // レーザーのキーは廃止
     CHECK(t.find("combat.missileInterval") == std::string::npos);  // 攻撃間隔は廃止（段階 134）
     CHECK(t.find("key.10=82\n") != std::string::npos);   // SquadronChange 'R'
     CHECK(t.find("key.12=67\n") != std::string::npos);   // LockMain 'C'
@@ -414,15 +413,13 @@ TEST(parse_no_trailing_newline) {
 TEST(parse_old_format_keeps_indices_and_format9_drops_speed_5_and_6) {
     // 版 8 以前は速度 5・6 がなく、番号は今と同じ（段階 108 で速度 5・6 を消した）。
     Settings r = parseSettings("format=5\nkey.14=90\nkey.15=91\n");
-    CHECK_EQ(r.keys[14], 90);
-    CHECK_EQ(r.keys[15], 91);
+    CHECK_EQ(r.keys[14], 90);  // key.15（旧レーザー）は読まない
     CHECK(keysUnique(r));
     Settings d = defaultSettings();
     for (int i = 0; i < 14; ++i) CHECK_EQ(r.keys[i], d.keys[i]);
     // 版 9 の 16・17（ガーターと同じ位置）は、今の 14・15
     Settings n = parseSettings("format=9\nkey.16=92\nkey.17=93\n");
-    CHECK_EQ(n.keys[14], 92);
-    CHECK_EQ(n.keys[15], 93);
+    CHECK_EQ(n.keys[14], 92);  // 17 番（旧レーザー）は読まない
 }
 
 TEST(parse_format3_reads_new_default_layout_back) {
@@ -608,7 +605,6 @@ TEST(format3_key_lines_are_ignored_and_new_default_layout_used) {
     CHECK(sameKeys(r, defaultSettings()));
     CHECK_EQ(r.keys[I(Action::SwitchMain)], 0x09);
     CHECK_EQ(r.keys[I(Action::SquadronGather)], 0x51);
-    CHECK_EQ(r.keys[I(Action::Cannon)], 0x47);
     CHECK_EQ(r.masterVolume, 3);
 }
 
@@ -637,7 +633,6 @@ TEST(format4_key_lines_are_ignored_and_new_default_layout_used) {
     Settings r = parseSettings("format=4\nkey.0=90\nkey.14=81\nkey.15=71\nvolume.master=3\n");
     CHECK(sameKeys(r, defaultSettings()));
     CHECK_EQ(r.keys[I(Action::SquadronGather)], 0x51);
-    CHECK_EQ(r.keys[I(Action::Cannon)], 0x47);
     CHECK_EQ(r.masterVolume, 3);
 }
 
@@ -655,18 +650,15 @@ TEST(format10_old_default_gather_g_cannon_q_is_migrated_to_the_new_defaults) {
     Settings r = parseSettings("format=10\nkey.14=71\nkey.15=81\nvolume.master=3\n");
     CHECK(sameKeys(r, defaultSettings()));
     CHECK_EQ(r.keys[I(Action::SquadronGather)], 0x51);
-    CHECK_EQ(r.keys[I(Action::Cannon)], 0x47);
     CHECK_EQ(r.masterVolume, 3);
 }
 
 TEST(format10_custom_keys_are_kept) {
     Settings r = parseSettings("format=10\nkey.14=90\nkey.15=81\n");  // Gather=Z、Cannon=Q（旧既定ではない）
     CHECK_EQ(r.keys[I(Action::SquadronGather)], 90);
-    CHECK_EQ(r.keys[I(Action::Cannon)], 81);
 }
 
 TEST(format11_old_pair_is_not_swapped_again) {
     Settings r = parseSettings("format=11\nkey.14=71\nkey.15=81\n");  // 新しい版で、あえて G と Q を逆にした設定
     CHECK_EQ(r.keys[I(Action::SquadronGather)], 71);
-    CHECK_EQ(r.keys[I(Action::Cannon)], 81);
 }

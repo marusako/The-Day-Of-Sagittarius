@@ -690,7 +690,6 @@ void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
         case Action::Torpid:
             if (!repeat) torpid(app);  // 長押し（キーの自動リピート）では撃たない。連打は使える（段階 135）
             break;
-        case Action::Cannon: cannon(app, shiftHeld()); break;
         case Action::SquadronGather:
             if (!repeat) {
                 issue(app, CommandType::ToggleGather, targetsOf(app));  // もう一度押すとキャンセル
