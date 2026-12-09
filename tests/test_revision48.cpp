@@ -21,11 +21,12 @@ TEST(rev48_map_sizes_in_cells) {
     CHECK(near(mapHeightFor(5) / kGridStep, 64.0));
 }
 
-TEST(rev48_speed_levels_0_to_4_and_top_speed_is_about_0_15_cells_per_second) {  // 段階 108: 艦隊は 0〜4
+TEST(rev48_speed_levels_0_to_4_and_top_speed_is_about_0_30_cells_per_second) {  // 段階 108: 艦隊は 0〜4
     CHECK_EQ(kMaxSpeed, 4);
     CHECK_EQ(clampSpeed(9), 4);
     CHECK(near(fleetSpeed(0, 30), 0.0));
-    CHECK(std::fabs(fleetSpeed(4, 30) / kGridStep - 0.15) < 0.005);
+    CHECK(std::fabs(fleetSpeed(4, 30) / kGridStep - 0.30) < 0.01);
+    CHECK(std::fabs(fleetSpeed(2, 30) / kGridStep - 0.15) < 0.005);  // 速度 2 が旧 4 速の速さ
     Battle b(movingConfig());
     CHECK_EQ(F(b, 0).speedLevel, 4);  // 開戦時は最高速
     CHECK(b.setSpeed(0, 4));

@@ -19,14 +19,17 @@ constexpr double kEnemyBaseRatio = 0.1;  // 敵の本拠（初期位置）の y 
 constexpr double kAllyBaseRatio = 0.9;   // 味方の本拠の y の割合
 constexpr double enemyBaseYFor(int playersPerTeam) { return mapHeightFor(playersPerTeam) * kEnemyBaseRatio; }
 constexpr double allyBaseYFor(int playersPerTeam) { return mapHeightFor(playersPerTeam) * kAllyBaseRatio; }
-// レーザーの火力の速度による倍率（撃つ旗艦の速度 0〜kMaxSpeed）。速度 0 が 1.0、1 上がるごとに 0.05 下がる（速度 4 で 0.8）。
-inline double laserSpeedFactor(int speedLevel) { return 1.0 - 0.05 * (speedLevel < 0 ? 0 : speedLevel > 4 ? 4 : speedLevel); }
+// レーザーの火力の速度による倍率（撃つ旗艦の速度 0〜kMaxSpeed）。速度 0 が 1.0、1 上がるごとに 0.1 下がる（速度 2 で 0.8、速度 4 で 0.6）。
+// 段階 157 で速さを 2 倍にした（今の 2 速 = 旧 4 速）ので、同じ速さなら同じ火力になるよう、1 レベルあたりを 0.05 から 0.1 にした。
+inline double laserSpeedFactor(int speedLevel) { return 1.0 - 0.1 * (speedLevel < 0 ? 0 : speedLevel > 4 ? 4 : speedLevel); }
+// 対戦開始時の旗艦の速度レベル（段階 157。旧 4 速と同じ速さ）。
+constexpr int kStartSpeed = 2;
 // 旗艦が沈んだ艦隊の分隊は、kOrphanSinkIntervalTicks ごとに kOrphanSinkPerStep 隻ずつ連鎖して沈む（0.5 秒ごとに 2 隻）。
 constexpr int kOrphanSinkIntervalTicks = 15;
 constexpr int kOrphanSinkPerStep = 2;
 constexpr double kSearchRadius = 300.0;
 // 旗艦の 1 レベルの速さにかける係数。速さ = レベル × (10 + 速度配分 × 0.4) × この値。速度配分 34 で 1 レベル約 7.8/秒（段階 143。配分 0 は 3.3、100 は 16.5）。マップ・距離の縮尺（原作のマス）に合わせた値
-constexpr double kSpeedScale = 0.33;
+constexpr double kSpeedScale = 0.66;  // 速度 1 レベル分の速さの係数。段階 157 で 0.33 から 2 倍（旧 4 速 = 今の 2 速）
 constexpr double kMissileRange = 900.0;  // ミサイルの射程（半径。直径 9 マス）。分隊だけを撃つ
 constexpr double kMissileSpeed = 200.0;
 constexpr int kMapViewWidth = 518;  // MAP の描画幅（px）。win の computeLayout(800, 600) の lay.map の幅と同じ

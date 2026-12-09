@@ -9,7 +9,7 @@
 
 namespace tdos {
 
-constexpr int kSimVersion = 1;  // 戦闘のルール（sim・command・ai の挙動）を変えたら上げる。リプレイの再生可否の判断に使う（今は保存だけ）
+constexpr int kSimVersion = 2;  // 戦闘のルール（sim・command・ai の挙動）を変えたら上げる。リプレイの再生可否の判断に使う（今は保存だけ）
 
 struct ReplayOp {
     int tick = 0;  // その命令を適用する直前の Battle::tickCount()
