@@ -121,7 +121,7 @@ struct App {
     std::vector<MatchRecord> records;  // 戦績（起動時に tdos_record.txt から読む）
     std::unique_ptr<BattleLogWatcher> logWatcher;  // 戦闘のログ（開戦・終戦・轟沈・発見）を作る（対戦中だけ持つ）
     LogBoard log;                // MAP 左下に出すログ（チャットも入る）
-    HWND chatEdit = nullptr;     // チャットの入力欄（Enter で出る子ウィンドウ。なければ null）
+    bool chatOpen = false;       // チャット入力ウィンドウ（Enter で出るモーダルの窓）を開いている
     ReplayRecorder replay;       // この対戦のリプレイの記録（enterBattle で begin する）
     int replayNextCheck = 0;     // 次にチェックサムを記録する tick（10 秒ごと）
     bool replaySaved = false;    // この対戦のリプレイを保存した

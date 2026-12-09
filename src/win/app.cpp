@@ -14,6 +14,7 @@
 
 #include "bgm.h"
 #include "se.h"
+#include "chat_window.h"
 #include "cheat_window.h"
 #include "squad_window.h"
 #include "core/command.h"
@@ -614,75 +615,23 @@ bool fallbackAction(WPARAM key, Action& out) {
     return false;
 }
 
-// チャット入力欄（EDIT の子ウィンドウ）の Enter・Esc・フォーカス喪失を、メイン窓へ知らせる（wParam 1 = 送信、0 = 取り消し）。
-constexpr UINT kMsgChatDone = WM_APP + 3;
-// 決着したので、終戦のウィンドウを出す（WM_TIMER の処理の途中でモーダルに入らないよう、メッセージにして後で出す）。
-constexpr UINT kMsgBattleEnded = WM_APP + 4;
-// ONLINE: 終戦のウィンドウを閉じたあとで、両者の再戦の希望が揃った（再戦を始める）。
-constexpr UINT kMsgOnlineRematch = WM_APP + 5;
-// リプレイに、チェックサムを記録する間隔（10 秒）。
-constexpr int kReplayCheckTicks = 10 * kTicksPerSec;
-
-LRESULT CALLBACK chatEditProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR ref) {
-    HWND mainWnd = reinterpret_cast<HWND>(ref);
-    switch (msg) {
-        case WM_KEYDOWN:
-            if (wp == VK_RETURN) {  // 日本語入力の変換を確定する Enter は VK_PROCESSKEY で来るので、ここには来ない
-                PostMessageW(mainWnd, kMsgChatDone, 1, 0);
-                return 0;
-            }
-            if (wp == VK_ESCAPE) {
-                PostMessageW(mainWnd, kMsgChatDone, 0, 0);
-                return 0;
-            }
-            break;
-        case WM_CHAR:
-            if (wp == VK_RETURN || wp == VK_ESCAPE) return 0;  // ビープを鳴らさない
-            break;
-        case WM_KILLFOCUS:
-            PostMessageW(mainWnd, kMsgChatDone, 0, 0);  // ほかをクリックしたら取り消し
-            break;
-        case WM_NCDESTROY:
-            RemoveWindowSubclass(h, chatEditProc, id);
-            break;
-    }
-    return DefSubclassProc(h, msg, wp, lp);
-}
-
-// Enter: MAP の左下にチャットの入力欄を出す（時間は止めない。入力欄にフォーカスがある間、ゲームのキーは届かない）。
+// Enter: チャット入力ウィンドウ（モーダル。長門モードのコマンド窓と同じ作り）を出し、Enter で送る（空なら取り消し）。
+// モーダルの間も WM_TIMER は届くので、対戦の時間は進む。親ウィンドウは無効になるので、ゲームのキー・マウスは効かない。
 void openChat(HWND hwnd, App& app) {
-    if (app.chatEdit || app.cheatOpen) return;
-    const Layout lay = battleLayout(app);
-    const int w = std::min(360, static_cast<int>(lay.map.right - lay.map.left) / 2);
-    app.chatEdit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, lay.map.left + 8,
-                                   lay.map.bottom - 30, w, 24, hwnd, nullptr, GetModuleHandleW(nullptr), nullptr);
-    if (!app.chatEdit) return;
-    SendMessageW(app.chatEdit, WM_SETFONT, reinterpret_cast<WPARAM>(app.font), TRUE);
-    SendMessageW(app.chatEdit, EM_LIMITTEXT, 120, 0);
-    SetWindowSubclass(app.chatEdit, chatEditProc, 1, reinterpret_cast<DWORD_PTR>(hwnd));
-    SetFocus(app.chatEdit);
+    if (app.chatOpen || app.cheatOpen) return;
+    app.chatOpen = true;
+    clearMouseState(app);
+    if (GetCapture() == hwnd) ReleaseCapture();
+    std::wstring text;
+    const bool ok = showChatWindow(hwnd, text);
+    app.chatOpen = false;
     InvalidateRect(hwnd, nullptr, FALSE);
-}
-
-// 入力欄を閉じる。send なら、本文を整えてログに出し、ONLINE なら相手へ送る（空なら何もしない）。
-void closeChat(HWND hwnd, App& app, bool send) {
-    HWND edit = app.chatEdit;
-    if (!edit) return;
-    app.chatEdit = nullptr;  // 先に外す（DestroyWindow 中の WM_KILLFOCUS で、もう一度閉じようとしないため）
-    std::wstring text(256, L'\0');
-    const int n = GetWindowTextW(edit, &text[0], 256);
-    text.resize(static_cast<size_t>(std::max(0, n)));
-    DestroyWindow(edit);
-    SetFocus(hwnd);
-    if (send) {
-        const std::string body = sanitizeChat(narrow(text));
-        if (!body.empty()) {
-            const std::string name = app.online ? app.onlineNames.fleet[app.humanTeam] : clampFleetName(app.settings.fleetName);
-            app.log.add(makeChatLine(app.battle.tickCount(), name, body));
-            if (app.online && app.online->session) app.online->session->sendChat(body);
-        }
-    }
-    InvalidateRect(hwnd, nullptr, FALSE);
+    if (!ok || app.screen != Screen::Battle) return;  // 取り消し（窓が開いている間に、切断などでタイトルへ戻ったときも送らない）
+    const std::string body = sanitizeChat(narrow(text));
+    if (body.empty()) return;
+    const std::string name = app.online ? app.onlineNames.fleet[app.humanTeam] : clampFleetName(app.settings.fleetName);
+    app.log.add(makeChatLine(app.battle.tickCount(), name, body));
+    if (app.online && app.online->session) app.online->session->sendChat(body);
 }
 
 void onKey(HWND hwnd, App& app, WPARAM key, LPARAM lp) {
@@ -794,12 +743,10 @@ void panByInput(HWND hwnd, App& app) {
     if (app.lockMain) return;
     if (GetForegroundWindow() != hwnd || !IsWindowEnabled(hwnd)) return;  // 非アクティブ・ダイアログ中
     const int* k = app.settings.keys;
-    // チャットの入力欄が出ている間は、キーでの視点移動を止める（キーの押下状態を直接見ているので、入力欄にフォーカスがあっても拾ってしまうため）。WAY ボタンは使える
-    const bool keys = app.chatEdit == nullptr;
-    const bool up = app.wayHeld == 0 || (keys && (keyDown(k[static_cast<int>(Action::PanUp)]) || keyDown(VK_UP)));
-    const bool down = app.wayHeld == 1 || (keys && (keyDown(k[static_cast<int>(Action::PanDown)]) || keyDown(VK_DOWN)));
-    const bool left = app.wayHeld == 2 || (keys && (keyDown(k[static_cast<int>(Action::PanLeft)]) || keyDown(VK_LEFT)));
-    const bool right = app.wayHeld == 3 || (keys && (keyDown(k[static_cast<int>(Action::PanRight)]) || keyDown(VK_RIGHT)));
+    const bool up = app.wayHeld == 0 || keyDown(k[static_cast<int>(Action::PanUp)]) || keyDown(VK_UP);
+    const bool down = app.wayHeld == 1 || keyDown(k[static_cast<int>(Action::PanDown)]) || keyDown(VK_DOWN);
+    const bool left = app.wayHeld == 2 || keyDown(k[static_cast<int>(Action::PanLeft)]) || keyDown(VK_LEFT);
+    const bool right = app.wayHeld == 3 || keyDown(k[static_cast<int>(Action::PanRight)]) || keyDown(VK_RIGHT);
     const Vec2 d = panDirection(up, down, left, right);
     if (d.x == 0.0 && d.y == 0.0) return;
     const double pixels = kPanPixelsPerSec * seconds;
@@ -811,13 +758,9 @@ void panByInput(HWND hwnd, App& app) {
 // 画面を切り替える（部品を作り直す）。
 // 破棄と作成の途中の描画を見せないよう、再描画を止めてから入れ替え、最後にまとめて描く。
 void showScreen(HWND hwnd, App& app, Screen next) {
+    if (app.chatOpen) closeChatWindow();  // 画面を変えるとき、開いているチャット窓は取り消す
     SendMessageW(hwnd, WM_SETREDRAW, FALSE, 0);
     destroyScreenControls(app);
-    if (app.chatEdit) {  // チャットの入力欄は、画面を変えるときに取り消す
-        HWND edit = app.chatEdit;
-        app.chatEdit = nullptr;
-        DestroyWindow(edit);
-    }
     app.screen = next;
     if (next != Screen::Battle) {
         app.online.reset();  // ONLINE の通信は対戦を出たら切る（相手側は切断として扱う）
@@ -1520,10 +1463,12 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 startOnlineRematch(hwnd, *app);
             return 0;
         case kMsgBattleEnded:
+            if (app && app->chatOpen) {  // チャット窓を開いている間に決着した: 先にチャット窓を閉じて、そのあとで終戦のウィンドウを出す
+                closeChatWindow();
+                PostMessageW(hwnd, kMsgBattleEnded, 0, 0);
+                return 0;
+            }
             if (app && app->screen == Screen::Battle && app->battle.winner() != -1) openEndDialog(hwnd, *app);
-            return 0;
-        case kMsgChatDone:
-            if (app) closeChat(hwnd, *app, wp == 1);
             return 0;
         case kMsgUpdateAvailable:
             if (app) {

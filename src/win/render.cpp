@@ -477,12 +477,12 @@ COLORREF fadedColor(COLORREF c, int alpha) {
 // MAP の左下のログ（開戦・終戦・轟沈・発見・チャット）。古い行が上、新しい行が下。チャットの入力欄が出ているときは、その上に過去ログも出す。
 void drawBattleLog(HDC dc, const App& app, const RECT& all) {
     const int now = app.battle.tickCount();
-    const bool typing = app.chatEdit != nullptr;
+    const bool typing = app.chatOpen;  // 入力ウィンドウを開いている間は、過去のログもまとめて出す
     const std::vector<LogLine> lines = typing ? app.log.recent(12) : app.log.visible(now);
     if (lines.empty()) return;
     SelectObject(dc, app.font);
     const int lineH = 18;
-    const int bottom = all.bottom - 8 - (typing ? 32 : 0);
+    const int bottom = all.bottom - 8;
     int y = bottom - lineH * static_cast<int>(lines.size());
     for (const LogLine& line : lines) {
         COLORREF base = kWhite;
