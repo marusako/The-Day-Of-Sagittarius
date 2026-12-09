@@ -10,8 +10,11 @@ namespace {
 
 constexpr int kIdFullscreen = 211;
 constexpr int kIdWindowed = 212;
-constexpr int kIdRecordTotals = 221;
-constexpr int kIdRecordList = 222;
+constexpr int kIdRecordTotals = 221;   // 出撃数（上の中央）
+constexpr int kIdRecordList = 222;     // 戦歴（新しい順の一覧）
+constexpr int kIdRecordRatio = 223;    // offline・online の割合（上の中央・2 行目）
+constexpr int kIdRecordOffline = 224;  // 左の列（OFFLINE の勝数・負数・勝率）
+constexpr int kIdRecordOnline = 225;   // 右の列（ONLINE の勝数・負数・勝率）
 constexpr int kIdEndResult = 231;
 constexpr int kIdEndInfo = 232;
 constexpr int kIdEndStatus = 233;
@@ -104,36 +107,39 @@ INT_PTR CALLBACK endDialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     return FALSE;
 }
 
-// 1 つの種類の勝敗の行（例: "OFFLINE   勝 5  負 3  勝率 62%"）。引き分けがあるときだけ「引き分け N」を足す。
-std::wstring kindLine(const wchar_t* label, const std::vector<MatchRecord>& all, RecordFilter f) {
+// 1 つの種類の列（例: "OFFLINE\r\n勝数：5\r\n負数：3\r\n勝率：62%"）。引き分けがあるときだけ「引き分け：N」を、負数の次の行に足す。
+std::wstring kindColumn(const wchar_t* label, const std::vector<MatchRecord>& all, RecordFilter f) {
     const RecordTotals t = totalsOf(all, f);
-    std::wstring line = std::wstring(label) + L"   勝 " + std::to_wstring(t.wins) + L"  負 " + std::to_wstring(t.losses);
-    if (t.draws > 0) line += L"  引き分け " + std::to_wstring(t.draws);
-    return line + L"  勝率 " + std::to_wstring(t.winPercent()) + L"%";
+    std::wstring col = std::wstring(label) + L"\r\n勝数：" + std::to_wstring(t.wins) + L"\r\n負数：" + std::to_wstring(t.losses);
+    if (t.draws > 0) col += L"\r\n引き分け：" + std::to_wstring(t.draws);
+    return col + L"\r\n勝率：" + std::to_wstring(t.winPercent()) + L"%";
 }
 
-// 出撃数と、OFFLINE・ONLINE の割合（例: "出撃数 12 戦   OFFLINE 67%（8 戦） / ONLINE 33%（4 戦）"）。割合は OFFLINE を四捨五入し、ONLINE は残り。
-std::wstring sortieLine(const std::vector<MatchRecord>& all) {
+// 出撃数（例: "出撃数：12戦"）。
+std::wstring sortieCountLine(const std::vector<MatchRecord>& all) {
+    const int total = totalsOf(all, RecordFilter::Offline).total() + totalsOf(all, RecordFilter::Online).total();
+    return L"出撃数：" + std::to_wstring(total) + L"戦";
+}
+
+// offline と online の割合（例: "offline67%（8戦）／online33%（4戦）"）。割合は offline を四捨五入し、online は残り。0 戦のときは空。
+std::wstring sortieRatioLine(const std::vector<MatchRecord>& all) {
     const int off = totalsOf(all, RecordFilter::Offline).total();
     const int on = totalsOf(all, RecordFilter::Online).total();
     const int total = off + on;
-    std::wstring line = L"出撃数 " + std::to_wstring(total) + L" 戦";
-    if (total > 0) {
-        const int offPercent = (off * 100 + total / 2) / total;
-        line += L"   OFFLINE " + std::to_wstring(offPercent) + L"%（" + std::to_wstring(off) + L" 戦） / ONLINE " +
-                std::to_wstring(100 - offPercent) + L"%（" + std::to_wstring(on) + L" 戦）";
-    }
-    return line;
+    if (total == 0) return std::wstring();
+    const int offPercent = (off * 100 + total / 2) / total;
+    return L"offline" + std::to_wstring(offPercent) + L"%（" + std::to_wstring(off) + L"戦）／online" +
+           std::to_wstring(100 - offPercent) + L"%（" + std::to_wstring(on) + L"戦）";
 }
 
 INT_PTR CALLBACK recordDialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_INITDIALOG: {
             const std::vector<MatchRecord>& all = *reinterpret_cast<const std::vector<MatchRecord>*>(lp);
-            SetDlgItemTextW(dlg, kIdRecordTotals,
-                            (sortieLine(all) + L"\r\n" + kindLine(L"OFFLINE", all, RecordFilter::Offline) + L"\r\n" +
-                             kindLine(L"ONLINE ", all, RecordFilter::Online))
-                                .c_str());
+            SetDlgItemTextW(dlg, kIdRecordTotals, sortieCountLine(all).c_str());
+            SetDlgItemTextW(dlg, kIdRecordRatio, sortieRatioLine(all).c_str());
+            SetDlgItemTextW(dlg, kIdRecordOffline, kindColumn(L"OFFLINE", all, RecordFilter::Offline).c_str());
+            SetDlgItemTextW(dlg, kIdRecordOnline, kindColumn(L"ONLINE", all, RecordFilter::Online).c_str());
             std::wstring list;
             if (all.empty()) list = L"まだ記録がありません。対戦が終わると、ここに残ります。";
             for (size_t i = all.size(); i-- > 0;) list += widen(formatRecordLine(all[i])) + L"\r\n";  // 新しい順
@@ -231,23 +237,28 @@ EndChoice showEndDialog(HWND owner, const EndDialogInfo& info) {
 }
 
 void showRecordDialog(HWND owner, const std::vector<MatchRecord>& records) {
+    // 配置は、ユーザーの図（上に出撃数と割合、その下に OFFLINE・ONLINE の 2 列、その下に戦歴の一覧）
     TemplateBuilder t;
     t.dword(DS_MODALFRAME | DS_CENTER | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU);
     t.dword(0);
-    t.word(3);  // 部品の数
+    t.word(7);  // 部品の数
     t.word(0);
     t.word(0);
-    t.word(260);
-    t.word(200);
+    t.word(300);
+    t.word(222);
     t.word(0);  // メニューなし
     t.word(0);  // 既定のダイアログクラス
     t.str(L"戦績");
     t.word(9);  // フォントの大きさ
     t.str(L"MS Shell Dlg");
-    t.item(SS_LEFT, 10, 8, 240, 36, kIdRecordTotals, 0x0082, L"");
-    t.item(ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_BORDER | WS_TABSTOP, 10, 50, 240, 120,
+    t.item(SS_CENTER, 10, 8, 280, 12, kIdRecordTotals, 0x0082, L"");
+    t.item(SS_CENTER, 10, 22, 280, 12, kIdRecordRatio, 0x0082, L"");
+    t.item(SS_LEFT, 24, 44, 120, 52, kIdRecordOffline, 0x0082, L"");
+    t.item(SS_LEFT, 164, 44, 120, 52, kIdRecordOnline, 0x0082, L"");
+    t.item(SS_LEFT, 10, 102, 60, 10, 0, 0x0082, L"戦歴");
+    t.item(ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_BORDER | WS_TABSTOP, 10, 114, 280, 84,
            kIdRecordList, 0x0081, L"");
-    t.item(BS_DEFPUSHBUTTON | WS_TABSTOP, 105, 178, 50, 14, IDOK, 0x0080, L"閉じる");
+    t.item(BS_DEFPUSHBUTTON | WS_TABSTOP, 125, 203, 50, 14, IDOK, 0x0080, L"閉じる");
     DialogBoxIndirectParamW(GetModuleHandleW(nullptr), t.data(), owner, recordDialogProc,
                             reinterpret_cast<LPARAM>(&records));
 }
