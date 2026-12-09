@@ -693,18 +693,8 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
 
     drawBattleLog(dc, app, all);
 
-    // 勝敗
-    int w = app.battle.winner();
-    if (w != -1) {
-        SelectObject(dc, app.bigFont);
-        RECT center = all;
-        textCentered(dc, center, w == kDrawWinner ? L"引き分け" : (w == app.humanTeam ? L"勝利" : L"敗北"), kYellow);
-        SelectObject(dc, app.font);
-        RECT hint = all;
-        hint.top = (all.top + all.bottom) / 2 + 40;
-        hint.bottom = hint.top + 24;
-        textCentered(dc, hint, L"クリックで、結果のウィンドウを開く", kYellow);
-    } else if (app.paused) {
+    // 終戦の表示は、終戦のウィンドウ（dialogs.cpp の showEndDialog）だけで行う。MAP 上には、勝敗の文字を出さない
+    if (app.battle.winner() == -1 && app.paused) {
         SelectObject(dc, app.bigFont);
         RECT center = all;
         textCentered(dc, center, L"PAUSE", kYellow);
