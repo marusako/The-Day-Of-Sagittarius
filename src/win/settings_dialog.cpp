@@ -66,7 +66,7 @@ const wchar_t kGameDescription[] =
     L"【ログとチャット】\r\n"
     L"・MAP左下に、開戦・終戦、艦隊の轟沈、敵艦隊の発見が出ます。敵艦隊の発見は、最後に見えてから30秒以上たって見つけたときだけ出ます。各行は20秒（チャットは30秒）で薄くなって消え、同時に出るのは6行までです。ONLINEで相手が送ったチャットは赤で出ます（自分のチャットは緑）。\r\n"
     L"・Enter: チャットの入力ウィンドウを出します（OFFLINEでもONLINEでも使えます）。入力してEnterで送り、ONLINEでは相手にも届きます。何も入力せずにEnter、またはEscで取り消します。ウィンドウを開いている間も時間は進みます。ウィンドウを開いている間は、ゲームのキーやマウスは使えません。過去のログもまとめて表示されます。\r\n"
-    L"・相手のチャットに含まれる不適切な言葉は「*」で隠れます。「設定」の「その他」で、隠すかどうかを切り替えられます（初期設定は隠す）。\r\n"
+    L"・チャットに含まれる不適切な言葉は「*」で隠れます（自分の画面に出る自分の発言も隠れます。相手の画面では、相手の設定で隠れるかが決まります）。「設定」の「その他」で、隠すかどうかを切り替えられます（初期設定は隠す）。\r\n"
     L"\r\n"
     L"（キーは初期設定の場合です）\r\n";
 
@@ -379,7 +379,7 @@ void buildDialog(HWND dlg, DlgState& st) {
     SendMessageW(st.armyEdit, EM_LIMITTEXT, 20, 0);
     SendMessageW(st.nameEdit, EM_LIMITTEXT, 20, 0);
     // 長いので、スクロールできる読み取り専用の欄にする
-    st.chatFilterCheck = mk(dlg, st, 2, L"BUTTON", L"不適切な言葉を * で隠す（相手のチャット）", BS_AUTOCHECKBOX | WS_TABSTOP, px + 10, py + 72, pw - 20, 22,
+    st.chatFilterCheck = mk(dlg, st, 2, L"BUTTON", L"不適切な言葉を * で隠す（チャット）", BS_AUTOCHECKBOX | WS_TABSTOP, px + 10, py + 72, pw - 20, 22,
                             kIdChatFilter);
     const int aboutTop = py + 100;  // 攻撃間隔のスライダーは段階 134 で廃止（TORPID は発動回数制）
     mk(dlg, st, 2, L"STATIC", L"ゲームの説明", SS_LEFT, px + 10, aboutTop, 120, 18, 0);

@@ -640,7 +640,7 @@ void openChat(HWND hwnd, App& app) {
     const std::string body = sanitizeChat(narrow(text));
     if (body.empty()) return;
     const std::string name = app.online ? app.onlineNames.fleet[app.humanTeam] : clampFleetName(app.settings.fleetName);
-    app.log.add(makeChatLine(app.battle.tickCount(), name, body));
+    app.log.add(makeChatLine(app.battle.tickCount(), name, app.settings.chatFilter ? maskBadWords(body) : body));  // 自分の画面でも、設定が ON なら不適切な言葉は * で隠す（送る文は元のまま。相手の画面では相手の設定で隠れる）
     if (app.online && app.online->session) app.online->session->sendChat(body);
 }
 

@@ -19,6 +19,9 @@
 - Windows（本体）: `src/win/app.cpp`、`render.cpp`、`settings_dialog.cpp`、`chat_window.cpp`、`dialog_template.h`、`tools/make_manual.py`、`PLAN.md`
 - 触らない: 既存のテスト、`sim.*`、`lockstep.*`、リプレイ。
 
+## 追記（2026-12-09）
+- ユーザー要望で、隠す範囲を「自分の画面に出る自分の発言」にも広げた（送信する文は元のまま。相手の画面で隠れるかは相手の設定）。Windows 側だけの変更。
+
 ## tester との取り決め（追記）
 - `*` の数は「隠した部分のコードポイント数」と同じ。文全体のコードポイント数は、隠す前後で変わらない。
 - 重なる語は、各位置で一番長く合う語を隠す（隠した範囲は先へ進む）。
