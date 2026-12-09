@@ -12,6 +12,57 @@ constexpr int kIdFullscreen = 211;
 constexpr int kIdWindowed = 212;
 constexpr int kIdRecordTotals = 221;
 constexpr int kIdRecordList = 222;
+constexpr int kIdEndResult = 231;
+constexpr int kIdEndInfo = 232;
+constexpr int kIdEndStatus = 233;
+constexpr int kIdEndRematch = 234;
+constexpr int kIdEndSave = 235;
+constexpr int kIdEndTitle = 236;
+
+struct EndDialogState {
+    const EndDialogInfo* info = nullptr;
+    EndChoice choice = EndChoice::Close;
+};
+
+INT_PTR CALLBACK endDialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+        case WM_INITDIALOG: {
+            SetWindowLongPtrW(dlg, DWLP_USER, lp);
+            const EndDialogInfo& info = *reinterpret_cast<EndDialogState*>(lp)->info;
+            const wchar_t* result = info.winner == kDrawWinner ? L"引き分け" : (info.winner == info.humanTeam ? L"勝利" : L"敗北");
+            SetDlgItemTextW(dlg, kIdEndResult, result);
+            if (info.bigFont) SendMessageW(GetDlgItem(dlg, kIdEndResult), WM_SETFONT, reinterpret_cast<WPARAM>(info.bigFont), TRUE);
+            std::wstring detail = L"対戦時間 " + widen(elapsedText(info.seconds)) + L"  ・  " + std::to_wstring(info.players) + L"v" +
+                                  std::to_wstring(info.players) + L"  ・  " + (info.online ? L"ONLINE" : L"OFFLINE");
+            SetDlgItemTextW(dlg, kIdEndInfo, detail.c_str());
+            SetDlgItemTextW(dlg, kIdEndStatus, info.status.c_str());
+            EnableWindow(GetDlgItem(dlg, kIdEndRematch), info.canRematch ? TRUE : FALSE);
+            EnableWindow(GetDlgItem(dlg, kIdEndSave), FALSE);  // リプレイの保存は段階 154
+            SendMessageW(dlg, DM_SETDEFID, info.canRematch ? kIdEndRematch : kIdEndTitle, 0);
+            return TRUE;
+        }
+        case WM_COMMAND: {
+            EndDialogState* st = reinterpret_cast<EndDialogState*>(GetWindowLongPtrW(dlg, DWLP_USER));
+            const int id = LOWORD(wp);
+            if (st && id == kIdEndRematch) {
+                st->choice = EndChoice::Rematch;
+                EndDialog(dlg, IDOK);
+                return TRUE;
+            }
+            if (st && id == kIdEndTitle) {
+                st->choice = EndChoice::Title;
+                EndDialog(dlg, IDOK);
+                return TRUE;
+            }
+            if (id == IDCANCEL) {  // ×・Esc: ウィンドウだけ閉じる（結果の画面を見られる）
+                EndDialog(dlg, IDCANCEL);
+                return TRUE;
+            }
+            break;
+        }
+    }
+    return FALSE;
+}
 
 // 1 つの種類の勝敗の行（例: "OFFLINE   勝 5  負 3  勝率 62%"）。引き分けがあるときだけ「引き分け N」を足す。
 std::wstring kindLine(const wchar_t* label, const std::vector<MatchRecord>& all, RecordFilter f) {
@@ -111,6 +162,32 @@ bool showDisplayDialog(HWND owner, bool& fullscreen) {
     if (r != IDOK) return false;
     fullscreen = value;
     return true;
+}
+
+EndChoice showEndDialog(HWND owner, const EndDialogInfo& info) {
+    EndDialogState st;
+    st.info = &info;
+    TemplateBuilder t;
+    t.dword(DS_MODALFRAME | DS_CENTER | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU);
+    t.dword(0);
+    t.word(6);  // 部品の数
+    t.word(0);
+    t.word(0);
+    t.word(220);
+    t.word(134);
+    t.word(0);  // メニューなし
+    t.word(0);  // 既定のダイアログクラス
+    t.str(L"終戦");
+    t.word(9);  // フォントの大きさ
+    t.str(L"MS Shell Dlg");
+    t.item(SS_CENTER, 10, 8, 200, 40, kIdEndResult, 0x0082, L"");
+    t.item(SS_CENTER, 10, 52, 200, 12, kIdEndInfo, 0x0082, L"");
+    t.item(SS_CENTER, 10, 70, 200, 24, kIdEndStatus, 0x0082, L"");
+    t.item(BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, 8, 104, 62, 18, kIdEndRematch, 0x0080, L"再戦");
+    t.item(BS_PUSHBUTTON | WS_TABSTOP, 76, 104, 70, 18, kIdEndSave, 0x0080, L"リプレイを保存");
+    t.item(BS_PUSHBUTTON | WS_TABSTOP, 152, 104, 60, 18, kIdEndTitle, 0x0080, L"タイトルへ");
+    DialogBoxIndirectParamW(GetModuleHandleW(nullptr), t.data(), owner, endDialogProc, reinterpret_cast<LPARAM>(&st));
+    return st.choice;
 }
 
 void showRecordDialog(HWND owner, const std::vector<MatchRecord>& records) {

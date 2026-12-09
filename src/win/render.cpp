@@ -703,7 +703,7 @@ void drawMap(HDC dc, const App& app, const Layout& lay) {
         RECT hint = all;
         hint.top = (all.top + all.bottom) / 2 + 40;
         hint.bottom = hint.top + 24;
-        textCentered(dc, hint, L"左クリック: タイトルへ / 右クリック: 再戦", kYellow);
+        textCentered(dc, hint, L"クリックで、結果のウィンドウを開く", kYellow);
     } else if (app.paused) {
         SelectObject(dc, app.bigFont);
         RECT center = all;

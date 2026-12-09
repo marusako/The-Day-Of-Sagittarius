@@ -121,6 +121,7 @@ struct App {
     std::unique_ptr<BattleLogWatcher> logWatcher;  // 戦闘のログ（開戦・終戦・轟沈・発見）を作る（対戦中だけ持つ）
     LogBoard log;                // MAP 左下に出すログ（チャットも入る）
     HWND chatEdit = nullptr;     // チャットの入力欄（Enter で出る子ウィンドウ。なければ null）
+    bool endDialogShown = false;  // 決着したあとの終戦ウィンドウを、この対戦ですでに出した（出すのは 1 回。閉じたあとは画面のクリックで開き直せる）
     bool resultRecorded = false;  // 今の対戦の結果をすでに records へ足した（決着後に 1 回だけ記録する）
     int humanTeam = kHumanTeam;  // 自分が操作する team（OFFLINE は 0。ONLINE は主催 0・参加 1。対戦を始めるときに決める）
     size_t onlineKnownFleets = 0;  // ONLINE: これまでに見た艦隊の数（増えた分から、出た自分の分隊を見つける）
@@ -199,6 +200,20 @@ bool showSettingsDialog(HWND owner, Settings& settings, int initialTab = 0);
 bool showDevDialog(HWND owner, Settings& settings,
                    std::function<void(const WeaponTuning&)> live);
 #endif
+
+// 終戦のウィンドウ（結果・タイトルへ・再戦・リプレイ保存）。
+enum class EndChoice { Close, Title, Rematch };
+struct EndDialogInfo {
+    int winner = -1;        // Battle::winner()（kDrawWinner は引き分け）
+    int humanTeam = 0;
+    int seconds = 0;        // 対戦時間
+    int players = 1;        // 1 / 3 / 5
+    bool online = false;
+    bool canRematch = true;  // 「再戦」を押せるか
+    std::wstring status;     // 状況の行
+    HFONT bigFont = nullptr;  // 結果の文字用
+};
+EndChoice showEndDialog(HWND owner, const EndDialogInfo& info);
 
 // 「戦績」の窓（通算と、新しい順の一覧。読み取り専用）。
 void showRecordDialog(HWND owner, const std::vector<MatchRecord>& records);

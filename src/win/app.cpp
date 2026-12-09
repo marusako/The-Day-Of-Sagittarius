@@ -613,6 +613,8 @@ bool fallbackAction(WPARAM key, Action& out) {
 
 // チャット入力欄（EDIT の子ウィンドウ）の Enter・Esc・フォーカス喪失を、メイン窓へ知らせる（wParam 1 = 送信、0 = 取り消し）。
 constexpr UINT kMsgChatDone = WM_APP + 3;
+// 決着したので、終戦のウィンドウを出す（WM_TIMER の処理の途中でモーダルに入らないよう、メッセージにして後で出す）。
+constexpr UINT kMsgBattleEnded = WM_APP + 4;
 
 LRESULT CALLBACK chatEditProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR ref) {
     HWND mainWnd = reinterpret_cast<HWND>(ref);
@@ -785,10 +787,12 @@ void panByInput(HWND hwnd, App& app) {
     if (app.lockMain) return;
     if (GetForegroundWindow() != hwnd || !IsWindowEnabled(hwnd)) return;  // 非アクティブ・ダイアログ中
     const int* k = app.settings.keys;
-    const bool up = app.wayHeld == 0 || keyDown(k[static_cast<int>(Action::PanUp)]) || keyDown(VK_UP);
-    const bool down = app.wayHeld == 1 || keyDown(k[static_cast<int>(Action::PanDown)]) || keyDown(VK_DOWN);
-    const bool left = app.wayHeld == 2 || keyDown(k[static_cast<int>(Action::PanLeft)]) || keyDown(VK_LEFT);
-    const bool right = app.wayHeld == 3 || keyDown(k[static_cast<int>(Action::PanRight)]) || keyDown(VK_RIGHT);
+    // チャットの入力欄が出ている間は、キーでの視点移動を止める（キーの押下状態を直接見ているので、入力欄にフォーカスがあっても拾ってしまうため）。WAY ボタンは使える
+    const bool keys = app.chatEdit == nullptr;
+    const bool up = app.wayHeld == 0 || (keys && (keyDown(k[static_cast<int>(Action::PanUp)]) || keyDown(VK_UP)));
+    const bool down = app.wayHeld == 1 || (keys && (keyDown(k[static_cast<int>(Action::PanDown)]) || keyDown(VK_DOWN)));
+    const bool left = app.wayHeld == 2 || (keys && (keyDown(k[static_cast<int>(Action::PanLeft)]) || keyDown(VK_LEFT)));
+    const bool right = app.wayHeld == 3 || (keys && (keyDown(k[static_cast<int>(Action::PanRight)]) || keyDown(VK_RIGHT)));
     const Vec2 d = panDirection(up, down, left, right);
     if (d.x == 0.0 && d.y == 0.0) return;
     const double pixels = kPanPixelsPerSec * seconds;
@@ -862,6 +866,7 @@ void recordFinishedBattle(App& app) {
 void enterBattle(HWND hwnd, App& app) {
     app.humanTeam = app.online ? app.online->myTeam : kHumanTeam;
     app.resultRecorded = false;
+    app.endDialogShown = false;
     app.log = LogBoard();
     app.logWatcher = std::make_unique<BattleLogWatcher>(app.humanTeam, true);
     app.cam.flipped = app.humanTeam == 1;  // 参加者（team 1）の画面は 180 度回して、自分の陣地を手前（下）に見せる
@@ -914,6 +919,26 @@ void startOnlineBattle(HWND hwnd, App& app) {
     }
     app.online->session = std::make_unique<LockstepSession>(app.battle, app.online->myTeam, *app.online->link);
     enterBattle(hwnd, app);
+}
+
+// 終戦のウィンドウを出して、選ばれたことをする（タイトルへ・再戦。閉じただけなら何もしない）。
+void openEndDialog(HWND hwnd, App& app) {
+    EndDialogInfo info;
+    info.winner = app.battle.winner();
+    info.humanTeam = app.humanTeam;
+    info.seconds = app.battle.elapsedSeconds();
+    info.players = app.config.playersPerTeam;
+    info.online = app.online != nullptr;
+    info.bigFont = app.bigFont;
+    info.canRematch = !info.online;  // ONLINE の再戦は段階 153
+    info.status = info.online ? L"ONLINE の再戦・リプレイの保存は、準備中です" : L"リプレイの保存は、準備中です";
+    const EndChoice c = showEndDialog(hwnd, info);
+    if (app.screen != Screen::Battle) return;
+    if (c == EndChoice::Title) {
+        showScreen(hwnd, app, Screen::Title);
+    } else if (c == EndChoice::Rematch && !app.online) {
+        startBattle(hwnd, app);  // 同じ出撃設定で再戦
+    }
 }
 
 // ONLINE: 2 ターンあとに出た自分の分隊を、OFFLINE の発艦と同じように選択する（最新が主選択、残りは同時操作）。
@@ -1021,6 +1046,7 @@ void loadGame(HWND hwnd, App& app, bool fromTitle = false) {
     app.config = d.battle.config;
     app.battle = restored;
     app.resultRecorded = app.battle.winner() != -1;  // 決着済みのセーブを読んでも、戦績は増やさない
+    app.endDialogShown = app.battle.winner() != -1;  // 同じく、終戦のウィンドウは自動では出さない（画面のクリックで開ける）
     app.log = LogBoard();
     app.logWatcher = std::make_unique<BattleLogWatcher>(app.humanTeam, false);  // 読み込んだ戦闘に「開戦」は出さない
     app.laserOn.clear();
@@ -1294,6 +1320,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     pruneGroup(*app);
                     fixTarget(*app);
                     recordFinishedBattle(*app);
+                    if (app->battle.winner() != -1 && !app->endDialogShown) {
+                        app->endDialogShown = true;
+                        PostMessageW(hwnd, kMsgBattleEnded, 0, 0);
+                    }
                 } else {
                     setBeamSound(false, 0, SoundTune{});
                 }
@@ -1322,7 +1352,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         case WM_LBUTTONDOWN:
             if (app && app->screen == Screen::Battle && app->battle.winner() != -1) {
-                showScreen(hwnd, *app, Screen::Title);  // 終了後の左クリック: 確認なしでタイトルへ
+                openEndDialog(hwnd, *app);  // 終了後のクリック: 終戦のウィンドウを開き直す
                 return 0;
             }
             if (app && app->screen == Screen::Battle) {
@@ -1396,6 +1426,9 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (app->cheatBuf.push(c)) openCheatWindow(hwnd, *app);
             }
             return 0;
+        case kMsgBattleEnded:
+            if (app && app->screen == Screen::Battle && app->battle.winner() != -1) openEndDialog(hwnd, *app);
+            return 0;
         case kMsgChatDone:
             if (app) closeChat(hwnd, *app, wp == 1);
             return 0;
@@ -1421,10 +1454,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_RBUTTONDOWN:
             if (app && app->screen == Screen::Battle && app->battle.winner() != -1) {
-                if (app->online)
-                    showScreen(hwnd, *app, Screen::Title);  // ONLINE は再戦なし（タイトルへ）
-                else
-                    startBattle(hwnd, *app);  // 終了後の右クリック: 同じ出撃設定で再戦
+                openEndDialog(hwnd, *app);  // 終了後のクリック: 終戦のウィンドウを開き直す
                 return 0;
             }
             if (app && app->screen == Screen::Battle && !app->paused) {
